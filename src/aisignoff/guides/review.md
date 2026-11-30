@@ -117,4 +117,4 @@ review go back to F-. The newest review counts, not the highest: the one recorde
 in a record file or in `SIGNOFF.toml`, unless an earlier one saw newer content of the file.
 
 Report template: https://github.com/industrial-math/aisignoff/blob/main/examples/review-report.md
-Full rules: https://industrial-math.github.io/aisignoff/levels/
+Full rules: https://www.industrial-mathematics.org/aisignoff/levels/

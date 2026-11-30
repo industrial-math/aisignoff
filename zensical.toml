@@ -6,7 +6,7 @@
 [project]
 site_name = "aisignoff"
 site_description = "Sign off on AI use per file: declare and check AI generation, human review and AI review."
-site_url = "https://industrial-math.github.io/aisignoff/"
+site_url = "https://www.industrial-mathematics.org/aisignoff/"
 repo_url = "https://github.com/industrial-math/aisignoff"
 repo_name = "industrial-math/aisignoff"
 edit_uri = "edit/main/docs/"

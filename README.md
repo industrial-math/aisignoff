@@ -2,11 +2,11 @@
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24020702.svg)](https://doi.org/10.5281/zenodo.24020702)
 [![PyPI](https://img.shields.io/pypi/v/aisignoff.svg)](https://pypi.org/project/aisignoff/)
-[![Docs](https://img.shields.io/badge/docs-online-9558B2.svg)](https://industrial-math.github.io/aisignoff/)
+[![Docs](https://img.shields.io/badge/docs-online-9558B2.svg)](https://www.industrial-mathematics.org/aisignoff/)
 
-[![AI generation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-generation.json)](https://industrial-math.github.io/aisignoff/signoff/)
-[![Human review](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-human-review.json)](https://industrial-math.github.io/aisignoff/signoff/)
-[![AI review](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-ai-review.json)](https://industrial-math.github.io/aisignoff/signoff/)
+[![AI generation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-generation.json)](https://www.industrial-mathematics.org/aisignoff/signoff/)
+[![Human review](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-human-review.json)](https://www.industrial-mathematics.org/aisignoff/signoff/)
+[![AI review](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-ai-review.json)](https://www.industrial-mathematics.org/aisignoff/signoff/)
 ![AI review findings](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-findings.json)
 
 **aisignoff records how each file, and each line, of a repository was made and checked:** how much an AI generated (G0–G3), how thoroughly a human reviewed it (H0–H3), and how thoroughly an AI reviewed it (A0–A3). `aisignoff lint` checks those declarations in CI.
@@ -37,19 +37,19 @@ aisignoff annotate results/ -g G2 -H H1 -a A1 \
 aisignoff lint
 ```
 
-Then add [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) to `.github/workflows/` and require its check on the default branch. To let pull requests declare their own lines, add `[history]` to `SIGNOFF.toml`: see the [quick start](https://industrial-math.github.io/aisignoff/getting-started/).
+Then add [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) to `.github/workflows/` and require its check on the default branch. To let pull requests declare their own lines, add `[history]` to `SIGNOFF.toml`: see the [quick start](https://www.industrial-mathematics.org/aisignoff/getting-started/).
 
 ## Documentation
 
-**[industrial-math.github.io/aisignoff](https://industrial-math.github.io/aisignoff/)**:
+**[www.industrial-mathematics.org/aisignoff](https://www.industrial-mathematics.org/aisignoff/)**:
 
-- [Levels and rules](https://industrial-math.github.io/aisignoff/levels/): what G, H and A mean and what each requires
-- [Declaring files](https://industrial-math.github.io/aisignoff/files/): `SIGNOFF.toml` annotations
-- [Declaring lines](https://industrial-math.github.io/aisignoff/history/): one owner per line, pull request descriptions, `[[commits]]` and attestations
-- [The blame cache](https://industrial-math.github.io/aisignoff/cache/): what keeps the line-by-line check fast on long histories
-- [CI and workflows](https://industrial-math.github.io/aisignoff/ci/): example workflows, merge methods, merge queues, pre-commit
-- [Reports](https://industrial-math.github.io/aisignoff/report/): the folder report ([aisignoff's own](https://industrial-math.github.io/aisignoff/signoff/)), `aisignoff diff` and badges
-- [Command reference](https://industrial-math.github.io/aisignoff/commands/), [`SIGNOFF.toml` reference](https://industrial-math.github.io/aisignoff/signoff-toml/), [changelog](https://industrial-math.github.io/aisignoff/changelog/)
+- [Levels and rules](https://www.industrial-mathematics.org/aisignoff/levels/): what G, H and A mean and what each requires
+- [Declaring files](https://www.industrial-mathematics.org/aisignoff/files/): `SIGNOFF.toml` annotations
+- [Declaring lines](https://www.industrial-mathematics.org/aisignoff/history/): one owner per line, pull request descriptions, `[[commits]]` and attestations
+- [The blame cache](https://www.industrial-mathematics.org/aisignoff/cache/): what keeps the line-by-line check fast on long histories
+- [CI and workflows](https://www.industrial-mathematics.org/aisignoff/ci/): example workflows, merge methods, merge queues, pre-commit
+- [Reports](https://www.industrial-mathematics.org/aisignoff/report/): the folder report ([aisignoff's own](https://www.industrial-mathematics.org/aisignoff/signoff/)), `aisignoff diff` and badges
+- [Command reference](https://www.industrial-mathematics.org/aisignoff/commands/), [`SIGNOFF.toml` reference](https://www.industrial-mathematics.org/aisignoff/signoff-toml/), [changelog](https://www.industrial-mathematics.org/aisignoff/changelog/)
 
 ## License
 
