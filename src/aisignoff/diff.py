@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .model import (AI, AIR, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN, GENERATION, HUM, HUMAN, Declaration,
                     axis_level, printable, unset, validate)
-from .history import BINARY_PROBE, GIT, comparable, git_env
+from .history import BINARY_PROBE, GIT, _subcommand, comparable, git_env
 from .project import FileResult, Project, line_count
 
 AXES = ((GEN, "Generation", GENERATION), (HUM, "Human review", HUMAN), (AIR, "AI review", AI),
@@ -29,7 +29,7 @@ class DiffError(Exception):
 def _git(root: Path, *args: str, check: bool = True) -> str:
     r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True)
     if r.returncode != 0 and check:
-        raise DiffError(f"git {args[0]} failed: {r.stderr.decode('utf-8', 'replace').strip()}")
+        raise DiffError(f"git {_subcommand(args)} failed: {r.stderr.decode('utf-8', 'replace').strip()}")
     return r.stdout.decode("utf-8", "surrogateescape") if r.returncode == 0 else ""
 
 

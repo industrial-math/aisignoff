@@ -155,7 +155,7 @@ For a repository that declares its changes in pull requests but not its files, `
 | Key | Value |
 |---|---|
 | `path` | the file, relative to the project root |
-| `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis (with `[history]`, see `parts` for its lines), or `null` |
+| `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis, or `null`. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts` for the levels of all lines |
 | `Findings` | the [findings level](levels.md#findings-f0-to-f3): `F0`–`F3`, or `F-` without an independent AI review |
 | `AI-Review-Findings` | only where a review gave one: its findings value as written (`none`, `minor`, …) |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | lists of names |
@@ -168,6 +168,8 @@ Each part has the six level and name keys above, `Findings` (and `AI-Review-Find
 With `--declare-from`, `report --json` also has `pull_request`: `applies` (`false` for a pull request into another branch than the default one, whose description declares nothing), the six level and name keys of what the description declares, `AI-Review-Findings` (its findings line as written, `null` without one), `source` and `errors` (what [`lint`](ci.md#checking-the-pull-request-description) would report about the description).
 
 **`report --tree --json`:** the root folder, with `name`, `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared`: `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0); the axis `Findings` counts `F0`–`F3` and `F-` instead.
+
+A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the file-level keys of `report --json`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]` `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
 
 **`diff --json`:**
 

@@ -6,7 +6,8 @@ but not files (no SIGNOFF.toml needed).
 Where the repository has a SIGNOFF.toml, its scale counts (version 3: the AI review scale before version 4,
 taken over to today's) and so do its [[commits]] corrections. A level that contradicts the definitions is
 counted as what it is: an AI review whose reviewer is only a self-check is A0, and an A2 or A3 by only a model
-that wrote the change is A1 (a new session of it). An axis with conflicting levels in one message is unknown."""
+that wrote the change is A1 (a new session of it), and one that names no reviewing model unknown. An axis with
+conflicting levels in one message, or a level that isn't one ("g3"), is unknown."""
 from __future__ import annotations
 
 import re
@@ -15,8 +16,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import _git, _prose_lines, _records, check_git, parse_message, pieces_from_values, short
-from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, _same_model, error_axes, mentions_self_check
+from .history import _git, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
+from .model import (AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, _model_words, _same_model, error_axes,
+                    mentions_self_check)
 
 FORMAT = "%H%x00%P%x00%s%x00%an <%ae>%x00%B%x00"
 UNKNOWN = "unknown"
@@ -66,7 +68,7 @@ def _level(piece, levels: dict) -> str:
     """A piece's level as counted: unknown where it is missing, left TODO or not a level."""
     if piece is None or piece.level in (None, TODO):
         return UNKNOWN
-    level = str(piece.level).upper()
+    level = str(piece.level)  # as lint reads it: "g3" is no level
     return level if level in levels else UNKNOWN
 
 
@@ -86,6 +88,8 @@ def _ai_as_defined(level: str, piece, assisted_by) -> str:
     """An AI review as the definitions count it: a reviewer that is only a self-check is no review (A0), and
     a different-model level by only a model that wrote the change is a new session of it (A1)."""
     reviewers = [n for n in (piece.names if piece is not None else ()) if n != TODO]
+    if level in ("A2", "A3") and not any(_model_words(n) for n in reviewers):
+        return UNKNOWN  # a review by a different model that names no model: lint rejects it, it counts for nothing
     if level in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         return "A0"
     if level in ("A2", "A3") and reviewers and all(_same_model(n, assisted_by) for n in reviewers):
@@ -104,7 +108,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     for sha, _parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, both = parse_message(body, author, f"commit {short(sha)}", config.version_3, landed=True)
+        pieces, both = parse_landed(body, author, f"commit {short(sha)}", config.version_3, landed=True)
         if sha in corrections:
             pieces = {**pieces, **corrections[sha]}
         g = _level(pieces.get(0), GENERATION)
@@ -157,7 +161,8 @@ def summary_markdown(changes: Changes) -> str:
         how.append(f"{changes.corrected} corrected by [[commits]] entries of SIGNOFF.toml.")
     if changes.lowered:
         how.append(f"{changes.lowered} with an AI review counted lower than declared, as the definitions count it "
-                   "(a self-check is A0, a new session of a model that wrote the change A1).")
+                   "(a self-check is A0, a new session of a model that wrote the change A1, and an A2 or A3 that names no "
+                   "reviewing model unknown).")
     if changes.conflicting:
         how.append(f"{changes.conflicting} with conflicting levels, counted as unknown on that axis.")
     lines.append(" ".join(how) + "\n")

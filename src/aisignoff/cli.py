@@ -2,11 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import dataclasses
 import json
 import math
 import os
+import shutil
 import sys
+import tempfile
 import traceback
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -40,6 +43,40 @@ class UsageError(Exception):
     pass
 
 
+def write_text(path: Path, text: str) -> None:
+    """Write TEXT as UTF-8, all or nothing: text that can't be encoded (a surrogate for a byte of a
+    command-line argument or file name that isn't UTF-8) leaves the file as it was, and so does a write
+    that fails half way (the new content goes to a temporary file that replaces the old one)."""
+    try:
+        data = text.encode("utf-8")
+    except UnicodeEncodeError as e:
+        bad = text[e.start:e.end].encode("utf-8", "surrogateescape")
+        raise UsageError(f"can't write {path.name}: the text isn't valid UTF-8 (the bytes {bad!r}, from a "
+                         "command-line argument or a file name in another encoding)") from None
+    target = path.resolve() if path.is_symlink() else path
+    if target.exists() and not os.access(target, os.W_OK):
+        raise PermissionError(13, "Permission denied", str(path))  # as writing it in place would fail
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        if target.exists():
+            shutil.copymode(target, tmp)
+        else:
+            os.chmod(tmp, 0o666 & ~_umask())
+        os.replace(tmp, target)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+def _umask() -> int:
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
 def _toml_str(s: str) -> str:
     # JSON string escapes are valid TOML basic-string escapes; DEL is the one control
     # character JSON leaves unescaped but TOML forbids.
@@ -60,6 +97,8 @@ def _values(args) -> dict:
             for item in items:
                 if not item.strip() or any(ord(c) < 32 or ord(c) == 127 for c in item):
                     raise UsageError(f"{key} values must be non-empty single-line text: {item!r}")
+                if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
+                    raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
     if values[HUM] == TODO and REVIEWED not in values:
         values[REVIEWED] = [TODO]  # so the person fills in the name next to the level
@@ -180,7 +219,7 @@ def cmd_init(args) -> int:
         ]
     if not args.no_agents_md:
         guide.check_pointer_files(root)  # before SIGNOFF.toml is written: init does all or nothing
-    target.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    write_text(target, "\n".join(lines) + "\n")
     print(f"Created {target}")
     if not args.no_agents_md:
         for message in guide.point_agents(root):
@@ -571,7 +610,7 @@ def cmd_report(args) -> int:
             target = Path(args.html)
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_text(visualize.render_html(html_tree, meta), encoding="utf-8")
+                write_text(target, visualize.render_html(html_tree, meta))
             except OSError as e:
                 raise UsageError(f"cannot write {target}: {e}")
             print(f"Wrote {args.html}", file=sys.stderr if args.tree else sys.stdout)
@@ -726,14 +765,14 @@ def _append_toml(root: Path, block: list[str]) -> Path:
     text = old if old is not None else f"version = {VERSION}\n"
     if not text.endswith("\n"):
         text += "\n"
-    target.write_text(text + "\n".join(block) + "\n", encoding="utf-8")
+    write_text(target, text + "\n".join(block) + "\n")
     try:
         load(root)  # make sure the result is still a valid SIGNOFF.toml
     except ConfigError as e:
         if old is None:
             target.unlink()
         else:
-            target.write_text(old, encoding="utf-8")
+            write_text(target, old)
         raise UsageError(f"{e}; {target.name} was left unchanged")
     return target
 
@@ -784,7 +823,7 @@ def _write_review(root: Path, target: Path, block: list[str]) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:",
                     "# a later review goes into a new file."]
-    target.write_text("\n".join(head + block) + "\n", encoding="utf-8")
+    write_text(target, "\n".join(head + block) + "\n")
     try:
         load(root)
     except ConfigError as e:
@@ -834,6 +873,9 @@ def cmd_attest(args) -> int:
         raise UsageError("give at least one review level to attest (-H or -a)")
     if any(v == TODO or (isinstance(v, list) and TODO in v) for v in values.values()):
         raise UsageError("an attestation records a check that was done: TODO isn't allowed")
+    if values.get(AIR) == "A0":
+        raise UsageError("A0 means no AI review, so there is nothing to attest: an attestation records a review "
+                         "that was done, and only raises the levels of the lines it covers")
     if values.get(AIR) in FINDINGS_REVIEWS and FINDINGS not in values:
         raise UsageError(f"an AI review of {values[AIR]} records what it found: give --findings ({NO_FINDINGS}, "
                          f"{', '.join(SEVERITIES)}); it sets the findings level of the attested lines")
@@ -947,6 +989,18 @@ def cmd_correct(args) -> int:
     for level, names in ((GEN, ASSISTED), (HUM, REVIEWED), (AIR, AI_REVIEWED)):
         if names in values and level not in values:
             raise UsageError(f"{names} without {level}")
+    # the commit's message, corrected by the entry, must be a valid declaration, as lint will check it
+    from .history import combine, parse_landed, pieces_from_values
+    from .model import validate
+    log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, strip=False) or "\0"
+    author, message = log.split("\0", 1)
+    body = message.split("\n", 1)[1] if "\n" in message else ""
+    pieces, _ = parse_landed(body, author, "the commit", project.config.version_3, landed=True)
+    pieces.update(pieces_from_values(values, "the correction", "commit"))
+    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy)
+              if not e.startswith("missing ")]
+    if errors:
+        raise UsageError(f"the declaration of {sha[:7]} with this correction would be invalid: {'; '.join(errors)}")
     block = ["", "[[commits]]", f'commit = "{sha}"'] + [f"{k} = {_toml_value(v)}" for k, v in values.items()]
     target = _append_toml(root, block)
     print(f"Corrected {sha[:7]} ({' '.join(values[k] for k in (GEN, HUM, AIR) if k in values)}) in "
@@ -1044,7 +1098,7 @@ def cmd_gc(args) -> int:
     if args.dry_run:
         return 0
     if text is not None:
-        project.config.path.write_text(text, encoding="utf-8")
+        write_text(project.config.path, text)
     for f in files:
         (project.root / f).unlink()
     print(f"Deleted {len(own)} entr{'y' if len(own) == 1 else 'ies'} of {FILENAME} and {len(files)} record file(s). "
@@ -1167,7 +1221,7 @@ def cmd_badge(args) -> int:
     if badge["message"] != "no files":
         # the flags: an open critical or major finding
         badge["color"] = "red" if counts["F3"] else "orange" if counts["F2"] else "2DA44E"
-    (out / FINDINGS_BADGE).write_text(json.dumps(badge, ensure_ascii=False), encoding="utf-8")
+    write_text(out / FINDINGS_BADGE, json.dumps(badge, ensure_ascii=False))
     written.append(str(out / FINDINGS_BADGE))
     print("Wrote " + ", ".join(written))
     return 0
@@ -1333,8 +1387,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     from .diff import DiffError
     from .history import HistoryError
+    # UTF-8 output whatever the locale (which is no input of a result), and a name in another encoding (the
+    # surrogates that stand for its bytes) written as an escape, so that --json stays valid UTF-8
+    for name in ("stdout", "stderr"):
+        if getattr(sys, name) is None:  # started with the descriptor closed: nowhere to write to
+            setattr(sys, name, open(os.devnull, "w", encoding="utf-8"))
+        with contextlib.suppress(AttributeError, ValueError, OSError):
+            getattr(sys, name).reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
-        return args.func(args)
+        code = args.func(args)
+        sys.stdout.flush()  # a write that fails at the end is the environment's (exit 2), not a silent exit 120
+        return code
     except (UsageError, ConfigError, ProjectError, HistoryError, DiffError, guide.GuideError) as e:
         print(f"aisignoff {args.command}: {e}", file=sys.stderr)
         return EXIT_USAGE
@@ -1347,10 +1410,19 @@ def main(argv: list[str] | None = None) -> int:
             pass
         return 0
     except OSError as e:
-        # a file that can't be read or written: the environment, not the declarations
+        # a file that can't be read or written: the environment, not the declarations. What can't be written
+        # to stdout is dropped, so that Python's own flush at the exit doesn't fail again (exit 120)
+        try:
+            sys.stdout.flush()
+        except (OSError, ValueError):
+            with contextlib.suppress(OSError, ValueError):
+                os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         where = f"{e.filename}: " if e.filename else ""
         print(f"aisignoff {args.command}: {where}{e.strerror or e}", file=sys.stderr)
         return EXIT_USAGE
+    except KeyboardInterrupt:
+        print(f"aisignoff {args.command}: interrupted", file=sys.stderr)
+        return 130  # as a shell reports a command stopped by SIGINT
     except Exception:
         # a bug in aisignoff: never exit 1, which says that the declarations failed the check
         traceback.print_exc()

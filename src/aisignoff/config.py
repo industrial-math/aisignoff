@@ -53,6 +53,7 @@ no longer covers any line).
 """
 from __future__ import annotations
 
+import os
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -200,6 +201,8 @@ def config_path(root: Path) -> Path:
 def read_toml(root: Path) -> dict | None:
     path = config_path(root)
     if not path.exists():
+        if path.is_symlink():
+            raise ConfigError(f"{path.name} is a symbolic link to {os.readlink(path)}, which doesn't exist")
         return None
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
@@ -225,13 +228,28 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     Those of its subfolders are evidence (the test project of an A3 review, a config), never read:
     one that looks like a record file is noted, since it counts for nothing there."""
     folder = root / config.review_dir if config.review_dir else None
-    if folder is None or not folder.is_dir():
+    if folder is None:
         return []
+    # the folder and its records are files of their own: through a symbolic link, a change outside the
+    # add-only folder could rewrite what it holds
+    for part in [folder, *folder.relative_to(root).parents][:-1]:
+        if (root / part if not part.is_absolute() else part).is_symlink():
+            raise ConfigError(f"the review folder {config.review_dir}/ is (inside) a symbolic link, "
+                              f"{(root / part).relative_to(root).as_posix()}: it must be a folder of the repository, "
+                              "so that a change outside it can't rewrite the reviews it keeps")
+    if not folder.is_dir():
+        return []
+    tracked = _not_ignored(root, folder)
     out = []
     for file in sorted(folder.rglob("*.toml")):
+        name = file.relative_to(root).as_posix()
+        if file.parent == folder and file.is_symlink():
+            raise ConfigError(f"{name} is a symbolic link: a record file must be a file of its own, so that a "
+                              "change outside the review folder can't rewrite the review it records")
         if not file.is_file():
             continue
-        name = file.relative_to(root).as_posix()
+        if tracked is not None and name not in tracked:
+            continue  # ignored by git: a file of this machine only, which no other run sees
         if file.parent != folder:
             try:
                 data = tomllib.loads(file.read_text(encoding="utf-8"))
@@ -251,6 +269,22 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     return out
 
 
+def _not_ignored(root: Path, folder: Path) -> set[str] | None:
+    """The files below FOLDER that git doesn't ignore, by their path from ROOT; None: no git repository here."""
+    import subprocess
+    try:
+        r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
+                            "--full-name", "--", str(folder.relative_to(root))], capture_output=True)
+    except OSError:
+        return None
+    if r.returncode != 0:
+        return None
+    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"], capture_output=True, text=True)
+    prefix = top.stdout.strip() if top.returncode == 0 else ""
+    names = r.stdout.decode("utf-8", "surrogateescape").split("\0")
+    return {n[len(prefix):] for n in names if n and n.startswith(prefix)}
+
+
 def parse_record_file(text: str, name: str) -> list[Attestation]:
     """A record file of the review folder: [[attestations]] tables, each an independent AI review
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
@@ -259,6 +293,9 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
         data = tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{name}: invalid TOML: {e}") from e
+    if "requires-aisignoff" in data:
+        raise ConfigError(f"{name}: requires-aisignoff goes at the top of {FILENAME}, not into a record file, which "
+                          "holds [[attestations]] tables only")
     if set(data) - {"attestations"}:
         raise ConfigError(f"{name}: unknown key(s) {', '.join(sorted(set(data) - {'attestations'}))} ({NEWER}, "
                           f"{__version__}): a record file in the review folder holds [[attestations]] tables only "
@@ -369,6 +406,9 @@ def parse(data: dict, path: Path) -> Config:
     if not isinstance(review_dir, str) or review_dir.startswith(("/", "../")) or any(c in review_dir for c in "*?") \
             or ".." in review_dir.split("/"):
         raise ConfigError(f"{name} [review]: 'dir' must be a folder inside the project (no glob), or \"\" for none")
+    if review_dir.strip() and not review_dir.removeprefix("./").strip("/").removeprefix(".").strip("/"):
+        raise ConfigError(f"{name} [review]: 'dir' = {review_dir!r} is the project root, which can't be the review "
+                          "folder: name a folder inside it, such as \"reviews\", or \"\" for none")
     review_dir = review_dir.removeprefix("./").strip("/")
     if "recheck" in review:
         # 1.0.0rc8 had a threshold from which a finding failed lint; findings are now recorded as the
