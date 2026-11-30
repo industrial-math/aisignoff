@@ -216,15 +216,29 @@ def cmd_pr_body(args) -> int:
     if not root.is_dir():
         raise UsageError(f"project root {root} is not a directory")
     try:
+        login = prbody.responsible_login(args.responsible) if args.responsible else None
         template, note = prbody.find(root, args.template, args.remote, args.offline)
     except prbody.PrBodyError as e:
         raise UsageError(str(e))
     if template is None:
         print(f"aisignoff pr-body: {note}; printed the declaration in \"Key: value\" lines instead", file=sys.stderr)
-        print(prbody.FALLBACK, end="")
+        text = prbody.FALLBACK
     else:
         print(f"aisignoff pr-body: {note}", file=sys.stderr)
-        print(template.text, end="" if template.text.endswith("\n") else "\n")
+        text = template.text if template.text.endswith("\n") else template.text + "\n"
+    bot = args.bot or login is not None
+    if not bot and not args.offline:
+        account, bot = prbody.gh_account()
+        if bot:
+            print(f"aisignoff pr-body: gh is signed in as {account or 'a GitHub App'}, a bot account", file=sys.stderr)
+    if bot:
+        new = prbody.with_responsible(text, login)
+        if new != text and login is None:
+            print(f"aisignoff pr-body: a pull request opened by a bot names the human who reviews it: replace "
+                  f"\"{prbody.RESPONSIBLE_PLACEHOLDER}\" on the \"Responsible person\" line with their login "
+                  "(or pass --responsible LOGIN)", file=sys.stderr)
+        text = new
+    print(text, end="")
     return 0
 
 
@@ -1309,6 +1323,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--remote", metavar="NAME", help="the git remote that names the owner (default: origin, else the "
                    "first remote)")
     p.add_argument("--offline", action="store_true", help="don't ask GitHub for the owner's default template")
+    p.add_argument("--responsible", metavar="LOGIN", help="the pull request is opened by a bot account: add the line "
+                   "\"Responsible person: @LOGIN\" naming the human who reviews it")
+    p.add_argument("--bot", action="store_true", help="the pull request is opened by a bot account: add the "
+                   "\"Responsible person\" line with a placeholder to fill in (without --bot or --responsible, it is "
+                   "added when gh is signed in as a bot or a GitHub App)")
     p.set_defaults(func=cmd_pr_body)
 
     args = parser.parse_args(argv)

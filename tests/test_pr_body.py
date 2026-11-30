@@ -8,6 +8,12 @@ from aisignoff import prbody
 from aisignoff.cli import main
 
 
+@pytest.fixture(autouse=True)
+def human_account(monkeypatch):
+    """gh signed in as a person, whatever the machine running the tests has (a workflow's token is a bot)."""
+    monkeypatch.setattr(prbody, "gh_account", lambda host="github.com": ("someone", False))
+
+
 def git_repo(path, remote="https://github.com/acme/widgets.git"):
     subprocess.run(["git", "init", "-q", str(path)], check=True)
     if remote:
@@ -191,3 +197,81 @@ def test_fallback_declaration_parses_as_a_declaration():
     pieces = parse_trailers(filled, "test")
     assert [(p.level, p.names, p.problems) for p in pieces.values()] == [
         ("G3", ("Claude Opus 5.5 (Anthropic)",), ()), ("TODO", ("TODO",), ()), ("A0", (), ())]
+
+
+ORG_TEMPLATE = """## What does this PR change?
+
+## AI declaration
+
+<!-- Tick what applies.
+     Opened by a bot or app account? Add a line "Responsible person: @login" below this comment. -->
+
+Generation (tick exactly one):
+- [ ] **G3** AI-autonomous
+"""
+
+
+def test_responsible_line_goes_below_the_comment_that_asks_for_it():
+    out = prbody.with_responsible(ORG_TEMPLATE, "alice")
+    assert ("below this comment. -->\n\nResponsible person: @alice\n\nGeneration (tick exactly one):" in out)
+    assert prbody.with_responsible(out, "bob") == out  # one already
+
+
+def test_responsible_line_at_the_end_and_as_a_placeholder():
+    out = prbody.with_responsible(prbody.FALLBACK, None)
+    assert out == prbody.FALLBACK + "\nResponsible person: @<human login>\n"
+    from aisignoff.pullrequest import responsible_person, reviewer
+    assert responsible_person(out) is None  # the placeholder is no login: the check fails until it's replaced
+    assert reviewer(out, "app[bot]")[1]
+    filled = out.replace("<human login>", "alice")
+    assert reviewer(filled, "app[bot]") == ("alice", [], [])
+
+
+def test_a_line_in_a_comment_or_code_block_doesnt_count():
+    text = "<!-- Responsible person: @x -->\n```\nResponsible person: @y\n```\n"
+    assert "\nResponsible person: @alice\n" in prbody.with_responsible(text, "alice")
+
+
+@pytest.mark.parametrize("value,login", [("alice", "alice"), ("@Alice-B", "Alice-B")])
+def test_responsible_login(value, login):
+    assert prbody.responsible_login(value) == login
+
+
+@pytest.mark.parametrize("value", ["renovate[bot]", "two words", "-x", ""])
+def test_responsible_login_refused(value):
+    with pytest.raises(prbody.PrBodyError):
+        prbody.responsible_login(value)
+
+
+def test_cli_responsible_option(tmp_path, capsys):
+    git_repo(tmp_path)
+    (tmp_path / "pull_request_template.md").write_text(ORG_TEMPLATE, encoding="utf-8")
+    assert main(["--root", str(tmp_path), "pr-body", "--responsible", "@alice"]) == 0
+    assert "\nResponsible person: @alice\n" in capsys.readouterr().out
+    assert main(["--root", str(tmp_path), "pr-body", "--responsible", "dependabot[bot]"]) == 2
+
+
+def test_cli_bot_option_adds_a_placeholder_also_to_the_fallback(tmp_path, capsys):
+    git_repo(tmp_path)
+    assert main(["--root", str(tmp_path), "pr-body", "--offline", "--bot"]) == 0
+    out, err = capsys.readouterr()
+    assert out.endswith("Assisted-by: TODO\n\nResponsible person: @<human login>\n")
+    assert "replace \"<human login>\"" in err
+
+
+@pytest.mark.parametrize("account", [("my-agent[bot]", True), (None, True)])
+def test_cli_detects_a_bot_account(tmp_path, capsys, monkeypatch, account):
+    git_repo(tmp_path)
+    (tmp_path / "pull_request_template.md").write_text(ORG_TEMPLATE, encoding="utf-8")
+    monkeypatch.setattr(prbody, "gh_account", lambda host="github.com": account)
+    assert main(["--root", str(tmp_path), "pr-body"]) == 0
+    out, err = capsys.readouterr()
+    assert "Responsible person: @<human login>" in out
+    assert "a bot account" in err
+
+
+def test_cli_person_account_gets_no_line(tmp_path, capsys):
+    git_repo(tmp_path)
+    (tmp_path / "pull_request_template.md").write_text(ORG_TEMPLATE, encoding="utf-8")
+    assert main(["--root", str(tmp_path), "pr-body"]) == 0
+    assert capsys.readouterr().out == ORG_TEMPLATE

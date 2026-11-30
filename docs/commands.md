@@ -181,6 +181,7 @@ Prints a one-page brief for an AI agent, so that it doesn't have to read the doc
 aisignoff pr-body                    # the template GitHub would use for a pull request from here
 aisignoff pr-body --template bugfix  # one of a PULL_REQUEST_TEMPLATE folder
 aisignoff pr-body --offline          # only the repository's own template
+aisignoff pr-body --responsible alice  # opened by a bot: alice reviews it
 aisignoff pr-body > description.md && gh pr create --body-file description.md
 ```
 
@@ -192,5 +193,11 @@ It looks where GitHub does, in GitHub's order:
 2. Only when the repository has none: its owner's default, in the same places of the owner's `.github` repository (for the Industrial Mathematics Group, [`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/industrial-mathematics-group/.github/blob/main/.github/PULL_REQUEST_TEMPLATE.md)). The owner comes from the URL of the git remote `origin` (`--remote NAME` for another; without `origin`, the first remote), so a fork reads its own owner's. It asks GitHub's API with `gh` where that is installed and signed in, so a private `.github` repository and GitHub Enterprise work, and otherwise directly, with `GH_TOKEN` or `GITHUB_TOKEN` if set.
 
 When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner, it prints a short description with the declaration as "Key: value" lines (`AI-Generation: TODO`, `Human-Review: TODO`, `Reviewed-by: TODO`, `AI-Review: A0`, `Assisted-by: TODO`) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
+
+A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub App's token such as a workflow's `GITHUB_TOKEN`) must name the human who reviews it on a line `Responsible person: @login` (see [`--author`](#options-for-pull-requests-and-branches)). `pr-body` adds that line, below the template's comment that asks for it, else at the end, and in the fallback too, unless the text has one already:
+
+- `--responsible LOGIN` names the person (with or without `@`; a bot account is refused).
+- `--bot` adds the line with the placeholder `@<human login>`, which is no login, so the check fails until it is replaced.
+- Without either, it asks `gh` who it is signed in as (not with `--offline`), and adds the placeholder line for a bot or a GitHub App.
 
 The [developer's guide](#guide) tells an agent to start its pull request description from this command.
