@@ -1,0 +1,9 @@
+INFO  os.cpu_count() = 32
+FAIL  all CPUs: 10 runs of lint gave 10 different outputs (contract 2.4)
+        1x exit 0: warning order cc26bad c931f16 03c9d6b 4afe93c 2355dd7 a4dc927 55a5c4e 5a32939 adc454d 51ccced 82f296b 768acc5 063cb86 6ca75a3 20826ee 2d6d021
+        1x exit 0: warning order 03c9d6b c931f16 2355dd7 cc26bad 4afe93c 5a32939 55a5c4e a4dc927 51ccced 2d6d021 82f296b adc454d 063cb86 6ca75a3 20826ee 768acc5
+        1x exit 0: warning order 4afe93c c931f16 03c9d6b cc26bad a4dc927 5a32939 2355dd7 55a5c4e adc454d 51ccced 20826ee 82f296b 063cb86 6ca75a3 2d6d021 768acc5
+FAIL  taskset -c 0 (one CPU): 10 runs of lint gave 10 different outputs (contract 2.4)
+        1x exit 0: warning order c931f16 03c9d6b 2355dd7 cc26bad 4afe93c a4dc927 55a5c4e adc454d 51ccced 2d6d021 5a32939 6ca75a3 82f296b 063cb86 20826ee 768acc5
+        1x exit 0: warning order c931f16 03c9d6b 2355dd7 cc26bad 4afe93c 55a5c4e adc454d 51ccced 5a32939 2d6d021 6ca75a3 82f296b a4dc927 063cb86 20826ee 768acc5
+        1x exit 0: warning order c931f16 03c9d6b 4afe93c cc26bad 5a32939 a4dc927 51ccced 2355dd7 55a5c4e adc454d 2d6d021 768acc5 82f296b 063cb86 20826ee 6ca75a3

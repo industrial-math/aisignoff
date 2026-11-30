@@ -1,0 +1,4 @@
+[BAD] a git-ignored reviews/local.toml: expected it isn't an input (contract 2.1), a.py AI-Review=A0; observed AI-Review=A3 Findings=F3
+[BAD] reviews -> notes/ (symlinked folder; edits to notes/ never touch reviews/): expected not read as the review folder (or refused); observed a.py AI-Review=A3 Findings=F3
+[INFO] [review] dir = ".": exit 2: aisignoff lint: SIGNOFF.toml: unknown key(s) annotations, history, review, version (a typo, or a key of a newer aisignoff than this one, 0.25.2): a record file in the review folder holds [[attestation
+[INFO] [review] dir = "./" (normalised to "", i.e. no review folder): a.py AI-Review=A0 Findings=F-

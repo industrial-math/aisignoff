@@ -1,0 +1,32 @@
+[OK ] path='*.py' (* stays in the root folder): expected ['!neg.py', 'a.py', 'x1.py', 'x[1].py']; observed ['!neg.py', 'a.py', 'x1.py', 'x[1].py']
+[OK ] path='**/*.py' (**/ also matches no folder): expected ['!neg.py', 'a.py', 'src/b.py', 'src/deep/c.py', 'src/deepc.py', 'x1.py', 'x[1].py']; observed ['!neg.py', 'a.py', 'src/b.py', 'src/deep/c.py', 'src/deepc.py', 'x1.py', 'x[1].py']
+[OK ] path='src/**': expected ['src/.env', 'src/b.py', 'src/deep/c.py', 'src/deepc.py']; observed ['src/.env', 'src/b.py', 'src/deep/c.py', 'src/deepc.py']
+[OK ] path='src/*': expected ['src/.env', 'src/b.py', 'src/deepc.py']; observed ['src/.env', 'src/b.py', 'src/deepc.py']
+[OK ] path='src/**/c.py': expected ['src/deep/c.py']; observed ['src/deep/c.py']
+[OK ] path='src/deep**' (** inside a name crosses folders, as REUSE): expected ['src/deep/c.py', 'src/deepc.py']; observed ['src/deep/c.py', 'src/deepc.py']
+[OK ] path='x?.py': expected ['x1.py']; observed ['x1.py']
+[OK ] path='x[1].py' (no character classes documented: [ ] literal): expected ['x[1].py']; observed ['x[1].py']
+[OK ] path='x[0-9].py' (character class not documented: literal, so nothing): expected []; observed []
+[OK ] path='star\\*.txt': expected ['star*.txt']; observed ['star*.txt']
+[OK ] path='q\\?.txt': expected ['q?.txt']; observed ['q?.txt']
+[OK ] path='back\\\\slash.txt': expected ['back\\slash.txt']; observed ['back\\slash.txt']
+[OK ] path='src/' (trailing slash: a folder pattern is not documented; matches no file): expected []; observed []
+[OK ] path='./a.py' (leading ./ (not documented)): expected ['a.py']; observed ['a.py']
+[OK ] path='/a.py' (leading / (not documented): paths are relative): expected []; observed []
+[OK ] path='!neg.py' (no negation: ! literal): expected ['!neg.py']; observed ['!neg.py']
+[OK ] path='A.PY' (case-sensitive): expected ['A.PY']; observed ['A.PY']
+[OK ] path='a.py': expected ['a.py']; observed ['a.py']
+[OK ] path='*' (dotfiles are matched by *): expected ['!neg.py', '.hidden', 'A.PY', 'My File.txt', 'a.py', 'back\\slash.txt', 'q?.txt', 'star*.txt', 'x1.py', 'x[1].py']; observed ['!neg.py', '.hidden', 'A.PY', 'My File.txt', 'a.py', 'back\\slash.txt', 'q?.txt', 'star*.txt', 'x1.py', 'x[1].py']
+[OK ] path='My File.txt': expected ['My File.txt']; observed ['My File.txt']
+[OK ] path='ünï/*.md': expected ['ünï/κ.md']; observed ['ünï/κ.md']
+[OK ] path='\\a.py' (backslash before an ordinary char (doc lists only \* \? \\)): expected ['a.py']; observed ['a.py']
+[OK ] path='**': expected ['!neg.py', '.hidden', 'A.PY', 'My File.txt', 'a.py', 'back\\slash.txt', 'q?.txt', 'src/.env', 'src/b.py', 'src/deep/c.py', 'src/deepc.py', 'star*.txt', 'x1.py', 'x[1].py', 'ünï/κ.md']; observed ['!neg.py', '.hidden', 'A.PY', 'My File.txt', 'a.py', 'back\\slash.txt', 'q?.txt', 'src/.env', 'src/b.py', 'src/deep/c.py', 'src/deepc.py', 'star*.txt', 'x1.py', 'x[1].py', 'ünï/κ.md']
+[OK ] path='nothing/**' (matches no file): expected []; observed []
+[OK ] last-match-wins: expected {'src/b.py': 'SIGNOFF.toml [2]', 'src/deep/c.py': 'SIGNOFF.toml [3]', 'a.py': 'SIGNOFF.toml [3]', '.hidden': 'SIGNOFF.toml [1]'}; observed {'src/b.py': 'SIGNOFF.toml [2]', 'src/deep/c.py': 'SIGNOFF.toml [3]', 'a.py': 'SIGNOFF.toml [3]', '.hidden': 'SIGNOFF.toml [1]'}
+[OK ] annotation-matching-nothing: expected lint 0 (warning) and lint --strict 1; observed 0 / 1: ['✗ SIGNOFF.toml annotation [2] matches no file', '']
+[OK ] exclude-globs: expected ['!neg.py', '.hidden', 'A.PY', 'a.py', 'x1.py', 'x[1].py', 'ünï/κ.md']; observed ['!neg.py', '.hidden', 'A.PY', 'a.py', 'x1.py', 'x[1].py', 'ünï/κ.md']
+[INFO] annotate 'nothing/*.py' (glob matching nothing: accepted silently?): exit 0, wrote 'path = "nothing/*.py"'; output: Added an annotation for nothing/*.py to /tmp/aisignoff-review/config/glob/annotate/SIGNOFF.toml
+[INFO] annotate 'src' (folder becomes folder/**): exit 0, wrote 'path = "src/**"'; output: Added an annotation for src/** to /tmp/aisignoff-review/config/glob/annotate/SIGNOFF.toml
+[INFO] annotate 'star*.txt' (existing file with * matched exactly): exit 0, wrote 'path = "star\\\\*.txt"'; output: Added an annotation for star\*.txt to /tmp/aisignoff-review/config/glob/annotate/SIGNOFF.toml
+[INFO] annotate 'x[1].py' (existing file with brackets): exit 0, wrote 'path = "x[1].py"'; output: Added an annotation for x[1].py to /tmp/aisignoff-review/config/glob/annotate/SIGNOFF.toml
+[OK ] annotate glob from subfolder: expected path = "src/*.py"; observed exit 0 'path = "src/*.py"'

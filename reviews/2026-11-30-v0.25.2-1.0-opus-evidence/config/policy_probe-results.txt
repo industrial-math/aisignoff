@@ -1,0 +1,21 @@
+[OK ] * H1: H0 is below: expected exit 1; observed exit 1: ✗ G0 requires at least H1 by policy (declared H0): 1 file(s)
+[OK ] * H1: H1 meets: expected exit 0; observed exit 0: All files are declared. ✓
+[OK ] * H1: H3 meets (cumulative): expected exit 0; observed exit 0: All files are declared. ✓
+[OK ] G3 H2+A1: H2 A0 is below on ai: expected exit 1; observed exit 1: ✗ G3 requires at least A1 by policy (declared A0): 1 file(s)
+[OK ] G3 H2+A1: H3 A3 meets (cumulative): expected exit 0; observed exit 0: All files are declared. ✓
+[OK ] G3 inherits nothing it overrides: H1 is below its H2: expected exit 1; observed exit 1: ✗ G3 requires at least H2 by policy (declared H1): 1 file(s)
+[OK ] G2 takes * key by key: H0 below: expected exit 1; observed exit 1: ✗ G2 requires at least H1 by policy (declared H0): 1 file(s)
+[OK ] generation TODO: * still applies (H0 below): expected exit 1; observed exit 1: ✗ AI-Generation is still TODO (to be filled in by a person): 1 file(s)
+[OK ] a G-specific minimum lower than * overrides it (documented: key by key): expected exit 0; observed exit 0: All files are declared. ✓
+[OK ] G1 = {} is allowed and takes *: expected exit 1; observed exit 1: ✗ G1 requires at least H2 by policy (declared H1): 1 file(s)
+[OK ] invalid policy level (human = A1): expected exit 2; observed exit 2: aisignoff lint: SIGNOFF.toml [policy].*.human must be one of H0, H1, H2, H3
+[OK ] policy value not a table: expected exit 2; observed exit 2: aisignoff lint: SIGNOFF.toml [policy].* must be a table like { human = "H1", ai = "A2" }
+[OK ] policy level lowercase h1: expected exit 2; observed exit 2: aisignoff lint: SIGNOFF.toml [policy].*.human must be one of H0, H1, H2, H3
+[OK ] ai minimum A2 with A1 below: expected exit 1; observed exit 1: ✗ G0 requires at least A2 by policy (declared A1): 1 file(s)
+[OK ] version 3: G0 ai A2 is today's A1, annotation A2 is today's A1: expected exit 0; observed exit 0: All files are declared. ✓
+[OK ] history: commit message G2 H0 below * H1: expected exit 1; observed exit 1: ✗ G2 requires at least H1 by policy (declared H0): 1 file(s)
+[OK ] history: commit message G2 H1 meets * H1: expected exit 0; observed exit 0: All files are declared. ✓
+[OK ] attestation H1 lifts a G2 H0 line to meet * H1: expected lint 1 then 0; observed 1 then 0: []
+[OK ] [[commits]] entry G3 H1 A0 below G3 policy: expected 1; observed 1: ['✗ SIGNOFF.toml [[commits]] entry 1 (92a6984000b0b486cbd4fc3f3cacbf1a971d2fe4): G3 requires at least H2 by policy (declared H1)']
+[OK ] PR lowers * to H1 and declares H1 : expected 1 (base policy H2 applies); observed 1: ['✗ the pull request description: G0 requires at least H2 by policy (declared H1)', '✗ the change alters [policy] in SIGNOFF.toml, which only the branch it goes into sets: commit it there directly, or let the check pass it with --allow-policy-change']
+[OK ] PR lowers * to H1 and declares H1 --allow-policy-change: expected 1 (base policy H2 applies); observed 1: ['✗ the pull request description: G0 requires at least H2 by policy (declared H1)', '✗ line 2: G0 requires at least H2 by policy (declared H1): 1 file(s)']
