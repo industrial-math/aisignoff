@@ -190,4 +190,4 @@ def test_fallback_declaration_parses_as_a_declaration():
         "Assisted-by: TODO", "Assisted-by: Claude Opus 5.5 (Anthropic)")
     pieces = parse_trailers(filled, "test")
     assert [(p.level, p.names, p.problems) for p in pieces.values()] == [
-        ("G3", ("Claude Opus 5.5 (Anthropic)",), ()), ("TODO", (), ()), ("A0", (), ())]
+        ("G3", ("Claude Opus 5.5 (Anthropic)",), ()), ("TODO", ("TODO",), ()), ("A0", (), ())]
