@@ -6,7 +6,7 @@
 pipx install aisignoff        # or: uv tool install aisignoff, or: pip install aisignoff
 ```
 
-aisignoff needs Python 3.11 or newer and git, and has no other dependencies. For the development version: `pipx install "git+https://github.com/industrial-mathematics-group/aisignoff"`.
+aisignoff needs Python 3.11 or newer and git, and has no other dependencies. For the development version: `pipx install "git+https://github.com/industrial-math/aisignoff"`.
 
 ## 1. Declare the files
 
@@ -41,7 +41,7 @@ Add a workflow that runs `aisignoff lint` on every push and pull request, and re
 ```bash
 mkdir -p .github/workflows
 curl -sSfL -o .github/workflows/signoff.yml \
-  https://raw.githubusercontent.com/industrial-mathematics-group/aisignoff/main/examples/workflows/signoff-lint.yml
+  https://raw.githubusercontent.com/industrial-math/aisignoff/main/examples/workflows/signoff-lint.yml
 ```
 
 The workflow file needs a declaration like any other file; the default for `**` usually covers it. More on this in [CI and workflows](ci.md).

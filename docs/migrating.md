@@ -24,7 +24,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 0.17 removes `aisignoff freeze` and `SIGNOFF.snapshot.json`. Every line is worked out from the whole history again, and a [cache](cache.md) in `.git/aisignoff` keeps that fast. A [[commits]] entry or an attestation now counts for every line it is about, however old. `lint` fails while a `SIGNOFF.snapshot.json` is there, because its levels and archived entries would otherwise be lost without notice.
 
-1. **Move what the snapshot says into `SIGNOFF.toml`** with [`unfreeze.py`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/unfreeze.py), with 0.17 installed, at the repository root on a branch of the default branch: `python unfreeze.py` (`--dry-run` shows the change only). It puts the entries of the snapshot's archive back into `SIGNOFF.toml`, adds a `[[commits]]` entry for each commit whose lines the snapshot gave other levels than the history does, lists the lines that still differ, and deletes the snapshot. Look over the result, then commit both in one pull request that also raises the version your workflows pin to 0.17. An older aisignoff fails this pull request without the snapshot (it reports landed commits with the old template as errors), so a check that runs the workflow of the default branch, such as one on `pull_request_target`, fails until a maintainer lands it.
+1. **Move what the snapshot says into `SIGNOFF.toml`** with [`unfreeze.py`](https://github.com/industrial-math/aisignoff/blob/main/examples/unfreeze.py), with 0.17 installed, at the repository root on a branch of the default branch: `python unfreeze.py` (`--dry-run` shows the change only). It puts the entries of the snapshot's archive back into `SIGNOFF.toml`, adds a `[[commits]]` entry for each commit whose lines the snapshot gave other levels than the history does, lists the lines that still differ, and deletes the snapshot. Look over the result, then commit both in one pull request that also raises the version your workflows pin to 0.17. An older aisignoff fails this pull request without the snapshot (it reports landed commits with the old template as errors), so a check that runs the workflow of the default branch, such as one on `pull_request_target`, fails until a maintainer lands it.
 2. **Settle what `lint` reports.** Entries that came back from the archive are checked again: one for a commit inside a pull request counts only for `AI-Generation`, so delete it if it says nothing else. Commits that look like pull requests and declare nothing are a warning again; declare them with `[[commits]]` entries, or accept every commit up to one with `[history] require-trailers-since`.
 3. **Keep the cache in CI** with the `actions/cache` step in [The blame cache](cache.md#in-ci), so that `lint` stays fast on a long history.
 
@@ -60,7 +60,7 @@ Nothing to do for most repositories. What can change a result:
 
 From 1.0.0rc7 on, a declaration comes only from `SIGNOFF.toml` and from git (commit messages, pull request descriptions, blame). The content of a file is never read for one, so **inline tags** (`# AI-Generation: G2` in a header comment) no longer declare anything, and `annotate --inline` is gone. A file that only its tags declared becomes undeclared, and one whose tags differed from its annotation falls back to the annotation.
 
-Before you raise the pinned version, move the tags into `SIGNOFF.toml` with [`inline-tags-to-toml.py`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/inline-tags-to-toml.py), run with the last release that reads them:
+Before you raise the pinned version, move the tags into `SIGNOFF.toml` with [`inline-tags-to-toml.py`](https://github.com/industrial-math/aisignoff/blob/main/examples/inline-tags-to-toml.py), run with the last release that reads them:
 
 ```bash
 uv run --with aisignoff==1.0.0rc6 python inline-tags-to-toml.py   # --dry-run shows the change only
@@ -89,7 +89,7 @@ Raising the version you pin changes nothing by itself. aisignoff reads `SIGNOFF.
 
 Change over in one pull request per repository, once your workflows pin 1.0.0rc6 or later (0.15.0 is later: see [Versions](compatibility.md#versions)):
 
-1. **Convert the file** with [`convert-to-version-4.py`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/convert-to-version-4.py): `python convert-to-version-4.py` at the repository root (`--dry-run` shows the change only). It rewrites the levels and `[policy]` with the table, sets `version = 4`, keeps comments and layout, and writes nothing if the result wouldn't be read as the same declarations. With `[history]`, commit messages can't be rewritten, and from version 4 on their trailers are read on the new scale: for each commit of the default branch whose AI review would read differently, it adds a `[[commits]]` entry with the level as it was meant. The ticked boxes of the old template need none: a landed commit's are read as they were meant.
+1. **Convert the file** with [`convert-to-version-4.py`](https://github.com/industrial-math/aisignoff/blob/main/examples/convert-to-version-4.py): `python convert-to-version-4.py` at the repository root (`--dry-run` shows the change only). It rewrites the levels and `[policy]` with the table, sets `version = 4`, keeps comments and layout, and writes nothing if the result wouldn't be read as the same declarations. With `[history]`, commit messages can't be rewritten, and from version 4 on their trailers are read on the new scale: for each commit of the default branch whose AI review would read differently, it adds a `[[commits]]` entry with the level as it was meant. The ticked boxes of the old template need none: a landed commit's are read as they were meant.
 2. **Change the AI review boxes of the pull request template** in the same pull request, to the wording in [Pull request descriptions](history.md#pull-request-descriptions). With version 4, a ticked A1 box that still says "checked its own work" is an error. Do the same for the issue form of the signoff request, if you use it.
 3. **Look at each A3:** it now says that the reviewer produced new evidence and left a record.
 
@@ -99,7 +99,7 @@ After the change, commits that land from branches opened before it are read on t
 
 ## From 0.11 or earlier, with `[history]`
 
-0.12 introduced [one owner per line](history.md#one-owner-per-line): a review declared by a commit inside a pull request, or by a pull request merged into another one, no longer counts. Some lines of existing code can report other levels after the upgrade. To keep what 0.11 reported, write what 0.11 says with [`freeze-from-0.11.py`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/freeze-from-0.11.py), then turn it into `[[commits]]` entries with [`unfreeze.py`](#to-017-no-snapshots) and the current aisignoff:
+0.12 introduced [one owner per line](history.md#one-owner-per-line): a review declared by a commit inside a pull request, or by a pull request merged into another one, no longer counts. Some lines of existing code can report other levels after the upgrade. To keep what 0.11 reported, write what 0.11 says with [`freeze-from-0.11.py`](https://github.com/industrial-math/aisignoff/blob/main/examples/freeze-from-0.11.py), then turn it into `[[commits]]` entries with [`unfreeze.py`](#to-017-no-snapshots) and the current aisignoff:
 
 ```bash
 git switch -c keep-0.11 origin/main
@@ -122,6 +122,6 @@ uvx aisignoff==1.0.0rc1 migrate
 git add -A SIGNOFF.toml AIDECL.toml         # both sides of the rename, if there was one
 ```
 
-It renames `AIDECL.toml` to `SIGNOFF.toml` and converts versions 1 and 2, keeping comments and layout for version 2. A repository with only inline tags on the version-2 scale needs `migrate --from 2`. What the old levels don't say, such as the human review of a V1 file, is marked `TODO`, which `lint` reports until a person fills it in. The [documentation of 1.0.0rc1](https://github.com/industrial-mathematics-group/aisignoff/blob/v1.0.0rc1/docs/migrating.md) has the full conversion tables.
+It renames `AIDECL.toml` to `SIGNOFF.toml` and converts versions 1 and 2, keeping comments and layout for version 2. A repository with only inline tags on the version-2 scale needs `migrate --from 2`. What the old levels don't say, such as the human review of a V1 file, is marked `TODO`, which `lint` reports until a person fills it in. The [documentation of 1.0.0rc1](https://github.com/industrial-math/aisignoff/blob/v1.0.0rc1/docs/migrating.md) has the full conversion tables.
 
 Projects renamed from aidecl also switch the badge URLs to `aisignoff-generation.json`, `aisignoff-human-review.json` and `aisignoff-ai-review.json`.

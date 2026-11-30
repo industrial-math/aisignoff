@@ -4,8 +4,8 @@ Two independent AI reviews (A2) of commit `815acaf`, each by a fresh Claude Opus
 
 ## Review of aidecl after the tier change (reviewer A)
 
-- **Repository:** industrial-mathematics-group/aidecl, `main` at `815acaf` ("Updated AI verification tiers")
-- **Compared against:** org `CONTRIBUTING.md` (AI-assisted contributions), org PR template, org workflows `ai-declaration.yml` / `aidecl.yml` / `workflow-templates/aidecl.yml` (all on `main` of `industrial-mathematics-group/.github`), and the project instructions' AIDECL summary
+- **Repository:** industrial-math/aidecl, `main` at `815acaf` ("Updated AI verification tiers")
+- **Compared against:** org `CONTRIBUTING.md` (AI-assisted contributions), org PR template, org workflows `ai-declaration.yml` / `aidecl.yml` / `workflow-templates/aidecl.yml` (all on `main` of `industrial-math/.github`), and the project instructions' AIDECL summary
 - **Reviewer:** Claude Opus 5.5 (Anthropic), a session without the conversation that generated the change
 - **Date:** 2026-11-04
 

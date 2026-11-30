@@ -98,7 +98,7 @@ ok   exit 2 (expected 2)  diff of a commit that doesn't exist
 ok   exit 2 (expected 2)  --root names a file
         aisignoff lint: project root a.txt is not a directory
 DIFF exit 3 (expected 2) TRACEBACK  guide --agents-md with an AGENTS.md that isn't UTF-8
-        aisignoff guide: internal error in aisignoff 0.22.0, a bug: please report it with the traceback above at https://github.com/industrial-mathematics-group/aisignoff/issues
+        aisignoff guide: internal error in aisignoff 0.22.0, a bug: please report it with the traceback above at https://github.com/industrial-math/aisignoff/issues
 ok   exit 2 (expected 2)  guide --skills into a path below a file
         aisignoff guide: skills/x/aisignoff-dev: Not a directory
 ok   exit 2 (expected 2)  attest -a when the review folder is a file
@@ -128,5 +128,5 @@ ok   exit 2 (expected 2)  HEAD's commit object is corrupt: diff HEAD
 === X6: init next to an AGENTS.md that isn't UTF-8
 
 DIFF exit 3 (expected 2) TRACEBACK  init (expected 2, and no SIGNOFF.toml left behind half-done)
-        aisignoff init: internal error in aisignoff 0.22.0, a bug: please report it with the traceback above at https://github.com/industrial-mathematics-group/aisignoff/issues
+        aisignoff init: internal error in aisignoff 0.22.0, a bug: please report it with the traceback above at https://github.com/industrial-math/aisignoff/issues
         SIGNOFF.toml was written: True

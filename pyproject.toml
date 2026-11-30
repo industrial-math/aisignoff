@@ -31,10 +31,10 @@ dev = ["pytest"]
 aisignoff = "aisignoff.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/industrial-mathematics-group/aisignoff"
-Documentation = "https://industrial-mathematics-group.github.io/aisignoff/"
-Issues = "https://github.com/industrial-mathematics-group/aisignoff/issues"
-Changelog = "https://industrial-mathematics-group.github.io/aisignoff/changelog/"
+Homepage = "https://github.com/industrial-math/aisignoff"
+Documentation = "https://www.industrial-mathematics.org/aisignoff/"
+Issues = "https://github.com/industrial-math/aisignoff/issues"
+Changelog = "https://www.industrial-mathematics.org/aisignoff/changelog/"
 
 [tool.setuptools.packages.find]
 where = ["src"]

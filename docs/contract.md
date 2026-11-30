@@ -43,7 +43,7 @@ aisignoff works out every line from the whole history on each run. A fix of how 
 
 ### 4.1 Levels and names
 
-The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](levels.md) as of 1.0.0, which in turn follow the [AI policy](https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group. A change of that policy that changes what a level means needs aisignoff 2.0 and a new `SIGNOFF.toml` version; one that only rewords it doesn't.
+The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](levels.md) as of 1.0.0, which in turn follow the [AI policy](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group. A change of that policy that changes what a level means needs aisignoff 2.0 and a new `SIGNOFF.toml` version; one that only rewords it doesn't.
 
 | What | Stable values |
 |---|---|

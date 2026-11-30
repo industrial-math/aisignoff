@@ -200,7 +200,7 @@ class Project:
                 f"{SNAPSHOT} is no longer read: aisignoff 0.17 works out every line from the whole history "
                 "(with a cache in .git/aisignoff for speed). Its levels and archived entries count no more, so "
                 "move what they declare into SIGNOFF.toml and delete the file; see "
-                "https://industrial-mathematics-group.github.io/aisignoff/migrating/")
+                "https://www.industrial-mathematics.org/aisignoff/migrating/")
         return history
 
     def unused_annotations(self, files: list[str]) -> list[int]:
