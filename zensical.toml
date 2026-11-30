@@ -6,9 +6,9 @@
 [project]
 site_name = "aisignoff"
 site_description = "Sign off on AI use per file: declare and check AI generation, human review and AI review."
-site_url = "https://industrial-mathematics-group.github.io/aisignoff/"
-repo_url = "https://github.com/industrial-mathematics-group/aisignoff"
-repo_name = "industrial-mathematics-group/aisignoff"
+site_url = "https://industrial-math.github.io/aisignoff/"
+repo_url = "https://github.com/industrial-math/aisignoff"
+repo_name = "industrial-math/aisignoff"
 edit_uri = "edit/main/docs/"
 copyright = "MIT License · Industrial Mathematics Group"
 exclude_docs = """

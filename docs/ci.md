@@ -100,19 +100,19 @@ Commits on a release or maintenance branch aren't on the default branch, so they
 
 ## Example workflows
 
-Ready-to-copy files are in [`examples/`](https://github.com/industrial-mathematics-group/aisignoff/tree/main/examples); each explains itself in its header.
+Ready-to-copy files are in [`examples/`](https://github.com/industrial-math/aisignoff/tree/main/examples); each explains itself in its header.
 
 | File | What it does |
 |---|---|
-| [`signoff-lint.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the description check, commented out |
-| [`signoff-badges.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
-| [`signoff-pr-diff.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
-| [`signoff-pr-files.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |
-| [`signoff-release.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-release.yml) | attaches the summary, `report --json` and the folder report to each GitHub release |
-| [`signoff-pages.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-pages.yml) | publishes the folder report to GitHub Pages (only for repositories without another Pages site) |
-| [`signoff-request.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-request.yml) with the issue form [`ISSUE_TEMPLATE/signoff-request.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/ISSUE_TEMPLATE/signoff-request.yml) | turns an issue into a pull request that changes `SIGNOFF.toml` ([below](#signoff-requests-from-issues)) |
-| [`signoff-assistant.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-assistant.yml) | the `@signoff` assistant: Claude turns a request in plain words into the form's answers, or asks for what is missing, and hands them to `signoff-request.yml` ([below](#the-signoff-assistant)) |
-| [`pre-commit-config.yaml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/pre-commit-config.yaml) | runs `aisignoff lint` before each commit |
+| [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the description check, commented out |
+| [`signoff-badges.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
+| [`signoff-pr-diff.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
+| [`signoff-pr-files.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |
+| [`signoff-release.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-release.yml) | attaches the summary, `report --json` and the folder report to each GitHub release |
+| [`signoff-pages.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pages.yml) | publishes the folder report to GitHub Pages (only for repositories without another Pages site) |
+| [`signoff-request.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-request.yml) with the issue form [`ISSUE_TEMPLATE/signoff-request.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/ISSUE_TEMPLATE/signoff-request.yml) | turns an issue into a pull request that changes `SIGNOFF.toml` ([below](#signoff-requests-from-issues)) |
+| [`signoff-assistant.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-assistant.yml) | the `@signoff` assistant: Claude turns a request in plain words into the form's answers, or asks for what is missing, and hands them to `signoff-request.yml` ([below](#the-signoff-assistant)) |
+| [`pre-commit-config.yaml`](https://github.com/industrial-math/aisignoff/blob/main/examples/pre-commit-config.yaml) | runs `aisignoff lint` before each commit |
 
 Pick **one** of `signoff-lint.yml` and `signoff-badges.yml`; the others add to either. The pull request workflows only read the repository and never fail on their own, so they also work for pull requests from forks. To adapt them:
 
@@ -121,13 +121,13 @@ Pick **one** of `signoff-lint.yml` and `signoff-badges.yml`; the others add to e
 - **Badge weight:** `WEIGHT: lines` in `signoff-badges.yml` weights each file by its lines.
 
 !!! tip "Industrial Mathematics Group"
-    Repositories of the group use the organisation's ready-made **File-signoff**, **PR-signoff** and **Signoff-Badges** workflows (*Actions → New workflow*, section "By Industrial Mathematics Group") instead of the first two; setup is in the organisation's [SETUP.md](https://github.com/industrial-mathematics-group/.github/blob/main/SETUP.md). The other examples work next to them.
+    Repositories of the group use the organisation's ready-made **File-signoff**, **PR-signoff** and **Signoff-Badges** workflows (*Actions → New workflow*, section "By Industrial Mathematics Group") instead of the first two; setup is in the organisation's [SETUP.md](https://github.com/industrial-math/.github/blob/main/SETUP.md). The other examples work next to them.
 
 ## Signoff requests from issues
 
 For people who'd rather not edit TOML or use git, an issue form and a workflow turn plain answers into a pull request, without AI:
 
-1. Copy [`examples/ISSUE_TEMPLATE/signoff-request.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/ISSUE_TEMPLATE/signoff-request.yml) to `.github/ISSUE_TEMPLATE/` and [`examples/workflows/signoff-request.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-request.yml) to `.github/workflows/`.
+1. Copy [`examples/ISSUE_TEMPLATE/signoff-request.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/ISSUE_TEMPLATE/signoff-request.yml) to `.github/ISSUE_TEMPLATE/` and [`examples/workflows/signoff-request.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-request.yml) to `.github/workflows/`.
 2. Allow it to open pull requests: *Settings → Actions → General → Workflow permissions* → **Allow GitHub Actions to create and approve pull requests** (or let it act as [your own app](#your-own-bot-account)).
 3. Set `DISPATCH_WORKFLOWS` in the workflow to the file name of your lint workflow (`signoff-lint.yml` by default). It needs `workflow_dispatch:` among its triggers, which the examples have.
 
@@ -159,7 +159,7 @@ The workflow then gets a token with [`actions/create-github-app-token`](https://
 
 ### The @signoff assistant
 
-For requests in plain words, the optional [`signoff-assistant.yml`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/workflows/signoff-assistant.yml) lets people write `@signoff` in a new issue or a comment:
+For requests in plain words, the optional [`signoff-assistant.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-assistant.yml) lets people write `@signoff` in a new issue or a comment:
 
 > @signoff I wrote results/convergence/ with Claude Opus 5.5, which also checked its work. I reran the study and read the important parts.
 
@@ -187,7 +187,7 @@ Because an AI turned the requester's words into the answers, the pull request ti
 
 ```yaml
 repos:
-  - repo: https://github.com/industrial-mathematics-group/aisignoff
+  - repo: https://github.com/industrial-math/aisignoff
     rev: v0.25.2   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint

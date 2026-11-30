@@ -102,4 +102,4 @@ aisignoff lint --declare-from description.md --base origin/main  # with [history
 
 `lint` fails on a `TODO` until the person fills it in. That is the human signoff, not your error.
 
-Full rules: https://industrial-mathematics-group.github.io/aisignoff/levels/
+Full rules: https://industrial-math.github.io/aisignoff/levels/

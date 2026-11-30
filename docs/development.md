@@ -1,7 +1,7 @@
 # Development
 
 ```bash
-git clone https://github.com/industrial-mathematics-group/aisignoff
+git clone https://github.com/industrial-math/aisignoff
 cd aisignoff
 pip install -e . pytest
 pytest
@@ -10,7 +10,7 @@ aisignoff lint      # the tool declares its own files, too (see SIGNOFF.toml)
 
 With [uv](https://docs.astral.sh/uv/), `uv run pytest` installs the package and pytest (the `dev` dependency group) into `.venv` first.
 
-Contributions follow the [contributing guidelines](https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md) of the Industrial Mathematics Group, including the AI declaration in each pull request. Update `SIGNOFF.toml` in the same pull request when a change alters how a file was created or reviewed.
+Contributions follow the [contributing guidelines](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md) of the Industrial Mathematics Group, including the AI declaration in each pull request. Update `SIGNOFF.toml` in the same pull request when a change alters how a file was created or reviewed.
 
 ## Documentation
 

@@ -30,7 +30,7 @@ exit code: 1
 
 0 of 1 files have a valid declaration.
 0 of 1 lines have a valid declaration (line by line, from git history).
-See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
 
    a.txt: G3 None A0 [] 
 
@@ -46,7 +46,7 @@ exit code: 1
 
 0 of 1 files have a valid declaration.
 0 of 1 lines have a valid declaration (line by line, from git history).
-See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
 
    a.txt: None None None [] 
 
@@ -58,7 +58,7 @@ exit code: 1
 
 0 of 1 files have a valid declaration.
 0 of 1 lines have a valid declaration (line by line, from git history).
-See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
 
    a.txt: g3 H1 A0 ['Dev'] 
 
@@ -82,7 +82,7 @@ exit code: 1
 
 0 of 1 files have a valid declaration.
 0 of 1 lines have a valid declaration (line by line, from git history).
-See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
 
    a.txt: None None None [] 
 
@@ -106,7 +106,7 @@ exit code: 1
 
 0 of 1 files have a valid declaration.
 0 of 1 lines have a valid declaration (line by line, from git history).
-See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
 
    a.txt: None None None [] 
 
@@ -124,7 +124,7 @@ exit code: 1
 
 1 of 1 files have a valid declaration.
 1 of 1 lines have a valid declaration (line by line, from git history).
-See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
 
    a.txt: G3 H1 A1 ['Dev'] 
 

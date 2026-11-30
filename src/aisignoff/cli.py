@@ -19,7 +19,7 @@ from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FIN
                     counted_short, findings_value, printable, valid_findings, validate)
 from .project import Project, ProjectError, weighted_parts
 
-SPEC_URL = ("https://github.com/industrial-mathematics-group/.github/blob/main/.github/"
+SPEC_URL = ("https://github.com/industrial-math/.github/blob/main/.github/"
             "CONTRIBUTING.md#ai-assisted-contributions")
 AXIS_INFO = (  # key, short, title, levels, badge file, colour
     (GEN, "G", "Generation", GENERATION, "aisignoff-generation.json", "4063D8"),
@@ -33,7 +33,7 @@ FINDINGS_BADGE = "aisignoff-findings.json"
 # that can't be read or written), 3 an internal error (a bug in aisignoff)
 EXIT_PROBLEMS, EXIT_USAGE, EXIT_INTERNAL = 1, 2, 3
 DEFAULT_SKILLS = ".claude/skills"  # guide --skills without a folder: in the repository
-ISSUES_URL = "https://github.com/industrial-mathematics-group/aisignoff/issues"
+ISSUES_URL = "https://github.com/industrial-math/aisignoff/issues"
 
 
 class UsageError(Exception):

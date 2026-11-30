@@ -1,7 +1,7 @@
 # Independent review of the aisignoff v0.19.1 codebase
 
 - **Reviewer** — GPT Sol (OpenAI), new session without the generating conversation.
-- **Reviewed** — industrial-mathematics-group/aisignoff on 2026-11-21. Whole-codebase snapshot at `d7bbede3c4e199988413320ad66230a0032ca066` (then `main`, tagged `v0.19.1`). The first parent and comparison release v0.19.0 is `10740ce003b4ac494b398a9d816bfac3a64d8acd`. [Reviewed revision](https://github.com/industrial-mathematics-group/aisignoff/tree/d7bbede3c4e199988413320ad66230a0032ca066)
+- **Reviewed** — industrial-math/aisignoff on 2026-11-21. Whole-codebase snapshot at `d7bbede3c4e199988413320ad66230a0032ca066` (then `main`, tagged `v0.19.1`). The first parent and comparison release v0.19.0 is `10740ce003b4ac494b398a9d816bfac3a64d8acd`. [Reviewed revision](https://github.com/industrial-math/aisignoff/tree/d7bbede3c4e199988413320ad66230a0032ca066)
 - **Level** — A2 for whole files whose declarations identify tier-2 Claude Opus or human authorship, and A1 for whole files with any tier-1 Claude Fable contributions. GPT Sol is a different tier-2 model. All four reproduced findings are in the A1 scope.
 - **Highest finding in the reviewed snapshot** — critical.
 

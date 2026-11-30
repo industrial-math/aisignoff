@@ -13,7 +13,7 @@ What changed in each release. Changes that can break a workflow are marked **Bre
 
 ## 0.25.0
 
-The fixes of the independent review of 0.24.0 ([reviews/2026-11-27-v0.24.0-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-27-v0.24.0-codex.md)) and the two counts left from the review of 0.23.0.
+The fixes of the independent review of 0.24.0 ([reviews/2026-11-27-v0.24.0-codex.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-27-v0.24.0-codex.md)) and the two counts left from the review of 0.23.0.
 
 - Fixed: `badge --commits` read every commit message on today's scale, as written. In a repository with `version = 3` an `AI-Review: A1` trailer, the self-check of the scale before version 4, counted as an independent review, where the file badges count A0. Now the repository's scale and its `[[commits]]` entries count, an AI review whose reviewer is only a self-check counts as A0 and an A2 or A3 by only a model that wrote the change as A1, as the definitions say, and the job summary says how the levels were counted.
 - Fixed: `badge --commits` counted the last of two conflicting levels in one message (`Human-Review: H0` and `H3` as H3), which `lint` rejects. That axis counts as `unknown` now, with a warning; the generation badge has an `unknown` share for it.
@@ -30,7 +30,7 @@ Badges of the merged changes, for the organisation's *Signoff-Badges* workflow, 
 
 ## 0.23.0
 
-The fixes of the independent review of 0.22.0 ([reviews/2026-11-25-v0.22.0-fable.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-25-v0.22.0-fable.md)).
+The fixes of the independent review of 0.22.0 ([reviews/2026-11-25-v0.22.0-fable.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-25-v0.22.0-fable.md)).
 
 - Fixed: `diff.interHunkContext` in the git configuration, or `GIT_DIFF_OPTS` in the environment, joined or widened the hunks that aisignoff reads as a change's lines, so lines next to an edit took the change's levels before the merge. Both are kept out now. Levels change only before the merge, and only where one of them was set.
 - Fixed: a file that git converts (`working-tree-encoding`, a filter such as Git LFS) and that a change edits, adds or renames was one unit before the merge and lines after it. It is read from `HEAD`'s blob when the work tree is as committed, as in a pull request's CI run.
@@ -51,7 +51,7 @@ The decisions D2 and D6 of the [1.0 contract](contract.md#decisions): keys, and 
 
 ## 0.21.0
 
-The fixes of the [1.0 feasibility report](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reports/2026-11-25-1.0-feasibility.md): exit codes, the machine's git setup, and files that git converts.
+The fixes of the [1.0 feasibility report](https://github.com/industrial-math/aisignoff/blob/main/reports/2026-11-25-1.0-feasibility.md): exit codes, the machine's git setup, and files that git converts.
 
 - **Breaking:** aisignoff needs git 2.34 or later, and stops with exit code `2` on an older one. Before, git 2.23 to 2.30 ran without an error but read the order of record files and renames as empty, and the cache was off.
 - **Breaking:** a `default-branch`, `ignore-revs-file` or `require-trailers-since` in `[history]` that names nothing (no such branch, file or commit of the default branch) is a configuration error, exit code `2`, for every command. Before, `lint` failed with `1` and `report` and `badge` went on with wrong data.
@@ -67,7 +67,7 @@ The fixes of the [1.0 feasibility report](https://github.com/industrial-mathemat
 
 ## 0.20.1
 
-The fix of the major finding of the independent review of 0.20.0 ([reviews/2026-11-22-v0.20.0-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-22-v0.20.0-codex.md)): binary content near the probe boundaries.
+The fix of the major finding of the independent review of 0.20.0 ([reviews/2026-11-22-v0.20.0-codex.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-22-v0.20.0-codex.md)): binary content near the probe boundaries.
 
 - Fixed: a file with a NUL byte between git's 8,000-byte probe and aisignoff's 16 KiB one is binary to aisignoff, so one unit, but git shows a text patch of it. When a change replaced such a file with text, the lines git saw as unchanged kept the levels of the commit that added the binary file, and `diff` counted only the lines git changed. Which side of a change is binary now follows aisignoff's rule on both sides, whatever git's patch shows (also for a binary file that `.gitattributes` gives a text diff); a binary side is one unit, and every line of a text side is removed or added.
 - Fixed: the old side of a change was checked for binary content in its first 16,384 characters, not bytes. A text file with a NUL byte past the first 16 KiB, after multi-byte characters, counted as binary there, so a one-line edit of a `-diff` file made all its lines the change's. The check now reads bytes, as for the new side.
@@ -80,14 +80,14 @@ Syntax colours in the folder report's line view.
 
 ## 0.19.4
 
-The fix of the independent review of 0.19.3 ([reviews/2026-11-21-history-0193-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-21-history-0193-codex.md)): text files whose patch git leaves out.
+The fix of the independent review of 0.19.3 ([reviews/2026-11-21-history-0193-codex.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-history-0193-codex.md)): text files whose patch git leaves out.
 
 - Fixed: a text file marked `-diff` or `binary` in `.gitattributes`, or given a diff driver with `binary = true`, counted as rewritten as a whole when one line of it changed (since 0.19.3; before, its changed lines could be the wrong ones). Its unchanged lines took the change's levels, and `diff` counted every line as removed and added. aisignoff now tells binary content from text by the content, as everywhere else, and reads the changed lines of such a text file from a text diff. A binary file replaced with text still counts as all new.
 - Fixed: a `textconv` diff driver could move the changed lines. The changed lines are read from the file's own content.
 
 ## 0.19.3
 
-The fixes of the independent reviews of 0.19.2 ([reviews/2026-11-21-pull57-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-21-pull57-codex.md)) and of `history.py` ([reviews/2026-11-21-history-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-21-history-codex.md)): a binary file replaced with text, and the cache.
+The fixes of the independent reviews of 0.19.2 ([reviews/2026-11-21-pull57-codex.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-pull57-codex.md)) and of `history.py` ([reviews/2026-11-21-history-codex.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-history-codex.md)): a binary file replaced with text, and the cache.
 
 - Fixed: when a change replaced a binary file with text, only the first line counted as the change's: the other lines took the levels of the commit that added the binary file. Every line of the text is now the change's, and `diff` counts all of them as added (and all the lines of a text file that a binary file replaces as removed).
 - Fixed: the cache kept a stale commit for a binary or empty file or a symlink whose name starts with a newline. 0.19.2 dropped that first byte of the changed names.
@@ -95,7 +95,7 @@ The fixes of the independent reviews of 0.19.2 ([reviews/2026-11-21-pull57-codex
 
 ## 0.19.2
 
-The fixes of the independent review of the 0.19.1 codebase ([reviews/2026-11-21-full-codebase-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-21-full-codebase-codex.md)): `gc` with quoted table headers, the cache and non-ASCII file names, symlinks, and empty files in `diff`.
+The fixes of the independent review of the 0.19.1 codebase ([reviews/2026-11-21-full-codebase-codex.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-full-codebase-codex.md)): `gc` with quoted table headers, the cache and non-ASCII file names, symlinks, and empty files in `diff`.
 
 - Fixed: `gc` could delete the wrong entry of `SIGNOFF.toml`. It didn't count an `[[attestations]]` or `[[commits]]` header with a quoted key, such as `[[ "attestations" ]]`, as an entry, so it deleted the table after it, and its check compared only the levels, so a live review that said the same as the dead one went instead (a reviewed file could drop from H3 to H1). `gc` now reads every header as TOML does, refuses entries it can't tell apart by line (an inline array) and leaves the file as it is, and checks the path, blob and commit of every entry it keeps before it writes.
 - Fixed: with the cache, an edit of a binary or empty file or a symlink with a non-ASCII name kept the levels of the commit before it. The changed names are read as they are, not as git quotes them. A commit that only renamed such a file is also recognised now, so the file keeps the levels of the commit that last changed its content.
@@ -112,7 +112,7 @@ The fixes of the independent review of 0.19.0: the order of reviews after a reve
 
 ## 0.19.0
 
-The fixes of the independent review of 0.18.0 ([reviews/2026-11-21-v0.18.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-21-v0.18.md)): the order of reviews, the protection of the review folder and the checks of the records. See [Upgrading](migrating.md#to-019-the-order-of-reviews).
+The fixes of the independent review of 0.18.0 ([reviews/2026-11-21-v0.18.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-v0.18.md)): the order of reviews, the protection of the review folder and the checks of the records. See [Upgrading](migrating.md#to-019-the-order-of-reviews).
 
 - **Breaking:** AI reviews count in the order they were recorded, wherever they are: by the commit of the default branch that added the record file, or that added the entry to `SIGNOFF.toml`. Before, every entry of `SIGNOFF.toml` counted before every record file, so a re-review recorded with `attest --signoff` (the signoff request and `@signoff` workflows) could never clear a finding of the review folder. Levels of existing lines can change where both files review the same lines.
 - **Breaking:** a review of a commit (`attest --commit`) no longer counts as the newest review. It saw the file as it was when it was recorded, so a review of the whole file recorded later counts after it. Before, an earlier commit review replaced the findings of a later whole-file review as soon as any other line of the file changed, so a critical finding could disappear.
@@ -140,7 +140,7 @@ Who writes what: `SIGNOFF.toml` is the file a person signs off, and the review f
 
 Every line is worked out from the whole history again, and a cache makes that fast: `aisignoff freeze` and its snapshot are gone. See [Upgrading](migrating.md#to-017-no-snapshots).
 
-- **Breaking:** `aisignoff freeze` and `SIGNOFF.snapshot.json` are removed. A snapshot kept the finished levels of every line, not the commit each line came from, so a review recorded after it missed the lines it was about: an attestation of a commit didn't reach them, and a whole-file review recorded before the freeze was applied again on top of it, which could replace newer findings (a major finding could show as F0 after a freeze). `lint` fails while a `SIGNOFF.snapshot.json` is there; [`unfreeze.py`](https://github.com/industrial-mathematics-group/aisignoff/blob/main/examples/unfreeze.py) moves what it says into `SIGNOFF.toml` as `[[commits]]` entries and deletes it.
+- **Breaking:** `aisignoff freeze` and `SIGNOFF.snapshot.json` are removed. A snapshot kept the finished levels of every line, not the commit each line came from, so a review recorded after it missed the lines it was about: an attestation of a commit didn't reach them, and a whole-file review recorded before the freeze was applied again on top of it, which could replace newer findings (a major finding could show as F0 after a freeze). `lint` fails while a `SIGNOFF.snapshot.json` is there; [`unfreeze.py`](https://github.com/industrial-math/aisignoff/blob/main/examples/unfreeze.py) moves what it says into `SIGNOFF.toml` as `[[commits]]` entries and deletes it.
 - New **blame cache** in `.git/aisignoff`: what `git blame` found at a commit of the default branch, so that the next run only blames the commits since. It holds facts about the history only, never levels, and gives the same results as a run without it; `AISIGNOFF_NO_CACHE=1` turns it off. On Django's history (1.1M lines), `lint` takes 7 s instead of 8 minutes, and 17 s after 300 new commits. Keep it in CI with `actions/cache`: see [The blame cache](cache.md).
 - A `[[commits]]` entry for an old commit counts as soon as it lands; no `freeze --reset` is needed any more.
 - A commit of the default branch whose message has the ticked boxes of the pull request template before version 4 is read as it was meant (its A1 box, the self-check, is A0) instead of failing. A pull request description with that template still fails.
