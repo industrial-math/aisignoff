@@ -70,6 +70,18 @@ gh pr create --title "..." --body-file description.md
 Keep the template's headings and questions as they are, tick only the boxes this guide gives you,
 and leave the human review boxes unticked. Without any template it prints the "Key: value" lines.
 
+**Opened by a bot account?** When the pull request is opened under a bot or GitHub App account
+(a login ending in `[bot]`, such as a workflow's `GITHUB_TOKEN`), the description must name the
+human who reviews it, on a line of its own outside comments and code blocks:
+
+```
+Responsible person: @<their GitHub login>
+```
+
+A bot can't take responsibility, so without that line the check fails. `aisignoff pr-body` adds the
+line when gh is signed in as a bot; give the person with `--responsible LOGIN`, or replace the
+placeholder it leaves. Under a person's account the author is the responsible human: add no line.
+
 On a pull request's branch, commit messages need no declaration: only an `AI-Generation:` line is
 read there, and only to raise the generation of the lines that commit wrote.
 

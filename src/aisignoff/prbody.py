@@ -46,6 +46,10 @@ Assisted-by: TODO
 """
 
 
+RESPONSIBLE_PLACEHOLDER = "<human login>"  # never a login, so the check fails until it is replaced
+_LOGIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]*$")
+
+
 class PrBodyError(Exception):
     """No template can be chosen: several are offered and none was named, or the named one doesn't exist."""
 
@@ -263,3 +267,54 @@ def find(root: Path, name: str | None = None, remote_name: str | None = None, of
     if t is None:
         return None, f"neither this repository nor {owner}/.github has a pull request template"
     return t, f"the default template of the owner, {t.source}"
+
+
+# ---------------------------------------------------------------- pull requests opened by bots
+def gh_account(host: str = "github.com") -> tuple[str | None, bool]:
+    """Who gh would open the pull request as: (login, is a bot). A GitHub App's installation token,
+    such as the GITHUB_TOKEN of a workflow, can't read /user and is a bot without a login of its
+    own here. (None, False): gh isn't installed, isn't signed in, or can't reach GitHub."""
+    from .pullrequest import is_bot
+    if not shutil.which("gh"):
+        return None, False
+    args = ["gh", "api", "user", "--jq", ".login"]
+    if host != "github.com":
+        args[2:2] = ["--hostname", host]
+    try:
+        r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2, text=True)
+    except (OSError, subprocess.TimeoutExpired):
+        return None, False
+    if r.returncode == 0 and r.stdout.strip():
+        login = r.stdout.strip()
+        return login, is_bot(login)
+    if "Resource not accessible by integration" in r.stderr + r.stdout:
+        return None, True
+    return None, False
+
+
+def responsible_login(value: str) -> str:
+    """A --responsible value: a human's GitHub login, with or without the @."""
+    from .pullrequest import is_bot
+    login = value.strip().lstrip("@")
+    if is_bot(login):
+        raise PrBodyError(f"the responsible person {login} is a bot account; name the human who reviews the change")
+    if not _LOGIN.match(login):
+        raise PrBodyError(f"{value!r} is not a GitHub login")
+    return login
+
+
+def with_responsible(text: str, login: str | None) -> str:
+    """TEXT with a line "Responsible person: @LOGIN" (a placeholder without LOGIN), which a pull
+    request opened by a bot needs: below the template's comment that asks for it, else at the end.
+    Unchanged when the text has one already."""
+    from .pullrequest import responsible_person
+    if responsible_person(text):
+        return text
+    line = f"Responsible person: @{login or RESPONSIBLE_PLACEHOLDER}"
+    for m in re.finditer(r"<!--.*?-->", text, re.S):
+        if "responsible person" in m.group(0).lower():
+            end = text.find("\n", m.end())
+            end = len(text) if end == -1 else end + 1
+            rest = text[end:].lstrip("\n")
+            return text[:end] + "\n" + line + "\n" + ("\n" + rest if rest else "")
+    return text.rstrip("\n") + "\n\n" + line + "\n"
