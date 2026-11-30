@@ -122,7 +122,10 @@ def local(top: Path, name: str | None) -> Template | None:
     if chosen is None:
         return None
     path, label = chosen
-    return Template((top / path).read_text(encoding="utf-8"), label)
+    try:
+        return Template((top / path).read_text(encoding="utf-8"), label)
+    except UnicodeDecodeError as e:
+        raise PrBodyError(f"{path} isn't UTF-8 text, as GitHub reads a pull request template: {e}") from e
 
 
 # ---------------------------------------------------------------- the owner's default

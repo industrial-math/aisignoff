@@ -8,7 +8,7 @@ from aisignoff import visualize
 from aisignoff.cli import main
 from aisignoff.config import ConfigError, load
 from aisignoff.history import format_runs, parse_trailers
-from aisignoff.project import Project
+from aisignoff.project import Project, ProjectError
 
 from test_aisignoff import write
 
@@ -225,10 +225,10 @@ def test_history_falls_back_outside_git_and_in_shallow_clones(tmp_path_factory, 
     commit(repo, "second")
     shallow = tmp_path / "shallow"
     subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow)], check=True)
-    project = Project(shallow)
-    assert project.results()[0].parts is None
-    assert "fetch-depth: 0" in project.history_problems[0]  # lint fails: the check would pass unnoticed
-    assert "shallow clone" in capsys.readouterr().err
+    # a shallow clone is no fallback: every command stops (0.26.0), so that no report or badge gives the
+    # file-level declarations in place of the lines
+    with pytest.raises(ProjectError, match="shallow clone .*fetch-depth: 0"):
+        Project(shallow).results()
 
 
 def test_config_validation(tmp_path):

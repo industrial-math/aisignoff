@@ -28,7 +28,7 @@ Reviewed-by = "Jane Doe"
 ```
 
 - **The last matching annotation wins.** Put the general default first and the exceptions after it.
-- **`path`** is one glob or a list, relative to the repository root. `*` stays within a folder, `**` crosses folders (`**/` also matches no folder), `?` is one character, and `\*`, `\?`, `\\` match those characters literally.
+- **`path`** is one glob or a list, relative to the repository root. `*` stays within a folder, `**` crosses folders (`**/` also matches no folder), `?` is one character, and a backslash makes the next character literal (`\*`, `\?`, `\\`). Every other character, `[`, `]` and `!` included, is literal, and so is a leading or trailing `/` (`src/` matches no file: write `src/**`); a leading `./` is left out. `lint` warns about an annotation that matches no file, and `lint --strict` fails on it.
 - **Names** (`Assisted-by`, `Reviewed-by`, `AI-Reviewed-by`) take a string or a list.
 - **`precedence`** decides between the annotation and git history, [below](#which-one-wins).
 

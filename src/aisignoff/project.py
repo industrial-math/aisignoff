@@ -167,6 +167,11 @@ class Project:
             return None
         from .history import History, HistoryError, pieces_from_values, unavailable_reason
         reason = unavailable_reason(self.root)
+        if reason and "shallow" in reason:
+            # the lines can't be worked out one by one: no command gives file-level data in their place (a CI
+            # checkout without fetch-depth: 0 would publish badges and reports of the wrong levels)
+            raise ProjectError(f"[history] is enabled, but this is a {reason}: the lines can't be worked out one by "
+                               "one without the whole history")
         if reason:
             if not quiet:
                 print(f"warning: [history] is enabled, but this is a {reason}; using the file-level declarations",
@@ -178,10 +183,6 @@ class Project:
                 # the check that lint exists for can't run: fail instead of passing unnoticed
                 self.history_problems = [f"[history] {required} is set, but this is a {reason}, "
                                          "so the commits can't be checked"]
-            elif "shallow" in reason:
-                # a CI checkout without fetch-depth: 0 would pass without the line-by-line check
-                self.history_problems = [f"[history] is enabled, but this is a {reason}, so lines can't be "
-                                         "checked one by one"]
             return None
         if isinstance(declared, Declaration):
             declared = pieces_from_values(declared.as_dict(), "declared for this change", "declared")

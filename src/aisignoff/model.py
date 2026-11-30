@@ -83,6 +83,12 @@ FINDINGS_LEVELS = {
 _FINDINGS_OF = {NO_FINDINGS: "F0", "trivial": "F0", "minor": "F1", "major": "F2", "critical": "F3"}
 
 
+def _shown(value: str) -> str:
+    """A value in a message, quoted; with Python's escapes where a character wouldn't show (a
+    non-breaking space after the colon looks like a valid level otherwise)."""
+    return f"'{value}'" if value.isprintable() and " " not in value.strip(" ") else repr(value)
+
+
 def findings_value(value: str) -> str:
     """A findings value as written, the way it is compared: "**None.**" is "none"."""
     return value.strip().strip("*_`").strip().rstrip(".!").strip().lower()
@@ -266,7 +272,7 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
         if v is None:
             errors.append(f"missing {key}")
         elif v not in LEVELS[key]:
-            errors.append(f"invalid {key} '{v}' (use {', '.join(LEVELS[key])})")
+            errors.append(f"invalid {key} {_shown(v)} (use {', '.join(LEVELS[key])})")
 
     # Checks below involve specific axes; a TODO axis is skipped (it is not in the level
     # sets), while the axes that are filled in are still checked.
@@ -285,6 +291,9 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
     if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         errors.append(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
                       "is no AI review (A0, the scale before version 4 called it A1)")
+    elif a in ("A2", "A3") and reviewers and not any(_model_words(n) for n in reviewers):
+        errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
+                      "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"")
     elif a in ("A2", "A3") and reviewers and all(_same_model(n, d.assisted_by) for n in reviewers):
         errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
                       "a new session of a model that wrote it is A1")
@@ -302,11 +311,13 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
     return errors
 
 
-_SELF_CHECK = re.compile(r"self[- ]?check|same session|generating session", re.I)
+# hyphens of every kind ("self‑check" with U+2011, "same-session"), a space or nothing between the words
+_DASH = r"[\s\-\u2010-\u2015\u2212]?"
+_SELF_CHECK = re.compile(rf"self{_DASH}check|same{_DASH}session|generating{_DASH}session", re.I)
 # "not the same session", "independent of the generating session", "without access to the ...": the
 # words that say a review was *not* a self-check
 _NEGATED = re.compile(r"\b(?:not|no|never|without|independent(?:ly)?\s+of|outside(?:\s+of)?|other\s+than|separate(?:ly)?\s+from|"
-                      r"different\s+from|apart\s+from|instead\s+of|isn't|wasn't|rather\s+than)\b"
+                      r"different\s+from|apart\s+from|instead\s+of|unlike|isn't|wasn't|rather\s+than)\b"
                       r"(?:\s+(?:the|a|an|any|that|of|to|from|access|its|their|in|with|by))*\s*$", re.I)
 
 
@@ -316,10 +327,11 @@ def mentions_self_check(text: str, pattern: re.Pattern = _SELF_CHECK) -> bool:
 
 
 _VERSION = re.compile(r"^v?\d[\w.]*$", re.I)
-# words that don't tell models apart: vendors, tools, modes ("Claude Code (Claude Opus 5.5), thinking")
+# words that don't tell models apart: vendors, providers, tools, modes ("Claude Code (Claude Opus 5.5), thinking")
 _FILLER = frozenset("""anthropic openai google deepmind meta microsoft github xai mistralai ai inc
     code cli app desktop web api via with using in on by and the model agent mode thinking extended reasoning
-    high medium low max effort preview latest""".split())
+    high medium low max effort preview latest
+    aws amazon bedrock azure vertex openrouter foundry cloud copilot""".split())
 # a family name alone doesn't name one model: "Claude" may be any of them
 _FAMILY = frozenset("claude gpt chatgpt gemini llama mistral grok deepseek qwen".split())
 
@@ -329,7 +341,13 @@ def _model_words(name: str) -> set[str]:
     the first comma, split at spaces, hyphens and slashes, without vendors, tools and version
     numbers. "claude-opus-5-5" and "anthropic/claude-opus-5.5" are "claude opus" as well."""
     name = name.split(",")[0].casefold()
-    return {w for w in re.findall(r"[^\W_]+(?:\.[^\W_]+)*", name) if not _VERSION.match(w) and w not in _FILLER}
+
+    def words(text: str) -> set[str]:
+        return {w for w in re.findall(r"[^\W_]+(?:\.[^\W_]+)*", text) if not _VERSION.match(w) and w not in _FILLER}
+    # what is in brackets is the vendor or the provider ("(Anthropic)", "(Amazon Bedrock)"), unless the
+    # words outside them don't name a model ("Claude Code (Claude Opus 5.5)": a tool, the model in brackets)
+    outside = words(re.sub(r"\([^()]*\)", " ", name))
+    return outside if outside - _FAMILY else words(name)
 
 
 def _same_model(reviewer: str, assisted: tuple[str, ...]) -> bool:

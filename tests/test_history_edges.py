@@ -276,8 +276,8 @@ def test_shallow_clone_fails_lint_when_trailers_are_required(repo, tmp_path_fact
     shallow = tmp_path_factory.mktemp("clone") / "shallow"
     subprocess.run(["git", "clone", "-q", "--depth", "1", f"file://{repo}", str(shallow)], check=True)
     capsys.readouterr()
-    assert main(["--root", str(shallow), "lint"]) == 1
-    assert "require-trailers-since is set, but this is a shallow clone" in capsys.readouterr().out
+    assert main(["--root", str(shallow), "lint"]) == 2  # couldn't run (0.26.0; it was 1, a failed check)
+    assert "this is a shallow clone" in capsys.readouterr().err
 
 
 # ------------------------------------------------------------------ smaller things

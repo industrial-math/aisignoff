@@ -188,7 +188,7 @@ def test_config_errors(tmp_path):
 def test_the_findings_line_of_a_review():
     from aisignoff.history import findings_line, parse_message
     from aisignoff.model import findings_problems
-    assert findings_line("Body\n\nAI-Review: A2\nAI-Review-Findings: Minor\n") == "Minor"
+    assert findings_line("Body\n\nAI-Review: A2\nAI-Review-Findings: Minor\n") == "minor"  # normalised, as the JSON shows it (0.26.0)
     assert findings_line("ai-review-findings:\n") == "" and findings_line("AI-Review: A2\n") is None
     assert findings_line("```\nAI-Review-Findings: major\n```\n<!-- AI-Review-Findings: major -->\n") is None
     assert findings_problems("A2", "none") == [] and findings_problems("A3", "minor") == []
