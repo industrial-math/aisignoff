@@ -1,0 +1,15 @@
+# How to cite this repository: https://citation-file-format.github.io
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+type: software
+title: "aisignoff"
+authors:
+  - family-names: "Jung"
+    given-names: "Pascal"
+    orcid: "https://orcid.org/0009-0000-1223-4611"
+version: "0.25.1"
+license: "MIT"
+repository-code: "https://github.com/industrial-mathematics-group/aisignoff"
+url: "https://www.industrial-mathematics.org/aisignoff/"
+doi: "10.5281/zenodo.24020702"
+abstract: "Tool to declare AI generation and signoff AI or human made verification"
