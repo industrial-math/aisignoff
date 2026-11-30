@@ -1,0 +1,65 @@
+[OK ] init on existing SIGNOFF.toml: expected exit 2, file unchanged; observed exit 2, unchanged=True: aisignoff init: /tmp/aisignoff-review/config/write/init-exists/SIGNOFF.toml already exists
+[OK ] init with only -g: expected exit 2, nothing written; observed exit 2, exists=False: aisignoff init: give --generation, --human and --ai together, or none of them
+[OK ] init TODO --history: expected Reviewed-by TODO and [history] enabled; observed exit 0, [{'path': '**', 'AI-Generation': 'TODO', 'Human-Review': 'TODO', 'AI-Review': 'TODO', 'Reviewed-by': ['TODO']}], {'enabled': True}
+[BAD] init with a non-UTF-8 --reviewed-by (Latin-1 bytes): expected exit 2 (usage error), no SIGNOFF.toml left behind; observed exit 3, SIGNOFF.toml size=0: aisignoff init: internal error in aisignoff 0.25.2, a bug: please report it with the traceback above at https://github.com/industrial-mathem
+[OK ] annotate --reviewed-by 'Jane "JD" Doe' round-trips: expected ['Jane "JD" Doe'], no new keys; observed exit 0, ['Jane "JD" Doe'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by 'C:\\path\\to\\x' round-trips: expected ['C:\\path\\to\\x'], no new keys; observed exit 0, ['C:\\path\\to\\x'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by "O'Brien" round-trips: expected ["O'Brien"], no new keys; observed exit 0, ["O'Brien"], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by 'Zoë 李 🙂' round-trips: expected ['Zoë 李 🙂'], no new keys; observed exit 0, ['Zoë 李 🙂'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by 'J", "K' round-trips: expected ['J", "K'], no new keys; observed exit 0, ['J", "K'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by 'x = 1 ] [policy]' round-trips: expected ['x = 1 ] [policy]'], no new keys; observed exit 0, ['x = 1 ] [policy]'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by 'a\u2028b' round-trips: expected ['a\u2028b'], no new keys; observed exit 0, ['a\u2028b'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by '\\u0041' round-trips: expected ['\\u0041'], no new keys; observed exit 0, ['\\u0041'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by "'''" round-trips: expected ["'''"], no new keys; observed exit 0, ["'''"], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by '"""' round-trips: expected ['"""'], no new keys; observed exit 0, ['"""'], keys ['annotations', 'history', 'version']
+[OK ] annotate --reviewed-by 'J\nAI-Review = "A3"' refused: expected exit 2, file unchanged; observed exit 2: aisignoff annotate: Reviewed-by values must be non-empty single-line text: 'J\nAI-Review = "A3"'
+[OK ] annotate --reviewed-by 'J\tK' refused: expected exit 2, file unchanged; observed exit 2: aisignoff annotate: Reviewed-by values must be non-empty single-line text: 'J\tK'
+[OK ] annotate --reviewed-by 'J\x7f' refused: expected exit 2, file unchanged; observed exit 2: aisignoff annotate: Reviewed-by values must be non-empty single-line text: 'J\x7f'
+[OK ] annotate --reviewed-by '   ' refused: expected exit 2, file unchanged; observed exit 2: aisignoff annotate: Reviewed-by values must be non-empty single-line text: '   '
+[OK ] annotate file 'q"uote.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'q"uote.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file 'back\\slash.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'back\\slash.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file 'new\nline.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'new\nline.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file 'sp ace.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'sp ace.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file 'ü.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'ü.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file 'tab\t.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'tab\t.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file 'br[ack]et.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'br[ack]et.py': 'SIGNOFF.toml [2]'}
+[OK ] annotate file '#hash.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'#hash.py': 'SIGNOFF.toml [2]', 'a.py': 'SIGNOFF.toml [1]'}
+[OK ] annotate file 'star*.py' is matched exactly: expected file -> [2], a.py -> [1]; observed exit 0, {'a.py': 'SIGNOFF.toml [1]', 'star*.py': 'SIGNOFF.toml [2]'}
+[BAD] annotate --reviewed-by with Latin-1 bytes (b'J\xfcrgen'): expected exit 2, SIGNOFF.toml unchanged; observed exit 3, SIGNOFF.toml 152 -> 0 bytes: aisignoff annotate: internal error in aisignoff 0.25.2, a bug: please report it with the traceback above at https://gith
+[BAD] annotate a file named b'bad\xff.py': expected exit 0 or 2, SIGNOFF.toml not truncated; observed exit 3, SIGNOFF.toml 152 -> 0 bytes: aisignoff annotate: internal error in aisignoff 0.25.2, a bug: please report it with the traceback above at https://gith
+[OK ] annotate below policy refused: expected exit 2, unchanged; observed exit 2: aisignoff annotate: incomplete declaration: G0 requires at least H3 by policy (declared H2)
+[OK ] annotate with inline annotations array: expected exit 2 and unchanged (or a valid append); observed exit 2, unchanged=True: aisignoff annotate: SIGNOFF.toml: invalid TOML: Cannot mutate immutable namespace ('annotations',) (at line 4, column 14); SIGNOFF.toml was 
+[OK ] annotate after a final comment without newline: expected exit 0, 2 annotations; observed exit 0, 2
+[OK ] annotate a path outside the project: expected exit 2; observed exit 2: aisignoff annotate: /etc/hostname is outside the project root /tmp/aisignoff-review/config/write/ann
+[OK ] annotate on a CRLF SIGNOFF.toml (layout not covered; informational): expected exit 0, valid TOML; observed exit 0, CRLF line ends after: 0 of 18
+[OK ] attest -H writes path/blob into SIGNOFF.toml: expected blob 5626abf0, name round-trips; observed exit 0, {'path': 'a.py', 'blob': '5626abf0f72e58d7a153368ba57db4c673c0e171', 'Human-Review': 'H3', 'Reviewed-by': ['Q "x" \\ ü']}
+[OK ] attest A1 without --findings refused: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: an AI review of A1 records what it found: give --findings (none, trivial, minor, major, critical); it sets the f
+[OK ] attest A0 refused for a record file: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: an attestation file in the review folder records an independent AI review: give -a A1, A2 or A3
+[OK ] attest -g refused: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: an attestation records a review (-H, -a): the generation of a line is declared by the commit that landed it, and
+[OK ] attest TODO refused: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: an attestation records a check that was done: TODO isn't allowed
+[OK ] attest invalid --findings: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: error: argument --findings: invalid choice: 'huge' (choose from 'none', 'trivial', 'minor', 'major', 'critical')
+[OK ] attest --findings with -H only: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: --findings belongs to an independent AI review: give it with -a A1, A2 or A3
+[OK ] attest --at a commit without the file: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: a.py does not exist at 7b6ef496a17436c11b561b4921db1b57b9cbe43e~0:nonexistent (for a file renamed since, write t
+[OK ] attest --at and --commit together: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: give --at (whole files, as of a commit) or --commit (the lines a commit landed), not both
+[OK ] attest --to and --signoff together: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: give --to (a record file of the review folder) or --signoff (SIGNOFF.toml), not both
+[OK ] attest --to in a subfolder refused: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: --to names a .toml file directly in the review folder (reviews/), such as reviews/pull12.toml (files in its subf
+[OK ] attest --to outside the folder refused: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: --to names a .toml file directly in the review folder (reviews/), such as reviews/pull12.toml (files in its subf
+[OK ] attest -H with --to refused: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: an attestation file in the review folder records an AI review: a person's review (-H) goes into SIGNOFF.toml, wi
+[OK ] attest a missing file: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: nope.py does not exist
+[OK ] attest SIGNOFF.toml itself: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: SIGNOFF.toml is not a file that needs a declaration (excluded or ignored?)
+[OK ] attest a self-check A1: expected exit 2, nothing written; observed exit 2, unchanged=True: aisignoff attest: incomplete declaration: A1 names only a self-check in AI-Reviewed-by: what the generating session checks itself 
+[OK ] attest --to an existing file refused: expected exit 2, file unchanged; observed exit 2: aisignoff attest: reviews/r.toml exists: the review folder keeps every review as it was recorded, so write a new file
+[OK ] attest A2 into a record file: expected exit 0, valid record; observed exit 0, {'path': 'a.py', 'blob': '5626abf0f72e58d7a153368ba57db4c673c0e171', 'AI-Review': 'A2', 'AI-Reviewed-by': ['GPT "Sol" (OpenAI), https://x.y/r'], 'AI-Review-Findings': 'minor'}
+[OK ] attest --commit of a commit outside the default branch: expected refused (doc: 'a commit of the default branch'), or lint fails on it; observed attest exit 0 (Attested the lines of 3a834f8 in all its files at H3 in SIGNOFF.toml); lint exit 1 (See https://github.com/industrial-mathematics-group/.github/blob/main/.github/CONTRIBUTING.md#ai-ass)
+[BAD] attest -a A0 --signoff (an attestation that records no review): expected exit 2 (A0 is no review, attestations only raise); observed exit 0: Attested 1 file(s) at A0 in SIGNOFF.toml
+[BAD] attest -H with a Latin-1 --reviewed-by: expected exit 2, SIGNOFF.toml unchanged; observed exit 3, SIGNOFF.toml 152 -> 0 bytes: aisignoff attest: internal error in aisignoff 0.25.2, a bug: please report it with the traceback abo
+[OK ] correct writes a full-hash [[commits]] entry: expected full hash, name round-trips; observed exit 0, {'commit': '8fd4ac08775c2aed164eefd1e770060f289c0920', 'AI-Generation': 'G2', 'Assisted-by': ['Tool "x" \\ ü']}
+[OK ] correct TODO refused: expected exit 2, unchanged; observed exit 2: aisignoff correct: a correction records what is known: TODO isn't allowed
+[OK ] correct names without a level: expected exit 2, unchanged; observed exit 2: aisignoff correct: give at least one level to correct (-g, -H or -a)
+[OK ] correct no level: expected exit 2, unchanged; observed exit 2: aisignoff correct: give at least one level to correct (-g, -H or -a)
+[OK ] correct an unknown commit: expected exit 2, unchanged; observed exit 2: aisignoff correct: deadbeef is not a commit
+[OK ] correct --findings with A0: expected exit 2, unchanged; observed exit 2: aisignoff correct: --findings belongs to an independent AI review: give it with -a A1, A2 or A3
+[BAD] correct -g G1 without --assisted-by: expected exit 2, unchanged; observed exit 0: Corrected 8fd4ac0 (G1) in SIGNOFF.toml
+[BAD] correct with a Latin-1 --reviewed-by: expected exit 2, SIGNOFF.toml unchanged; observed exit 3, SIGNOFF.toml 152 -> 0 bytes: aisignoff correct: internal error in aisignoff 0.25.2, a bug: please report it with the traceback ab
+[BAD] attest a folder containing b'src/bad\xff.py': expected exit 0 or 2, SIGNOFF.toml not truncated; observed exit 3, SIGNOFF.toml 152 -> 0 bytes: aisignoff attest: internal error in aisignoff 0.25.2, a bug: please report it with the traceback abo
+[BAD] attest -a with a Latin-1 --ai-reviewed-by into --to reviews/x.toml: expected exit 2, no record file left; observed exit 3, reviews/x.toml size=0; lint afterwards exit 2: aisignoff lint: reviews/x.toml: a record file in the review folder needs [[attestations]] 

@@ -1,0 +1,19 @@
+OK   fresh repo (cold cache): cached == uncached (cache files 1): expected=True observed=True
+OK   same commit (warm): cached == uncached (cache files 1): expected=True observed=True
+OK   after a new merge on main (cache from older commit): cached == uncached (cache files 2): expected=True observed=True
+OK   after exact rename of a binary unit: cached == uncached (cache files 3): expected=True observed=True
+OK   after a whitespace-only commit: cached == uncached (cache files 3): expected=True observed=True
+OK   after ignore-whitespace = false: cached == uncached (cache files 3): expected=True observed=True
+OK   after ignore-whitespace back on: cached == uncached (cache files 3): expected=True observed=True
+OK   after a reformat commit: cached == uncached (cache files 3): expected=True observed=True
+OK   after adding to ignore-revs: cached == uncached (cache files 3): expected=True observed=True
+OK   after adding a record file: cached == uncached (cache files 3): expected=True observed=True
+OK   on a feature branch: cached == uncached (cache files 3): expected=True observed=True
+OK   on the rewritten feature branch: cached == uncached (cache files 3): expected=True observed=True
+OK   after amending main's last commit: cached == uncached (cache files 3): expected=True observed=True
+info cache keys in use: ['9dae87bab8318c93']
+OK   scenario 2: before the long branch lands (warm cache): cached == uncached (cache files 1): expected=True observed=True
+OK   scenario 2: long-lived branch merged after the cached commit: cached == uncached (cache files 2): expected=True observed=True
+OK   scenario 2: warm before update-branch merge: cached == uncached (cache files 3): expected=True observed=True
+OK   scenario 2: after landing a branch that merged main: cached == uncached (cache files 3): expected=True observed=True
+OK   cache key changes with git --version: expected=True observed=True

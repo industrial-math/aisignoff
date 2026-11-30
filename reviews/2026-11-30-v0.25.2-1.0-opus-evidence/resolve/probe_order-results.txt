@@ -1,0 +1,3 @@
+OK   1a. after the A2 'none' record: expected=['G0 H1 A2 F0', 'G0 H1 A2 F0'] observed=['G0 H1 A2 F0', 'G0 H1 A2 F0']
+DIFF 1b. later [[commits]] restatement 'major' counts (newest review), level stays A2: expected=['G0 H1 A2 F2', 'G0 H1 A2 F2'] observed=['G0 H1 A2 F0', 'G0 H1 A2 F0']
+DIFF 2. owner's review recorded after an attestation of an older version wins on its lines: expected=['G0 H1 A2 F0', 'G1 H1 A2 F3'] observed=['G0 H1 A2 F0', 'G1 H1 A2 F0']

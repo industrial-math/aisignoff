@@ -1,0 +1,6 @@
+FAIL  pr-body, template not UTF-8
+      expected: exit 2 with a message (contract 6.2: a file that can't be read)
+      observed: exit 3, traceback: True
+FAIL  badge --commits, A2 that names no reviewer
+      expected: not counted as A2 (lint rejects the same declaration: 'A2 needs AI-Reviewed-by')
+      observed: badge 'A0 50% · A2 50%'; lint of the same description exit 1, rejects A2: True

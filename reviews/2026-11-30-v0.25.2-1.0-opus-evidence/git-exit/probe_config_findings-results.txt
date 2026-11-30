@@ -1,0 +1,41 @@
+FAIL  user blame.ignoreRevsFile naming a missing file: lint (contract 2.2): aisignoff lint
+        empty config : exit 0 | 1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓ 
+        with setting : exit 2 |  aisignoff lint: git blame failed: fatal: could not open object name list: .git-blame-ignore-revs
+FAIL  user blame.ignoreRevsFile naming a missing file: report --json (contract 2.2): aisignoff report --json
+        empty config : exit 0 | a.txt [[1, 2]] G2 H2 A0 ['Dev'] 
+        with setting : exit 2 |  aisignoff report: git blame failed: fatal: could not open object name list: .git-blame-ignore-revs
+FAIL  user i18n.logOutputEncoding=ISO-8859-1: report --json (contract 2.2): aisignoff report --json
+        empty config : exit 0 | a.txt [[1, 1]] G2 H2 A0 ['José Ñúñez']; a.txt [[2, 2]] G2 H1 A0 ['Zoë Ärger <d@x>'] 
+        with setting : exit 0 | [stdout is NOT valid UTF-8] a.txt [[1, 1]] G2 H2 A0 ["'Jos\\udce9 \\udcd1\\udcfa\\udcf1ez'"]; a.txt [[2, 2]] G2 H1 A0 ["'Zo\\udceb \\udcc4rger <d@x>'"] 
+FAIL  user i18n.logOutputEncoding=ISO-8859-1: report --json [LC_ALL=C] (contract 2.2): aisignoff report --json
+        empty config : exit 0 | a.txt [[1, 1]] G2 H2 A0 ['José Ñúñez']; a.txt [[2, 2]] G2 H1 A0 ['Zoë Ärger <d@x>'] 
+        with setting : exit 0 | [stdout is NOT valid UTF-8] a.txt [[1, 1]] G2 H2 A0 ["'Jos\\udce9 \\udcd1\\udcfa\\udcf1ez'"]; a.txt [[2, 2]] G2 H1 A0 ["'Zo\\udceb \\udcc4rger <d@x>'"] 
+FAIL  user i18n.logOutputEncoding=ISO-8859-1: report --json [LC_ALL=en_US.UTF-8] (contract 2.2): aisignoff report --json
+        empty config : exit 0 | a.txt [[1, 1]] G2 H2 A0 ['José Ñúñez']; a.txt [[2, 2]] G2 H1 A0 ['Zoë Ärger <d@x>'] 
+        with setting : exit 3 |  n 299: surrogates not allowed
+aisignoff report: internal error in aisignoff 0.25.2, a bug: please report it with the traceback above at https://github.com/industrial-mathematics-group/aisignoff/issues
+PASS  user i18n.logOutputEncoding=ISO-8859-1: lint: same output (exit 0)
+FAIL  user diff.renameLimit=1: diff main --json (contract 2.2): aisignoff diff main --json
+        empty config : exit 0 | {"added": 3, "levels_added": {"AI-Generation": {"G3": 3}, "AI-Review": {"A0": 3}, "Findings": {"F-": 3}, "Human-Review": {"H1": 3}}, "levels_removed": {"AI-Generation": {"G2": 3}, "AI-Review": {"A0": 3}, "Findings": {"F-": 3}, "Human-Review": {"H2": 3}}, "name": ".", "removed": 3} 
+        with setting : exit 0 | {"added": 120, "levels_added": {"AI-Generation": {"G3": 120}, "AI-Review": {"A0": 120}, "Findings": {"F-": 120}, "Human-Review": {"H1": 120}}, "levels_removed": {"AI-Generation": {"G2": 120}, "AI-Review": {"A0": 120}, "Findings": {"F-": 120}, "Human-Review": {"H2": 120}}, "name": ".", "removed": 120 
+FAIL  user diff.renameLimit=1: report --json --base main --declare-from (check before the merge) (contract 2.2): aisignoff report --json --base main --declare-from /tmp/aisignoff-review/git-exit/cf/rename-desc.md
+        empty config : exit 0 | new0.txt [[1, 5], [7, 40]] G2 H2 A0 ['Dev']; new0.txt [[6, 6]] G2 H3 A0 ['Dev']; new1.txt [[1, 5], [7, 40]] G2 H2 A0 ['Dev']; new1.txt [[6, 6]] G2 H3 A0 ['Dev']; new2.txt [[1, 5], [7, 40]] G2 H2 A0 ['Dev']; new2.txt [[6, 6]] G2 H3 A0 ['Dev'] 
+        with setting : exit 0 | new0.txt [[1, 40]] G2 H3 A0 ['Dev']; new1.txt [[1, 40]] G2 H3 A0 ['Dev']; new2.txt [[1, 40]] G2 H3 A0 ['Dev'] 
+PASS  user diff.renameLimit=1: lint --base main --declare-from: same output (exit 0)
+FAIL  user-defined filter.up.clean (.gitattributes filter=up): report --json, uncommitted edit (contract 2.2): aisignoff report --json
+        empty config : exit 0 | .gitattributes [[1, 1]] G2 H2 A0 ['Dev']; f.dat [[1, 2]] G2 H2 A0 ['Dev']; f.dat [[3, 3]] G3 H1 A0 ['Dev'] 
+        with setting : exit 0 | .gitattributes [[1, 1]] G2 H2 A0 ['Dev']; f.dat [[1, 3]] G3 H1 A0 ['Dev'] 
+FAIL  GIT_GRAFT_FILE making HEAD a root commit: report --json (contract 2.2): aisignoff report --json
+        empty config : exit 0 | a.txt [[1, 1]] G2 H2 A0 ['Dev']; a.txt [[2, 2]] G2 H3 A0 ['Dev'] 
+        with setting : exit 0 | a.txt [[1, 2]] G2 H3 A0 ['Dev'] 
+FAIL  .git/info/grafts (contract 2.2, like replace refs): aisignoff report --json
+        with grafts    : a.txt [[1, 2]] G2 H3 A0 ['Dev']
+        without grafts : a.txt [[1, 1]] G2 H2 A0 ['Dev']; a.txt [[2, 2]] G2 H3 A0 ['Dev']
+PASS  control diff.algorithm=histogram: report --json: same output (exit 0)
+PASS  control blame.markUnblamableLines: report --json: same output (exit 0)
+PASS  control log.showSignature: report --json: same output (exit 0)
+PASS  control mailmap.file (names via %an stay unmapped): report --json: same output (exit 0)
+
+10 FAIL

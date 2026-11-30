@@ -1,0 +1,475 @@
+DIFF  config i18n.logOutputEncoding=ISO-8859-1
+      @@ -3,16 +3,3 @@
+      - "aisignoff": "0.25.2",
+      - "files": [
+      -  {
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      +  "format": 1,
+      +  "aisignoff": "0.25.2",
+      +  "files": [
+      @@ -20,23 +7,43 @@
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      ... 990 more diff lines
+DIFF  config diff.renameLimit=1
+      @@ -585 +585 @@
+      - "files": 4,
+      + "files": 5,
+      @@ -595 +595 @@
+      -   "added": 5,
+      +   "added": 33,
+      @@ -598 +598 @@
+      -     "G2": 2,
+      +     "G2": 30,
+      @@ -602 +602 @@
+      -     "A0": 5
+      +     "A0": 33
+      @@ -605 +605 @@
+      -     "F-": 5
+      +     "F-": 33
+      @@ -609 +609 @@
+      -     "H3": 2
+      +     "H3": 30
+      @@ -614 +614 @@
+      -     "G2": 3
+      +     "G2": 31
+      @@ -617 +617 @@
+      -     "A0": 3
+      +     "A0": 31
+      @@ -620 +620 @@
+      -     "F-": 3
+      +     "F-": 31
+      @@ -623 +623 @@
+      ... 35 more diff lines
+SAME  config diff.renames=false
+SAME  config diff.algorithm=histogram
+SAME  config diff.algorithm=patience
+SAME  config diff.context=10
+SAME  config diff.orderFile
+SAME  config diff.suppressBlankEmpty
+SAME  config diff.colorMoved=zebra+color.ui=always
+SAME  config color.diff=always
+SAME  config color.blame/branch/status=always
+SAME  config log.follow=true
+SAME  config log.decorate/abbrevCommit/showRoot
+SAME  config log.mailmap+mailmap.file
+SAME  config format.pretty=fuller
+SAME  config core.abbrev=4
+SAME  config core.quotePath=false
+SAME  config core.autocrlf=true
+SAME  config core.autocrlf=input
+SAME  config core.eol=crlf+autocrlf=false
+SAME  config core.attributesFile(*.txt binary)
+SAME  config core.attributesFile(*.txt eol=crlf)
+SAME  config core.excludesFile(*.dat)
+DIFF  config filter.up.clean defined
+      @@ -359 +359 @@
+      -   "AI-Generation": "G2",
+      +   "AI-Generation": "G3",
+      @@ -366 +366 @@
+      -   "Human-Review": "H2",
+      +   "Human-Review": "H1",
+      @@ -368 +368 @@
+      -    "José Ñúñez <j@x>"
+      +    "Dev"
+      @@ -372,28 +371,0 @@
+      -    {
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      -     "Human-Review": "H2",
+      -     "Reviewed-by": [
+      -      "José Ñúñez <j@x>"
+      -     ],
+      -     "advisory": false,
+      -     "errors": [],
+      -     "kinds": {
+      -      "AI-Generation": "commit",
+      -      "AI-Review": "commit",
+      -      "Human-Review": "commit"
+      ... 128 more diff lines
+DIFF  config blame.ignoreRevsFile=missing
+      @@ -1,522 +1 @@
+      -### report --json -> exit 0
+      -{
+      - "aisignoff": "0.25.2",
+      - "files": [
+      -  {
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      -    {
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      -     "Human-Review": "H2",
+      ... 661 more diff lines
+SAME  config blame.markUnblamable/Ignored/coloring
+SAME  config diff.ignoreSubmodules/relative
+SAME  config core.whitespace/apply
+SAME  config diff.noprefix/mnemonicPrefix
+SAME  config diff.external
+SAME  config diff.dirstat/statGraphWidth
+SAME  config notes.displayRef
+SAME  config attr.tree=HEAD
+SAME  config core.commentChar=%
+SAME  config pager/core.pager
+SAME  config include.path to a missing file
+SAME  config safe.directory unrelated
+SAME  config rebase/merge/pull irrelevant
+SAME  env GIT_EXTERNAL_DIFF
+SAME  env GIT_CONFIG_COUNT(diff.algorithm=histogram)
+DIFF  env GIT_CONFIG_PARAMETERS(i18n.logOutputEncoding)
+      @@ -3,16 +3,3 @@
+      - "aisignoff": "0.25.2",
+      - "files": [
+      -  {
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      +  "format": 1,
+      +  "aisignoff": "0.25.2",
+      +  "files": [
+      @@ -20,23 +7,43 @@
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      ... 990 more diff lines
+DIFF  env GIT_DIR=other repo
+      @@ -6,31 +6,31 @@
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      -    {
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      -     "Human-Review": "H2",
+      -     "Reviewed-by": [
+      -      "José Ñúñez <j@x>"
+      -     ],
+      -     "advisory": false,
+      -     "errors": [],
+      ... 846 more diff lines
+DIFF  env GIT_WORK_TREE=other
+      @@ -6,42 +6,12 @@
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      -    {
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      -     "Human-Review": "H2",
+      -     "Reviewed-by": [
+      -      "José Ñúñez <j@x>"
+      -     ],
+      -     "advisory": false,
+      -     "errors": [],
+      ... 744 more diff lines
+DIFF  env GIT_INDEX_FILE=/tmp/nonexistent-index
+      @@ -90 +90 @@
+      -     "lines": 16,
+      +     "lines": 17,
+      @@ -98,4 +97,0 @@
+      -       9
+      -      ],
+      -      [
+      -       11,
+      @@ -137,28 +132,0 @@
+      -    },
+      -    {
+      -     "AI-Generation": "G3",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      -     "Human-Review": "H1",
+      -     "Reviewed-by": [
+      -      "Dev"
+      -     ],
+      -     "advisory": false,
+      -     "errors": [],
+      -     "kinds": {
+      -      "AI-Generation": "file",
+      -      "AI-Review": "file",
+      -      "Human-Review": "file"
+      ... 142 more diff lines
+DIFF  env GIT_ATTR_SOURCE=HEAD~3
+      @@ -526,140 +526,2 @@
+      -### diff HEAD~2 --json -> exit 0
+      -{
+      - "after": {
+      -  "AI-Generation": {
+      -   "G2": 95.5223880597015,
+      -   "G3": 4.477611940298507
+      -  },
+      -  "AI-Review": {
+      -   "A0": 70.14925373134328,
+      -   "A2": 28.35820895522388,
+      -   "undeclared": 1.492537313432836
+      -  },
+      -  "Findings": {
+      -   "F-": 71.64179104477611,
+      -   "F1": 28.35820895522388
+      -  },
+      -  "Human-Review": {
+      -   "H1": 10.447761194029852,
+      -   "H2": 44.776119402985074,
+      -   "H3": 44.776119402985074
+      -  }
+      - },
+      - "aisignoff": "0.25.2",
+      - "attested": [
+      -  {
+      -   "blob": "047315a004583b9a426e69fd1f676b7ac23dbcfa",
+      -   "levels": {
+      ... 117 more diff lines
+SAME  env GIT_NOTES_REF
+SAME  env GIT_FLUSH=1/GIT_TRACE=0
+SAME  env GIT_TRACE=1 (stderr)
+SAME  env GIT_PAGER/PAGER
+SAME  env LANG=C LC_ALL=C
+SAME  env LC_ALL unset, LANG unset
+SAME  env LANGUAGE=de LC_MESSAGES=de_DE
+SAME  env TZ=Pacific/Kiritimati
+DIFF  env PYTHONIOENCODING=latin-1
+      @@ -3,16 +3,3 @@
+      - "aisignoff": "0.25.2",
+      - "files": [
+      -  {
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      +  "format": 1,
+      +  "aisignoff": "0.25.2",
+      +  "files": [
+      @@ -20,23 +7,43 @@
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      ... 1027 more diff lines
+SAME  env PYTHONHASHSEED=123
+SAME  env GIT_NO_REPLACE_OBJECTS=0
+DIFF  env GIT_GRAFT_FILE (makes merge a root)
+      @@ -13 +13 @@
+      -   "Human-Review": "H2",
+      +   "Human-Review": "H3",
+      @@ -27 +27 @@
+      -     "Human-Review": "H2",
+      +     "Human-Review": "H3",
+      @@ -45 +45 @@
+      -     "source": "commit 2734251 (init)"
+      +     "source": "commit 2939561 (rename)"
+      @@ -49 +49 @@
+      -   "source": "commit 2734251 (init)"
+      +   "source": "commit 2939561 (rename)"
+      @@ -62 +62 @@
+      -   "Human-Review": "H2",
+      +   "Human-Review": "H3",
+      @@ -79 +79 @@
+      -     "Human-Review": "H2",
+      +     "Human-Review": "H3",
+      @@ -90,8 +90,4 @@
+      -     "lines": 16,
+      -     "runs": [
+      -      [
+      -       1,
+      -       2
+      -      ],
+      -      [
+      -       6,
+      +     "lines": 19,
+      ... 392 more diff lines
+SAME  repo refs/replace graft (pinned)
+DIFF  repo .git/info/grafts
+      @@ -13 +13 @@
+      -   "Human-Review": "H2",
+      +   "Human-Review": "H3",
+      @@ -27 +27 @@
+      -     "Human-Review": "H2",
+      +     "Human-Review": "H3",
+      @@ -45 +45 @@
+      -     "source": "commit 2734251 (init)"
+      +     "source": "commit 2939561 (rename)"
+      @@ -49 +49 @@
+      -   "source": "commit 2734251 (init)"
+      +   "source": "commit 2939561 (rename)"
+      @@ -62 +62 @@
+      -   "Human-Review": "H2",
+      +   "Human-Review": "H3",
+      @@ -79 +79 @@
+      -     "Human-Review": "H2",
+      +     "Human-Review": "H3",
+      @@ -90,8 +90,4 @@
+      -     "lines": 16,
+      -     "runs": [
+      -      [
+      -       1,
+      -       2
+      -      ],
+      -      [
+      -       6,
+      +     "lines": 19,
+      ... 392 more diff lines
+DIFF  untracked .mailmap in working tree (input: a new file)
+      @@ -49,0 +50,46 @@
+      +  },
+      +  {
+      +   "AI-Generation": "G3",
+      +   "AI-Review": "A0",
+      +   "AI-Reviewed-by": [],
+      +   "Assisted-by": [
+      +    "Claude Opus 5.5 (Anthropic)"
+      +   ],
+      +   "Findings": "F-",
+      +   "Human-Review": "H1",
+      +   "Reviewed-by": [
+      +    "Dev"
+      +   ],
+      +   "errors": [],
+      +   "parts": [
+      +    {
+      +     "AI-Generation": "G3",
+      +     "AI-Review": "A0",
+      +     "AI-Reviewed-by": [],
+      +     "Assisted-by": [
+      +      "Claude Opus 5.5 (Anthropic)"
+      +     ],
+      +     "Findings": "F-",
+      +     "Human-Review": "H1",
+      +     "Reviewed-by": [
+      +      "Dev"
+      +     ],
+      ... 83 more diff lines
+DIFF  repo .git/config i18n.logOutputEncoding
+      @@ -3,16 +3,3 @@
+      - "aisignoff": "0.25.2",
+      - "files": [
+      -  {
+      -   "AI-Generation": "G2",
+      -   "AI-Review": "A0",
+      -   "AI-Reviewed-by": [],
+      -   "Assisted-by": [
+      -    "Claude Opus 5.5 (Anthropic)"
+      -   ],
+      -   "Findings": "F-",
+      -   "Human-Review": "H2",
+      -   "Reviewed-by": [
+      -    "José Ñúñez <j@x>"
+      -   ],
+      -   "errors": [],
+      -   "parts": [
+      +  "format": 1,
+      +  "aisignoff": "0.25.2",
+      +  "files": [
+      @@ -20,23 +7,43 @@
+      -     "AI-Generation": "G2",
+      -     "AI-Review": "A0",
+      -     "AI-Reviewed-by": [],
+      -     "Assisted-by": [
+      -      "Claude Opus 5.5 (Anthropic)"
+      -     ],
+      -     "Findings": "F-",
+      ... 990 more diff lines
+SAME  final re-run of baseline
+
+LEGEND (reviewer's reading of the DIFF lines):
+  findings      : i18n.logOutputEncoding (config, GIT_CONFIG_PARAMETERS, .git/config), diff.renameLimit,
+                  filter.<x>.clean defined, blame.ignoreRevsFile naming a missing file, GIT_GRAFT_FILE, .git/info/grafts
+  not findings  : GIT_DIR / GIT_WORK_TREE / GIT_INDEX_FILE / GIT_ATTR_SOURCE (the caller points git at other
+                  data; GIT_ATTR_SOURCE=HEAD~3 makes git fail, exit 2), PYTHONIOENCODING (output encoding only),
+                  untracked .mailmap (a new working-tree file is an input)
