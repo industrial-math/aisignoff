@@ -40,6 +40,7 @@ FALLBACK = """## What does this change?
 
 AI-Generation: TODO
 Human-Review: TODO
+Reviewed-by: TODO
 AI-Review: A0
 Assisted-by: TODO
 """
