@@ -2,6 +2,10 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## Unreleased
+
+- Added: `aisignoff pr-body` prints the pull request template GitHub would use, so that an agent that opens a pull request with `gh pr create --body` or the API, where GitHub fills in no template, starts from the same form a person does. It takes the repository's own template (`.github/`, the root or `docs/`, any case, or a `PULL_REQUEST_TEMPLATE/` folder with `--template NAME`), else the default in the `.github` repository of the owner the git remote names, and without either, or offline, prints the declaration as "Key: value" lines. The developer's guide (`aisignoff guide --role dev`) points at it.
+
 ## 0.25.0
 
 The fixes of the independent review of 0.24.0 ([reviews/2026-11-27-v0.24.0-codex.md](https://github.com/industrial-mathematics-group/aisignoff/blob/main/reviews/2026-11-27-v0.24.0-codex.md)) and the two counts left from the review of 0.23.0.

@@ -1,0 +1,264 @@
+"""The pull request template a description starts from: `aisignoff pr-body`.
+
+An agent that opens a pull request with `gh pr create --body` or the REST API gets no template:
+GitHub fills it in only in the web form. This finds the template GitHub would use and prints it, so
+the agent fills in the same form a person would.
+
+GitHub's order: the repository's own template, in `.github/`, the root or `docs/` (the file name in
+any case, or a `PULL_REQUEST_TEMPLATE/` folder of several), and only when the repository has none,
+the default of its owner, in the owner's `.github` repository, in the same places. The owner comes
+from the git remote.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable
+
+LOCATIONS = (".github", "", "docs")  # where GitHub looks, in its order
+FILE = "pull_request_template.md"
+FOLDER = "pull_request_template"
+TIMEOUT = 10  # seconds per request to GitHub
+
+# A declaration in "Key: value" lines, for a repository and owner without any template.
+FALLBACK = """## What does this change?
+
+<!-- What the change does and why. -->
+
+## AI declaration
+
+<!-- Fill in the generation level (G1, G2 or G3) and your model; leave Human-Review to the person.
+     Run `aisignoff guide --role dev` for what to declare. -->
+
+AI-Generation: TODO
+Human-Review: TODO
+AI-Review: A0
+Assisted-by: TODO
+"""
+
+
+class PrBodyError(Exception):
+    """No template can be chosen: several are offered and none was named, or the named one doesn't exist."""
+
+
+@dataclass
+class Template:
+    text: str
+    source: str  # where it came from, for the note on stderr
+
+
+# ---------------------------------------------------------------- choosing among what a place offers
+def _choose(files: dict[str, str], folders: dict[str, list[str]], name: str | None, where: str
+            ) -> tuple[str, str] | None:
+    """From the template files (location -> path) and template folders (location -> its .md paths)
+    of one repository, the path to use and a label, or None if it has none. NAME picks a template
+    of a folder, by its file name with or without .md."""
+    if not files and not folders:
+        return None
+    if name:
+        wanted = name.lower() if name.lower().endswith(".md") else name.lower() + ".md"
+        offered = [p for loc in LOCATIONS for p in folders.get(loc, [])]
+        for p in offered:
+            if p.rsplit("/", 1)[-1].lower() == wanted:
+                return p, p
+        names = ", ".join(p.rsplit("/", 1)[-1] for p in offered) or "none"
+        raise PrBodyError(f"{where} has no pull request template {name!r} (templates in a "
+                          f"PULL_REQUEST_TEMPLATE folder: {names})")
+    for loc in LOCATIONS:
+        if loc in files:
+            return files[loc], files[loc]
+    offered = [p for loc in LOCATIONS for p in folders.get(loc, [])]
+    if len(offered) == 1:
+        return offered[0], offered[0]
+    if offered:
+        raise PrBodyError(f"{where} has several pull request templates: "
+                          f"{', '.join(p.rsplit('/', 1)[-1] for p in offered)}. Pick one with --template NAME")
+    return None
+
+
+def _join(loc: str, name: str) -> str:
+    return f"{loc}/{name}" if loc else name
+
+
+# ---------------------------------------------------------------- the repository's own template
+def git_toplevel(root: Path) -> Path:
+    try:
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+    except FileNotFoundError:
+        return root
+    return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else root
+
+
+def local(top: Path, name: str | None) -> Template | None:
+    files: dict[str, str] = {}
+    folders: dict[str, list[str]] = {}
+    for loc in LOCATIONS:
+        d = top / loc if loc else top
+        try:
+            entries = sorted(d.iterdir())
+        except OSError:
+            continue
+        for e in entries:
+            if e.name.lower() == FILE and e.is_file() and loc not in files:
+                files[loc] = _join(loc, e.name)
+            elif e.name.lower() == FOLDER and e.is_dir():
+                folders.setdefault(loc, []).extend(
+                    _join(loc, f"{e.name}/{f.name}") for f in sorted(e.iterdir())
+                    if f.is_file() and f.name.lower().endswith(".md"))
+    chosen = _choose(files, folders, name, "this repository")
+    if chosen is None:
+        return None
+    path, label = chosen
+    return Template((top / path).read_text(encoding="utf-8"), label)
+
+
+# ---------------------------------------------------------------- the owner's default
+def owner_of(url: str) -> tuple[str, str] | None:
+    """(host, owner) of a git remote URL: https://host/owner/repo(.git), git@host:owner/repo.git or
+    ssh://git@host/owner/repo. A local host (a proxy in front of GitHub) reads as github.com."""
+    url = url.strip()
+    m = re.match(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)/?(.+)$", url)  # scp-like: git@host:owner/repo
+    if m and "://" not in url:
+        host, path = m.group(1), m.group(2)
+    else:
+        parsed = urllib.parse.urlparse(url)
+        if not parsed.hostname or parsed.scheme == "file":
+            return None
+        host, path = parsed.hostname, parsed.path
+    parts = [p for p in path.split("/") if p]
+    if len(parts) < 2:
+        return None
+    if host in ("localhost", "127.0.0.1", "::1") or re.fullmatch(r"[\d.]+", host):
+        host = "github.com"
+    return host.lower(), parts[-2]
+
+
+def remote_url(top: Path, remote: str | None) -> str | None:
+    def run(*args):
+        try:
+            r = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True)
+        except FileNotFoundError:
+            return None
+        return r.stdout.strip() if r.returncode == 0 else None
+    if remote:
+        return run("remote", "get-url", remote)
+    names = (run("remote") or "").split()
+    for name in ["origin", *names]:
+        if name in names:
+            return run("remote", "get-url", name)
+    return None
+
+
+Fetch = Callable[[str, str, str, bool], "bytes | None"]  # (host, repo, path, raw) -> body, None if missing
+
+
+class Unreachable(Exception):
+    """GitHub couldn't be asked: no network, no gh and not github.com, or an error other than 404."""
+
+
+def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
+    """GET /repos/REPO/contents/PATH: the file itself (RAW) or the listing of a folder. With gh where
+    it's installed and signed in (private repositories, GitHub Enterprise), else directly."""
+    endpoint = f"repos/{repo}/contents/{urllib.parse.quote(path)}".rstrip("/")
+    accept = "application/vnd.github.raw" if raw else "application/vnd.github+json"
+    if shutil.which("gh"):
+        args = ["gh", "api", "-H", f"Accept: {accept}", endpoint]
+        if host != "github.com":
+            args[2:2] = ["--hostname", host]
+        try:
+            r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2)
+        except (OSError, subprocess.TimeoutExpired):
+            r = None
+        if r is not None:
+            if r.returncode == 0:
+                return r.stdout
+            if b"404" in r.stderr or b"Not Found" in r.stderr or b"Not Found" in r.stdout:
+                return None
+    if host != "github.com":
+        raise Unreachable(f"can't reach {host} without gh signed in to it")
+    req = urllib.request.Request(f"https://api.github.com/{endpoint}", headers={"Accept": accept,
+                                 "User-Agent": "aisignoff"})
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:
+            return resp.read()
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise Unreachable(f"GitHub answered {e.code} {e.reason}") from e
+    except (urllib.error.URLError, OSError) as e:
+        raise Unreachable(f"can't reach GitHub: {getattr(e, 'reason', e)}") from e
+
+
+def remote(host: str, owner: str, name: str | None, fetch: Fetch = fetch_github) -> Template | None:
+    """The owner's default template, from its .github repository."""
+    repo = f"{owner}/.github"
+    files: dict[str, str] = {}
+    folders: dict[str, list[str]] = {}
+
+    def listing(path: str) -> list[dict]:
+        body = fetch(host, repo, path, False)
+        if body is None:
+            return []
+        try:
+            data = json.loads(body)
+        except ValueError as e:
+            raise Unreachable(f"GitHub's answer for {repo}/{path or '.'} isn't JSON") from e
+        return data if isinstance(data, list) else []
+
+    for loc in LOCATIONS:
+        for e in sorted(listing(loc), key=lambda e: e.get("name", "")):
+            n, kind = e.get("name", ""), e.get("type")
+            if n.lower() == FILE and kind == "file" and loc not in files:
+                files[loc] = _join(loc, n)
+            elif n.lower() == FOLDER and kind == "dir":
+                folders.setdefault(loc, []).extend(
+                    _join(loc, f"{n}/{f['name']}") for f in sorted(listing(_join(loc, n)), key=lambda f: f["name"])
+                    if f.get("type") == "file" and f["name"].lower().endswith(".md"))
+    chosen = _choose(files, folders, name, repo)
+    if chosen is None:
+        return None
+    path, label = chosen
+    body = fetch(host, repo, path, True)
+    if body is None:
+        return None
+    return Template(body.decode("utf-8", "replace"), f"{repo}: {label}")
+
+
+# ---------------------------------------------------------------- putting it together
+def find(root: Path, name: str | None = None, remote_name: str | None = None, offline: bool = False,
+         fetch: Fetch = fetch_github) -> tuple[Template | None, str]:
+    """The template GitHub would use for a pull request from ROOT, and a note on where it looked.
+    None: there is none, or the owner's couldn't be read."""
+    top = git_toplevel(root)
+    t = local(top, name)
+    if t is not None:
+        return t, f"the template of this repository, {t.source}"
+    if offline:
+        return None, "this repository has no pull request template (the owner's default wasn't looked up: --offline)"
+    url = remote_url(top, remote_name)
+    if url is None:
+        which = f"remote {remote_name!r}" if remote_name else "git remote"
+        return None, f"this repository has no pull request template, and no {which} names its owner"
+    where = owner_of(url)
+    if where is None:
+        return None, f"this repository has no pull request template, and the remote {url} names no owner"
+    host, owner = where
+    try:
+        t = remote(host, owner, name, fetch)
+    except Unreachable as e:
+        return None, (f"this repository has no pull request template, and {owner}/.github couldn't be read "
+                      f"({e})")
+    if t is None:
+        return None, f"neither this repository nor {owner}/.github has a pull request template"
+    return t, f"the default template of the owner, {t.source}"
