@@ -16,6 +16,7 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | [`gc`](#gc) | delete the records that cover no line any more (`[history]`) |
 | [`badge`](#badge) | write shields.io badge files |
 | [`guide`](#guide) | the brief for an AI agent that writes or reviews a change |
+| [`pr-body`](#pr-body) | print the pull request template to fill in |
 
 **Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version.
 
@@ -169,7 +170,27 @@ aisignoff guide --skills [DIR]   # write both guides as Claude skills (default: 
 
 Prints a one-page brief for an AI agent, so that it doesn't have to read the documentation or the package. The text comes with the installed aisignoff, so it matches the version the repository pins, and ends with what the repository's `SIGNOFF.toml` sets: whether the pull request description or each commit declares the change, the minimum levels, and `exclude`.
 
-- **dev:** which generation level and `Assisted-by` to declare, that human review is left `TODO` for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, and how to check it with `lint`.
+- **dev:** which generation level and `Assisted-by` to declare, that human review is left `TODO` for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
 - **review:** that the review must be context-free and read-only, how to tell A1, A2 and A3 apart, what to check, the two lists of findings and the [severity scale](levels.md#severity), the lines to give (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), and how the result becomes F0–F3.
 
 `--agents-md` adds the section between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, or brings an existing one up to date, and leaves the rest of the file as it is. `--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md`: each tells the agent to run the command and carries the same text as a fallback for where aisignoff isn't installed. Rerun it after an upgrade.
+
+## pr-body
+
+```bash
+aisignoff pr-body                    # the template GitHub would use for a pull request from here
+aisignoff pr-body --template bugfix  # one of a PULL_REQUEST_TEMPLATE folder
+aisignoff pr-body --offline          # only the repository's own template
+aisignoff pr-body > description.md && gh pr create --body-file description.md
+```
+
+GitHub fills a pull request template into the description only in its web form: `gh pr create --body`, `--body-file` and the REST API start from an empty description, so the organisation's template and its AI declaration boxes are missing. `pr-body` prints the template to fill in instead, on standard output, and says on standard error where it came from.
+
+It looks where GitHub does, in GitHub's order:
+
+1. The repository's own template: `pull_request_template.md` (in any case) in `.github/`, the root or `docs/`, or a `PULL_REQUEST_TEMPLATE/` folder there. A folder's only template is taken; of several, `--template NAME` picks one by its file name, with or without `.md`.
+2. Only when the repository has none: its owner's default, in the same places of the owner's `.github` repository (for the Industrial Mathematics Group, [`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/industrial-mathematics-group/.github/blob/main/.github/PULL_REQUEST_TEMPLATE.md)). The owner comes from the URL of the git remote `origin` (`--remote NAME` for another; without `origin`, the first remote), so a fork reads its own owner's. It asks GitHub's API with `gh` where that is installed and signed in, so a private `.github` repository and GitHub Enterprise work, and otherwise directly, with `GH_TOKEN` or `GITHUB_TOKEN` if set.
+
+When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner, it prints a short description with the declaration as "Key: value" lines (`AI-Generation: TODO`, `Human-Review: TODO`, `Reviewed-by: TODO`, `AI-Review: A0`, `Assisted-by: TODO`) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
+
+The [developer's guide](#guide) tells an agent to start its pull request description from this command.

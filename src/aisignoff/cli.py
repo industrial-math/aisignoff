@@ -1,4 +1,4 @@
-"""Command-line interface: aisignoff init | lint | report | annotate | attest | correct | gc | diff | badge | guide."""
+"""Command-line interface: aisignoff init | lint | report | annotate | attest | correct | gc | diff | badge | guide | pr-body."""
 from __future__ import annotations
 
 import argparse
@@ -206,6 +206,25 @@ def cmd_guide(args) -> int:
                 print(f"Wrote {path}")
     if args.role:
         print(guide.full(args.role, root), end="")
+    return 0
+
+
+# ---------------------------------------------------------------- pr-body
+def cmd_pr_body(args) -> int:
+    from . import prbody
+    root = Path(args.root)
+    if not root.is_dir():
+        raise UsageError(f"project root {root} is not a directory")
+    try:
+        template, note = prbody.find(root, args.template, args.remote, args.offline)
+    except prbody.PrBodyError as e:
+        raise UsageError(str(e))
+    if template is None:
+        print(f"aisignoff pr-body: {note}; printed the declaration in \"Key: value\" lines instead", file=sys.stderr)
+        print(prbody.FALLBACK, end="")
+    else:
+        print(f"aisignoff pr-body: {note}", file=sys.stderr)
+        print(template.text, end="" if template.text.endswith("\n") else "\n")
     return 0
 
 
@@ -1283,6 +1302,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--skills", nargs="?", const=True, metavar="DIR", help="write both guides as "
                    "Claude skills, aisignoff-dev and aisignoff-review (default DIR: .claude/skills)")
     p.set_defaults(func=cmd_guide)
+
+    p = sub.add_parser("pr-body", help="print the pull request template to fill in: the repository's own, or its "
+                       "owner's default from the owner's .github repository")
+    p.add_argument("--template", metavar="NAME", help="a template of a PULL_REQUEST_TEMPLATE folder, by file name")
+    p.add_argument("--remote", metavar="NAME", help="the git remote that names the owner (default: origin, else the "
+                   "first remote)")
+    p.add_argument("--offline", action="store_true", help="don't ask GitHub for the owner's default template")
+    p.set_defaults(func=cmd_pr_body)
 
     args = parser.parse_args(argv)
     from .diff import DiffError

@@ -55,6 +55,21 @@ AI-Review: A0
 Assisted-by: Claude Opus 5.5 (Anthropic)
 ```
 
+## Opening the pull request
+
+Start the description from the repository's pull request template: GitHub fills it in only in its
+web form, not for `gh pr create --body`, `--body-file` or the API. `aisignoff pr-body` prints the
+template GitHub would use: the repository's own, else the default in its owner's `.github`
+repository. Fill it in and pass it on, for example:
+
+```bash
+aisignoff pr-body > description.md   # then fill it in: what changed, and the declaration
+gh pr create --title "..." --body-file description.md
+```
+
+Keep the template's headings and questions as they are, tick only the boxes this guide gives you,
+and leave the human review boxes unticked. Without any template it prints the "Key: value" lines.
+
 On a pull request's branch, commit messages need no declaration: only an `AI-Generation:` line is
 read there, and only to raise the generation of the lines that commit wrote.
 
