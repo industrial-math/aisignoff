@@ -2,6 +2,11 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.25.2
+
+- Added: `aisignoff pr-body` adds the line `Responsible person: @login` that a pull request opened by a bot account needs: with `--responsible LOGIN`, with a placeholder to fill in with `--bot`, and on its own when `gh` is signed in as a bot or a GitHub App. It goes below the template's comment that asks for it, else at the end, also of the fallback, and not when the text has one.
+- Docs: the developer's guide (`aisignoff guide --role dev`) says that a pull request opened by a bot account names the human who reviews it on a `Responsible person` line. The rule was only in the documentation, so agents that had only the guide left it out.
+
 ## 0.25.1
 
 - Added: `aisignoff pr-body` prints the pull request template GitHub would use, so that an agent that opens a pull request with `gh pr create --body` or the API, where GitHub fills in no template, starts from the same form a person does. It takes the repository's own template (`.github/`, the root or `docs/`, any case, or a `PULL_REQUEST_TEMPLATE/` folder with `--template NAME`), else the default in the `.github` repository of the owner the git remote names, and without either, or offline, prints the declaration as "Key: value" lines. The developer's guide (`aisignoff guide --role dev`) points at it.
