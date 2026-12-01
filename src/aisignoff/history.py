@@ -477,7 +477,8 @@ def parse_landed(body: str, author: str, source: str, version_3: bool = False,
     pieces, both = parse_message(body, who, source, version_3, landed)
     human = pieces.get(1)
     if human is not None and problems and "checkboxes" in human.source:
-        pieces[1] = replace(human, problems=human.problems + tuple(problems))
+        # said of the human review, so that it is that axis alone that counts as undeclared (error_axes)
+        pieces[1] = replace(human, problems=human.problems + tuple(f"Human-Review: {x}" for x in problems))
     return pieces, both
 
 
@@ -1024,7 +1025,7 @@ class History:
 
     # ------------------------------------------------------------ attestations
     def _load_attestations(self) -> dict[str | None, list[tuple]]:
-        """Per file: (until, commit, pieces, blob, age, scope, seq, recorded) of each attestation (age: see
+        """Per file: (until, commit, pieces, blob, age, scope, seq, recorded, at) of each attestation (age: see
         _content_age). 'until' is the ordinal of the last commit of the default branch at which the
         file still was the checked content (newest: it is the file as it is now). The commit is set
         instead when no commit of the default branch had that content, only a merged branch or the
@@ -1033,13 +1034,15 @@ class History:
         scope: for an attestation of a commit, the commit (its full hash): it covers the lines that
         commit landed on the default branch and that are still there, as they are now. Those without
         a path are listed under None: they cover the lines of every file.
-        recorded: the commit of the default branch that recorded it (None: it hasn't landed yet).
+        recorded: the commit of the default branch that recorded it (None: it hasn't landed yet, or it has but
+        can't be told apart in SIGNOFF.toml). at: the ordinal the order of recording has for it (0 for such an
+        entry that has landed, one past the newest commit for one that hasn't).
         The order (seq) is the order they were recorded in: by the commit of the default branch that
         added the entry to SIGNOFF.toml or the record file to the review folder, whichever file it is
         in, those that haven't landed last. Of two reviews of the same content, the later one counts."""
         out: dict[str | None, list] = {}
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
-        for seq, (a, recorded, pending) in enumerate(entries):
+        for seq, (a, recorded, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
             if a in self.config.review_attestations:
                 self._review_record(a, where, pending)
@@ -1058,7 +1061,7 @@ class History:
                     # a review of the whole file: how new its content was when the review was recorded
                     t = t[:4] + (self._content_age(*self._blob_until(set(self._names_since(path)), path, t[3],
                                                                       at=self.order.get(recorded))),) + t[5:]
-                got = (path, t + (recorded,))
+                got = (path, t + (recorded, at))
                 self.attestation_keys.append((a, got[0], got[1]))
                 if got[1][2]:
                     out.setdefault(got[0], []).append(got[1])
@@ -1241,7 +1244,7 @@ class History:
 
     def _recorded_order(self, own: list, records: list) -> list[tuple]:
         """(attestation, the commit of the default branch that recorded it or None, whether it hasn't
-        landed yet) of the entries of
+        landed yet, the ordinal it is ordered by) of the entries of
         SIGNOFF.toml (OWN) and of the record files of the review folder (RECORDS), in the order they
         were recorded: by that commit, those that haven't landed last. On a tie (the same commit),
         SIGNOFF.toml first, then the record files by path, each in the order of its entries. Neither
@@ -1254,7 +1257,7 @@ class History:
         added = self._review_order(records)
         rows += [(added.get(a.filename, late), 1, a.filename, a.index, a) for a in records]
         rows.sort(key=lambda r: r[:4])
-        return [(r[4], by_ordinal.get(r[0]), r[0] == late) for r in rows]
+        return [(r[4], by_ordinal.get(r[0]), r[0] == late, r[0]) for r in rows]
 
     _TABLE = re.compile(r"^\s*\[")
     # an array of tables header, with the key bare, "quoted" or 'quoted', and spaces as TOML allows them
@@ -1630,16 +1633,31 @@ class History:
             self.cache.record_unit(self.prefix + old, sha)
         if sha not in self.order:
             return ("landed", None, None)
-        return ("landed", sha, self._unit_writer(sha, path))
+        return ("landed", sha, self._unit_writer(sha, path, old))
 
-    def _unit_writer(self, sha: str, path: str) -> str | None:
-        """For a unit that a merge landed: the commit inside the merge that last changed it, whose
-        generation may raise the unit's as it does a line's (None: not a merge, or the merge itself)."""
+    def _unit_writer(self, sha: str, path: str, old: str) -> str | None:
+        """For a unit that a merge landed: the commit inside the merge that last changed its content, whose
+        generation may raise the unit's as it does a line's (None: not a merge, or the merge itself). The
+        unit is found in the merge by its content (OLD is its name on the default branch now, PATH its
+        current name): a name it has had may have been another file's then. A commit inside the merge that
+        only renamed it leaves it to the one before, as on the default branch."""
         if len(self.parents.get(sha, [])) < 2:
             return None
-        writer = (_git(self.root, "log", "-1", "--format=%H", f"{sha}^1..{sha}", "--", *self._names_since(path),
-                       check=False) or "").strip()
-        return writer if writer and writer != sha else None
+        blob = (_git(self.root, "rev-parse", "--verify", "--quiet", f"{self.base}:./{old}", check=False) or "").strip()
+        name = next((n for n in reversed(self._names_since(path)) if blob and (_git(
+            self.root, "rev-parse", "--verify", "--quiet", f"{sha}:./{n}", check=False) or "").strip() == blob), None)
+        if name is None:
+            return None
+        out = _git(self.root, "-c", "core.quotePath=false", "log", "--follow", "-M", "--no-merges", "--name-status",
+                   "--format=%x1e%H", f"{sha}^1..{sha}", "--", name, check=False) or ""
+        for record in out.split("\x1e"):
+            rows = [r for r in record.splitlines() if r.strip()]
+            if not rows or rows[0] == sha:
+                continue
+            if rows[1:] and all(r.split("\t", 1)[0] == "R100" for r in rows[1:]):
+                continue  # only moved: the content is the commit's before it
+            return rows[0]
+        return None
 
     def _touched_since(self, start: str) -> set[str] | None:
         """The paths (from the top of the repository) that a first-parent commit after start changed,
@@ -1805,8 +1823,10 @@ class History:
         # oldest checked content first: the later of two reviews is the review of the newer content
         # (an attestation of a commit: the content of the file when the review was recorded)
         late = len(self.order) + 1
+        # (content age, the ordinal it was recorded at as the recording order has it: 0 for an entry that has
+        # landed but can't be told apart in SIGNOFF.toml, one past the newest for one that hasn't, seq, pieces)
         aged = sorted(((a[4] if a[4] is not None else self._scoped_age(a, path),
-                        self.order.get(a[7], late) if len(a) > 7 and a[7] is not None else late, a[6], a[2])
+                        a[8] if len(a) > 8 else late, a[6], a[2])
                        for a in attestations if self._covers(a, origin)), key=lambda t: t[:3])
         attested = [t[3] for t in aged]
         kind = origin[0]

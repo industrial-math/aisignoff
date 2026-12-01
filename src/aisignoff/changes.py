@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import _git, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
+from .history import HistoryError, _git, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
 from .model import (AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, _model_words, _same_model, error_axes,
                     mentions_self_check)
 
@@ -92,7 +92,8 @@ def _ai_as_defined(level: str, piece, assisted_by) -> str:
         return UNKNOWN  # a review by a different model that names no model: lint rejects it, it counts for nothing
     if level in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         return "A0"
-    if level in ("A2", "A3") and reviewers and all(_same_model(n, assisted_by) for n in reviewers):
+    if level in ("A2", "A3") and reviewers and all(not _model_words(n) or _same_model(n, assisted_by)
+                                                   for n in reviewers):
         return "A1"
     return level
 
@@ -101,6 +102,10 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     """The declarations of the commits on the first-parent history of `rev`. Commits without a generation
     level (from before the policy) are not counted."""
     check_git()
+    if (_git(root, "rev-parse", "--is-shallow-repository", check=False) or "").strip() == "true":
+        # the counts would be of the commits at hand, not of the history
+        raise HistoryError("this is a shallow clone (check out with fetch-depth: 0): the commits of the default "
+                           "branch can't all be counted")
     config = load(root)  # no SIGNOFF.toml: today's scale, no corrections
     out = Changes(version_3=config.version_3)
     corrections = _corrections(root, config)

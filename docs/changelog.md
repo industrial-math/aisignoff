@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.26.1
+
+The fixes of the independent review of 0.26.0 ([reviews/2026-12-01-v0.26.0-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.26.0-sol.md)): two regressions of 0.26.0 and the gaps of its fixes.
+
+- **Levels:** an attestation written as an inline array in `SIGNOFF.toml` (`attestations = [{ … }]`), which has landed but can't be told apart by line, counted after the reviews recorded later on the same content (since 0.26.0), so a later critical finding showed as F0. It counts in the order of recording again, before the record files.
+- **Levels:** a binary or empty file or a symlink renamed without a change onto a name that another file had inside the merge that landed it took that file's generation (since 0.26.0). The unit is found inside the merge by its content now, and a commit inside the merge that only renamed it leaves it to the commit that wrote it, which also raised nothing before.
+- **Levels:** a tool written in front of the model (`Cursor (Claude Opus)`, `Cursor (GPT Sol)`) made different models the same (since 0.26.0): the model in brackets counts, the tool is a filler word like a vendor. An A2 or A3 whose reviewers are only models that wrote the change, and lines that name no model, is an error, as when all of them are the writing model.
+- Fixed: a landed bot commit without a `Responsible person` made all three axes undeclared in reports and badges; only its human review is.
+- Fixed: `correct` checked the corrected declaration without the commit's earlier `[[commits]]` entries, so it refused a second correction for what the first one had fixed (and let an invalid one through); and it ended with an internal error on a commit message that isn't UTF-8.
+- Fixed: `attest --to` wrote a record file that git ignores, which is never read; it is refused. A dangling symbolic link that git ignores in the review folder no longer stops every command. The record files of a project in a folder whose name starts with a space were not read.
+- Fixed: `badge --commits` counted the commits at hand in a shallow clone; it stops with exit code `2` there. The docs say which commands a shallow clone stops: those that work out lines, and `badge --commits`.
+- Fixed: a badge or report written to a named pipe replaced the pipe with a file; it is written into it.
+- Fixed: a message that couldn't be written to stderr gave exit code `120`; it is `2`. `report --html` takes file names in another encoding, shown with the replacement character.
+- Docs: the JSON reference says how a pull request's findings value is shown, and the command reference what `badge --commits` counts as unknown.
+
 ## 0.26.0
 
 The fixes of the 1.0 readiness review of 0.25.2 ([reviews/2026-11-30-v0.25.2-1.0-opus.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-30-v0.25.2-1.0-opus.md)). The sections follow the [1.0 contract](contract.md): **Levels** lists the fixes that change the levels or findings of existing lines.

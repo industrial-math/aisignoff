@@ -46,7 +46,8 @@ class UsageError(Exception):
 def write_text(path: Path, text: str) -> None:
     """Write TEXT as UTF-8, all or nothing: text that can't be encoded (a surrogate for a byte of a
     command-line argument or file name that isn't UTF-8) leaves the file as it was, and so does a write
-    that fails half way (the new content goes to a temporary file that replaces the old one)."""
+    that fails half way (the new content goes to a temporary file that replaces the old one). A path that
+    is no regular file (a named pipe) is written to as it is."""
     try:
         data = text.encode("utf-8")
     except UnicodeEncodeError as e:
@@ -56,6 +57,10 @@ def write_text(path: Path, text: str) -> None:
     target = path.resolve() if path.is_symlink() else path
     if target.exists() and not os.access(target, os.W_OK):
         raise PermissionError(13, "Permission denied", str(path))  # as writing it in place would fail
+    if target.exists() and not target.is_file():  # a named pipe or a device: written to, never replaced
+        with open(target, "wb") as fh:
+            fh.write(data)
+        return
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as fh:
@@ -802,6 +807,15 @@ def _review_target(project: Project, name: str) -> Path:
                          f"{folder}/pull12.toml (files in its subfolders aren't read as records)")
     if target.exists():
         raise UsageError(f"{rel} exists: the review folder keeps every review as it was recorded, so write a new file")
+    import subprocess
+    try:
+        ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", rel],
+                                 capture_output=True).returncode == 0
+    except OSError:
+        ignored = False
+    if ignored:
+        raise UsageError(f"git ignores {rel}, so it would never be read as a record (nor committed): choose another name, "
+                         "or change .gitignore")
     return target
 
 
@@ -850,7 +864,9 @@ def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
     import subprocess
     from .history import GIT, git_env
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, text=True)
+        # surrogateescape: a commit message or a file name in another encoding, as the history reads them
+        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, text=True,
+                           encoding="utf-8", errors="surrogateescape")
     except FileNotFoundError:
         raise UsageError("git is not installed")
     if r.returncode != 0:
@@ -996,6 +1012,9 @@ def cmd_correct(args) -> int:
     author, message = log.split("\0", 1)
     body = message.split("\n", 1)[1] if "\n" in message else ""
     pieces, _ = parse_landed(body, author, "the commit", project.config.version_3, landed=True)
+    for entry in project.config.commits:  # the corrections it has already, in their order, then this one
+        if _git_out(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}") == sha:
+            pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
     pieces.update(pieces_from_values(values, "the correction", "commit"))
     errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy)
               if not e.startswith("missing ")]
@@ -1266,6 +1285,21 @@ def _add_declare_from(p) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """The command line; what can't be written to stdout or stderr (a full disk, a closed pipe) makes the
+    exit code 2, never Python's 120 at the exit or a traceback."""
+    try:
+        code = _main(argv)
+        for stream in (sys.stdout, sys.stderr):
+            stream.flush()
+        return code
+    except OSError:
+        for fd in (1, 2):  # nothing more to say where it can't be said; and Python's own flush at the exit
+            with contextlib.suppress(OSError, ValueError):
+                os.dup2(os.open(os.devnull, os.O_WRONLY), fd)
+        return EXIT_USAGE
+
+
+def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="aisignoff", description="Declare and check AI generation (G0-G3), "
                                      "human review (H0-H3) and AI review (A0-A3) of the files in a repository.")
     parser.add_argument("--version", action="version", version=f"aisignoff {__version__}")

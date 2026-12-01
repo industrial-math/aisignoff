@@ -318,7 +318,11 @@ def render_html(tree: dict, meta: dict) -> str:
     data = json.dumps({"meta": meta, "tree": tree}, ensure_ascii=False, separators=(",", ":"))
     # inside <script>: '<' escaped, so no file name can close the element or open a comment
     data = data.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
-    page_title = meta["title"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    # a file name or text in another encoding: its bytes are surrogates, which UTF-8 can't hold; as JSON
+    # escapes they reach the page (as the replacement character)
+    data = re.sub("[\ud800-\udfff]", lambda m: f"\\u{ord(m.group()):04x}", data)
+    page_title = re.sub("[\ud800-\udfff]", "\ufffd", meta["title"])
+    page_title = page_title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     # the syntax colours of the line view (highlight.js, see scripts/vendor_highlight.sh), only with the files' text
     highlight = ""
     if _has_source(tree):
