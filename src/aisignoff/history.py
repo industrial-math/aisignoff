@@ -515,9 +515,9 @@ def _records(out: str) -> list[tuple[str, str, str, str, str]]:
     return records
 
 
-def gate_check(rules, path, d):
+def gate_check(rules, path, d, scope="all"):
     from .gate import check
-    return check(rules, path, d)
+    return check(rules, path, d, scope)
 
 
 def combine(pieces) -> Declaration:
@@ -594,6 +594,9 @@ class History:
         # landed, on a branch of its own (a release branch): its first-parent commits since the
         # default branch land its lines; what it has of the default branch is resolved as there
         self.release = False
+        self.default_tip: str | None = None  # see _find_base
+        self._gate = False  # see gate_rules: not read yet
+        self._gate_lock = threading.Lock()
         if not landed and os.environ.get("GITHUB_REF", "").startswith(QUEUE_REF):
             self.landed = True
             self.notes.append("this is a merge queue's run: HEAD is checked as the commit that lands on the "
@@ -629,8 +632,7 @@ class History:
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
         self._ages: dict[tuple, float] = {}  # see _scoped_age
         self._by_ordinal: dict[int, str] | None = None  # see _owner_review_age
-        self._gate = False  # see gate_rules: not read yet
-        self._gate_lock = threading.Lock()
+
         self._blob_logs: dict[str, str] = {}  # see _blob_until
         self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
         self.attestations = self._load_attestations()
@@ -696,6 +698,7 @@ class History:
         if self.head is None:
             return None
         tip = self._default_tip()
+        self.default_tip = tip  # the default branch as it is now: the gate's rules are the ones it has (gate_rules)
         landed = self.head
         if tip and tip != self.head:
             # the commits of the default branch that HEAD doesn't have, newest first: the one below them is it
@@ -849,7 +852,13 @@ class History:
                 continue  # reported by _load_corrections
             d = combine([self.commit_pieces(sha).get(i) for i in range(3)])
             # an entry that the change under check adds is a new declaration: checked as at the gate
-            errors = [e for e in validate(d, self.policy, gate=at >= late) if not e.startswith("missing ")]
+            new = at >= late
+            rules = self.gate_rules() if new else None
+            errors = [e for e in validate(d, self.policy, gate=new, words=rules is None or not rules.models)
+                      if not e.startswith("missing ")]
+            if rules is not None:
+                # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**"
+                errors += [e for e in gate_check(rules, None, d) if e not in errors]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
 
@@ -1302,7 +1311,9 @@ class History:
             if self._gate is False:
                 from .gate import GateError, load
                 try:
-                    self._gate = load(self.root, self.base)
+                    # the rules of the branch the change goes into as it is now, not as the change forked from it:
+                    # a rule tightened since applies to the change too
+                    self._gate = load(self.root, self.default_tip or self.base)
                 except GateError as e:
                     raise HistoryError(str(e)) from e
             return self._gate
@@ -1757,7 +1768,10 @@ class History:
                 # new declarations are checked as at the gate: the lines of a change that hasn't landed, and
                 # lines whose AI review is one the change adds (a review pull request: a record file that
                 # names the model that wrote the lines is no review by a different model)
-                gate = origin[0] == "pending" or (pieces[2] is not None and pieces[2].source in fresh)
+                # "all": the line is new; "review": only its AI review is (a record of landed lines), and the rest
+                # of its declaration is history, which the gate doesn't judge
+                gate = ("all" if origin[0] == "pending" else
+                        "review" if pieces[2] is not None and pieces[2].source in fresh else False)
                 memo[origin] = (pieces, advisory, gate)
             keys.append(memo[origin])
 
@@ -1770,9 +1784,10 @@ class History:
                 pieces, advisory, gate = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = validate(d, self.policy, gate=gate, words=rules is None or not rules.models)
+                errors = validate(d, self.policy if gate == "all" else None, gate=bool(gate),
+                                  words=rules is None or not rules.models)
                 if rules is not None:
-                    errors += gate_check(rules, path, d)
+                    errors += gate_check(rules, path, d, gate)
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not

@@ -61,13 +61,14 @@ commit message) exactly as you wrote them:
 
 ```
 AI-Review: A2
-AI-Reviewed-by: GPT Sol (OpenAI), new session without the generating conversation, reviews/pull12.md
+AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/pull12.md
 AI-Review-Findings: minor
 ```
 
 - `AI-Review-Findings:` is the highest severity **in this change**, or `none`. A1 gives it too.
-- `AI-Reviewed-by` names your model and how you reviewed; at A2 and A3 also the report, a file the
-  change adds (such as `reviews/pull12.md`) or a link.
+- `AI-Reviewed-by` names your model with its version, vendor and effort, as the section "The gate"
+  below lists them, then how you reviewed; at A2 and A3 also the report, a file the change adds (such
+  as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
 - In the template's boxes, tick your level and write the model (and report) after it; the
   `AI-Review-Findings:` line stays below the boxes.
 - That is for a review of a pull request before it lands. For a change that has already landed,
@@ -81,10 +82,10 @@ needs no declaration in its description. Record what you reviewed in a new attes
 ```bash
 # the lines one pull request landed: its merge or squash commit
 aisignoff attest --commit <sha> -a A2 --findings minor \
-    --ai-reviewed-by "GPT Sol (OpenAI), reviews/pull12-review.md" --to reviews/pull12-review.toml
+    --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull12-review.md" --to reviews/pull12-review.toml
 # whole files, as they are now (or --at <sha>)
 aisignoff attest src/solver.py -a A2 --findings none \
-    --ai-reviewed-by "GPT Sol (OpenAI), reviews/solver.md" --to reviews/solver.toml
+    --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/solver.md" --to reviews/solver.toml
 ```
 
 - `--commit` covers only the lines that commit landed and that are still there: use it when you

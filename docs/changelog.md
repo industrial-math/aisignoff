@@ -2,6 +2,18 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.1
+
+The fixes of the independent review of 0.28.0 ([reviews/2026-12-01-v0.28.0-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.28.0-sol.md)).
+
+- Fixed: a review pull request failed the gate on the history of the lines it records a review for: the names of their writers (as the ranking didn't know them, or as written before it existed) and their human review were judged by today's rules. The gate judges only the review there; a writer the ranking knows still sets the tier the reviewer needs.
+- Fixed: an A2 or A3 by the model that wrote the content together with a weaker other model passed, since the tier and the "another model" were checked of different reviewers. One reviewer has to be both.
+- Fixed: the gate read the rules of the branch where the change forked from it, so a rule tightened since didn't apply. It reads the branch as it is now (`--base`, or the default branch's tip).
+- Fixed: in a repository without `[history]`, and for files under `precedence = "override"`, the path rules didn't apply: each such file is checked with its path's rules against the description. An annotation or a `[[commits]]` entry that a pull request adds is checked against the gate too, and `annotate`, `attest` and `correct` check what they write (with a note when the organisation's default can't be read).
+- Added: `inherit = "required"` in `.github/aisignoff-gate.toml`: the organisation's default must be readable, so that a 404 for a token that may not read it stops the check instead of dropping the rules.
+- Fixed: a `path` of a gate rule that isn't a string or a list ended with an internal error; it is a configuration error. `init` created `SIGNOFF.toml` and then stopped when `.github` wasn't a folder; it checks that first.
+- Docs: the guides name models with version and effort in their examples. The known limitations say that a landed commit whose old template's A2 box is ticked without a model fails `lint` since 0.28.0, and how to settle it.
+
 ## 0.28.0
 
 The gate: the check before the merge gets rules of its own, which a repository and its organisation can change at any time without touching the check of history. See [The gate](gate.md) and [Upgrading](migrating.md#to-028-the-gate).

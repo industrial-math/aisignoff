@@ -12,7 +12,7 @@ So a stricter or looser rule, a new model or a model that slips a tier applies t
 The gate reads two files:
 
 - **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's signed in) when the gate has something to judge. A change there applies to every repository at its next pull request.
-- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it: a pull request is checked against the rules it goes into, not the ones it brings. `aisignoff init` writes one. Its models replace the organisation's of the same name and version, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read.
+- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one. Its models replace the organisation's of the same name and version, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`).
 
 Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"`, so that every file has a rule. Without any `[[model]]` (a repository whose organisation has no default yet), the gate checks only the minimum levels of its rules, and compares model names by their words. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
 
@@ -90,8 +90,9 @@ In a pull request template, a model box carries the same: `- [x] **Claude Opus 6
 Rules have a `path`, a glob or a list of globs as in `SIGNOFF.toml`'s annotations, and the last rule that matches a file counts.
 
 - **`[[develop]]`**: every model of `Assisted-by` of the lines of the path (G1–G3) must reach `min-tier`.
-- **`[[review]]`**: an AI review of A1–A3 needs a reviewer of at least `min-tier`, and of at least the highest tier among the models that wrote the content plus `tier-diff`. Both are a number, or a table by review level (`{ A1 = 0, A2 = 2, A3 = 2 }`, a level not given needs 0). This is what "a capable model" of A2 and A3 means for the path: aisignoff has no tiers of its own built in. An A2 or A3 also needs a reviewer that is another model of the ranking than the writers (another version of the same model doesn't count). `min-human` and `min-ai` are the minimum levels of the path.
-- **The pull request's description** as a whole is checked with the rules for `**`, and each line with the rule of its file.
+- **`[[review]]`**: an AI review of A1–A3 needs a reviewer of at least `min-tier`, and of at least the highest tier among the models that wrote the content plus `tier-diff`; for A2 and A3, one and the same reviewer must be both of that tier and another model than the writers. Both are a number, or a table by review level (`{ A1 = 0, A2 = 2, A3 = 2 }`, a level not given needs 0). This is what "a capable model" of A2 and A3 means for the path: aisignoff has no tiers of its own built in. An A2 or A3 also needs a reviewer that is another model of the ranking than the writers (another version of the same model doesn't count). `min-human` and `min-ai` are the minimum levels of the path.
+- **The pull request's description** as a whole is checked with the rules for `**`, and each line with the rule of its file. A file that isn't resolved line by line (without `[history]`, or under `precedence = "override"`) is checked with its path's rules against the description. An annotation or a `[[commits]]` entry that a pull request adds is checked too.
+- **A review pull request** records reviews of lines that have landed: the gate judges only the review (the reviewer's name and tier). The writers and the human review of those lines are history; a writer that the ranking knows still sets the tier the reviewer needs.
 
 ## What the gate checks, and when
 
@@ -99,7 +100,7 @@ The gate judges declarations that are about to land:
 
 - a pull request's description (`lint --declare-from`), and the lines it adds;
 - the record files a review pull request adds;
-- what `annotate`, `attest` and `correct` are about to write.
+- what `annotate`, `attest` and `correct` are about to write. They read the rules as the work tree has them, and go on with a note when the organisation's default can't be read; the check before the merge is the binding one.
 
 It also applies the checks that judge words: a self-check is no AI review, and without a ranking, model names are compared by their words. Everything else is the record's: once a change has landed, `lint` checks it by the hard rules only, and never with the gate's rules.
 

@@ -193,30 +193,37 @@ def environment(gate: Gate, text: str, role: str) -> tuple[Model | None, int | N
 
 
 # ---------------------------------------------------------------- checks
-def check(gate: Gate, path: str | None, d: Declaration) -> list[str]:
+def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all") -> list[str]:
     """The gate's problems with a new declaration of PATH (None: the description as a whole, checked with the
-    rules for "**")."""
+    rules for "**"). scope "review": only its AI review is new (a review pull request's record of landed lines):
+    the writers and the human review are history, which the gate doesn't judge; the writers only set the tier
+    the reviewer needs, where the ranking knows them."""
     path = path if path is not None else ""
     out: list[str] = []
     develop, review = gate.rule("develop", path), gate.rule("review", path)
-    writers: list[tuple[Model, int]] = []
+    whole = scope == "all"
     # without a ranking (the files have no [[model]] yet), the minimum levels are all the gate can check
     ranked = bool(gate.models)
-    if ranked and d.generation in GENERATION and d.generation != "G0":
+    writers: list[tuple[str, int | None]] = []  # (the model's name, its tier, None: not in the ranking)
+    if d.generation in GENERATION and d.generation != "G0":
         for name in d.assisted_by:
             if name == TODO:
                 continue
+            if not ranked:
+                writers.append((parse_name(name).name, None))
+                continue
             model, tier, problems = environment(gate, name, "writer")
+            writers.append((model.name if model is not None else parse_name(name).name, tier))
+            if not whole:
+                continue  # landed: its name and tier are history
             out += [f"{ASSISTED}: {p}" for p in problems]
-            if model is not None and tier is not None:
-                writers.append((model, tier))
-                if tier < develop.min_tier:
-                    out.append(f"{ASSISTED}: {name!r} is tier {tier}, below the tier {develop.min_tier} that the gate "
-                               f"needs to write {path or 'this change'} ({develop.source})")
-    if review.min_human and d.human in HUMAN and not at_least(d.human, review.min_human):
+            if tier is not None and tier < develop.min_tier:
+                out.append(f"{ASSISTED}: {name!r} is tier {tier}, below the tier {develop.min_tier} that the gate "
+                           f"needs to write {path or 'this change'} ({develop.source})")
+    if whole and review.min_human and d.human in HUMAN and not at_least(d.human, review.min_human):
         out.append(f"the gate needs at least {review.min_human} for {path or 'this change'} (declared {d.human}; "
                    f"{review.source})")
-    if review.min_ai and d.ai in AI and not at_least(d.ai, review.min_ai):
+    if whole and review.min_ai and d.ai in AI and not at_least(d.ai, review.min_ai):
         out.append(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
                    f"{review.source})")
     if ranked and d.ai in ("A1", "A2", "A3"):
@@ -231,16 +238,18 @@ def check(gate: Gate, path: str | None, d: Declaration) -> list[str]:
         if reviewers:
             min_tier = review.by_level.get("min-tier", {}).get(d.ai, 0 if "min-tier" in review.by_level else review.min_tier)
             diff = review.by_level.get("tier-diff", {}).get(d.ai, 0 if "tier-diff" in review.by_level else review.tier_diff)
-            need = max([min_tier] + [t + diff for _, t in writers])
-            best = max(t for _, t in reviewers)
-            if best < need:
+            need = max([min_tier] + [t + diff for _, t in writers if t is not None])
+            # one reviewer must meet both: of the tier needed, and for A2 and A3 another model than the writers
+            other = [(m, t) for m, t in reviewers
+                     if d.ai == "A1" or not any(_same(m.name, w) for w, _ in writers)]
+            if d.ai in ("A2", "A3") and writers and not other:
+                out.append(f"{d.ai} is a review by a different model, but {AI_REVIEWED} names only models that wrote "
+                           "it (by the gate's ranking): a new session of a model that wrote it is A1")
+            elif other and max(t for _, t in other) < need:
+                best = max(t for _, t in other)
                 out.append(f"{AI_REVIEWED}: the reviewer is tier {best}, and the gate needs tier {need} for an {d.ai} "
                            f"review of {path or 'this change'} (min-tier {min_tier}, tier-diff {diff} over the writer's "
                            f"tier; {review.source})")
-            if d.ai in ("A2", "A3") and writers and all(any(_same(r.name, w.name) for w, _ in writers)
-                                                        for r, _ in reviewers):
-                out.append(f"{d.ai} is a review by a different model, but {AI_REVIEWED} names only models that wrote "
-                           "it (by the gate's ranking): a new session of a model that wrote it is A1")
     return out
 
 
@@ -257,8 +266,8 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
     if data.get("version") != FORMAT:
         raise GateError(f"{source}: 'version = {FORMAT}' is required")
     inherit = data.get("inherit", True)
-    if not isinstance(inherit, bool):
-        raise GateError(f"{source}: 'inherit' must be true or false")
+    if not isinstance(inherit, bool) and inherit != "required":
+        raise GateError(f"{source}: 'inherit' must be true, false or \"required\"")
     gate = Gate(sources=[source])
     seen: set = set()
     for n, m in enumerate(_tables(data, "model", source), start=1):
@@ -292,7 +301,7 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
             _keys(r, keys, where)
             paths = r.get("path")
             paths = [paths] if isinstance(paths, str) else paths
-            if not paths or not all(isinstance(p, str) and p for p in paths):
+            if not isinstance(paths, list) or not paths or not all(isinstance(p, str) and p for p in paths):
                 raise GateError(f"{where}: 'path' is required: a glob or a list of globs")
             rule = Rule(list(paths), source=where)
             for key, attr in (("min-tier", "min_tier"), ("tier-diff", "tier_diff")):
@@ -365,6 +374,10 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
         org_text = _org_default(root, fetch)
         if org_text is not None:
             org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
+        elif inherit == "required":
+            # GitHub answers 404 also for a file the token may not read: with "required", that is no "no default"
+            raise GateError(f"{FILE} says inherit = \"required\", but the organisation's default ({ORG_FILE} in its "
+                            ".github repository) can't be found: check that the token may read it")
     if repo is None and org is None:
         return None
     return merge(org, repo)
@@ -438,7 +451,7 @@ def template(gate: Gate) -> str:
 INIT_TEXT = '''# The gate: the rules a pull request has to meet before it lands (aisignoff >= 0.28). lint of the default
 # branch never reads this file, so changing it can't break the check of history. See the documentation, "The gate".
 version = 1
-inherit = true   # the organisation's default too: aisignoff/gate.toml in its .github repository
+inherit = true   # the organisation's default too: aisignoff/gate.toml in its .github repository ("required": it must be readable)
 
 # The ranking of the models that may be used, here or in the organisation's default:
 # [[model]]
