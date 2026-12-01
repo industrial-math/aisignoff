@@ -82,8 +82,10 @@ A bot can't take responsibility, so without that line the check fails. `aisignof
 line when gh is signed in as a bot; give the person with `--responsible LOGIN`, or replace the
 placeholder it leaves. Under a person's account the author is the responsible human: add no line.
 
-On a pull request's branch, commit messages need no declaration: only an `AI-Generation:` line is
-read there, and only to raise the generation of the lines that commit wrote.
+On a pull request's branch, commit messages need no declaration: the commit that lands the pull
+request (its merge or squash commit, with the description) declares all its lines. A branch commit
+that says a higher `AI-Generation:` than the description fails the check: declare the highest
+generation of the whole change in the description.
 
 ## After an independent review
 

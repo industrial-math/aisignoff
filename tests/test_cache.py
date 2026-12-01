@@ -50,7 +50,7 @@ def test_the_cache_gives_the_results_of_the_whole_history(repo):
     first = commit(repo, "AI change", G3)
     same(repo)
     assert [f.name for f in files(repo)] == [f"blame-{first}.json.gz"]
-    # a pull request written on a branch, merged after the cached commit: blame of the writers too
+    # a pull request written on a branch, merged after the cached commit
     git(repo, "checkout", "-q", "-b", "pr")
     edit_lines(repo, [7], "agent")
     commit(repo, "agent", "AI-Generation: G3\nAssisted-by: M")
@@ -59,7 +59,7 @@ def test_the_cache_gives_the_results_of_the_whole_history(repo):
     commit(repo, "on main meanwhile", D("G0", "H2", "A0"))
     merge(repo, "pr", "Merge pull request #2 from o/pr\n\n" + D("G1", "H1", "A1"))
     got = same(repo)
-    assert json.loads(got[("solver.py", 7)][0])["AI-Generation"] == "G3"  # the writer's generation
+    assert json.loads(got[("solver.py", 7)][0])["AI-Generation"] == "G1"  # the merge's (0.27.0)
     # a rename with a change, then a correction and an attestation: none of it is in the cache
     git(repo, "mv", "solver.py", "core.py")
     edit_lines(repo, [1], "renamed", path="core.py")

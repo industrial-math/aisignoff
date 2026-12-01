@@ -49,6 +49,7 @@ Then add [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/
 - [The blame cache](https://www.industrial-mathematics.org/aisignoff/cache/): what keeps the line-by-line check fast on long histories
 - [CI and workflows](https://www.industrial-mathematics.org/aisignoff/ci/): example workflows, merge methods, merge queues, pre-commit
 - [Reports](https://www.industrial-mathematics.org/aisignoff/report/): the folder report ([aisignoff's own](https://www.industrial-mathematics.org/aisignoff/signoff/)), `aisignoff diff` and badges
+- [Known limitations](https://www.industrial-mathematics.org/aisignoff/limitations/): what the line model can't express, and where aisignoff is best effort
 - [Command reference](https://www.industrial-mathematics.org/aisignoff/commands/), [`SIGNOFF.toml` reference](https://www.industrial-mathematics.org/aisignoff/signoff-toml/), [changelog](https://www.industrial-mathematics.org/aisignoff/changelog/)
 
 ## License

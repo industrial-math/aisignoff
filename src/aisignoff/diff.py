@@ -376,7 +376,7 @@ def _with_declared(d: Declaration, kinds, declared: Declaration | None, policy, 
     if declared.ai is not None:
         values[FINDINGS] = declared.findings  # the findings travel with the AI review that found them
     merged = Declaration.from_mapping(values, "declared for this change")
-    return merged, validate(merged, policy)
+    return merged, validate(merged, policy, gate=True)
 
 
 def _shares(root: Path, results) -> dict:

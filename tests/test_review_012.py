@@ -165,7 +165,8 @@ def test_a_pull_that_brings_in_squash_commits_is_reported(repo):
 
 
 # ------------------------------------------------------------------ rule 3
-def test_a_commit_inside_a_pull_request_can_raise_the_generation_but_not_lower_it(repo):
+def test_a_commit_inside_a_pull_request_declares_no_generation(repo):
+    """0.27.0: neither higher nor lower than the merge's; a [[commits]] entry for it counts for nothing."""
     git(repo, "checkout", "-q", "-b", "pr")
     edit_lines(repo, [2])
     commit(repo, "agent", "AI-Generation: G3\nAssisted-by: M")
@@ -173,12 +174,12 @@ def test_a_commit_inside_a_pull_request_can_raise_the_generation_but_not_lower_i
     hand = commit(repo, "claims to be by hand", "AI-Generation: G0")
     merge(repo, "pr", "Merge pr\n\n" + D("G1", "H2", "A1"))
     lines = by_line(result(repo)[0])
-    assert lines[2].declaration.short() == "G3 H2 A1" and lines[2].kinds[0] == "branch"
-    assert lines[3].declaration.short() == "G1 H2 A1"  # a policy for AI-written content stays with the line
+    assert lines[2].declaration.short() == "G1 H2 A1" and lines[2].kinds[0] == "commit"
+    assert lines[3].declaration.short() == "G1 H2 A1"
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{hand}"\nAI-Generation = "G0"\n')
     line = by_line(result(repo)[0])[3]
-    assert line.declaration.short() == "G0 H2 A1" and line.errors == []  # the review was of the whole change
+    assert line.declaration.short() == "G1 H2 A1" and line.errors == []
 
 
 # ------------------------------------------------------------------ L1
@@ -194,7 +195,9 @@ def test_a_stale_base_doesnt_declare_the_default_branchs_own_lines(repo):
     pieces = parse_message(D("G1", "H3", "A2"), "", "the description")[0]
     lines = by_line(next(r for r in Project(repo).results(declared=pieces, base=stale) if r.path == "solver.py"))
     assert lines[2].declaration.short() == "G3 H1 A1"  # main's own line, although the base given is older
-    assert lines[5].declaration.short() == "G3 H3 A2"
+    # the branch's commit says G3, above the description's G1: an error of the change (0.27.0)
+    assert lines[5].declaration.short() == "G1 H3 A2"
+    assert any("above the G1 of the pull request" in e for e in lines[5].errors)
 
 
 # ------------------------------------------------------------------ L2, L3, L4, L5
@@ -242,7 +245,7 @@ def test_attest_refuses_a_file_declared_as_a_whole(repo, capsys):
 ])
 def test_an_error_makes_only_its_own_axis_undeclared(values, undeclared):
     d = Declaration.from_mapping(values, "test")
-    errors = validate(d)
+    errors = validate(d, gate=True)
     assert errors
     assert {k for k in ("AI-Generation", "Human-Review", "AI-Review") if counted_level(d, errors, k) == "undeclared"} == undeclared
 

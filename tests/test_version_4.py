@@ -50,6 +50,13 @@ def test_a_repository_keeps_its_levels_through_the_change_to_version_4(repo, cap
     edit_lines(repo, [4])
     commit(repo, "after", OLD.format(a="A1", by="M, self-check by the generating session"))
     code, out = run(repo, capsys, "lint")
+    assert code == 0  # 0.27.0: lint doesn't judge the words of history; the check before the merge does
+    desc = repo.parent / "description.md"
+    desc.write_text(OLD.format(a="A1", by="M, self-check by the generating session"))
+    git(repo, "checkout", "-q", "-b", "next")
+    edit_lines(repo, [5])
+    commit(repo, "next", "x")
+    code, out = run(repo, capsys, "lint", "--declare-from", str(desc))
     assert code == 1 and "self-check" in out
     with pytest.raises(SystemExit, match="not version 3"):
         converter().main([])

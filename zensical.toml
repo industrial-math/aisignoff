@@ -26,6 +26,7 @@ nav = [
   ] },
   { "CI and workflows" = "ci.md" },
   { "Reports" = "report.md" },
+  { "Known limitations" = "limitations.md" },
   { "Reference" = [
     { "Commands" = "commands.md" },
     { "SIGNOFF.toml" = "signoff-toml.md" },

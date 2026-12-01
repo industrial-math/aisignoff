@@ -4,10 +4,10 @@ a pull request description. `aisignoff badge --commits` counts them, for reposit
 but not files (no SIGNOFF.toml needed).
 
 Where the repository has a SIGNOFF.toml, its scale counts (version 3: the AI review scale before version 4,
-taken over to today's) and so do its [[commits]] corrections. A level that contradicts the definitions is
-counted as what it is: an AI review whose reviewer is only a self-check is A0, and an A2 or A3 by only a model
-that wrote the change is A1 (a new session of it), and one that names no reviewing model unknown. An axis with
-conflicting levels in one message, or a level that isn't one ("g3"), is unknown."""
+taken over to today's) and so do its [[commits]] corrections. Commits are counted by the hard rules only, as
+lint reads history: an AI review that names no reviewer, an axis with conflicting levels in one message, or a
+level that isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change
+is judged before the merge, never here."""
 from __future__ import annotations
 
 import re
@@ -17,8 +17,7 @@ from pathlib import Path
 
 from .config import load
 from .history import HistoryError, _git, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
-from .model import (AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, _model_words, _same_model, error_axes,
-                    mentions_self_check)
+from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes
 
 FORMAT = "%H%x00%P%x00%s%x00%an <%ae>%x00%B%x00"
 UNKNOWN = "unknown"
@@ -42,7 +41,7 @@ class Changes:
     boxes: int = 0  # declared with the ticked boxes of the pull request template
     legacy: int = 0  # declared with the V0-V3 trailers of the first policy
     corrected: int = 0  # with a [[commits]] entry of SIGNOFF.toml
-    lowered: int = 0  # an AI review that the definitions make lower (a self-check: A0; the writing model: A1)
+    lowered: int = 0  # an AI review of A1-A3 that names no reviewer: unknown
     conflicting: int = 0  # an axis with conflicting levels, counted as unknown
     version_3: bool = False  # SIGNOFF.toml says version 3: the AI review scale before version 4
     problems: list[str] = field(default_factory=list)
@@ -84,17 +83,13 @@ def _corrections(root: Path, config) -> dict[str, dict]:
     return out
 
 
-def _ai_as_defined(level: str, piece, assisted_by) -> str:
-    """An AI review as the definitions count it: a reviewer that is only a self-check is no review (A0), and
-    a different-model level by only a model that wrote the change is a new session of it (A1)."""
+def _ai_as_defined(level: str, piece) -> str:
+    """An AI review as the hard rules count it: A1-A3 that name no reviewer at all is unknown. Whether a
+    reviewer is a self-check or the model that wrote the change is judged at the gate, before the merge,
+    never in history."""
     reviewers = [n for n in (piece.names if piece is not None else ()) if n != TODO]
-    if level in ("A2", "A3") and not any(_model_words(n) for n in reviewers):
-        return UNKNOWN  # a review by a different model that names no model: lint rejects it, it counts for nothing
-    if level in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
-        return "A0"
-    if level in ("A2", "A3") and reviewers and all(not _model_words(n) or _same_model(n, assisted_by)
-                                                   for n in reviewers):
-        return "A1"
+    if level in ("A1", "A2", "A3") and not reviewers:
+        return UNKNOWN
     return level
 
 
@@ -128,7 +123,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             h, a = _level(human, HUMAN), "A0"
         else:
             h, a = _level(human, HUMAN), _level(ai, AI)
-            defined = _ai_as_defined(a, ai, pieces[0].names)
+            defined = _ai_as_defined(a, ai)
             if defined != a:
                 out.lowered += 1
                 a = defined
@@ -165,9 +160,7 @@ def summary_markdown(changes: Changes) -> str:
     if changes.corrected:
         how.append(f"{changes.corrected} corrected by [[commits]] entries of SIGNOFF.toml.")
     if changes.lowered:
-        how.append(f"{changes.lowered} with an AI review counted lower than declared, as the definitions count it "
-                   "(a self-check is A0, a new session of a model that wrote the change A1, and an A2 or A3 that names no "
-                   "reviewing model unknown).")
+        how.append(f"{changes.lowered} with an AI review that names no reviewer, counted as unknown.")
     if changes.conflicting:
         how.append(f"{changes.conflicting} with conflicting levels, counted as unknown on that axis.")
     lines.append(" ".join(how) + "\n")

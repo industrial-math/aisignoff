@@ -422,8 +422,9 @@ def parse(data: dict, path: Path) -> Config:
     if old:
         notes.append(f"{name} says version = {VERSION_3}: its AI review levels, and those of this repository's commit "
                      "messages and pull request descriptions, are read on the scale before version 4 "
-                     "and shown on today's (A1 self-check: A0, A2 new session: A1, A3 stays). To change over, run "
-                     "examples/convert-to-version-4.py (see 'Upgrading' in the documentation)")
+                     "and shown on today's (A1 self-check: A0, A2 new session: A1, A3 stays). Version 3 is deprecated "
+                     "(aisignoff 0.27): change over with examples/convert-to-version-4.py (see 'Upgrading' in the "
+                     "documentation)")
     return Config(path=path, annotations=annotations, exclude=exclude, policy=policy, history=history,
                   commits=commits, attestations=attestations, warnings=warnings, notes=notes, version_3=old,
                   review_dir=review_dir)

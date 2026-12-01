@@ -175,8 +175,9 @@ def test_renamed_binary_empty_and_new_files_of_a_change(repo, capsys):
     capsys.readouterr()
     assert main(["--root", str(repo), "diff", "main", "--json", "--declare-from", str(body)]) == 0
     total = json.loads(capsys.readouterr().out)["total"]
-    # the commits of the branch say G3 for what they wrote; the new file isn't committed
-    assert total["added"] == 4 and total["levels_added"]["AI-Generation"] == {"G2": 2, "G3": 2}
+    # the commits of the branch say G3 for what they wrote, above the description's G2: an error of the
+    # change (0.27.0), so those lines have no valid generation; the new file isn't committed
+    assert total["added"] == 4 and total["levels_added"]["AI-Generation"] == {"G2": 2, "undeclared": 2}
 
 
 def test_without_a_default_branch_everything_has_landed(tmp_path, capsys):

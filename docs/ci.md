@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.26.1"
+      - run: pip install "aisignoff==0.27.0"
       - run: aisignoff lint
 ```
 
@@ -136,8 +136,10 @@ Someone with write access opens an issue with the form **Signoff: declare or att
 | Choice | Written with | Fields |
 |---|---|---|
 | Declare files | [`aisignoff annotate`](commands.md#annotate) | paths, all three levels and their names |
-| Raise the review of files | [`aisignoff attest`](commands.md#attest) (needs `[history]`) | paths, the human and/or AI review, and for an AI review what it found |
-| Correct a commit | a [`[[commits]]`](signoff-toml.md#commits) entry (needs `[history]`) | the commit, the levels to correct |
+| Raise the review of files | [`aisignoff attest`](commands.md#attest) (needs `[history]`) | paths and the human review |
+| Correct a commit | a [`[[commits]]`](signoff-toml.md#commits) entry (needs `[history]`) | the commit, the levels to correct (an AI review only to A0) |
+
+An AI review isn't recorded with the form: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). The form refuses one since aisignoff 0.27.
 
 The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [policy](levels.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
 
@@ -188,7 +190,7 @@ Because an AI turned the requester's words into the answers, the pull request ti
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.26.1   # the same version as in your workflows
+    rev: v0.27.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

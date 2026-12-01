@@ -149,7 +149,7 @@ def test_model_names(assisted, reviewer, same):
 def test_self_check_words(text, self_check):
     assert mentions_self_check(text) is self_check
     d = Declaration("G3", "H1", "A1", ("Claude Opus (Anthropic)",), ("Jane",), (text,), "test")
-    assert any("self-check" in e for e in validate(d)) is self_check
+    assert any("self-check" in e for e in validate(d, gate=True)) is self_check
 
 
 # ------------------------------------------------------------------ the open items of the first round

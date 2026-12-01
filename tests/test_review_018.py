@@ -140,9 +140,9 @@ def test_a_commit_review_recorded_later_replaces_a_whole_file_review(repo):
     assert [got[n] for n in (1, 2, 3)] == ["none"] * 3
 
 
-def test_a_signoff_re_review_clears_a_finding_of_the_review_folder(repo):
-    """Finding 2: SIGNOFF.toml counted before every record file, so a re-review recorded with
-    --signoff (the signoff request and @signoff workflows) couldn't clear a finding of reviews/."""
+def test_a_re_review_in_a_new_record_file_clears_a_finding(repo):
+    """Finding 2, as of 0.27.0: an AI review goes into a record file, never SIGNOFF.toml (attest --signoff
+    refuses one), and a re-review recorded later in a new record file replaces the earlier findings."""
     repo.write("a.py", ["a", "b", "c"])
     x = repo.commit("add a.py\n\n" + DECL)
     repo.write("reviews/one.md", ["critical: b is wrong"])
@@ -152,10 +152,13 @@ def test_a_signoff_re_review_clears_a_finding_of_the_review_folder(repo):
     y = repo.commit("fix b\n\n" + DECL)
     repo.write("reviews/two.md", ["fixed"])
     repo.commit("report 2")
-    for c in (x, y):
-        attest_commit(repo, c, "none", "reviews/two.md", signoff=True)
+    code, out = repo.cli("attest", "--commit", x, "-a", "A2", "--findings", "none", "--ai-reviewed-by",
+                         "GPT Sol (OpenAI), reviews/two.md", "--signoff")
+    assert code == 2 and "never into SIGNOFF.toml" in out
+    for n, c in enumerate((x, y)):
+        attest_commit(repo, c, "none", "reviews/two.md", to=f"reviews/two-{n}.toml")
     assert repo.findings("a.py") == {1: "none", 2: "none", 3: "none"}  # not landed yet: the newest
-    repo.commit("signoff request: re-review")
+    repo.commit("re-review")
     assert repo.findings("a.py") == {1: "none", 2: "none", 3: "none"}
     # and a review in the review folder recorded after it counts after it
     repo.write("reviews/three.md", ["b is wrong again"])
@@ -280,9 +283,8 @@ def test_an_ai_review_a_change_adds_to_signoff_toml_gives_findings_and_report(re
     repo.commit("signoff\n\n" + DECL)
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("signoff", DECL, tmp_path)
-    assert code == 1, out
-    assert "SIGNOFF.toml [[attestations]] entry 1: A3 needs a line 'AI-Review-Findings:'" in out
-    assert "the review report reviews/does-not-exist.md doesn't exist" in out
+    assert code == 1, out  # 0.27.0: an AI review goes into a record file, not SIGNOFF.toml
+    assert "SIGNOFF.toml [[attestations]] entry 1: an AI review goes into a record file of the review folder" in out
     # a [[commits]] entry that gives an AI review too
     repo.g("checkout", "-q", "-b", "correct", "main")
     (repo.d / "SIGNOFF.toml").write_text(HIST + f'\n[[commits]]\ncommit = "{sha}"\nAI-Review = "A2"\n'
@@ -290,7 +292,7 @@ def test_an_ai_review_a_change_adds_to_signoff_toml_gives_findings_and_report(re
     repo.commit("correct\n\n" + DECL)
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("correct", DECL, tmp_path)
-    assert code == 1 and "SIGNOFF.toml [[commits]] entry 1: A2 needs a line 'AI-Review-Findings:'" in out, out
+    assert code == 1 and "SIGNOFF.toml [[commits]] entry 1: an AI review of A1-A3 goes into a record file" in out, out
     # landed as it is (committed to the default branch directly): read as it is
     (repo.d / "SIGNOFF.toml").write_text(HIST + entry)
     repo.commit("an old review\n\n" + DECL)

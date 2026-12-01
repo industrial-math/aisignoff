@@ -2,6 +2,16 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.27: only the landing commit declares, AI reviews only in the review folder
+
+0.27 makes the rules smaller before 1.0. Run `aisignoff report` before and after raising the pin. The levels change only in the cases below:
+
+1. **Commits inside a merge declare nothing.** A branch commit that said a higher `AI-Generation` than its merge raised the lines it wrote; now the merge's declaration counts for them too, as for a squash. A `[[commits]]` entry for such a commit counts for nothing, and `lint` warns: correct the merge or squash commit instead. Before the merge, a branch commit that says a higher generation than the description fails the check.
+2. **AI reviews only in the review folder.** `attest --signoff` with `-a`, `attest -H … -a …` and `correct -a A1`–`A3` are refused, and a pull request that adds an AI review to `SIGNOFF.toml` fails the check. Record AI reviews with `attest -a … --to reviews/<name>.toml` in a review pull request. Those `SIGNOFF.toml` has already are read as they are, and now count before every record file, in their order in the file: where one was a re-review recorded after a record file, record it again in the review folder. If you copied the signoff request or `@signoff` assistant workflows, take the new versions: the form no longer records AI reviews.
+3. **The word checks only at the gate.** `lint` no longer judges the words of declarations that have landed (a self-check, the model that wrote the change, a bot as the responsible person), so lines that failed for those reasons now pass. They are still checked before the merge.
+4. **git's configuration.** git runs without your global and system configuration; your `safe.directory` is passed on. If `lint` reports git's "dubious ownership" error, add the repository to `safe.directory` in your global configuration, as before.
+5. **`SIGNOFF.toml` version 3 is deprecated.** Convert it with `examples/convert-to-version-4.py`.
+
 ## To 0.19: the order of reviews
 
 0.19 fixes the order in which AI reviews count, and checks the records more closely. Nothing changes for a repository that keeps its AI reviews in one place and records each review in a pull request of its own.

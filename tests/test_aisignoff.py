@@ -76,7 +76,7 @@ def d(**kw):
     (d(g="G0", h="H0", a="A4", rev="J"), False),
 ])
 def test_rules(decl, ok):
-    assert (validate(decl) == []) is ok
+    assert (validate(decl, gate=True) == []) is ok
 
 
 def test_no_declaration():

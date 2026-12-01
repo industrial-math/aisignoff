@@ -51,7 +51,7 @@ def test_a_binary_renamed_onto_a_name_another_file_had_keeps_its_generation(repo
     assert levels(repo, "other.bin") == ["G1 H1 A0 F-"]
 
 
-def test_a_binary_only_renamed_inside_the_merge_keeps_the_generation_of_its_writer(repo):
+def test_a_binary_renamed_inside_the_merge_takes_the_merges_generation(repo):
     (repo.d / "original.bin").write_bytes(b"\0old")
     repo.commit("start\n\n" + G1)
     repo.g("switch", "-qc", "topic")
@@ -61,11 +61,12 @@ def test_a_binary_only_renamed_inside_the_merge_keeps_the_generation_of_its_writ
     repo.commit("rename\n\nAI-Generation: G0\n")
     repo.g("switch", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "topic", "-m", "Merge\n\n" + G1)
-    assert levels(repo, "renamed.bin") == ["G3 H1 A0 F-"]
+    assert levels(repo, "renamed.bin") == ["G1 H1 A0 F-"]  # 0.27.0: the merge declares it
 
 
 # ---------------------------------------------------------------- 3. the bot error is about the human review
-def test_a_missing_responsible_person_leaves_the_other_axes_declared(repo):
+def test_a_landed_bot_commit_without_a_responsible_person_counts_as_declared(repo):
+    """0.27.0: no error in history (a bot is recognised by its name: that is checked before the merge)."""
     repo.write("f.txt", ["x"])
     repo.g("add", "-A")
     subprocess.run(["git", "-C", str(repo.d), "commit", "-q", "-m",
@@ -74,7 +75,7 @@ def test_a_missing_responsible_person_leaves_the_other_axes_declared(repo):
     code, out = repo.cli("report", "--tree", "--json")
     node = next(c for c in json.loads(out)["children"] if c["path"] == "f.txt")
     assert node["levels"]["AI-Generation"] == "G0" and node["levels"]["AI-Review"] == "A0"
-    assert node["levels"]["Human-Review"] == "undeclared"
+    assert node["levels"]["Human-Review"] == "H1"
 
 
 # ---------------------------------------------------------------- 4. model names

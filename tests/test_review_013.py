@@ -113,21 +113,15 @@ def test_a_pull_requests_run_needs_the_default_branch(tmp_path, capsys, monkeypa
     assert code == 1 and "declares no Human-Review" in out and "no default branch" not in out
 
 
-def test_a_branch_commit_that_says_only_its_generation_takes_the_models_of_the_pull_request(repo, capsys):
+def test_a_branch_commit_that_says_only_its_generation_declares_nothing(repo, capsys):
+    """0.27.0: the merge declares the lines, whatever a commit inside it says."""
     git(repo, "checkout", "-q", "-b", "pr")
     edit_lines(repo, [2])
     commit(repo, "agent", "AI-Generation: G3")
     merge(repo, "pr", "Merge pull request #5\n\n" + D("G1", "H2", "A1"))
     lines = by_line(result(repo)[0])
-    assert lines[2].declaration.short() == "G3 H2 A1" and lines[2].declaration.assisted_by == ("M",)
+    assert lines[2].declaration.short() == "G1 H2 A1" and lines[2].declaration.assisted_by == ("M",)
     assert lint(repo, capsys)[0] == 0
-    # a description that names no model: the message says which commit
-    git(repo, "checkout", "-q", "-b", "pr2")
-    edit_lines(repo, [3])
-    commit(repo, "agent 2", "AI-Generation: G3")
-    merge(repo, "pr2", "Merge pull request #6\n\n" + D("G0", "H2", "A0"))
-    code, out = lint(repo, capsys)
-    assert code == 1 and "agent 2" in out and "but no Assisted-by" in out
 
 
 def test_a_declared_commit_in_the_ignore_revs_file_is_a_warning(repo, capsys):
