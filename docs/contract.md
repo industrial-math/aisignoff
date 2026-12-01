@@ -61,7 +61,7 @@ These rules of [What a valid declaration needs](levels.md#what-a-valid-declarati
 
 ### 4.2 `SIGNOFF.toml`
 
-1. **Format.** 1.x reads and writes `version = 4`, as the [SIGNOFF.toml reference](signoff-toml.md) of 1.0.0 describes it. It still reads `version = 3` as described there. A file valid under 1.0 stays valid under every 1.x and means the same.
+1. **Format.** 1.x reads and writes `version = 4`, as the [SIGNOFF.toml reference](signoff-toml.md) of 1.0.0 describes it. `version = 3` is no longer read *(0.28.0)*: a configuration error that says how to convert it. A file valid under 1.0 stays valid under every 1.x and means the same.
 2. **A newer file.** `version = 5` or higher is a configuration error (exit code `2`) that says the file needs a newer aisignoff. A new version of the format comes only with 2.0. **Before 1.0** *(0.21.0)*: 0.20.1 says "'version = 4' is required" instead.
 3. **Keys.** The keys of 1.0 are the keys of 1.x: they are integral to a declaration, so they don't change ([D2](#decisions)). Every key must be understood: a key that a release doesn't know is a configuration error (exit code `2`) that says it is a typo or a key of a newer aisignoff, wherever it is. Should a 1.x release add a key, it is one a repository opts into, and that repository sets `requires-aisignoff = "1.y"`, which every 1.x reads first and names instead of the unknown key. *(0.22.0)*
 4. **Defaults.** The default of an existing key doesn't change in 1.x.
@@ -93,7 +93,7 @@ A commit message, or a pull request description read as the message of its merge
 - **Generation:** exactly one ticked G box; two are an error. G boxes that are there with none ticked are `TODO`.
 - **Assisted-by:** the ticked boxes between the last G box and the first H box whose bold text has no colon, written `**Name** (Vendor)`, and the text after a ticked `**Other:**`.
 - **Human review:** the highest ticked H box; the boxes below it don't matter, since the levels build on each other. H boxes with none ticked are `TODO`. The name is the commit's author, or before the merge `lint --author`, or the login of a line `Responsible person: @login` in a pull request opened by an account whose login ends in `[bot]`, and in a landed commit whose author's name ends in `[bot]`. Before the merge, a pull request opened by a bot without that line is an error; in history, the author is taken as written (a bot is recognised by its name, which `lint` doesn't judge in history, [4.1](#41-levels-and-names)).
-- **AI review:** the highest ticked A box, or `A0` when A boxes are there and none is ticked. `AI-Reviewed-by` is the text after `Model` and the next colon in that box (`Model:`, `Model and report:`). An A1 box without that text names the models of `Assisted-by`, as a new session. A ticked A1 box whose text says "its own work" or "self-check" is the template of `version = 3`: an error under `version = 4` before the merge, and in a commit that has landed read as what it meant then, A0.
+- **AI review:** the highest ticked A box, or `A0` when A boxes are there and none is ticked. `AI-Reviewed-by` is the text after `Model` and the next colon in that box (`Model:`, `Model and report:`). An A1 box without that text names the models of `Assisted-by`, as a new session.
 - Key lines and ticked level boxes in one message are an error until a `[[commits]]` entry settles it. Key lines next to level boxes of which none is ticked declare on their own.
 
 **Before 1.0** *(0.21.0)*: this grammar is written into [Declaring lines](history.md#the-exact-form), which then counts as normative for it; in 0.20.1 parts of it are only in the code.
@@ -203,8 +203,6 @@ These may change in any release, with an entry under **Changed**:
 - the guides' text and the model tiers;
 - *(0.28.0)* the gate's rules: the file `.github/aisignoff-gate.toml` and the organisation's `aisignoff/gate.toml` (their `version` says which format), what they can express, and how the check before the merge applies them;
 - *(0.27.0)* **features with few users, best effort:** release branches (`--landed` outside a merge queue), `merge-method = "rebase"`, and the counts of the V0–V3 trailers of the first policy in `badge --commits`. They work as documented, but may change in a minor release.
-
-**Deprecated** *(0.27.0)*: `SIGNOFF.toml` `version = 3`, the AI review scale before version 4, and its pull request template (the A1 box that says "its own work"). 1.x reads them as now; 2.0 may remove them. `aisignoff` notes a file of version 3.
 
 The [known limitations](limitations.md) say what the line model can't express, and where aisignoff is best effort.
 

@@ -120,16 +120,7 @@ def _policy(root: Path) -> Policy:
         config = load(root)
     except ConfigError as e:
         raise UsageError(str(e))
-    _refuse_version_3(config)
     return config.policy
-
-
-def _refuse_version_3(config) -> None:
-    """Commands that write levels into SIGNOFF.toml take them on today's scale."""
-    if config.version_3:
-        raise UsageError(f"{config.path.name} says version = 3, the AI review scale before version 4, and this "
-                         "command writes levels of today's scale: change the file over first (see 'Upgrading' in "
-                         "the documentation)")
 
 
 def _check_complete(values: dict, policy: Policy) -> None:
@@ -315,7 +306,7 @@ def cmd_template(args) -> int:
 
 
 # ---------------------------------------------------------------- lint
-def _declared(args, version_3: bool = False):
+def _declared(args):
     """The declaration of the change that isn't on the default branch yet, from --declare-from
     (a pull request description, read as its merge or squash commit's message will be) or from
     the level options. None: there is none."""
@@ -326,7 +317,7 @@ def _declared(args, version_3: bool = False):
         return Declaration.from_mapping(values, "declared for this change") if values else None
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    from .history import findings_line, old_template, parse_message, parse_trailers
+    from .history import findings_line, parse_message
     try:
         text = sys.stdin.read() if args.declare_from == "-" else Path(args.declare_from).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
@@ -334,16 +325,13 @@ def _declared(args, version_3: bool = False):
     from .pullrequest import reviewer
     text = text.replace("\r\n", "\n")
     name, problems, notes = reviewer(text, args.author or "")
-    # the check before the merge: on the scale the repository's SIGNOFF.toml says. Its "AI-Review-Findings:" line is checked with
-    # the review report (_pull_request), and becomes the findings level of the lines the change lands
-    pieces, both = parse_message(text, name, "the pull request description", version_3)
+    # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
+    # and becomes the findings level of the lines the change lands
+    pieces, both = parse_message(text, name, "the pull request description")
     args.pr_findings = findings_line(text)
-    # whether its AI review is on today's scale, where A1-A3 give their findings (A2, A3 a report): in
-    # version 4, and in version 3 for the ticked boxes of today's template (parse_message)
-    args.pr_today = not version_3 or (old_template(text) is False and 2 not in parse_trailers(text, ""))
     pieces = {i: dataclasses.replace(p, kind="declared", problems=p.problems + ((both,) if both else ()))
               for i, p in pieces.items()}
-    if 2 in pieces and pieces[2].level in FINDINGS_REVIEWS and args.pr_today and valid_findings(args.pr_findings):
+    if 2 in pieces and pieces[2].level in FINDINGS_REVIEWS and valid_findings(args.pr_findings):
         pieces[2] = dataclasses.replace(pieces[2], findings=findings_value(args.pr_findings))
     args.pr_pieces, args.pr_problems, args.pr_notes = pieces, problems, notes
     return pieces
@@ -362,22 +350,12 @@ def _load_base_rules(project: Project, args) -> None:
         project.config.policy = args.pr_rules.config.policy
 
 
-def _description_scale(project: Project, args) -> bool:
-    """Whether the pull request description is read on the AI review scale of version 3: the base
-    branch's version, as for its other rules, so a change of version doesn't change how the pull
-    request that makes it is read (ticked boxes of today's template are today's scale either way)."""
-    rules = getattr(args, "pr_rules", None)
-    if rules is not None and rules.config is not None:
-        return rules.config.version_3
-    return project.config.version_3
-
-
 def _history_results(project: Project, args):
     """The results as lint and report see them: with the change that hasn't landed declared from
     --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed)."""
     if args.base and args.declare_from is not None:
         _load_base_rules(project, args)
-    declared = _declared(args, _description_scale(project, args))
+    declared = _declared(args)
     base = None
     if args.landed and declared is not None:
         raise UsageError("--landed says that nothing is waiting for a pull request: it can't go with --declare-from")
@@ -435,7 +413,7 @@ def _pull_request(project: Project, args) -> dict | None:
     from .history import combine
     from .pullrequest import change_files, description_problems, review_folder_changes, review_problems
     if not hasattr(args, "pr_pieces"):
-        _declared(args, _description_scale(project, args))
+        _declared(args)
     rules = getattr(args, "pr_rules", None)
     declaration = combine([args.pr_pieces.get(i) for i in range(3)])
     out = {"applies": True, "declaration": declaration, "problems": [], "notes": list(args.pr_notes)}
@@ -477,10 +455,9 @@ def _pull_request(project: Project, args) -> dict | None:
         problems += [f"the pull request description: {p}"
                      for p in description_problems(args.pr_pieces, project.config.policy, gate_rules)
                      if p not in problems]
-        if getattr(args, "pr_today", True):
-            problems += [f"the pull request description: {p}" for p in
-                         review_problems(project.root, args.pr_pieces.get(2), args.pr_findings,
-                                         change_files(project.root, base))]
+        problems += [f"the pull request description: {p}" for p in
+                     review_problems(project.root, args.pr_pieces.get(2), args.pr_findings,
+                                     change_files(project.root, base))]
     if rules is not None and rules.config is not None:
         what = (f"removes {FILENAME}" if project.config.path is None
                 else f"alters {', '.join(rules.changed)} in {FILENAME}" if rules.changed else None)
@@ -916,7 +893,6 @@ def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
 
 def cmd_attest(args) -> int:
     project = _open(args.root)
-    _refuse_version_3(project.config)
     root = project.root
     if _git_out(root, "rev-parse", "--is-inside-work-tree") != "true":
         raise UsageError("attestations need a git repository")
@@ -1036,7 +1012,6 @@ def cmd_attest(args) -> int:
 def cmd_correct(args) -> int:
     """A [[commits]] entry in SIGNOFF.toml: a person's correction of a commit's declaration."""
     project = _open(args.root)
-    _refuse_version_3(project.config)
     root = project.root
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
@@ -1058,7 +1033,7 @@ def cmd_correct(args) -> int:
     log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, strip=False) or "\0"
     author, message = log.split("\0", 1)
     body = message.split("\n", 1)[1] if "\n" in message else ""
-    pieces, _ = parse_landed(body, author, "the commit", project.config.version_3, landed=True)
+    pieces, _ = parse_landed(body, author, "the commit")
     for entry in project.config.commits:  # the corrections it has already, in their order, then this one
         if _git_out(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}") == sha:
             pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
@@ -1180,7 +1155,7 @@ def cmd_diff(args) -> int:
     if args.depth < 0:
         raise UsageError("--depth must be 0 or more")
     project = _open(args.root)
-    declared = _declared(args, project.config.version_3)
+    declared = _declared(args)
     try:
         data = diff.compute(project, args.base, declared, depth=args.depth, by_file=args.files)
     except (diff.DiffError, ProjectError) as e:

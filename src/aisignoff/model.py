@@ -130,34 +130,6 @@ def worst_findings(values: list[str]) -> str:
     return max(filled, key=lambda v: rank.get(findings_value(v), len(rank) + 1))
 
 
-# ------------------------------------------------------------------ the AI review scale of version 3
-def from_version_3(level, names=()):
-    """An AI review level (with its names) of the scale before SIGNOFF.toml version 4, on today's
-    scale. There, A1 was the self-check of the generating session, which is no review now (A0, and
-    A0 has no reviewer); A2, a new session, is A1; A3, a different model, stays A3."""
-    if level == "A1":
-        return "A0", ()
-    if level == "A2":
-        return "A1", tuple(names)
-    return level, tuple(names)
-
-
-def policy_from_version_3(rules: dict) -> dict:
-    """[policy] of the scale before version 4, on today's scale. There, G1-G3 always needed A1 (now
-    A0, so nothing), and a minimum of A1 for G0 meant A2 (now A1)."""
-    out = {gen: dict(req) for gen, req in rules.items()}
-    star = out.get("*", {}).get("ai")
-    for gen, req in out.items():
-        if "ai" in req:
-            if gen == "G0":
-                req["ai"] = {"A1": "A1", "A2": "A1"}.get(req["ai"], req["ai"])
-            else:
-                req["ai"] = from_version_3(req["ai"])[0]
-    if star == "A1" and "ai" not in out.get("G0", {}):
-        out.setdefault("G0", {})["ai"] = "A1"
-    return out
-
-
 # ------------------------------------------------------------------ policy
 @dataclass(frozen=True)
 class Policy:

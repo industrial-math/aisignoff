@@ -77,48 +77,10 @@ def _revs(text: str | None) -> set[str]:
     return {line.split("#", 1)[0].strip() for line in (text or "").splitlines()} - {""}
 
 
-def _unconverted_annotations(root: Path, base: Config, head: Config) -> list[str]:
-    """The annotations of HEAD that read differently only because HEAD changes 'version': for each
-    file, the AI review its annotation gives now, and the one the same text gives on the base
-    branch's scale. Comparing what files get, not entries by their spelling, finds an entry whose
-    path is written another way (\"src/**\" for \"**\") as well."""
-    import re as _re
-    from .history import _git
-    if head.path is None:
-        return []
-    text = _read(head.path)
-    if text is None:
-        return []
-    old = 3 if base.version_3 else 4
-    respelled, n = _re.subn(r"(?m)^(\s*version\s*=\s*)[34]\b", rf"\g<1>{old}", text, count=1)
-    if n != 1:
-        return []
-    try:
-        as_before = load_text(respelled, head.path)
-    except ConfigError:
-        return []
-    out: dict[int, str] = {}
-    files = (_git(root, "ls-files", "-z", check=False) or "").split("\0")
-    for f in filter(None, files):
-        if f == FILENAME or head.is_excluded(f):
-            continue
-        now, same, was = head.match(f), as_before.match(f), base.match(f)
-        if now is None or same is None or was is None or now.index in out:
-            continue
-        a_now, a_same, a_was = now.values.get(AIR), same.values.get(AIR), was.values.get(AIR)
-        if a_now and a_now != a_was and a_same == a_was:
-            out[now.index] = (f"{FILENAME} changes to version {4 if base.version_3 else 3} without converting its "
-                              f"levels: the entry for {', '.join(now.paths)} gives {f} {AIR} {a_now} now, and "
-                              f"{a_was} before. Convert the file with examples/convert-to-version-4.py, and raise "
-                              "levels in another change")
-    return [out[i] for i in sorted(out)]
-
-
 def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     """The rules of the base branch BASE, and which protected settings HEAD's SIGNOFF.toml changes:
     [policy], exclude, [history], [review] dir (which decides which files need no declaration and
-    which are add-only), version (which decides the scale the AI review levels are read on), and
-    the entries of .git-blame-ignore-revs (or [history] ignore-revs-file), which
+    which are add-only), and the entries of .git-blame-ignore-revs (or [history] ignore-revs-file), which
     give lines back to other commits. A repository's first SIGNOFF.toml changes nothing."""
     text = _show(root, base, FILENAME)
     if text is None:
@@ -138,31 +100,7 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     if _revs(_show(root, base, ignore)) != _revs(_read(root / ignore)):
         # its entries give lines back to the commits before them: they steer resolution as [history] does
         ignored = ignore
-    unconverted = []
-    if config.version_3 != head.version_3:
-        changed.append("version")
-        # the change to version 4 rewrites the levels (examples/convert-to-version-4.py): an entry that
-        # is still there must read as before, or the change would raise its AI review by itself
-        from .history import _git
-
-        def commit(rev: str) -> str:  # "3f1c9e0" and its full hash are the same entry
-            return (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False) or rev).strip()
-        unconverted += _unconverted_annotations(root, config, head)
-        for what, key in (("commits", "commit"), ("attestations", "blob")):
-            def spell(e, what=what, key=key):  # an attestation: its file and blob, or its commit and file
-                if what == "commits":
-                    return commit(e.commit)
-                return (e.path, e.blob) if e.blob else (commit(e.commit), e.path)
-            before = {spell(e): e.values.get(AIR) for e in getattr(config, what)}
-            for e in getattr(head, what):
-                was = before.get(spell(e))
-                now = e.values.get(AIR)
-                if was and now and was != now:
-                    name = ", ".join(e.paths) if what == "annotations" else (getattr(e, key) or e.commit)[:12]
-                    unconverted.append(f"{FILENAME} changes to version {4 if config.version_3 else 3} without converting "
-                                       f"its levels: the entry for {name} read {AIR} {was} before and reads {now} now. "
-                                       "Convert the file with examples/convert-to-version-4.py, and raise levels "
-                                       "in another change")
+    unconverted: list = []  # since 0.28 there is no other version to convert from
     return BaseRules(config, changed, unconverted, ignored)
 
 

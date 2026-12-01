@@ -133,7 +133,7 @@ def test_a_declared_commit_in_the_ignore_revs_file_is_a_warning(repo, capsys):
     assert code == 1 and ".git-blame-ignore-revs lists commit" in out and "declares levels" in out
 
 
-def test_a_pull_request_merged_into_one_that_says_less_ai_is_a_warning(repo, capsys):
+def test_a_pull_request_merged_into_one_that_says_less_ai_is_a_note(repo, capsys):
     git(repo, "checkout", "-q", "-b", "a")
     edit_lines(repo, [2], text="a")
     commit(repo, "a")
@@ -144,6 +144,6 @@ def test_a_pull_request_merged_into_one_that_says_less_ai_is_a_warning(repo, cap
     git(repo, "merge", "-q", "--no-ff", "b", "-m", "Merge pull request #2 (b into a)\n\n" + D("G3", "H1", "A1"))
     merge(repo, "a", "Merge pull request #1\n\n" + D("G1", "H2", "A1"))
     code, out = lint(repo, capsys, "--strict")
-    assert code == 1 and "declares G1, but" in out and "declares G3" in out
+    assert code == 0 and "declares G1, but" in out and "declares G3" in out  # a note, never a failure (0.28.0)
 
 

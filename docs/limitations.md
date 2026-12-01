@@ -49,7 +49,4 @@ These work as documented, but have few users and may change in a minor release:
 - `merge-method = "rebase"`;
 - the counts of the V0–V3 trailers of the first policy in `badge --commits`.
 
-`SIGNOFF.toml` `version = 3`, its AI review scale and its pull request template are deprecated: 1.x reads them, 2.0 may remove them. Change over with [`examples/convert-to-version-4.py`](migrating.md). Two things don't work well in a repository of version 3, and won't be fixed:
-
-- The findings line of a commit that has landed isn't read on the scale before version 4, so a pull request with today's template shows its findings before the merge and F- after it.
-- The conversion keeps the meaning of old AI reviews with `[[commits]]` entries that give A1, which the check before the merge refuses since 0.27 (AI reviews go into the review folder). Commit the conversion to the default branch directly: it changes only `SIGNOFF.toml`.
+`SIGNOFF.toml` `version = 3` and its pull request template are no longer read since 0.28: convert a file of version 3 once with aisignoff 0.27.0 and its `examples/convert-to-version-4.py`. A commit that landed with that template's A1 box ("its own work") reads as today's A1.

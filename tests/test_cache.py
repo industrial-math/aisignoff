@@ -132,20 +132,6 @@ def test_the_cache_of_a_project_below_the_top_follows_renames(nested, capsys):
 OLD_TEMPLATE = TEMPLATE.replace("**A1** A new AI session", "**A1** The AI that wrote the change checked its own work.")
 
 
-def test_a_landed_commit_with_the_old_template_is_read_as_it_was_meant(repo, capsys):
-    message = OLD_TEMPLATE.format(a2=" ", model="")
-    assert "template before version 4" in parse_message(message, "J", "c")[0][2].problems[0]
-    taken_over = parse_message(message, "J", "c", landed=True)[0][2]
-    assert (taken_over.level, taken_over.names, taken_over.problems) == ("A0", (), ())
-    edit_lines(repo, [2])
-    commit(repo, message.split("\n", 1)[0], message.split("\n", 1)[1])
-    r = next(r for r in Project(repo).results() if r.path == "solver.py")
-    line2 = next(p for p in r.parts if any(a <= 2 <= b for a, b in p.runs))
-    assert line2.declaration.short() == "G3 H1 A0" and line2.errors == []
-    capsys.readouterr()
-    assert main(["--root", str(repo), "lint"]) == 0
-
-
 def test_a_leftover_snapshot_fails_lint(repo, capsys):
     write(repo, "SIGNOFF.snapshot.json", '{"format": 1}\n')
     commit(repo, "an old snapshot")

@@ -72,17 +72,6 @@ def test_no_declarations_and_summary(tmp_path, capsys):
     assert "0 of 1 commits on the default branch are declared." in capsys.readouterr().out
 
 
-def test_old_template_a1_box_is_the_self_check(tmp_path):
-    root = tmp_path / "repo"
-    root.mkdir()
-    init(root)
-    write(root, "a.txt", "1\n")
-    old = TEMPLATE.replace("- [ ] **A1** A context-free check. Model:",
-                           "- [x] **A1** The AI checked its own work (self-check)")
-    commit(root, "Merge pull request #1", old)
-    assert badges(root, tmp_path)["ai-review.json"] == "A0 100%"
-
-
 def test_markdown_needs_commits(tmp_path, capsys):
     assert main(["--root", str(tmp_path), "badge", "--markdown"]) == 2
 
@@ -100,16 +89,6 @@ def repo_with(tmp_path, toml=None):
         write(root, "SIGNOFF.toml", toml)
     write(root, "a.txt", "1\n")
     return root
-
-
-def test_a_version_3_repository_counts_on_its_scale(tmp_path):
-    """version = 3: an A1 trailer was the generating session's self-check, today's A0, as the file badge says."""
-    root = repo_with(tmp_path, "version = 3\n")
-    commit(root, "legacy", SELF_CHECK.replace(", self-check by the generating session", ""))
-    write(root, "a.txt", "2\n")
-    commit(root, "a new session, on the old scale", SELF_CHECK.replace("AI-Review: A1", "AI-Review: A2")
-           .replace("self-check by the generating session", "new session"))
-    assert badges(root, tmp_path)["ai-review.json"] == "A0 50% · A1 50%"
 
 
 def test_landed_reviews_are_counted_by_the_hard_rules_only(tmp_path):

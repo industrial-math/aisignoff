@@ -124,7 +124,7 @@ The line `AI-Review-Findings:` belongs to a review of A1, A2 or A3: the highest 
 Two more rules keep a template to the [definitions](levels.md):
 
 - **The highest ticked box of an axis counts.** The review levels build on each other, so ticking H2 says H0 and H1 too; ticking the ones below as well changes nothing.
-- **A self-check is no AI review.** A ticked A1 box whose text says "its own work" or "self-check" is the template from before `SIGNOFF.toml` version 4, where A1 was the self-check of the generating session. It is an error, so change the template's AI review boxes when you [change over to version 4](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).
+- **A self-check is no AI review.** The A1 box is a review by a new session; what the generating session checks itself is A0. (The template before `SIGNOFF.toml` version 4, whose A1 box said "its own work", is no longer read differently since 0.28: its ticked A1 box reads as today's A1.)
 
 Use one form per message. A message with both "Key: value" lines and ticked level boxes is an error until a `[[commits]]` entry for that commit settles it; meanwhile both count, the lines winning where they overlap.
 
@@ -176,7 +176,6 @@ This is how aisignoff reads a commit message, or a pull request description read
 - The reviewer of an AI review box is the text after the word `Model` and the next colon (`Model:`, `Model and report:`) in that box.
 - `Responsible person: @login` is read on a line of its own in a pull request opened by an account whose login ends in `[bot]`, and in a commit of the default branch whose author's name ends in `[bot]` (a pull request that a bot opened, squashed): it is the human of the human review boxes. Without it, such a commit's ticked human review is an error.
 - "Key: value" lines next to template boxes of which none is ticked declare on their own: the template was left as it is. Only ticked level boxes next to key lines are an error.
-- A ticked A1 box of the template before version 4 (its text says "its own work" or "self-check") is an error in a pull request description. In a commit that has landed it is read as what it meant then: A0.
 - The rest is in the table [above](#pull-request-descriptions): one generation box, the highest ticked human and AI review boxes (the boxes below them don't matter), and `TODO` for a group of boxes that is there with none ticked.
 
 ## Commits that declare nothing
@@ -190,9 +189,9 @@ undeclared = "error"
 
 `lint` then fails on lines whose owner declares nothing (a declaration can also come from a `[[commits]]` entry, or for reviews from an attestation). This catches a forgotten template or merge setting. Use `require-trailers-since = "<commit>"` instead to require it only for the commits after one commit of the default branch: older, undeclared commits are then accepted as they are, and `lint` no longer warns about them. Both need the whole history: outside git, `lint` fails rather than passing without the check; a shallow clone stops every command that works out lines (exit code `2`).
 
-Even with the default, `lint` warns (and `lint --strict` fails) where an undeclared owner is probably a mistake:
+Even with the default, `lint` notes where an undeclared owner is probably a mistake. These notes read the words of history, so they never fail, not even `lint --strict` (0.28.0):
 
-- **Commits that look like pull requests**, by a subject like "Merge pull request #12 …" or one ending in "(#12)", listed in one warning.
+- **Commits that look like pull requests**, by a subject like "Merge pull request #12 …" or one ending in "(#12)", listed in one note.
 - **Reverts**: a commit whose message says "This reverts commit …" or "Reverts owner/repo#12", or whose subject starts with `Revert "`, and merges with one inside. A revert owns the lines it restores, so declare it with the levels of what it restores.
 - **`git pull` merges** on the default branch, which own everything they brought in: a merge that declares nothing with declared commits inside it. Avoid them with `pull.rebase`, or declare the merge with `[[commits]]`.
 

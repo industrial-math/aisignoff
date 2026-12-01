@@ -247,3 +247,10 @@ def test_a_deprecated_policy_is_only_checked_at_the_gate(tmp_path):
     d = Declaration("G0", "H1", "A0", (), ("J",), (), "t")
     assert validate(d, p) == [] and validate(d, p, gate=True)
     assert isinstance(Model("x", None, None, {None: 1}, "s").tier(None), int)
+
+
+def test_version_3_is_no_longer_read(tmp_path):
+    from aisignoff.config import ConfigError, load
+    (tmp_path / "SIGNOFF.toml").write_text("version = 3\n")
+    with pytest.raises(ConfigError, match="no longer read .*aisignoff 0.27.0"):
+        load(tmp_path)

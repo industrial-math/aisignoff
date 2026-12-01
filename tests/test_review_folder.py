@@ -127,7 +127,8 @@ def test_lint_checks_the_record_of_an_attestation_file(landed, capsys):
     write(repo, "reviews/second.toml", attestation(sha))  # names a report that isn't there
     commit(repo, "second review")
     code, out = lint(repo, capsys)
-    assert code == 1 and "reviews/second.toml [[attestations]] entry 1" in out and "review report" in out
+    # landed: its report is the gate's to check, when the record is added, not lint's (0.28.0)
+    assert code == 0 and "review report" not in out
     write(repo, "reviews/second.md", "# second review\n")
     write(repo, "reviews/third.toml", attestation("1234567"))
     commit(repo, "a review of no commit")

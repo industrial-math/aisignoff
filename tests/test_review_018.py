@@ -228,10 +228,10 @@ def test_a_record_file_names_a_report_of_its_own_change(repo, tmp_path):
     # once landed, the report has to exist only; its wording no longer speaks of a pull request
     repo.g("merge", "-q", "--no-ff", "-m", "Merge pull request #3", "new")
     assert repo.problems() == []
+    # a record that has landed is read as it is: its report is the gate's to check, when it is added (0.28.0)
     (repo.d / "reviews/gone.toml").write_text(record.format(report="reviews/gone.md"))
     repo.commit("a record whose report is missing")
-    assert any("the review report reviews/gone.md doesn't exist: commit it, or link it" in p
-               for p in repo.problems())
+    assert repo.problems() == []
 
 
 def test_a_code_change_cant_add_a_review_record(repo, tmp_path):
