@@ -1,0 +1,23 @@
+aisignoff 0.25.2
+R1 Later scoped critical after inline whole-file none (expect F3): G0 H1 A1 F3
+R2 G3 binary edited then renamed inside a G1 merge (expect G3): G1 H1 A0 F-
+R12 R100 binary rename onto a formerly used pathname (expect G1 both times): G1 H1 A0 F- -> G1 H1 A0 F-
+R3 Missing bot reviewer (expect G0, undeclared H, A0): {"AI-Generation": "G0", "AI-Review": "A0", "Findings": "F-", "Human-Review": "H1"}
+    G0 H1 A0 F-
+R4 A2 names the writer and a provider with no model (expect lint 1): 0 (All files are declared. ✓)
+    G1 H1 A2 F0
+R13 Cursor (Claude Opus) vs Cursor (GPT Sol) (expect A2 F0 without an error): G1 H1 A2 F0
+R5 Successive H then G correction (expect 0, 0 and G1): 0 (Corrected d2b6f17 (H1) in SIGNOFF.toml) 0 (Corrected d2b6f17 (G1) in SIGNOFF.toml)
+    G1 H1 A0 F-
+R5b G correction then A2 by that model (expect 0, 2): 0 (Corrected 0daf059 (G1) in SIGNOFF.toml) 0 (Corrected 0daf059 (A2) in SIGNOFF.toml)
+    G1 H1 A2 F- (A2 is a review by a different model, but AI-Reviewed-by names only models that wrote it: a new session of a model that wrote it is A1)
+R6 Correct a commit with legacy bytes in prose (expect 0): 0 (Corrected 73c2367 (G0) in SIGNOFF.toml)
+R7 Attest writes an ignored destination (expect refusal or explicit warning): 0 (Attested the lines of 34cfe8b in all its files at A1 in reviews/local.toml)
+    G0 H1 A1 F3
+R14 Git-ignored dangling symlink in reviews (expect ignored): G0 H1 A0 F-
+R8 Tracked record in a subproject whose name starts with a space (expect F3): G0 H1 A1 F3
+R9 Shallow clone command status (changelog says all 2): lint=1, report=0, badge --out badge-files=0, badge --commits --out badge-commits=0, diff HEAD=0, gc --dry-run=2, guide --role review=0, correct HEAD -g G0=0
+R10 Failed stderr write on error path (expect 2): 120
+R11 HTML report with legacy filename (expect rendered report): 3 (traceback; aisignoff report: internal error in aisignoff 0.25.2, a bug: please report it with the traceback above at https://github.com/industrial-math/aisignoff/issues)
+R15 Findings badge aimed at a FIFO with a reader: exit 0, FIFO remains=True, bytes read=92
+R16 Findings in the pull_request JSON object: 'Minor.'

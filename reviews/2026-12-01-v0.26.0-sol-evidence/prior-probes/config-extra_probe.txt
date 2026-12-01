@@ -1,0 +1,4 @@
+[OK ] a git-ignored reviews/local.toml: expected it isn't an input (contract 2.1), a.py AI-Review=A0; observed AI-Review=A0 Findings=F-
+[BAD] reviews -> notes/ (symlinked folder; edits to notes/ never touch reviews/): expected not read as the review folder (or refused); observed a.py exit 2: aisignoff report: the review folder reviews/ is (inside) a symbolic link, reviews: it must be a folder of the repository, so that a change outside it can't rewr
+[INFO] [review] dir = ".": exit 2: aisignoff lint: SIGNOFF.toml [review]: 'dir' = '.' is the project root, which can't be the review folder: name a folder inside it, such as "reviews", or "" for none
+[INFO] [review] dir = "./" (normalised to "", i.e. no review folder): a.py exit 2: aisignoff report: SIGNOFF.toml [review]: 'dir' = './' is the project root, which can't be the review folder: name a folder inside it, such as "reviews", or "" f

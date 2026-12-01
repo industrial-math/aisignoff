@@ -1,0 +1,137 @@
+PASS  not a git repo, [history] lint: exit 0 (expected 0) | warning: [history] is enabled, but this is a not a git work tree; using the file-level declarations  [documented: warns, file-level]
+PASS  not a git repo, [history] report: exit 0 (expected 0) | warning: [history] is enabled, but this is a not a git work tree; using the file-level declarations  [documented: warns, file-level]
+PASS  not a git repo, file-level lint: exit 0 (expected 0) | All files are declared. ✓
+PASS  empty repo (no commits) lint: exit 0 (expected 0/1) | All files are declared. ✓
+PASS  empty repo (no commits) report --json: exit 0 (expected 0) | }
+PASS  empty repo (no commits) badge: exit 0 (expected 0) | Wrote b/aisignoff-generation.json, b/aisignoff-human-review.json, b/aisignoff-ai-review.json, b/aisignoff-findings.json
+PASS  empty repo (no commits) diff HEAD: exit 2 (expected 2) | aisignoff diff: HEAD is not a commit
+PASS  detached HEAD lint: exit 0 (expected 0) | All files are declared. ✓
+PASS  HEAD on an unborn branch, main has commits: lint: exit 0 (expected 0/1/2) | All files are declared. ✓
+PASS  default-branch names a missing branch: exit 2 (expected 2) | aisignoff lint: [history] default-branch: there is no branch nope here (neither origin/nope nor nope); fetch it (in CI: fetch-depth: 0), or correct the setting
+PASS  default-branch missing: report: exit 2 (expected 2) | aisignoff report: [history] default-branch: there is no branch nope here (neither origin/nope nor nope); fetch it (in CI: fetch-depth: 0), or correct the settin
+PASS  default-branch missing: badge: exit 2 (expected 2) | aisignoff badge: [history] default-branch: there is no branch nope here (neither origin/nope nor nope); fetch it (in CI: fetch-depth: 0), or correct the setting
+PASS  bare repository (cwd), lint: exit 1 (expected 1/2) | See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions  [no .git: linted as a plain folder (its git internals)]
+PASS  shallow clone lint: exit 2 (expected 2) | aisignoff lint: [history] is enabled, but this is a shallow clone (check out with fetch-depth: 0): the lines can't be worked out one by one without the whole hi  [docs/history.md: lint fails; 6.2: an environment problem is 2]
+PASS  --root is a file: exit 2 (expected 2) | aisignoff lint: project root a.txt is not a directory
+PASS  --root does not exist: exit 2 (expected 2) | aisignoff lint: project root nope is not a directory
+PASS  --root does not exist, report: exit 2 (expected 2) | aisignoff report: project root nope is not a directory
+PASS  --root is a file, init: exit 2 (expected 2) | aisignoff init: project root a.txt is not a directory
+PASS  HEAD commit object corrupt: exit 2 (expected 2) | fatal: git cat-file: could not get object info
+PASS  .git/HEAD names no branch (git: unborn): exit 0 (expected 0/2) | All files are declared. ✓  [git itself reads this HEAD as unborn]
+PASS  git missing from PATH, [history] lint: exit 2 (expected 2) | aisignoff lint: this is a git repository, but git is not installed, so .gitignore cannot be respected
+PASS  git missing from PATH, report: exit 2 (expected 2) | aisignoff report: this is a git repository, but git is not installed, so .gitignore cannot be respected
+PASS  git missing from PATH, diff: exit 2 (expected 2) | aisignoff diff: git: No such file or directory
+PASS  git missing from PATH, badge: exit 2 (expected 2) | aisignoff badge: this is a git repository, but git is not installed, so .gitignore cannot be respected
+PASS  git missing from PATH, file-level lint (git repo): exit 2 (expected 0/2) | aisignoff lint: this is a git repository, but git is not installed, so .gitignore cannot be respected  [contract: commands that don't read history run with any git; a repo needs git for .gitignore]
+PASS  git missing from PATH, attest -H: exit 2 (expected 0/2) | aisignoff attest: git is not installed
+PASS  git missing from PATH, init in a git repo: exit 0 (expected 0/2) | Created AGENTS.md with the aisignoff section
+PASS  git missing from PATH, guide: exit 0 (expected 0) | - The review folder is `reviews/`: it holds the AI reviews, needs no declaration, and a change may only add files to it. `SIGNOFF.toml` is the file a person sig
+PASS  SIGNOFF.toml not UTF-8: exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml: not UTF-8 text, as TOML must be: 'utf-8' codec can't decode byte 0xe9 in position 212: invalid continuation byte
+PASS  SIGNOFF.toml not UTF-8, report: exit 2 (expected 2) | aisignoff report: SIGNOFF.toml: not UTF-8 text, as TOML must be: 'utf-8' codec can't decode byte 0xe9 in position 212: invalid continuation byte
+PASS  SIGNOFF.toml invalid TOML: exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml: invalid TOML: Expected ']' at the end of a table declaration (at line 2, column 9)
+PASS  SIGNOFF.toml with UTF-8 BOM: exit 2 (expected 0/2) | aisignoff lint: SIGNOFF.toml: invalid TOML: Invalid statement (at line 1, column 1)
+PASS  SIGNOFF.toml version = 5: exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml says version = 5, a format of a newer aisignoff than this one (0.26.0), which reads version 4 (and 3): upgrade aisignoff, or pin th
+PASS  SIGNOFF.toml NUL byte: exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml: invalid TOML: Invalid statement (at line 14, column 1)
+PASS  SIGNOFF.toml is a directory: exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml can't be read: Is a directory
+PASS  SIGNOFF.toml unreadable (chmod 0): exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml can't be read: Permission denied
+PASS  SIGNOFF.toml broken symlink: exit 2 (expected 2) | aisignoff lint: SIGNOFF.toml is a symbolic link to nowhere.toml, which doesn't exist
+PASS  SIGNOFF.toml missing: lint: exit 1 (expected 1) | See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions  [by design: no declarations]
+PASS  SIGNOFF.toml missing: report: exit 0 (expected 0) |   F-         No independent AI review since last change         1  100.0%  [by design]
+PASS  SIGNOFF.toml missing: annotate (creates it): exit 0 (expected 0) | Added an annotation for a.txt to SIGNOFF.toml
+PASS  SIGNOFF.toml missing: badge --commits (needs none): exit 0 (expected 0) | 1 of 1 commits are declared. Wrote b/ai-generation.json, b/ai-human-review.json, b/ai-review.json
+PASS  record file not UTF-8: exit 2 (expected 2) | aisignoff lint: reviews/r.toml: not UTF-8 text, as TOML must be: 'utf-8' codec can't decode byte 0xe9 in position 119: invalid continuation byte
+PASS  record file not UTF-8, report: exit 2 (expected 2) | aisignoff report: reviews/r.toml: not UTF-8 text, as TOML must be: 'utf-8' codec can't decode byte 0xe9 in position 119: invalid continuation byte
+PASS  record file invalid TOML: exit 2 (expected 2) | aisignoff lint: reviews/r.toml: invalid TOML: Expected ']]' at the end of an array declaration (at line 1, column 15)
+PASS  record file invalid TOML, report: exit 2 (expected 2) | aisignoff report: reviews/r.toml: invalid TOML: Expected ']]' at the end of an array declaration (at line 1, column 15)
+PASS  record file invalid TOML, badge: exit 2 (expected 2) | aisignoff badge: reviews/r.toml: invalid TOML: Expected ']]' at the end of an array declaration (at line 1, column 15)
+PASS  record file is a directory: exit 0 (expected 0/1/2) | All files are declared. ✓
+PASS  record file unreadable: exit 2 (expected 2) | aisignoff lint: reviews/r.toml can't be read: Permission denied
+PASS  record file broken symlink: exit 2 (expected 1/2) | aisignoff lint: reviews/r.toml is a symbolic link: a record file must be a file of its own, so that a change outside the review folder can't rewrite the review 
+PASS  record file wrong types (path = 3): exit 2 (expected 2) | aisignoff lint: reviews/r.toml [[attestations]] entry 1: give 'blob' (the whole file, as of the checked content) or 'commit' (the lines that commit landed), not
+PASS  record file top-level array of wrong shape: exit 2 (expected 2) | aisignoff lint: reviews/r.toml: use [[attestations]] tables
+PASS  review folder is a file: exit 0 (expected 0/1/2) | All files are declared. ✓
+PASS  tracked file unreadable (chmod 0), [history] lint: exit 2 (expected 2) | fatal: cannot hash a.txt
+PASS  tracked file unreadable, report: exit 2 (expected 2) | fatal: cannot hash a.txt
+PASS  tracked file unreadable, file-level lint: exit 0 (expected 0/2) | All files are declared. ✓
+PASS  tracked file replaced by a directory: exit 0 (expected 0/1) | All files are declared. ✓
+PASS  tracked broken symlink: exit 0 (expected 0) | All files are declared. ✓
+PASS  tracked broken symlink, report --json: exit 0 (expected 0) | }
+PASS  tracked symlink to a directory: exit 0 (expected 0) | All files are declared. ✓
+PASS  unreadable untracked directory: exit 0 (expected 0/1/2) | All files are declared. ✓
+PASS  binary / latin-1 file content: exit 0 (expected 0) | All files are declared. ✓
+PASS  legacy commit with Latin-1 message, report --json [LC_ALL=C.UTF-8]: exit 0 (expected 0) | }
+PASS  legacy commit with Latin-1 message, report --json [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | }
+PASS  legacy commit with Latin-1 message, report --json [LC_ALL=C]: exit 0 (expected 0) | }
+PASS  legacy commit with Latin-1 message, report --files [LC_ALL=C.UTF-8]: exit 0 (expected 0) | ✓ a.txt  G3 H1 A0 100%
+PASS  legacy commit with Latin-1 message, report --files [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | ✓ a.txt  G3 H1 A0 100%
+PASS  legacy commit with Latin-1 message, report --files [LC_ALL=C]: exit 0 (expected 0) | ✓ a.txt  G3 H1 A0 100%
+PASS  legacy commit with Latin-1 message, lint [LC_ALL=C.UTF-8]: exit 0 (expected 0) | All files are declared. ✓
+PASS  legacy commit with Latin-1 message, lint [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | All files are declared. ✓
+PASS  legacy commit with Latin-1 message, lint [LC_ALL=C]: exit 0 (expected 0) | All files are declared. ✓
+PASS  legacy commit with Latin-1 message, diff HEAD~1 --json [LC_ALL=C.UTF-8]: exit 0 (expected 0) | }
+PASS  legacy commit with Latin-1 message, diff HEAD~1 --json [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | }
+PASS  legacy commit with Latin-1 message, diff HEAD~1 --json [LC_ALL=C]: exit 0 (expected 0) | }
+PASS  legacy commit with Latin-1 message, badge --commits [LC_ALL=C.UTF-8]: exit 0 (expected 0) | 2 of 2 commits are declared. Wrote b/ai-generation.json, b/ai-human-review.json, b/ai-review.json
+PASS  legacy commit with Latin-1 message, badge --commits [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | 2 of 2 commits are declared. Wrote b/ai-generation.json, b/ai-human-review.json, b/ai-review.json
+PASS  legacy commit with Latin-1 message, badge --commits [LC_ALL=C]: exit 0 (expected 0) | 2 of 2 commits are declared. Wrote b/ai-generation.json, b/ai-human-review.json, b/ai-review.json
+PASS  file name not UTF-8, report --json [LC_ALL=C.UTF-8]: exit 0 (expected 0) | }
+PASS  file name not UTF-8, report --json [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | }
+PASS  file name not UTF-8, report --json [LC_ALL=C]: exit 0 (expected 0) | }
+PASS  file name not UTF-8, report --files [LC_ALL=C.UTF-8]: exit 0 (expected 0) | ✓ caf\udce9.txt  G3 H1 A0  (commit 3f7c9f0 (latin1 name))
+PASS  file name not UTF-8, report --files [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | ✓ caf\udce9.txt  G3 H1 A0  (commit 3f7c9f0 (latin1 name))
+PASS  file name not UTF-8, report --files [LC_ALL=C]: exit 0 (expected 0) | ✓ caf\udce9.txt  G3 H1 A0  (commit 3f7c9f0 (latin1 name))
+PASS  file name not UTF-8, lint [LC_ALL=C.UTF-8]: exit 0 (expected 0) | All files are declared. ✓
+PASS  file name not UTF-8, lint [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | All files are declared. ✓
+PASS  file name not UTF-8, lint [LC_ALL=C]: exit 0 (expected 0) | All files are declared. ✓
+PASS  file name not UTF-8, diff HEAD~1 --json [LC_ALL=C.UTF-8]: exit 0 (expected 0) | }
+PASS  file name not UTF-8, diff HEAD~1 --json [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | }
+PASS  file name not UTF-8, diff HEAD~1 --json [LC_ALL=C]: exit 0 (expected 0) | }
+PASS  file name not UTF-8, badge [LC_ALL=C.UTF-8]: exit 0 (expected 0) | Wrote b/aisignoff-generation.json, b/aisignoff-human-review.json, b/aisignoff-ai-review.json, b/aisignoff-findings.json
+PASS  file name not UTF-8, badge [LC_ALL=en_US.UTF-8]: exit 0 (expected 0) | Wrote b/aisignoff-generation.json, b/aisignoff-human-review.json, b/aisignoff-ai-review.json, b/aisignoff-findings.json
+PASS  file name not UTF-8, badge [LC_ALL=C]: exit 0 (expected 0) | Wrote b/aisignoff-generation.json, b/aisignoff-human-review.json, b/aisignoff-ai-review.json, b/aisignoff-findings.json
+PASS  lint, undeclared file whose name isn't UTF-8 [LC_ALL=C.UTF-8]: exit 1 (expected 1) | See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+PASS  lint, undeclared file whose name isn't UTF-8 [LC_ALL=en_US.UTF-8]: exit 1 (expected 1) | See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+PASS  badge --out names a file: exit 2 (expected 2) | aisignoff badge: a.txt: File exists
+PASS  badge --out in a read-only directory: exit 2 (expected 2) | aisignoff badge: ro/b: Permission denied
+PASS  badge --out read-only directory itself: exit 2 (expected 2) | aisignoff badge: ro/aisignoff-generation.json: Permission denied
+PASS  report --html into a read-only directory: exit 2 (expected 2) | aisignoff report: cannot write ro/r.html: [Errno 13] Permission denied: '/tmp/aisignoff-review/git-exit/ec/report_--html_into_a_read-only_directory/ro/.r.html.u
+PASS  report --html names a directory: exit 2 (expected 2) | aisignoff report: cannot write .: [Errno 16] Device or resource busy: '/tmp/aisignoff-review/git-exit/ec/report_--html_names_a_directory/..8zrsn4nr.tmp' -> '.'
+PASS  report --html parent missing: exit 0 (expected 0/2) | Wrote nope/deeper/r.html
+PASS  init in a read-only directory: exit 2 (expected 2) | aisignoff init: /tmp/aisignoff-review/git-exit/ec/init_in_a_read-only_directory/.SIGNOFF.toml.u0lyd4qj.tmp: Permission denied
+PASS  annotate with a read-only SIGNOFF.toml: exit 2 (expected 2) | aisignoff annotate: SIGNOFF.toml: Permission denied
+PASS  attest -H with a read-only SIGNOFF.toml: exit 2 (expected 2) | aisignoff attest: /tmp/aisignoff-review/git-exit/ec/attest_-H_with_a_read-only_SIGNOFF.toml/SIGNOFF.toml: Permission denied
+PASS  attest --to in a read-only directory: exit 2 (expected 2) | aisignoff attest: --to names a .toml file directly in the review folder (reviews/), such as reviews/pull12.toml (files in its subfolders aren't read as records)
+PASS  attest --to names a directory: exit 2 (expected 2) | aisignoff attest: --to names a .toml file directly in the review folder (reviews/), such as reviews/pull12.toml (files in its subfolders aren't read as records)
+PASS  correct with a read-only SIGNOFF.toml: exit 2 (expected 2) | aisignoff correct: the declaration of f51739b with this correction would be invalid: Human-Review needs Reviewed-by (the responsible human)
+PASS  guide --agents-md, AGENTS.md is a directory: exit 2 (expected 2) | aisignoff guide: AGENTS.md can't be read: Is a directory
+PASS  guide --agents-md, AGENTS.md not UTF-8: exit 2 (expected 2) | aisignoff guide: AGENTS.md is not UTF-8 text, so the aisignoff section can't be added to it: 'utf-8' codec can't decode byte 0xe9 in position 3: invalid continu
+PASS  guide --skills into a file: exit 2 (expected 2) | aisignoff guide: a.txt/aisignoff-dev: Not a directory
+PASS  cache folder read-only (cache on): exit 0 (expected 0) | All files are declared. ✓
+PASS  cache folder is a file (cache on): exit 0 (expected 0) | All files are declared. ✓
+PASS  diff with a base that doesn't exist: exit 2 (expected 2) | aisignoff diff: nope is not a commit
+PASS  diff with a tree as base: exit 2 (expected 2) | aisignoff diff: HEAD^{tree} is not a commit
+PASS  lint --base that doesn't exist: exit 2 (expected 2) | aisignoff lint: --base needs --declare-from
+PASS  --declare-from missing file: exit 2 (expected 2) | aisignoff report: cannot read nope.md: [Errno 2] No such file or directory: 'nope.md'
+PASS  --declare-from a directory: exit 2 (expected 2) | aisignoff report: cannot read .: [Errno 21] Is a directory: '.'
+PASS  --declare-from not UTF-8: exit 2 (expected 2) | aisignoff report: cannot read d.md: 'utf-8' codec can't decode byte 0xe9 in position 16: invalid continuation byte
+PASS  ignore-revs-file names a missing file: exit 2 (expected 2) | aisignoff lint: [history] ignore-revs-file: nope does not exist
+PASS  ignore-revs-file is a directory: exit 2 (expected 2) | aisignoff lint: [history] ignore-revs-file: revsdir does not exist
+PASS  ignore-revs-file garbage content (a lint problem): exit 1 (expected 1/2) | See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+PASS  ignore-revs-file not UTF-8: exit 0 (expected 0/2) | All files are declared. ✓
+PASS  GITHUB_EVENT_PATH garbage: exit 0 (expected 0) | All files are declared. ✓
+PASS  GITHUB_EVENT_PATH directory: exit 0 (expected 0) | All files are declared. ✓
+PASS  unknown option: exit 2 (expected 2) | aisignoff: error: unrecognized arguments: --nope
+PASS  --depth negative: exit 2 (expected 0/2) | aisignoff report: --depth must be 0 or more
+PASS  --max-files negative: exit 0 (expected 0/1/2) | All files are declared. ✓
+PASS  report --files | head -1 (pipefail): exit 0 (expected 0) | ✓ d0/f0.txt    G3 H1 A0  (commit 3e2d3f4 (init))
+PASS  report --json | head -1 (pipefail): exit 0 (expected 0) | {
+PASS  lint | head -1 (pipefail, lint passes): exit 0 (expected 0) | 
+PASS  guide | head -1 (pipefail): exit 0 (expected 0) | # aisignoff guide for the developing agent (aisignoff 0.26.0)
+PASS  report --json > /dev/full: exit 2 (expected 2) | aisignoff report: No space left on device
+PASS  report --json > /dev/full, small output (< 8 KiB buffer): exit 2 (expected 2) | aisignoff report: No space left on device
+PASS  lint > /dev/full, small output: exit 2 (expected 0/2) | aisignoff lint: No space left on device  [0 is ok only if nothing is lost]
+PASS  guide > /dev/full: exit 2 (expected 2) | aisignoff guide: No space left on device
+PASS  report with stdout closed: exit 0 (expected 0/2) | 
+PASS  SIGINT (Ctrl-C) during report: exit 130 | aisignoff report: interrupted  [contract table has no code for an interrupt; a traceback is the finding]
+
+135 PASS, 0 FAIL

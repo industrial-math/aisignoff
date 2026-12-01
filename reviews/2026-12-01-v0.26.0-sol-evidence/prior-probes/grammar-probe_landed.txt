@@ -1,0 +1,29 @@
+OK       | L01 valid key lines (control) | expected: G='G3', H='H1', A='A1', Findings='F0', noerr=True | observed: G3 H1 A1 F0 rb=['Jane Doe'] src='commit 347a0a9 (Subject)' 
+OK       | L02 key in the subject line is not read | expected: G='G3', noerr=True | observed: G3 H1 A1 F0 rb=['Jane Doe'] src='commit 3e1c34e (AI-Generation: G1)' 
+OK       | L03 only key in subject -> axis missing | expected: G=None, err='no AI-Generation' | observed: None H1 A1 F0 rb=['Jane Doe'] src='commit 95e5047 (AI-Generation: G3)' ["commit 95e5047 (AI-Generation: G3) declares levels, but no AI-Generation (nor does an attestation)"]
+OK       | L04 subject paragraph of 2 lines (git %s joins them): 2nd line read as key? | expected: G='G3' | observed: G3 H1 A1 F0 rb=['Jane Doe'] src='commit b85b07e (Subject AI-Generation: G' 
+OK       | L05 CRLF message (verbatim) | expected: G='G3', H='H1', A='A1', Findings='F0', noerr=True | observed: G3 H1 A1 F0 rb=['Jane Doe'] src='commit d028a74 (Subject)' 
+OK       | L06 findings typo 'AI-Review-Finding:' -> warning, F- | expected: Findings='F-', warn="looks like 'AI-Review-Findings:'" | observed: G3 H1 A1 F- rb=['Jane Doe'] src='commit 3e21423 (Subject)' 
+OK       | L07 invalid findings value -> error | expected: err='invalid AI-Review-Findings' | observed: G3 H1 A1 F- rb=['Jane Doe'] src='commit 23d5293 (Subject)' ["commit 23d5293 (Subject): invalid AI-Review-Findings 'high': must be one of none, trivial, minor, major, critical"]
+OK       | L08 two findings lines -> most severe | expected: Findings='F2', noerr=True | observed: G3 H1 A1 F2 rb=['Jane Doe'] src='commit 7376c5e (Subject)' 
+OK       | L09 ticked template boxes in a commit message; reviewer = author | expected: G='G3', H='H1', A='A1', rb=['Jane Doe <jane@example.org>'], noerr=True | observed: G3 H1 A1 F0 rb=['Jane Doe <jane@example.org>'] src='commit 599fdd9 (Subject), pull request c' 
+OK       | L10 key lines + ticked boxes -> error | expected: err='both' | observed: G3 H1 A1 F- rb=['Jane Doe'] src='commit 1d428ce (Subject)' ["commit 1d428ce (Subject) declares levels both as trailers and as ticked checkboxes; use one of them, or settle it with a"]
+OK       | L11 key lines + template with no box ticked -> no 'both' error expected | expected: G='G3', H='H1', A='A1', noerr=True | observed: G3 H1 A1 F0 rb=['Jane Doe'] src='commit 0ccd8d4 (Subject)' 
+MISMATCH | L12 v4 landed: ticked A1 'its own work' (v3 template) -> error per contract 4.3 | expected: err='before version 4' | observed: G3 H1 A0 F- rb=['Jane Doe <jane@example.org>'] src='commit d951e75 (Subject), pull request c' 
+OK       | L13 names only -> declares nothing (baseline) | expected: G='G0', source='SIGNOFF.toml' | observed: G0 H1 A0 F- rb=['Jane'] src='SIGNOFF.toml [1]' 
+OK       | L14 key lines in fenced block only -> declares nothing | expected: G='G0', source='SIGNOFF.toml' | observed: G0 H1 A0 F- rb=['Jane'] src='SIGNOFF.toml [1]' 
+OK       | L15 v3: key lines A2 -> A1 | expected: A='A1' | observed: G3 H1 A1 F- rb=['Jane Doe'] src='commit 06167a5 (Subject)' 
+OK       | L16 v3: old template A1 'its own work' -> A0 | expected: A='A0' | observed: G3 H1 A0 F- rb=['Jane Doe <jane@example.org>'] src='commit 1e08db0 (Subject), pull request c' 
+OK       | L17 lone empty level 'Human-Review:' -> TODO error | expected: H='TODO', err='TODO' | observed: G3 TODO A1 F0 rb=['Jane Doe'] src='commit 6eea4dc (Subject)' ["Human-Review is still TODO (to be filled in by a person)"]
+OK       | L18 conflicting AI-Generation -> error | expected: err='conflicting' | observed: G1 H1 A1 F0 rb=['Jane Doe'] src='commit 2df201a (Subject)' ["commit 2df201a (Subject) has conflicting AI-Generation trailers (G3, G1)"]
+OK       | L19 bot-authored squash commit, ticked boxes + 'Responsible person: @jane' -> reviewer jane? | expected: rb=['jane'] | observed: G3 H1 A1 F0 rb=['jane'] src='commit 1cf12b7 (Subject (#7)), pull requ' 
+
+19 cases, 1 mismatches
+
+--- lint (version 3) exit 0 ---
+
+
+--- lint (version 4) exit 1 ---
+✗ commit 1d428ce (Subject) declares levels both as trailers and as ticked checkboxes; use one of them, or settle it with a [[commits]] entry: 1 file(s)
+✗ commit 23d5293 (Subject): invalid AI-Review-Findings 'high': must be one of none, trivial, minor, major, critical: 1 file(s)
+! commit 3e21423 (Subject) has a line 'AI-Review-Finding: none' that looks like 'AI-Review-Findings:' but isn't, so it isn't read and its lines stay at F-; give the findings with a [[commits]] entry that restates its AI review

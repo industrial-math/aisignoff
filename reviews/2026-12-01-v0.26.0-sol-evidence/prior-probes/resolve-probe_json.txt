@@ -1,0 +1,57 @@
+OK   report: starts with format 1 then aisignoff: expected=True observed=True
+OK   report top: documented keys present: expected=[] observed=[]
+OK   report file: documented keys present: expected=[] observed=[]
+OK   report part: documented keys present: expected=[] observed=[]
+OK   part runs is a list of [first,last] pairs: expected=True observed=True
+OK   part kinds has one key per axis with documented values: expected=True observed=True
+OK   part names are lists: expected=True observed=True
+OK   part Findings is F0-F3 or F-: expected=True observed=True
+OK   report part: documented keys present: expected=[] observed=[]
+OK   part runs is a list of [first,last] pairs: expected=True observed=True
+OK   part kinds has one key per axis with documented values: expected=True observed=True
+OK   part names are lists: expected=True observed=True
+OK   part Findings is F0-F3 or F-: expected=True observed=True
+OK   report part: documented keys present: expected=[] observed=[]
+OK   part runs is a list of [first,last] pairs: expected=True observed=True
+OK   part kinds has one key per axis with documented values: expected=True observed=True
+OK   part names are lists: expected=True observed=True
+OK   part Findings is F0-F3 or F-: expected=True observed=True
+info report file-level values with [history]: {'AI-Generation': 'G2', 'Human-Review': 'H1', 'AI-Review': 'A1', 'Findings': 'F0', 'source': 'commit 0cfb494 (edit) + reviews/r.toml attestation [1]'}
+OK   report pull_request: documented keys present: expected=[] observed=[]
+OK   tree: starts with format 1 then aisignoff: expected=True observed=True
+OK   tree root: documented keys present: expected=[] observed=[]
+OK   tree counts axes: expected=True observed=True
+info tree counts axes: ['AI-Generation', 'AI-Review', 'Findings', 'Human-Review'] AI-Generation: {'files': {'G0': 1.25, 'G2': 0.5, 'G3': 0.25}, 'lines': {'G0': 2, 'G2': 2, 'G3': 1}}
+OK   tree child: documented keys present: expected=[] observed=[]
+info tree leaf: {'name': 'a.py', 'path': 'src/a.py', 'type': 'file', 'files': 1, 'lines': 4, 'levels': {'AI-Generation': 'G2', 'Human-Review': 'H1', 'AI-Review': 'A1', 'Findings': 'F0'}, 'declaration': {'AI-Generation': 'G2', 'Human-Review': 'H1', 'AI-Review': 'A1', 'Assisted-by': ['Claude Opus (Anthropic)'], 'AI-Reviewed-by': ['Claude Opus (Anthropic), new session'], 'Reviewed-by': ['Rev One'], 'AI-Review-Findings': 'none', 'source': 'commit 0cfb494 (edit) + reviews/r.toml attestation [1]'}, 'errors': [], 'parts': [{'lines': 1, 'runs': [[1, 1]], 'declaration': {'AI-Generation': 'G0', 'Human-Review': 'H1', 'AI-Review': 'A2', 'Assisted-by': [], 'AI-Reviewed-by': ['GPT Sol (OpenAI), https://x.invalid'], 'Reviewed-by': ['Rev One'], 'AI-Review-Findings': 'minor', 'source': 'commit d63c4fb (base) + reviews/r.toml attestation [2]'}, 'levels': {'AI-Generation': 'G0', 'Human-Review': 'H1', 'AI-Review': 'A2', 'Findings': 'F1'}, 'errors': [], 'advisory': False}, {'lines': 2, 'runs': [[2, 2], [4, 4]], 'declaration': {'AI-Generation': 'G2', 'Human-Review': 'H1', 'AI-Review': 'A1', 'Assisted-by': ['Claude Opus (Anthropic)'], 'AI-Reviewed-by': ['Claude Opus (Anthropic), new session'], 'Reviewed-by': ['Rev One'], 'AI-Review-Findings': 'none', 'source': 'commit 0cfb494 (edit) + reviews/r.toml attestation [1]'}, 'levels': {'AI-Generation': 'G2', 'Human-Review': 'H1', 'AI-Review': 'A1', 'Findings': 'F0'}, 'errors': [], 'advisory': False}, {'lines': 1, 'runs': [[3, 3]], 'declaration': {'AI-Generation': 'G3', 'Human-Review': None, 'AI-Review': None, 'Assisted-by': ['Claude Opus (Anthropic)'], 'AI-Reviewed-by': [], 'Reviewed-by': [], 'source': 'commit b26d432 (agent)'}, 'levels': {'AI-Generation': 'G3', 'Human-Review': 'undeclared', 'AI-Review': 'undeclared', 'Findings': 'F-'}, 'errors': ['commit b26d432 (agent) leaves Human-Review to the pull request', 'commit b26d432 (agent) leaves AI-Review to the pull request'], 'advisory': True}]}
+OK   tree errors is a number of files: expected=True observed=True
+DIFF tree file node src/a.py: documented keys present: expected=[] observed=['children']
+DIFF tree file node src/a.py: errors is a number (as for folders): expected=True observed=False
+DIFF tree file node src/bin: documented keys present: expected=[] observed=['children', 'counts']
+DIFF tree file node src/bin: errors is a number (as for folders): expected=True observed=False
+OK   diff: starts with format 1 then aisignoff: expected=True observed=True
+OK   diff top: documented keys present: expected=[] observed=[]
+OK   diff row: documented keys present: expected=[] observed=[]
+OK   diff total: documented keys present: expected=[] observed=[]
+info attested entry: {'commit': '0cfb494245ccfa3555856bd7b1b6914ee21c0f49', 'path': None, 'levels': {'AI-Review': 'A1'}, 'findings': 'none'}
+OK   diff attested: documented keys present: expected=[] observed=[]
+info attested entry: {'path': 'src/a.py', 'blob': 'de980441c3ab03a8c07dda1ad27b8a11f39deb1e', 'levels': {'AI-Review': 'A2'}, 'findings': 'minor'}
+OK   diff attested: documented keys present: expected=[] observed=[]
+OK   diff before/after are percentages 0..100: expected=True observed=True
+info diff before: {'AI-Generation': {'G0': 60.0, 'G2': 40.0}, 'Human-Review': {'H1': 100.0}, 'AI-Review': {'A0': 60.0, 'A1': 40.0}, 'Findings': {'F-': 60.0, 'F1': 40.0}}
+OK   diff files is a number: expected=True observed=True
+info diff types: problems list notes list note NoneType
+OK   badge writes the 4 documented files: expected=['aisignoff-ai-review.json', 'aisignoff-findings.json', 'aisignoff-generation.json', 'aisignoff-human-review.json'] observed=['aisignoff-ai-review.json', 'aisignoff-findings.json', 'aisignoff-generation.json', 'aisignoff-human-review.json']
+OK   badge aisignoff-ai-review.json schema keys: expected=['color', 'label', 'message', 'schemaVersion'] observed=['color', 'label', 'message', 'schemaVersion']
+OK   badge aisignoff-ai-review.json schemaVersion == 1: expected=True observed=True
+OK   badge aisignoff-findings.json schema keys: expected=['color', 'label', 'message', 'schemaVersion'] observed=['color', 'label', 'message', 'schemaVersion']
+OK   badge aisignoff-findings.json schemaVersion == 1: expected=True observed=True
+OK   badge aisignoff-generation.json schema keys: expected=['color', 'label', 'message', 'schemaVersion'] observed=['color', 'label', 'message', 'schemaVersion']
+OK   badge aisignoff-generation.json schemaVersion == 1: expected=True observed=True
+OK   badge aisignoff-human-review.json schema keys: expected=['color', 'label', 'message', 'schemaVersion'] observed=['color', 'label', 'message', 'schemaVersion']
+OK   badge aisignoff-human-review.json schemaVersion == 1: expected=True observed=True
+OK   badge files UTF-8 under LC_ALL=C: expected=True observed=True
+OK   badge --commits files: expected=['ai-generation.json', 'ai-human-review.json', 'ai-review.json'] observed=['ai-generation.json', 'ai-human-review.json', 'ai-review.json']
+info ai-generation.json: {'schemaVersion': 1, 'label': 'AI generation', 'message': 'G0 50% · G2 50%', 'color': '4063D8'}
+info ai-human-review.json: {'schemaVersion': 1, 'label': 'human review', 'message': 'H1 100%', 'color': '389826'}
+info ai-review.json: {'schemaVersion': 1, 'label': 'AI review', 'message': 'A0 50% · A1 50%', 'color': '9558B2'}

@@ -1,0 +1,5 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+
+102 of 102 files have a valid declaration.
+19805 of 19805 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
