@@ -65,7 +65,7 @@ Reviewed-by = "Jane Doe"
 
 | Key | Value |
 |---|---|
-| `version` | `4`, required. A higher version is of a newer aisignoff, and a configuration error that says so. `3` is still read, as the AI review scale before 1.0.0rc6 taken over to today's, with a note from `lint`: see [Upgrading](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6). Versions 1 and 2 are no longer read |
+| `version` | `4`, required. A higher version is of a newer aisignoff, and a configuration error that says so. `3` is no longer read since 0.28: convert it with aisignoff 0.27.0, see [Upgrading](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6). Versions 1 and 2 are no longer read |
 | `requires-aisignoff` | the oldest aisignoff that understands this file, such as `"0.22"` or `"1.2.3"`: an older one stops with a configuration error that names this release, instead of an unknown key. Set it when the file uses a key that a release added |
 | `exclude` | a glob or list of globs: files that need no declaration |
 

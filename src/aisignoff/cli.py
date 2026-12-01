@@ -470,11 +470,18 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
         except ConfigError:
             pass
     out = []
+    files = None
     for a in project.config.annotations:
         if (a.paths, a.precedence, repr(sorted(a.values.items()))) in before:
             continue
-        for path in a.paths:
-            out += [f"{FILENAME} [[annotations]] {a.index} ({path}): {p}" for p in check(gate_rules, path, a.declaration())]
+        if files is None:
+            files = project.files()
+        # the files it declares, each with its path's rules (not the spelling of its pattern: "docs/**" is the files
+        # in docs/); a pattern that matches no file yet is checked as written
+        covered = [f for f in files if a.matches(f)] or list(a.paths)
+        for path in covered:
+            out += [p for p in (f"{FILENAME} [[annotations]] {a.index} ({path}): {x}"
+                                for x in check(gate_rules, path, a.declaration())) if p not in out]
     return out
 
 
@@ -603,8 +610,14 @@ def _describe_entry(e) -> str:
 
 
 def _description_only(project: Project, args) -> int:
-    """lint --declare-from in a repository without SIGNOFF.toml: only the description is checked."""
+    """lint --declare-from in a repository without SIGNOFF.toml: the description, and the gate's path rules for the
+    files the change touches (since the merge base with --base)."""
     if args.base:
+        from .diff import DiffError, merge_base
+        try:
+            args.pr_merge_base = merge_base(project.root, args.base)
+        except DiffError as e:
+            raise UsageError(str(e))
         _load_base_rules(project, args)
     pr = _pull_request(project, args)
     for problem in pr["problems"]:
@@ -615,7 +628,7 @@ def _description_only(project: Project, args) -> int:
     if pr["problems"]:
         print(f"See {SPEC_URL}")
         return 1
-    print(f"The pull request's declaration is complete (no {FILENAME}: files aren't checked). ✓")
+    print(f"The pull request's declaration is complete (no {FILENAME}: files are checked by the gate's rules only). ✓")
     return 0
 
 
@@ -907,8 +920,10 @@ def _review_target(project: Project, name: str) -> Path:
     import subprocess
     try:
         from .history import git_env
+        # without GIT_LITERAL_PATHSPECS, with which check-ignore doesn't apply the ignore rules' patterns
+        env = {k: v for k, v in git_env().items() if k != "GIT_LITERAL_PATHSPECS"}
         ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", rel],
-                                 capture_output=True, env=git_env()).returncode == 0
+                                 capture_output=True, env=env).returncode == 0
     except OSError:
         ignored = False
     if ignored:

@@ -158,6 +158,31 @@ def check_pointer_files(root: Path) -> None:
         read_pointer_file(root / name)
 
 
+def _section(text: str) -> tuple[int, int] | None:
+    """Where the aisignoff section is in TEXT: (the start of its begin marker, the end of its end marker), or None.
+    The markers count on lines of their own, as aisignoff writes them, and outside fenced code blocks: a marker
+    mentioned in the text or shown in an example isn't one. Of several begin markers, the one closest before the
+    end marker counts, so that nothing of the project's own text can end up between them."""
+    begins: list[int] = []
+    fence = None  # the fence that opened the code block we're in: its character and length
+    at = 0
+    for line in text.splitlines(keepends=True):
+        bare = line.strip()
+        opener = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if fence is not None:
+            if opener and opener.group(1)[0] == fence[0] and len(opener.group(1)) >= fence[1] \
+                    and not line.strip()[len(opener.group(1)):].strip():
+                fence = None
+        elif opener:
+            fence = (opener.group(1)[0], len(opener.group(1)))
+        elif bare == MARK_BEGIN:
+            begins.append(at)
+        elif bare == MARK_END and begins:
+            return begins[-1], at + len(line.rstrip("\r\n"))
+        at += len(line)
+    return None
+
+
 def add_pointer(path: Path, create: bool) -> str | None:
     """Add the aisignoff section to an agent instructions file such as AGENTS.md, or bring it up to date.
 
@@ -168,12 +193,9 @@ def add_pointer(path: Path, create: bool) -> str | None:
         path.write_text("# Instructions for AI agents\n\n" + AGENTS_SNIPPET, encoding="utf-8")
         return "created"
     old = read_pointer_file(path)
-    # the markers on lines of their own, as aisignoff writes them: a mention of a marker in the text (inline,
-    # or in a code example) isn't one, so nothing of the project's own text can end up between them
-    begin = re.search(rf"^{re.escape(MARK_BEGIN)}[ \t]*$", old, re.M)
-    end = re.search(rf"^{re.escape(MARK_END)}[ \t]*$", old[begin.end():], re.M) if begin else None
-    if begin and end:
-        new = old[:begin.start()] + AGENTS_SNIPPET.rstrip("\n") + old[begin.end() + end.end():]
+    span = _section(old)
+    if span:
+        new = old[:span[0]] + AGENTS_SNIPPET.rstrip("\n") + old[span[1]:]
         if new == old:
             return None
         path.write_text(new, encoding="utf-8")

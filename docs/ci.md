@@ -2,7 +2,7 @@
 
 ## The basic check
 
-`aisignoff lint` exits with `0` when every file (and, with `[history]`, every line) has a valid declaration, `1` when something is missing, invalid or below the policy, `2` when it couldn't run (a usage or configuration error, a file it can't read, git missing, or older than 2.34 where history is read), and `3` on an internal error, a bug in aisignoff. Run it on every push and pull request:
+`aisignoff lint` exits with `0` when every file (and, with `[history]`, every line) has a valid declaration, `1` when something is missing or invalid (minimum levels are the gate's, checked before the merge), `2` when it couldn't run (a usage or configuration error, a file it can't read, git missing, or older than 2.34 where history is read), and `3` on an internal error, a bug in aisignoff. Run it on every push and pull request:
 
 ```yaml
 name: aisignoff
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.28.2"
+      - run: pip install "aisignoff==0.28.3"
       - run: aisignoff lint
 ```
 
@@ -39,7 +39,7 @@ Then require the check in the branch protection of the default branch, so no und
 
 With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, a shallow checkout is enough. The `actions/cache` step keeps the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without it, each run blames the whole history.
 
-`lint --strict` also fails on warnings: annotations that match no file (for example after a rename), undeclared reverts, `git pull` merges and commits that look like pull requests, and attestations that can't count.
+`lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts, `git pull` merges and commits that look like pull requests are notes, which never fail.
 
 ## Checking the pull request description
 
@@ -190,7 +190,7 @@ Because an AI turned the requester's words into the answers, the pull request ti
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.28.2   # the same version as in your workflows
+    rev: v0.28.3   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

@@ -129,7 +129,9 @@ def git_env() -> dict[str, str]:
     safe = _user_safe_directories()
     env.update({f"GIT_CONFIG_KEY_{n}": "safe.directory" for n in range(len(safe))})
     env.update({f"GIT_CONFIG_VALUE_{n}": value for n, value in enumerate(safe)})
-    return {**env, "GIT_CONFIG_COUNT": str(len(safe)), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+    # GIT_LITERAL_PATHSPECS: a file name is a file name, never a pattern ("sample[1]" isn't "sample1")
+    return {**env, "GIT_LITERAL_PATHSPECS": "1",
+            "GIT_CONFIG_COUNT": str(len(safe)), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
             "LC_ALL": "C", "LANGUAGE": "", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.devnull}
 
 
@@ -1761,18 +1763,16 @@ class History:
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
         late = len(self.order) + 1
         # the AI reviews that the change under check adds (record files that haven't landed)
-        fresh = {a[2][2].source for a in attestations if len(a) > 8 and a[8] >= late and 2 in a[2]}
+        fresh = [a for a in attestations if len(a) > 8 and a[8] >= late and 2 in a[2]]
         for origin in origins:
             if origin not in memo:
                 pieces, advisory = self._line_pieces(origin, attestations, fb, path)
-                # new declarations are checked as at the gate: the lines of a change that hasn't landed, and
-                # lines whose AI review is one the change adds (a review pull request: a record file that
-                # names the model that wrote the lines is no review by a different model)
-                # "all": the line is new; "review": only its AI review is (a record of landed lines), and the rest
-                # of its declaration is history, which the gate doesn't judge
-                gate = ("all" if origin[0] == "pending" else
-                        "review" if pieces[2] is not None and pieces[2].source in fresh else False)
-                memo[origin] = (pieces, advisory, gate)
+                # new declarations are checked as at the gate. "all": the line is new; "review": only reviews of it
+                # are new (record files of landed lines), each checked on its own, whether or not it gives the line's
+                # highest level; the rest of the line's declaration is history, which the gate doesn't judge
+                reviews = tuple(a[2][2] for a in fresh if self._covers(a, origin))
+                gate = "all" if origin[0] == "pending" else "review" if reviews else False
+                memo[origin] = (pieces, advisory, gate, reviews)
             keys.append(memo[origin])
 
         parts: dict[tuple, Part] = {}
@@ -1781,13 +1781,19 @@ class History:
         for n, origin_key in enumerate(keys, start=1):
             key = checked.get(origin_key)
             if key is None:
-                pieces, advisory, gate = origin_key
+                pieces, advisory, gate, reviews = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = validate(d, self.policy if gate == "all" else None, gate=bool(gate),
-                                  words=rules is None or not rules.models)
-                if rules is not None:
+                words = rules is None or not rules.models
+                errors = validate(d, self.policy if gate == "all" else None, gate=gate == "all", words=words)
+                if rules is not None and gate == "all":
                     errors += gate_check(rules, path, d, gate)
+                for review in reviews if gate == "review" else ():
+                    # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
+                    new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)
+                    errors += [e for e in validate(new, None, gate=True, words=words) if e not in errors]
+                    if rules is not None:
+                        errors += [e for e in gate_check(rules, path, new, "review") if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not

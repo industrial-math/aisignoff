@@ -129,6 +129,11 @@ def local(top: Path, name: str | None) -> Template | None:
 
 
 # ---------------------------------------------------------------- the owner's default
+def shown_url(url: str) -> str:
+    """A remote URL for a message: without what may be a credential (user and password, a token)."""
+    return re.sub(r"^([a-z][a-z0-9+.-]*://)[^/@\s]*@", r"\1", url.strip(), flags=re.I)
+
+
 def owner_of(url: str) -> tuple[str, str] | None:
     """(host, owner) of a git remote URL: https://host/owner/repo(.git), git@host:owner/repo.git or
     ssh://git@host/owner/repo. A local host (a proxy in front of GitHub) reads as github.com."""
@@ -188,7 +193,9 @@ def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
         if r is not None:
             if r.returncode == 0:
                 return r.stdout
-            if b"404" in r.stderr or b"Not Found" in r.stderr or b"Not Found" in r.stdout:
+            # gh says "... (HTTP 404)", and the answer's message is "Not Found": only that is a missing file (not a
+            # host name with 404 in it in an error of the network)
+            if re.search(rb"\(HTTP 404\)", r.stderr) or re.search(rb'"message"\s*:\s*"Not Found"', r.stdout):
                 return None
     if host != "github.com":
         raise Unreachable(f"can't reach {host} without gh signed in to it")
@@ -260,7 +267,7 @@ def find(root: Path, name: str | None = None, remote_name: str | None = None, of
         return None, f"this repository has no pull request template, and no {which} names its owner"
     where = owner_of(url)
     if where is None:
-        return None, f"this repository has no pull request template, and the remote {url} names no owner"
+        return None, f"this repository has no pull request template, and the remote {shown_url(url)} names no owner"
     host, owner = where
     try:
         t = remote(host, owner, name, fetch)
@@ -350,7 +357,7 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     for wanted in models:
         named = parse_name(wanted)
         level = named.tunings.get("effort") or effort
-        found = None
+        found, specific = None, -1
         for i, line in enumerate(lines):
             m = _MODEL_BOX.match(line)
             if not m:
@@ -362,8 +369,8 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
                 continue
             if named.vendor and box.vendor and named.vendor.casefold() != box.vendor.casefold():
                 continue
-            found = i
-            break
+            if len(box.version or ()) > specific:  # the most specific box, as the ranking matches versions
+                found, specific = i, len(box.version or ())
         if found is not None:
             m = _MODEL_BOX.match(lines[found])
             vendor = f" ({m.group('vendor')})" if m.group("vendor") else ""

@@ -133,7 +133,7 @@ Without it, run `aisignoff lint` after upgrading and settle what it reports: mov
 
 ## From aidecl, or format version 1 or 2
 
-aisignoff reads only `SIGNOFF.toml` with `version = 4` or `3`. `AIDECL.toml` (the name up to aidecl 0.3.0), format version 1 (one verification axis, `AI-Verification: V0`–`V3`, `Tested-by`, `Verified-by`) and format version 2 (the AI review scale `A-`, `A0`–`A3`, which moved up by one) are no longer read since 1.0.0rc2: `lint` stops with an error for `AIDECL.toml` and old versions of `SIGNOFF.toml`.
+aisignoff reads only `SIGNOFF.toml` with `version = 4` (and up to 0.27, `3`). `AIDECL.toml` (the name up to aidecl 0.3.0), format version 1 (one verification axis, `AI-Verification: V0`–`V3`, `Tested-by`, `Verified-by`) and format version 2 (the AI review scale `A-`, `A0`–`A3`, which moved up by one) are no longer read since 1.0.0rc2: `lint` stops with an error for `AIDECL.toml` and old versions of `SIGNOFF.toml`.
 
 Convert such a repository once with 1.0.0rc1, the last release with `aisignoff migrate`, then raise the version you pin:
 
