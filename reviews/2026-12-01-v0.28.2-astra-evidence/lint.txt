@@ -1,0 +1,6 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+109 of 109 files have a valid declaration.
+21405 of 21405 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓

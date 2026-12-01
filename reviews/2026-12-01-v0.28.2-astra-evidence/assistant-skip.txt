@@ -1,0 +1,5 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+
+=========================== short test summary info ============================
+SKIPPED [1] tests/test_signoff_assistant.py:17: could not import 'anthropic': No module named 'anthropic'
+1 skipped in 0.01s

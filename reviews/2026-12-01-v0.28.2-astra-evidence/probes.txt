@@ -1,0 +1,90 @@
+P1. Explicit version vs the generated template
+  template --out .github/PULL_REQUEST_TEMPLATE.md => 0
+  lint --base main --declare-from - => 0
+  pr-body --offline --model Writer 6.2.1 (Lab) --effort high => 0
+  generated - [x] **Writer 6** (Lab) [effort=high]
+  lint --base main --declare-from - --author R => 1
+  ✗ docs/a: Assisted-by: 'Writer 6 (Lab) [effort=high]' is tier 1, below the tier 3 that the gate needs to write docs/a (.github/aisignoff-gate.toml [[develop]] 2)
+P2. An annotation over one directory vs its only file
+  lint --base main --declare-from - => 1
+  ✗ SIGNOFF.toml [[annotations]] 2 (docs/a): the gate needs at least H2 for docs/a (declared H1; .github/aisignoff-gate.toml [[review]] 2)
+  annotation docs/a covers docs/a at H1
+  lint --base main --declare-from - => 0
+  annotation docs/** covers docs/a at H1
+P3. Root-only rule on a nested file
+  lint --base main --declare-from - => 1
+  ✗ the pull request description: the gate needs at least H2 for this change (declared H1; .github/aisignoff-gate.toml [[review]] 2)
+P4. Regenerating an agent pointer after documenting its opening marker
+  guide --agents-md => 0
+  guide --agents-md => 0
+  project instructions present: False
+P5. Two actual filenames and git pathspec matching on a landed binary
+  report --json => 0
+  expected sample[1]=G0, sample1=G3; observed {'sample1': 'G3', 'sample[1]': 'G3'}
+P6. Invalid rule value is a configuration error
+  template => 3
+  Traceback (most recent call last):
+  aisignoff template: internal error in aisignoff 0.28.2, a bug: please report it with the traceback above at https://github.com/industrial-math/aisignoff/issues
+P7. A PR without a SIGNOFF.toml and an unresolvable base
+  lint --base no-such-branch --declare-from - => 0
+  valid base, H2 rule on the only changed file, H1 declaration
+  lint --base main --declare-from - => 0
+P8. File-mode diff with override and an explicit PR declaration
+  diff main --json --declare-from - => 0
+  override G0, added generation {'G3': 1}
+P9. Commit badge for a human review with no responsible human
+  lint => 1
+  ✗ Human-Review needs Reviewed-by (the responsible human): 1 file(s)
+  badge --commits --out /tmp/tmp8ddt821q/output => 0
+  human review badge: H3 100%
+P10. Strict lint of a misspelled findings line
+  lint --strict => 0
+! commit bc574dd (new review) has a line 'AI-Review-Finding: major' that looks like 'AI-Review-Findings:' but isn't, so it isn't read and its lines stay at F-; a review recorded in the review folder ('aisignoff attest --commit') gives them
+
+2 of 2 files have a valid declaration.
+7 of 7 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+  lint --strict => 0
+! commit 1a61a53 (Revert "new review") reverts an earlier change and declares nothing: the lines it restored take the file-level declaration. Declare it with the levels of what it restored: [[commits]] commit = "1a61a53c9012"
+! commit bc574dd (new review) has a line 'AI-Review-Finding: major' that looks like 'AI-Review-Findings:' but isn't, so it isn't read and its lines stay at F-; a review recorded in the review folder ('aisignoff attest --commit') gives them
+
+2 of 2 files have a valid declaration.
+7 of 7 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+P11. v3 configuration, using the top-level reference
+  lint => 2
+  aisignoff lint: SIGNOFF.toml says version = 3, the AI review scale before version 4, which is no longer read (aisignoff 0.28): convert it once with aisignoff 0.27.0 and its examples/convert-to-version-4.py (see 'Upgrading' in the documentation of 0.27.0)
+P12. Receipt of a review-only PR in a description-only repository
+  lint --base main --declare-from - => 1
+  ✗ the pull request description: it declares nothing: fill in the AI declaration of the template (or "Key: value" lines)
+P13. Organisation default on an unavailable Enterprise host
+  DNS lookup fails on git.example.invalid
+  lint --base main --declare-from - => 2
+  aisignoff lint: the organisation's default gate (lab/.github: aisignoff/gate.toml) can't be read (can't reach git.example.invalid without gh signed in to it); set inherit = false in .github/aisignoff-gate.toml to check without it
+  DNS lookup fails on git404.example.invalid
+  lint --base main --declare-from - => 0
+P14. Source view for a regular text file called constructor
+  report --html /tmp/tmp8ddt821q/report.html --with-source => 0
+  source row rendered for ordinary True
+  source row rendered for constructor False
+P15. Diagnostic for an ownerless HTTPS remote
+  aisignoff pr-body: this repository has no pull request template, and the remote https://example-user@example.invalid/single names no owner; printed the declaration in "Key: value" lines instead
+P16. A landed file below a deprecated policy minimum
+  lint => 0
+! SIGNOFF.toml [policy] is deprecated (aisignoff 0.28): it is checked before the merge only. Move its minimums to the gate's rules, [[review]] min-human and min-ai in .github/aisignoff-gate.toml (see 'The gate' in the documentation)
+
+2 of 2 files have a valid declaration.
+All files are declared. ✓
+P17. Reviewer instructions vs the repository ranking
+  guide --role review => 0
+  Astra; tier 2 Opus, Sol; tier 3 Sonnet, Terra; tier 4 Haiku, Luna. For human-written (G0)
+  - `GPT Terra 6 (OpenAI) [effort=...]`: tier 4
+  lint --base main --declare-from - => 0
+P18. Later A1 review when the existing level is A0 or A2
+  earlier level A0 new review of tier 1, path needs 2
+  lint --base main --declare-from - => 1
+  ✗ AI-Reviewed-by: the reviewer is tier 1, and the gate needs tier 2 for an A1 review of docs/a (min-tier 2, tier-diff 0 over the writer's tier; .github/aisignoff-gate.toml [[review]] 2): 1 file(s)
+  earlier level A2 new review of tier 1, path needs 2
+  lint --base main --declare-from - => 0
+  report --json => 0
+  reported review and findings A2 F2
