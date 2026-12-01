@@ -49,4 +49,4 @@ These work as documented, but have few users and may change in a minor release:
 - `merge-method = "rebase"`;
 - the counts of the V0–V3 trailers of the first policy in `badge --commits`.
 
-`SIGNOFF.toml` `version = 3` and its pull request template are no longer read since 0.28: convert a file of version 3 once with aisignoff 0.27.0 and its `examples/convert-to-version-4.py`. A commit that landed with that template's A1 box ("its own work") reads as today's A1.
+`SIGNOFF.toml` `version = 3` and its pull request template are no longer read since 0.28: convert a file of version 3 once with aisignoff 0.27.0 and its `examples/convert-to-version-4.py`. A commit that landed with that template's A1 box ("its own work") reads as today's A1, and one whose A2 box ("new session") is ticked without a model reads as an A2 that names no reviewer, which `lint` fails: settle such a commit with a `[[commits]]` entry (`AI-Review = "A0"`, or the level and reviewer it meant).

@@ -129,6 +129,26 @@ def _check_complete(values: dict, policy: Policy) -> None:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
 
 
+def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], scope: str = "all") -> list[str]:
+    """What the gate's rules say about a declaration a command is about to write (annotate, attest, correct),
+    for each path (None: the rules for "**"). The check before the merge is the binding one; here the rules
+    are read as the work tree has them, and when they can't be read (the organisation's default offline),
+    the command goes on with a note."""
+    from .gate import GateError, check, load
+    try:
+        rules = load(Path(root).resolve(), None)
+    except GateError as e:
+        print(f"note: the gate's rules can't be read here ({e}); the check before the merge applies them",
+              file=sys.stderr)
+        return []
+    if rules is None:
+        return []
+    out = []
+    for path in paths:
+        out += [p for p in check(rules, path, d, scope) if p not in out]
+    return out
+
+
 def _open(root) -> Project:
     try:
         return Project(root)
@@ -215,13 +235,15 @@ def cmd_init(args) -> int:
         ]
     if not args.no_agents_md:
         guide.check_pointer_files(root)  # before SIGNOFF.toml is written: init does all or nothing
-    write_text(target, "\n".join(lines) + "\n")
-    print(f"Created {target}")
     from .gate import FILE as GATE_FILE, INIT_TEXT
     gate_file = root / GATE_FILE
     if not gate_file.exists():
-        # the gate's rules, with the catch-all rules every gate needs; the models come from the organisation's default
+        # before SIGNOFF.toml is written, so that init does all or nothing: its folder must be a folder
         gate_file.parent.mkdir(parents=True, exist_ok=True)
+    write_text(target, "\n".join(lines) + "\n")
+    print(f"Created {target}")
+    if not gate_file.exists():
+        # the gate's rules, with the catch-all rules every gate needs; the models come from the organisation's default
         write_text(gate_file, INIT_TEXT)
         print(f"Created {gate_file}")
     if not args.no_agents_md:
@@ -403,6 +425,53 @@ def _waiting(results) -> str | None:
             "that lands them declares them (--declare-from reads its description)")
 
 
+def _gate_file_problems(project: Project, gate_rules, declaration, base) -> list[str]:
+    """The gate's path rules for the files a change adds or modifies that aren't resolved line by line (no
+    [history], or an annotation with precedence = "override"): the description declares them as a whole, so each
+    is checked with its path's rules, as a line of it would be."""
+    from .gate import check
+    from .pullrequest import change_files
+    files = change_files(project.root, base)
+    if not files:
+        return []
+    prefix = (_git_out(project.root, "rev-parse", "--show-prefix", strip=False) or "").rstrip("\n")
+    out = []
+    for name in sorted(files):
+        if not name.startswith(prefix):
+            continue
+        rel = name[len(prefix):]
+        if rel == FILENAME or project.config.is_excluded(rel):
+            continue
+        annotation = project.config.match(rel)
+        if project.history_used and not (annotation is not None and annotation.precedence == "override"):
+            continue  # resolved line by line: each line is checked with its path's rules
+        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+    return out
+
+
+def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
+    """The annotations a change adds to SIGNOFF.toml, or changes, are new declarations of their paths: checked
+    with the gate's rules (an annotation that the base branch has already is history)."""
+    from .gate import check
+    if project.config.path is None or not base:
+        return []
+    text = _git_out(project.root, "show", f"{base}:./{FILENAME}", strip=False)
+    before = set()
+    if text is not None:
+        try:
+            before = {(a.paths, a.precedence, repr(sorted(a.values.items())))
+                      for a in load_text(text, Path(FILENAME)).annotations}
+        except ConfigError:
+            pass
+    out = []
+    for a in project.config.annotations:
+        if (a.paths, a.precedence, repr(sorted(a.values.items()))) in before:
+            continue
+        for path in a.paths:
+            out += [f"{FILENAME} [[annotations]] {a.index} ({path}): {p}" for p in check(gate_rules, path, a.declaration())]
+    return out
+
+
 def _pull_request(project: Project, args) -> dict | None:
     """With --declare-from: the pull request's declaration as its description gives it, and what is
     wrong with it. The description must be complete on its own, also when the change has no lines to
@@ -451,13 +520,19 @@ def _pull_request(project: Project, args) -> dict | None:
         problems += [f"the pull request description: {p}" for p in args.pr_problems]
     if not review_only and not (project.history_used and project.config.history.merge_method == "rebase"):
         from .gate import load as load_gate
-        gate_rules = load_gate(project.root, base)
+        # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
+        gate_base = (getattr(args, "base", None) or (project.history.default_tip if project.history else None)
+                     or base)
+        gate_rules = load_gate(project.root, gate_base)
         problems += [f"the pull request description: {p}"
                      for p in description_problems(args.pr_pieces, project.config.policy, gate_rules)
                      if p not in problems]
         problems += [f"the pull request description: {p}" for p in
                      review_problems(project.root, args.pr_pieces.get(2), args.pr_findings,
                                      change_files(project.root, base))]
+        if gate_rules is not None:
+            problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base) if p not in problems]
+            problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
     if rules is not None and rules.config is not None:
         what = (f"removes {FILENAME}" if project.config.path is None
                 else f"alters {', '.join(rules.changed)} in {FILENAME}" if rules.changed else None)
@@ -871,6 +946,9 @@ def cmd_annotate(args) -> int:
     _check_complete(values, _policy(root))
 
     patterns = [_pattern(root, a) for a in args.paths]
+    gate_problems = _gate_command_problems(root, Declaration.from_mapping(values, "command line"), patterns)
+    if gate_problems:
+        raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
     target = _append_annotation(root, patterns, values, args.precedence)
     print(f"Added an annotation for {', '.join(patterns)} to {target}")
     return 0
@@ -915,6 +993,11 @@ def cmd_attest(args) -> int:
                 if not any(e == f"missing {k}" for k in (GEN, HUM, AIR))]
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
+    if AIR in values:  # the reviewer, as the gate's ranking names models (the writers are history)
+        gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
+                                               [None], scope="review")
+        if gate_problems:
+            raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
 
     if args.at and args.commit:
         raise UsageError("give --at (whole files, as of a commit) or --commit (the lines a commit landed), not both")
@@ -1040,6 +1123,8 @@ def cmd_correct(args) -> int:
     pieces.update(pieces_from_values(values, "the correction", "commit"))
     errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy, gate=True)
               if not e.startswith("missing ")]
+    corrected = combine([pieces.get(i) for i in range(3)])
+    errors += [e for e in _gate_command_problems(root, corrected, [None]) if e not in errors]
     if errors:
         raise UsageError(f"the declaration of {sha[:7]} with this correction would be invalid: {'; '.join(errors)}")
     block = ["", "[[commits]]", f'commit = "{sha}"'] + [f"{k} = {_toml_value(v)}" for k, v in values.items()]

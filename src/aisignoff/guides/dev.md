@@ -11,7 +11,7 @@ per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review
   - **G1** AI-assisted: a person wrote it, you suggested or edited parts.
   - **G2** AI-generated: you wrote substantial parts, a person steered step by step and edited.
   - **G3** AI-autonomous: you produced it largely end to end from a goal, an issue or a short instruction.
-- **Assisted-by: your model,** with its vendor, for example `Claude Opus 5.5 (Anthropic)`.
+- **Assisted-by: your model,** with its version, vendor and effort, for example `Claude Opus 5.5 (Anthropic) [effort=high]` (the section "The gate" below lists the names the gate expects).
   Name every model that wrote a substantial part.
 - **Human review: not yours.** Leave it to the person who reviews: `Human-Review: TODO` (or the
   H boxes of the template unticked). Never tick H0-H3 and never write a `Reviewed-by` yourself.
@@ -52,7 +52,7 @@ person responsible which commit it is and what you think it should say.
 AI-Generation: G3
 Human-Review: TODO
 AI-Review: A0
-Assisted-by: Claude Opus 5.5 (Anthropic)
+Assisted-by: Claude Opus 5.5 (Anthropic) [effort=high]
 ```
 
 ## Opening the pull request

@@ -137,7 +137,10 @@ def test_review_tiers_by_level_as_init_writes_them():
     sonnet = "Claude Sonnet 6 (Anthropic), new session"                  # tier 1
     writer = ("Claude Sonnet 6 (Anthropic)",)
     assert check(g, "a.py", decl(assisted=writer, a="A1", reviewers=(sonnet,))) == []      # A1: no minimum
+    opus5 = "Claude Opus 5 (Anthropic) [effort=high], reviews/r.md"         # tier 1, another model
     assert any("needs tier 2 for an A2 review" in p
+               for p in check(g, "a.py", decl(assisted=writer, a="A2", reviewers=(opus5,))))
+    assert any("names only models that wrote it" in p
                for p in check(g, "a.py", decl(assisted=writer, a="A2", reviewers=(sonnet,))))
     assert check(g, "a.py", decl(assisted=writer, a="A2", reviewers=(opus_low + ", reviews/r.md",))) == []
     with pytest.raises(GateError, match="table of A1, A2 and A3"):
