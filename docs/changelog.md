@@ -358,7 +358,7 @@ The AI review scale changes, so that both review scales are cumulative and the A
 - **Breaking:** `lint` fails on a committed review report (`[review]` `reports`, by default the Markdown files in `reviews/`) that lists a finding from that severity on: the finding is fixed, the change reviewed again, and the new report replaces the old one. A report lists its findings as list items or headings that start with the severity, such as `- **minor:** …`.
 - In a ticked template, A2 and A3 need the reviewing model after `Model:`; A1 without one names the models that wrote the change, as a new session.
 - The issue form of the signoff request and the `@signoff` assistant use the new wording. The assistant's pull requests declare G1 with A0.
-- New example: the `@signoff` assistant (`signoff-assistant.yml`), which turns a request in plain words in an issue or comment into the answers of the signoff request form with the Claude API, asks in a comment for what is missing, and hands complete answers to `signoff-request.yml`, which now also runs through `workflow_call` ([The @signoff assistant](ci.md#the-signoff-assistant)). Optional: needs the secret `ANTHROPIC_API_KEY`.
+- New example: the `@signoff` assistant (`signoff-assistant.yml`), which turns a request in plain words in an issue or comment into the answers of the signoff request form with the Claude API, asks in a comment for what is missing, and hands complete answers to `signoff-request.yml`, which now also runs through `workflow_call` (removed in 0.28.3; maintained in [industrial-math/agent](https://github.com/industrial-math/agent)). Optional: needs the secret `ANTHROPIC_API_KEY`.
 
 ## 1.0.0rc5
 
