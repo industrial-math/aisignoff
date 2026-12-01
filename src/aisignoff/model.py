@@ -294,7 +294,8 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
     elif a in ("A2", "A3") and reviewers and not any(_model_words(n) for n in reviewers):
         errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
                       "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"")
-    elif a in ("A2", "A3") and reviewers and all(_same_model(n, d.assisted_by) for n in reviewers):
+    elif a in ("A2", "A3") and reviewers and all(not _model_words(n) or _same_model(n, d.assisted_by)
+                                                 for n in reviewers):
         errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
                       "a new session of a model that wrote it is A1")
 
@@ -331,7 +332,8 @@ _VERSION = re.compile(r"^v?\d[\w.]*$", re.I)
 _FILLER = frozenset("""anthropic openai google deepmind meta microsoft github xai mistralai ai inc
     code cli app desktop web api via with using in on by and the model agent mode thinking extended reasoning
     high medium low max effort preview latest
-    aws amazon bedrock azure vertex openrouter foundry cloud copilot""".split())
+    aws amazon bedrock azure vertex openrouter foundry cloud copilot
+    cursor windsurf cline aider zed jetbrains junie""".split())
 # a family name alone doesn't name one model: "Claude" may be any of them
 _FAMILY = frozenset("claude gpt chatgpt gemini llama mistral grok deepseek qwen".split())
 
@@ -342,12 +344,9 @@ def _model_words(name: str) -> set[str]:
     numbers. "claude-opus-5-5" and "anthropic/claude-opus-5.5" are "claude opus" as well."""
     name = name.split(",")[0].casefold()
 
-    def words(text: str) -> set[str]:
-        return {w for w in re.findall(r"[^\W_]+(?:\.[^\W_]+)*", text) if not _VERSION.match(w) and w not in _FILLER}
-    # what is in brackets is the vendor or the provider ("(Anthropic)", "(Amazon Bedrock)"), unless the
-    # words outside them don't name a model ("Claude Code (Claude Opus 5.5)": a tool, the model in brackets)
-    outside = words(re.sub(r"\([^()]*\)", " ", name))
-    return outside if outside - _FAMILY else words(name)
+    # vendors, providers and tools are filler words, in brackets or not: "(Anthropic)", "(Amazon Bedrock)",
+    # "via Vertex"; a model in brackets after a tool counts ("Cursor (GPT Sol)" is GPT Sol)
+    return {w for w in re.findall(r"[^\W_]+(?:\.[^\W_]+)*", name) if not _VERSION.match(w) and w not in _FILLER}
 
 
 def _same_model(reviewer: str, assisted: tuple[str, ...]) -> bool:

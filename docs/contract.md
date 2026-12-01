@@ -130,7 +130,7 @@ The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, 
 |---|---|---|
 | `0` | The command did what was asked. For `lint`: everything is declared and valid | every command |
 | `1` | `lint` found a problem: a declaration missing, invalid or below the policy, a record that points nowhere, a problem the check before the merge reports, no files found, or with `--strict` a warning | `lint` only |
-| `2` | The command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a shallow clone with `[history]`, a setting that names something that doesn't exist (`default-branch`, `ignore-revs-file`, `require-trailers-since`), a file that can't be read or written, a git that is missing, too old to read history or fails, or a `HEAD` that git can't read; with a message and no traceback | every command |
+| `2` | The command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a shallow clone with `[history]` for a command that works out lines, and for `badge --commits`, a setting that names something that doesn't exist (`default-branch`, `ignore-revs-file`, `require-trailers-since`), a file that can't be read or written, a git that is missing, too old to read history or fails, or a `HEAD` that git can't read; with a message and no traceback | every command |
 | `3` | An internal error: a bug in aisignoff, with the traceback and where to report it ([D3](#decisions)) | every command |
 | `130` | Interrupted (Ctrl-C), as a shell reports it | every command |
 

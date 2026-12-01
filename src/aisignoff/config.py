@@ -243,13 +243,13 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     out = []
     for file in sorted(folder.rglob("*.toml")):
         name = file.relative_to(root).as_posix()
+        if tracked is not None and name not in tracked:
+            continue  # ignored by git: a file of this machine only, which no other run sees
         if file.parent == folder and file.is_symlink():
             raise ConfigError(f"{name} is a symbolic link: a record file must be a file of its own, so that a "
                               "change outside the review folder can't rewrite the review it records")
         if not file.is_file():
             continue
-        if tracked is not None and name not in tracked:
-            continue  # ignored by git: a file of this machine only, which no other run sees
         if file.parent != folder:
             try:
                 data = tomllib.loads(file.read_text(encoding="utf-8"))
@@ -280,7 +280,7 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
     if r.returncode != 0:
         return None
     top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"], capture_output=True, text=True)
-    prefix = top.stdout.strip() if top.returncode == 0 else ""
+    prefix = top.stdout.rstrip("\n") if top.returncode == 0 else ""  # a folder's name may start with a space
     names = r.stdout.decode("utf-8", "surrogateescape").split("\0")
     return {n[len(prefix):] for n in names if n and n.startswith(prefix)}
 
