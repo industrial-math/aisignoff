@@ -700,7 +700,11 @@ def _json_header() -> dict:
 
 def _result_json(r) -> dict:
     # Findings: the findings level (F0-F3, F- for no independent AI review), from AI-Review-Findings
-    out = {"path": r.path, **r.declaration.as_dict(), FINDINGS_AXIS: counted_findings(r.declaration, r.errors),
+    # with parts, the file-level keys are those of the part with the most lines, its findings level included
+    # (from that part's errors, not those of the file's other parts)
+    main = next((p for p in r.parts if p.declaration is r.declaration), None) if r.parts else None
+    out = {"path": r.path, **r.declaration.as_dict(),
+           FINDINGS_AXIS: counted_findings(r.declaration, main.errors if main is not None else r.errors),
            "errors": r.errors}
     if r.parts is not None:
         # kinds: where each axis comes from (commit, branch, attestation, file, declared; null: nowhere)
@@ -727,8 +731,12 @@ def _pattern(root: Path, arg: str) -> str:
     """
     root_real = os.path.realpath(root)
     if os.path.lexists(arg):
-        if os.path.realpath(arg) == root_real:
-            return "**"  # the project root itself, also when named through a symlink
+        bare = arg.rstrip("/") or arg
+        # where a symlink itself is: a symlink in the project is a file of its own, even one to the root
+        place = os.path.join(os.path.realpath(os.path.dirname(os.path.abspath(bare))), os.path.basename(bare))
+        inside = os.path.islink(bare) and not os.path.relpath(place, root_real).startswith("..")
+        if os.path.realpath(arg) == root_real and not inside:
+            return "**"  # the project root itself, also when named through a symlink outside it
         full = _real(arg)
         rel = os.path.relpath(full, root_real)
         if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
@@ -809,8 +817,9 @@ def _review_target(project: Project, name: str) -> Path:
         raise UsageError(f"{rel} exists: the review folder keeps every review as it was recorded, so write a new file")
     import subprocess
     try:
+        from .history import git_env
         ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", rel],
-                                 capture_output=True).returncode == 0
+                                 capture_output=True, env=git_env()).returncode == 0
     except OSError:
         ignored = False
     if ignored:
@@ -1361,8 +1370,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--to", metavar="FILE", help="for an AI review (-a only): the new record file in the review folder, "
                    "such as reviews/pull12.toml (default: <date>-<commit or file>.toml); a person's review (-H) goes "
                    "into SIGNOFF.toml")
-    p.add_argument("--signoff", action="store_true", help="write an AI review into SIGNOFF.toml, the file a person "
-                   "signs off, instead of the review folder (for a person who records it)")
+    p.add_argument("--signoff", action="store_true", help="write into SIGNOFF.toml, the file a person signs off: "
+                   "a person's review (-H) goes there anyway; an AI review never does, it goes into the review folder")
     p.set_defaults(func=cmd_attest)
 
     p = sub.add_parser("correct", help=f"correct the declaration of a commit: a [[commits]] entry in {FILENAME} ([history])")

@@ -40,7 +40,9 @@ def report(d, *args):
     out = {}
     for f in json.loads(p.stdout)["files"]:
         for part in f.get("parts") or []:
+            # the levels and the errors: a preview that passes must land as a result that passes
             text = " ".join(str(part[k]) for k in ("AI-Generation", "Human-Review", "AI-Review", "Findings"))
+            text += " | " + "; ".join(part["errors"])
             for a, b in part["runs"]:
                 for n in range(a, b + 1):
                     out[(f["path"], n)] = text
@@ -62,7 +64,7 @@ def scenario_text(d):
     commit(d, "base\n\n" + BASE)
     git(d, "switch", "-qc", "pr")
     write(d, "a.py", "".join(f"line {n}\n" if n not in (3, 7) else f"changed {n}\n" for n in range(1, 11)) + "new\n")
-    commit(d, "edit\n\nAI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\n")  # declares nothing (0.27.0)
+    commit(d, "edit\n\nAI-Generation: G1\nAssisted-by: Claude Opus (Anthropic)\n")  # declares nothing (0.27.0)
     write(d, "c.py", "new file\n")
     commit(d, "add")
 
@@ -137,6 +139,7 @@ def test_the_check_before_the_merge_shows_what_lands(tmp_path, scenario, method)
     git(d, "switch", "-q", "--detach", "main")
     git(d, "merge", "-q", "--no-ff", "pr", "-m", "Merge preview")
     before = report(d, "--declare-from", str(description))
+    assert all(text.endswith(" | ") for text in before.values()), before  # a preview without errors
     # landed
     git(d, "switch", "-q", "main")
     if method == "merge":

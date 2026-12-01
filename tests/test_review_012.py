@@ -197,7 +197,9 @@ def test_a_stale_base_doesnt_declare_the_default_branchs_own_lines(repo):
     assert lines[2].declaration.short() == "G3 H1 A1"  # main's own line, although the base given is older
     # the branch's commit says G3, above the description's G1: an error of the change (0.27.0)
     assert lines[5].declaration.short() == "G1 H3 A2"
-    assert any("above the G1 of the pull request" in e for e in lines[5].errors)
+    project = Project(repo)
+    project.results(declared=pieces, base=stale, quiet=True)
+    assert any("above the G1 of the pull request" in p for p in project.history_problems)
 
 
 # ------------------------------------------------------------------ L2, L3, L4, L5

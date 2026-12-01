@@ -31,9 +31,12 @@ def list_files(root: Path) -> list[str]:
     """
     if _inside_git(root):
         try:
+            from .history import git_env
+            # git_env: the repository's own ignore rules, not a personal excludes file (core.excludesFile of the
+            # user's configuration), so that every machine checks the same files
             out = subprocess.run(
                 ["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-                capture_output=True, check=True,
+                capture_output=True, check=True, env=git_env(),
             ).stdout
         except FileNotFoundError:
             raise ProjectError("this is a git repository, but git is not installed, so .gitignore "
@@ -42,7 +45,9 @@ def list_files(root: Path) -> list[str]:
             message = e.stderr.decode("utf-8", "replace").strip()
             raise ProjectError(f"git ls-files failed: {message}")
         names = sorted({n for n in out.decode("utf-8", "surrogateescape").split("\0") if n})
-        return [n for n in names if (root / n).is_file() or (root / n).is_symlink()]
+        # a file below a symlinked folder isn't one of the repository's: git doesn't track through links
+        return [n for n in names if ((root / n).is_file() or (root / n).is_symlink())
+                and not any((root / Path(*Path(n).parts[:k])).is_symlink() for k in range(1, len(Path(n).parts)))]
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d != ".git"]

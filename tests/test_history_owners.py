@@ -174,10 +174,12 @@ def test_renamed_binary_empty_and_new_files_of_a_change(repo, capsys):
     body = write(repo.parent, "body.md", D("G2", "H2", "A2"))
     capsys.readouterr()
     assert main(["--root", str(repo), "diff", "main", "--json", "--declare-from", str(body)]) == 0
-    total = json.loads(capsys.readouterr().out)["total"]
-    # the commits of the branch say G3 for what they wrote, above the description's G2: an error of the
-    # change (0.27.0), so those lines have no valid generation; the new file isn't committed
-    assert total["added"] == 4 and total["levels_added"]["AI-Generation"] == {"G2": 2, "undeclared": 2}
+    data = json.loads(capsys.readouterr().out)
+    total = data["total"]
+    # the description declares every line (0.27.0); that the commits of the branch say G3, above its G2, is an
+    # error of the change (0.27.1: of the change as a whole, not of the lines); the new file isn't committed
+    assert total["added"] == 4 and total["levels_added"]["AI-Generation"] == {"G2": 4}
+    assert any("says G3, above the G2 of the pull request" in p for p in data["problems"])
 
 
 def test_without_a_default_branch_everything_has_landed(tmp_path, capsys):

@@ -35,8 +35,8 @@ from pathlib import Path
 
 from .globbing import matches
 from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, TODO, Declaration,
-                    canonical_key, findings_problems, findings_value, from_version_3, mentions_self_check, valid_findings,
-                    validate, worst_findings)
+                    canonical_key, error_axes, findings_problems, findings_value, from_version_3, mentions_self_check,
+                    valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
 REVERT = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.M)
@@ -332,7 +332,10 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
             names[key].append(v)
     for key in blank:
         levels.setdefault(key, TODO)
-    return {i: Piece(levels[level], tuple(names[n]), source, "commit", tuple(problems))
+    # a problem goes with the axis it is about (conflicting Human-Review trailers: the human review), so that a
+    # [[commits]] entry that corrects that axis settles it; one that names no axis goes with every axis
+    return {i: Piece(levels[level], tuple(names[n]), source, "commit",
+                     tuple(x for x in problems if level in error_axes(x)))
             for i, (level, n) in enumerate(AXES) if level in levels}
 
 
@@ -649,6 +652,7 @@ class History:
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
         self.corrections = self._load_corrections()
+        self._check_branch_generations()
         self._check_entries()
         self.since = self._ordinal_of_setting(config.history.require_trailers_since)
         self.blame_options = (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + self._ignore_revs()
@@ -674,7 +678,14 @@ class History:
         else:
             remote = (_git(self.root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
             # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
-            names = ([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch() + ["main", "master"]
+            known = ([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()
+            if known:
+                names = known[:1]  # the one the remote names: a local branch named main or master is no other
+            else:
+                # a guess: the first of main and master that exists, so that a checked-out branch with the other
+                # name isn't taken for the default branch
+                names = [n for n in ("main", "master") if self._resolve(f"refs/remotes/origin/{n}")
+                         or self._resolve(f"refs/heads/{n}")][:1] or ["main", "master"]
         current = (_git(self.root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
         if current and current in names:
             self.remote_tip = self._resolve(f"refs/remotes/origin/{current}")
@@ -799,7 +810,8 @@ class History:
                 if typo:
                     self._warnings.append(f"{self.describe(sha)} has a line {typo[:60]!r} that looks like "
                                           f"'{FINDINGS}:' but isn't, so it isn't read and its lines stay at F-; "
-                                          "give the findings with a [[commits]] entry that restates its AI review")
+                                          "a review recorded in the review folder ('aisignoff attest --commit') gives "
+                                          "them")
         if both:
             self._both[sha] = both
         revert, pr = REVERT.search(body), REVERT_PR.search(body)
@@ -819,6 +831,21 @@ class History:
     def _resolve(self, rev: str) -> str | None:
         out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
         return out.strip() if out else None
+
+    def _check_branch_generations(self) -> None:
+        """Before the merge, the description declares every line of the change: a commit of its branch that says
+        a higher AI-Generation is an error of the change, whatever lines it left (a commit that only deletes
+        lines too). Commits that land as they are (rebase) declare themselves."""
+        if self.declared is None or 0 not in self.declared or self.config.history.merge_method == "rebase":
+            return
+        top = self.declared[0].level
+        for sha in sorted(self.pending):
+            own = self.commit_pieces(sha).get(0)  # reads the commit, and its parents
+            if len(self.parents.get(sha, [])) > 1:
+                continue  # a merge inside the branch, or the merge preview
+            if own is not None and _level_value(own.level) > _level_value(top):
+                self.problems.append(f"AI-Generation: {self.describe(sha)} says {own.level}, above the {top} of the pull "
+                                     "request: declare the highest generation of the change in its description")
 
     def _load_corrections(self) -> dict[str, dict[int, Piece]]:
         out: dict[str, dict[int, Piece]] = {}
@@ -1331,14 +1358,17 @@ class History:
             return {}
         added: dict[str, int] = {}
         if self.base:
-            out = _git(self.root, "-c", "core.quotePath=false", "log", "--first-parent", "--diff-merges=first-parent",
-                       "--diff-filter=A", "--name-only", "--relative", "--format=%x1e%H", self.base, "--",
+            # -z: the names as they are (git quotes a name with a quote or a control character otherwise)
+            out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=A",
+                       "--name-only", "-z", "--relative", "--format=%x1e%H", self.base, "--",
                        self.config.review_dir, check=False) or ""
-            for record in out.split("\x1e"):
-                rows = [r for r in record.strip().splitlines() if r.strip()]
-                if rows and rows[0] in self.order:
-                    for name in rows[1:]:
-                        added.setdefault(name, self.order[rows[0]])  # newest first: keep the last time it was added
+            for record in out.split("\x1e")[1:]:
+                sha, _, rest = record.partition("\0")
+                names = (rest[1:] if rest.startswith("\n") else rest).split("\0")
+                if sha in self.order:
+                    for name in names:
+                        if name:
+                            added.setdefault(name, self.order[sha])  # newest first: keep the last time it was added
         return added
 
     def _content_age(self, until: int, commit: str | None) -> float:
@@ -1621,6 +1651,10 @@ class History:
                 parts = fields[k + 1:k + 1 + count]
                 if status == "R100" and len(parts) == 2 and parts[1] == name:
                     moved = parts[0]
+                elif status == "M" and len(parts) == 1 and parts[0] == name:
+                    meta = fields[k].split()
+                    if len(meta) >= 4 and meta[2] == meta[3]:
+                        moved = name  # only its mode changed (the executable bit): the content is the one before
                 k += 1 + count
             if moved is None:
                 break
@@ -1721,10 +1755,17 @@ class History:
         memo: dict[tuple, tuple] = {}
         origins = self.line_origins(path)
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
+        late = len(self.order) + 1
+        # the AI reviews that the change under check adds (record files that haven't landed)
+        fresh = {a[2][2].source for a in attestations if len(a) > 8 and a[8] >= late and 2 in a[2]}
         for origin in origins:
             if origin not in memo:
-                # the lines of a change that hasn't landed are new declarations: checked as at the gate
-                memo[origin] = (*self._line_pieces(origin, attestations, fb, path), origin[0] == "pending")
+                pieces, advisory = self._line_pieces(origin, attestations, fb, path)
+                # new declarations are checked as at the gate: the lines of a change that hasn't landed, and
+                # lines whose AI review is one the change adds (a review pull request: a record file that
+                # names the model that wrote the lines is no review by a different model)
+                gate = origin[0] == "pending" or (pieces[2] is not None and pieces[2].source in fresh)
+                memo[origin] = (pieces, advisory, gate)
             keys.append(memo[origin])
 
         parts: dict[tuple, Part] = {}
@@ -1796,13 +1837,7 @@ class History:
             # all its lines: a commit of its branch that says a higher generation is an error of the change
             who = "the declaration of this change"
             required = "required for a pull request into the default branch"
-            declared = self.declared
-            if 0 in own and 0 in declared and _level_value(own[0].level) > _level_value(declared[0].level):
-                declared = {**declared, 0: replace(declared[0], problems=declared[0].problems + (
-                    f"AI-Generation: {self.describe(writer)} says {own[0].level} for the lines it wrote, above the "
-                    f"{declared[0].level} of the pull request: declare the highest generation of the change in its "
-                    "description",))}
-            return self._combine(declared, attested, fb, required, who), False
+            return self._combine(self.declared, attested, fb, required, who), False
         if method == "rebase" and (self.declared is not None or self.preview):
             # each commit lands as it is, without the description
             required = None
@@ -1816,7 +1851,7 @@ class History:
         # what the pull request will declare
         own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0 or method == "rebase"}
         return self._combine(own, attested, fb, None, self.describe(writer) if writer else "this change",
-                             waiting=True), bool(own)
+                             waiting=True), True  # waiting for its pull request: shown, failing nothing (5.7)
 
     def _combine(self, owner: dict[int, Piece], attested: list[dict[int, Piece]],
                  fb: dict[int, Piece], required: str | None, who: str, waiting: bool = False, advice: str = "",

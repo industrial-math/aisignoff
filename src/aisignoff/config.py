@@ -273,13 +273,15 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
     """The files below FOLDER that git doesn't ignore, by their path from ROOT; None: no git repository here."""
     import subprocess
     try:
+        from .history import git_env
         r = subprocess.run(["git", "-C", str(root), "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-                            "--full-name", "--", str(folder.relative_to(root))], capture_output=True)
+                            "--full-name", "--", str(folder.relative_to(root))], capture_output=True, env=git_env())
     except OSError:
         return None
     if r.returncode != 0:
         return None
-    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"], capture_output=True, text=True)
+    top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"], capture_output=True, text=True,
+                         env=git_env())
     prefix = top.stdout.rstrip("\n") if top.returncode == 0 else ""  # a folder's name may start with a space
     names = r.stdout.decode("utf-8", "surrogateescape").split("\0")
     return {n[len(prefix):] for n in names if n and n.startswith(prefix)}
