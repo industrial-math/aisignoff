@@ -321,3 +321,70 @@ def with_responsible(text: str, login: str | None) -> str:
             rest = text[end:].lstrip("\n")
             return text[:end] + "\n" + line + "\n" + ("\n" + rest if rest else "")
     return text.rstrip("\n") + "\n\n" + line + "\n"
+
+
+# ---------------------------------------------------------------- the models of the agent that opens it
+def effort_from_environment() -> str | None:
+    """The effort the agent runs with, as its harness says it: AISIGNOFF_EFFORT (any harness, a workflow or a
+    person sets it), else CLAUDE_EFFORT (Claude Code sets it for the commands it runs). None: unknown."""
+    for key in ("AISIGNOFF_EFFORT", "CLAUDE_EFFORT"):
+        value = os.environ.get(key, "").strip().lower()
+        if value:
+            return value
+    return None
+
+
+_MODEL_BOX = re.compile(r"^(?P<lead>\s*[-*]\s+)\[ \](?P<sp>\s+)\*\*(?P<name>[^*:]+)\*\*\s*(?:\((?P<vendor>[^()]*)\))?"
+                        r"\s*(?:\[(?P<tuning>[^\[\]]*)\])?\s*$")
+
+
+def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, list[str]]:
+    """TEXT with the model boxes of MODELS ticked and their effort filled in: "Claude Opus 5" ticks
+    "- [ ] **Claude Opus 5** (Anthropic) [effort=]" (a box of version 5 takes 5.5 too), with EFFORT unless the
+    name gives one ("Claude Opus 5 [effort=max]"). A model without a box goes into the box "**Other:**", or
+    without any boxes (the "Key: value" fallback) into the Assisted-by line. Also notes for stderr."""
+    from .gate import parse_name
+    lines = text.split("\n")
+    notes: list[str] = []
+    extra: list[str] = []
+    for wanted in models:
+        named = parse_name(wanted)
+        level = named.tunings.get("effort") or effort
+        found = None
+        for i, line in enumerate(lines):
+            m = _MODEL_BOX.match(line)
+            if not m:
+                continue
+            box = parse_name(m.group("name") + (f" ({m.group('vendor')})" if m.group("vendor") else ""))
+            if box.name.casefold().split() != named.name.casefold().split():
+                continue
+            if box.version and named.version and named.version[:len(box.version)] != box.version:
+                continue
+            if named.vendor and box.vendor and named.vendor.casefold() != box.vendor.casefold():
+                continue
+            found = i
+            break
+        if found is not None:
+            m = _MODEL_BOX.match(lines[found])
+            vendor = f" ({m.group('vendor')})" if m.group("vendor") else ""
+            tuning = f" [effort={level}]" if level else (f" [{m.group('tuning')}]" if m.group("tuning") is not None else "")
+            lines[found] = f"{m.group('lead')}[x]{m.group('sp')}**{m.group('name').strip()}**{vendor}{tuning}"
+            continue
+        full = re.sub(r"\s*\[[^\[\]]*\]\s*$", "", wanted.strip()) + (f" [effort={level}]" if level else "")
+        other = next((i for i, line in enumerate(lines) if re.match(r"^\s*[-*]\s+\[ \]\s+\*\*Other:\*\*", line)), None)
+        if other is not None:
+            lines[other] = re.sub(r"\[ \]", "[x]", lines[other], count=1).rstrip() + " " + full
+            notes.append(f"{wanted}: no box of its own, so it went into the box Other")
+        else:
+            extra.append(full)
+    if extra:
+        at = next((i for i, line in enumerate(lines) if re.match(r"^Assisted-by:", line)), None)
+        new = [f"Assisted-by: {n}" for n in extra]
+        if at is not None:
+            lines[at:at + 1] = new
+        else:
+            notes.append(f"no model box and no Assisted-by line in the template for {', '.join(extra)}")
+    if effort is None and any(not parse_name(w).tunings.get("effort") for w in models):
+        notes.append("the effort is unknown (set AISIGNOFF_EFFORT, or pass --effort): without one, the gate counts "
+                     "the model's default effort, or its smallest tier")
+    return "\n".join(lines), notes

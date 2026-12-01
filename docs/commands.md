@@ -183,6 +183,7 @@ aisignoff pr-body                    # the template GitHub would use for a pull 
 aisignoff pr-body --template bugfix  # one of a PULL_REQUEST_TEMPLATE folder
 aisignoff pr-body --offline          # only the repository's own template
 aisignoff pr-body --responsible alice  # opened by a bot: alice reviews it
+aisignoff pr-body --model "Claude Opus 6" --effort high   # your model's box ticked, with its effort
 aisignoff pr-body > description.md && gh pr create --body-file description.md
 ```
 
@@ -211,3 +212,5 @@ aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md
 ```
 
 Writes aisignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking. It needs a ranking: `.github/aisignoff-gate.toml`, or the organisation's default.
+
+With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A model without a box goes into the box **Other:**, and in the "Key: value" fallback into the `Assisted-by` line.

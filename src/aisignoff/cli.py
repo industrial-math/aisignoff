@@ -290,6 +290,12 @@ def cmd_pr_body(args) -> int:
     else:
         print(f"aisignoff pr-body: {note}", file=sys.stderr)
         text = template.text if template.text.endswith("\n") else template.text + "\n"
+    if args.model:
+        # the agent's own model boxes, ticked and with the effort it runs with: nothing to edit by hand
+        text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
+                                         prbody.effort_from_environment())
+        for note in notes:
+            print(f"aisignoff pr-body: {note}", file=sys.stderr)
     bot = args.bot or login is not None
     if not bot and not args.offline:
         account, bot = prbody.gh_account()
@@ -1523,6 +1529,10 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--bot", action="store_true", help="the pull request is opened by a bot account: add the "
                    "\"Responsible person\" line with a placeholder to fill in (without --bot or --responsible, it is "
                    "added when gh is signed in as a bot or a GitHub App)")
+    p.add_argument("--model", action="append", metavar="NAME", help="tick the box of a model that wrote the change, "
+                   "as the gate's ranking names it (\"Claude Opus 5\"), and fill in its effort; may be repeated")
+    p.add_argument("--effort", metavar="EFFORT", help="the effort of --model (default: $AISIGNOFF_EFFORT, else "
+                   "$CLAUDE_EFFORT, which Claude Code sets; Codex has it as model_reasoning_effort in its config.toml)")
     p.set_defaults(func=cmd_pr_body)
 
     p = sub.add_parser("template", help="write the pull request template with the model boxes of the gate's ranking "

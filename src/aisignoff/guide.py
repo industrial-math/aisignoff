@@ -99,9 +99,17 @@ def gate_notes(root: Path) -> list[str]:
     return ["", "## The gate", "",
             "The check before the merge reads these rules. Name every model in `Assisted-by` and `AI-Reviewed-by` "
             "as the ranking does, with its version, the vendor in brackets and your effort in square brackets, "
-            "for example `Claude Opus 6 (Anthropic) [effort=high]`. Without an effort, the model's smallest tier "
-            "counts. A model or effort the ranking doesn't have fails the check, and so does one below a path's "
-            "tier. If you can't meet a rule, tell the person instead of declaring something else.", "",
+            "for example `Claude Opus 6 (Anthropic) [effort=high]`. Without an effort, the model's default effort "
+            "counts, or else its smallest tier. A model or effort the ranking doesn't have fails the check, and so "
+            "does one below a path's tier. If you can't meet a rule, tell the person instead of declaring something "
+            "else.", "",
+            "**Your effort** is a setting of the tool that runs you, which you can read but not see in your context: "
+            "Claude Code sets the environment variable `CLAUDE_EFFORT` for the commands you run; Codex has it as "
+            "`model_reasoning_effort` in its `config.toml` (in `$CODEX_HOME`, by default `~/.codex/`), or in the "
+            "`-c model_reasoning_effort=...` it was started with; `AISIGNOFF_EFFORT` is set by a workflow or a person "
+            "for any tool. Look it up instead of guessing; if you can't find it, leave the effort out. "
+            "`aisignoff pr-body --model \"<your model as the ranking names it>\"` ticks your box and fills in the "
+            "effort from `AISIGNOFF_EFFORT` or `CLAUDE_EFFORT` (or `--effort`).", "",
             summary(rules).rstrip("\n")]
 
 

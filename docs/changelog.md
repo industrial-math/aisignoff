@@ -2,6 +2,14 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.2
+
+The effort, without editing a template by hand.
+
+- Added: `default-effort` for a model of the gate's ranking: what a name without an effort counts as (else the model's smallest tier). The template's comment and the guides say it.
+- Added: `aisignoff pr-body --model NAME [--effort EFFORT]` ticks the box of a model and fills in its effort, from `--effort`, `AISIGNOFF_EFFORT` or `CLAUDE_EFFORT` (which Claude Code sets for the commands it runs); a model without a box goes into the box Other, or the `Assisted-by` line of the fallback.
+- Docs: the guides tell agents where their effort is (`CLAUDE_EFFORT` in Claude Code, `model_reasoning_effort` in Codex's `config.toml`, `AISIGNOFF_EFFORT` for any tool) and to open the pull request with `pr-body --model`.
+
 ## 0.28.1
 
 The fixes of the independent review of 0.28.0 ([reviews/2026-12-01-v0.28.0-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.28.0-sol.md)).

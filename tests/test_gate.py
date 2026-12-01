@@ -257,3 +257,31 @@ def test_version_3_is_no_longer_read(tmp_path):
     (tmp_path / "SIGNOFF.toml").write_text("version = 3\n")
     with pytest.raises(ConfigError, match="no longer read .*aisignoff 0.27.0"):
         load(tmp_path)
+
+
+def test_a_default_effort_is_what_a_name_without_one_counts_as():
+    g = rules().models
+    text = RANKING.replace('version = "6"\ntier = { medium = 2, high = 3, max = 3 }',
+                           'version = "6"\ntier = { medium = 2, high = 3, max = 3 }\ndefault-effort = "high"', 1)
+    g = merge(None, parse(text + CATCH_ALL, "t")[0])
+    assert environment(g, "Claude Opus 6 (Anthropic)", "writer")[1] == 3
+    assert "without an effort: high" in gate.summary(g) and "it counts as the default effort" in gate.template(g)
+    with pytest.raises(GateError, match="default-effort"):
+        parse(text.replace('default-effort = "high"', 'default-effort = "low"') + CATCH_ALL, "t")
+
+
+def test_pr_body_ticks_the_agents_model_with_its_effort(monkeypatch):
+    from aisignoff import prbody
+    template = "- [ ] **G3** x\n- [ ] **Claude Opus 5** (Anthropic) [effort=]\n- [ ] **Other:** \n- [ ] **H1** x\n"
+    monkeypatch.setenv("CLAUDE_EFFORT", "medium")
+    monkeypatch.delenv("AISIGNOFF_EFFORT", raising=False)
+    text, _ = prbody.with_models(template, ["Claude Opus 5.5"], prbody.effort_from_environment())
+    assert "- [x] **Claude Opus 5** (Anthropic) [effort=medium]" in text
+    assert parse_checkboxes(text.replace("[ ] **G3**", "[x] **G3**"), "J", "PR")[0].names == (
+        "Claude Opus 5 (Anthropic) [effort=medium]",)
+    monkeypatch.setenv("AISIGNOFF_EFFORT", "high")
+    assert prbody.effort_from_environment() == "high"
+    text, notes = prbody.with_models(template, ["Gemini 3 (Google) [effort=pro]"], None)
+    assert "- [x] **Other:** Gemini 3 (Google) [effort=pro]" in text and notes
+    text, _ = prbody.with_models(prbody.FALLBACK, ["GPT Sol 6.2 (OpenAI)"], "xhigh")
+    assert "Assisted-by: GPT Sol 6.2 (OpenAI) [effort=xhigh]" in text
