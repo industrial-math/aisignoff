@@ -97,7 +97,7 @@ What `lint` checks:
 - **A record file** in the review folder is checked the same way, for each entry: its findings, and for A2 and A3 a report, a link or a file the change that adds the record adds or modifies (once it has landed: a file that exists). So is an AI review that a change adds to `SIGNOFF.toml`, with a report that exists or a link. A change that adds a record file and changes anything outside the review folder fails: its own AI review goes into its description.
 - **Any severity passes.** An invalid value (`AI-Review-Findings: high`) fails, in a pull request description and in a landed commit's message.
 - A landed commit with a line that looks like the findings line but isn't (`AI-Review-Finding:`) gets a warning (`lint --strict` fails on it): its lines stay at F-.
-- With `merge-method = "rebase"`, the description lands nowhere and isn't checked, and commit messages need neither the line nor the report. In a repository still on `version = 3`, the line and the report are checked for the ticked boxes of today's template, not for trailers on the old scale.
+- With `merge-method = "rebase"`, the description lands nowhere and isn't checked, and commit messages need neither the line nor the report.
 
 aisignoff doesn't read the findings themselves: whether one was rated correctly, and whether it really lies outside the change, stays with the people who declare it.
 

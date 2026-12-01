@@ -182,9 +182,9 @@ def test_a_git_pull_merge_on_main_owns_what_it_brought_in(repo, capsys):
     lines = by_line(r)
     # the pull's merge commit landed the pull request's line on this main, and declares nothing
     assert lines[2].declaration.short() == "G0 H2 A0" and lines[9].declaration.short() == "G0 H3 A0"
-    assert len(project.history_warnings) == 1 and "commit(s) inside it that declare their levels" in project.history_warnings[0]
+    assert len(project.history_notes) == 1 and "commit(s) inside it that declare their levels" in project.history_notes[0]
     capsys.readouterr()
-    assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 1
+    assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 0  # a note (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{git(repo, "rev-parse", "HEAD")}"\nAI-Generation = "G3"\n'
                 'Assisted-by = "M"\nHuman-Review = "H2"\nReviewed-by = "Jane"\nAI-Review = "A2"\nAI-Reviewed-by = "M"\n')
@@ -465,26 +465,6 @@ def test_a_hand_written_commit_can_have_any_ai_review(repo):
     commit(repo, "by hand", "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: J\nAI-Review: A1\nAI-Reviewed-by: M")
     line = by_line(result(repo)[0])[2]
     assert line.declaration.short() == "G0 H1 A1" and line.errors == []
-
-
-def test_commit_messages_follow_the_scale_of_signoff_toml(repo):
-    """With version = 3, a commit's AI review is of the scale before version 4 and taken over."""
-    toml = (repo / "SIGNOFF.toml").read_text()
-    edit_lines(repo, [2])
-    commit(repo, "agent", "AI-Generation: G3\nAssisted-by: M\nHuman-Review: H1\nReviewed-by: J\n"
-                          "AI-Review: A1\nAI-Reviewed-by: M, self-check by the generating session")
-    edit_lines(repo, [3])
-    commit(repo, "reviewed", "AI-Generation: G3\nAssisted-by: M\nHuman-Review: H1\nReviewed-by: J\n"
-                             "AI-Review: A2\nAI-Reviewed-by: M, new session")
-    lines = by_line(result(repo)[0])
-    # read on today's scale; whether a reviewer is a self-check or the writing model is judged before the
-    # merge, never in history (0.27.0)
-    assert lines[2].declaration.short() == "G3 H1 A1" and lines[2].errors == []
-    assert lines[3].declaration.short() == "G3 H1 A2" and lines[3].errors == []
-    (repo / "SIGNOFF.toml").write_text(toml.replace("version = 4", "version = 3"))
-    lines = by_line(result(repo)[0])
-    assert (lines[2].declaration.short(), lines[2].declaration.ai_reviewed_by, lines[2].errors) == ("G3 H1 A0", (), [])
-    assert (lines[3].declaration.short(), lines[3].errors) == ("G3 H1 A1", [])
 
 
 def test_an_attestation_never_lowers_a_review_of_the_file_level(repo):

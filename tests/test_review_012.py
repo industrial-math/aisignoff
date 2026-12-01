@@ -138,13 +138,13 @@ def test_a_revert_through_a_pull_request_is_reported(repo, capsys):
     merge(repo, "revert-12-feat", 'Merge pull request #13 from o/revert-12-feat\n\nRevert "Merge pull request #12"')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G0 H2 A0"
-    assert len(project.history_warnings) == 1 and "reverts" in project.history_warnings[0]
-    assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 1
+    assert len(project.history_notes) == 1 and "reverts" in project.history_notes[0]
+    assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 0  # a note, never a failure (0.28.0)
     git(repo, "reset", "-q", "--hard", bad)
     edit_lines(repo, [2])
     commit(repo, 'Revert "a change to revert" (#13)', "Reverts o/r#12")  # squashed
     project = result(repo)[1]
-    assert len(project.history_warnings) == 1 and "reverts o/r#12" in project.history_warnings[0]
+    assert len(project.history_notes) == 1 and "reverts o/r#12" in project.history_notes[0]
     git(repo, "commit", "-q", "--amend", "-m", 'Revert "a change to revert" (#13)\n\nReverts o/r#12\n\n' + G3)
     assert result(repo)[1].history_warnings == []  # declared: nothing to report
 
@@ -161,7 +161,7 @@ def test_a_pull_that_brings_in_squash_commits_is_reported(repo):
     git(repo, "pull", "-q", "--no-rebase", "--no-edit", str(origin), "main")
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G0 H2 A0"
-    assert len(project.history_warnings) == 1 and "1 commit(s) inside it that declare" in project.history_warnings[0]
+    assert len(project.history_notes) == 1 and "1 commit(s) inside it that declare" in project.history_notes[0]
 
 
 # ------------------------------------------------------------------ rule 3
@@ -299,10 +299,10 @@ def test_undeclared_commits_that_look_like_pull_requests_are_reported(repo, caps
     commit(repo, "Declared (#14)", G3)
     r, project = result(repo)
     assert shares(r) == {"G0 H2 A0": 9, "G3 H1 A1": 1}
-    (warning,) = project.history_warnings
+    (warning,) = project.history_notes
     assert warning.startswith("2 commit(s) that look like pull requests declare nothing")
     assert "Merge pull request #13" in warning and "(#12)" in warning and "quick fix" not in warning
-    assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 1
+    assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 0  # a note, never a failure (0.28.0)
     # accepted as they are: commits up to require-trailers-since need no declaration
     setting(repo, f'require-trailers-since = "{git(repo, "rev-parse", "HEAD")}"')
     commit(repo, "accept the commits so far", D("G0", "H2", "A0"))

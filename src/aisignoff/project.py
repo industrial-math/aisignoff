@@ -158,6 +158,7 @@ class Project:
         with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2))) as pool:
             out = list(pool.map(one, files))
         self.history_warnings = history.warnings()
+        self.history_notes = list(dict.fromkeys(self.history_notes + history.history_notes()))
         if history.cache is not None:
             history.cache.save()
         return out

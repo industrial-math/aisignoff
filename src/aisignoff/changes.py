@@ -3,8 +3,7 @@
 a pull request description. `aisignoff badge --commits` counts them, for repositories that declare changes
 but not files (no SIGNOFF.toml needed).
 
-Where the repository has a SIGNOFF.toml, its scale counts (version 3: the AI review scale before version 4,
-taken over to today's) and so do its [[commits]] corrections. Commits are counted by the hard rules only, as
+Where the repository has a SIGNOFF.toml, its [[commits]] corrections count. Commits are counted by the hard rules only, as
 lint reads history: an AI review that names no reviewer, an axis with conflicting levels in one message, or a
 level that isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change
 is judged before the merge, never here."""
@@ -43,7 +42,6 @@ class Changes:
     corrected: int = 0  # with a [[commits]] entry of SIGNOFF.toml
     lowered: int = 0  # an AI review of A1-A3 that names no reviewer: unknown
     conflicting: int = 0  # an axis with conflicting levels, counted as unknown
-    version_3: bool = False  # SIGNOFF.toml says version 3: the AI review scale before version 4
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -102,13 +100,13 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         raise HistoryError("this is a shallow clone (check out with fetch-depth: 0): the commits of the default "
                            "branch can't all be counted")
     config = load(root)  # no SIGNOFF.toml: today's scale, no corrections
-    out = Changes(version_3=config.version_3)
+    out = Changes()
     corrections = _corrections(root, config)
     log = _git(root, "log", "--first-parent", f"--format={FORMAT}", rev)
     for sha, _parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, both = parse_landed(body, author, f"commit {short(sha)}", config.version_3, landed=True)
+        pieces, both = parse_landed(body, author, f"commit {short(sha)}")
         if sha in corrections:
             pieces = {**pieces, **corrections[sha]}
         g = _level(pieces.get(0), GENERATION)
@@ -155,15 +153,15 @@ def summary_markdown(changes: Changes) -> str:
     if changes.trailers:
         notes.append(f"{changes.trailers} with \"Key: value\" lines")
     lines[0] += f" ({'; '.join(notes)}).\n" if notes else ".\n"
-    how = ["The AI review is counted on " + ("the scale before SIGNOFF.toml version 4 (version = 3), taken over to "
-                                             "today's" if changes.version_3 else "today's scale") + "."]
+    how = []
     if changes.corrected:
         how.append(f"{changes.corrected} corrected by [[commits]] entries of SIGNOFF.toml.")
     if changes.lowered:
         how.append(f"{changes.lowered} with an AI review that names no reviewer, counted as unknown.")
     if changes.conflicting:
         how.append(f"{changes.conflicting} with conflicting levels, counted as unknown on that axis.")
-    lines.append(" ".join(how) + "\n")
+    if how:
+        lines.append(" ".join(how) + "\n")
     lines.append("| Level | Commits |\n|---|---|")
     for counts in (changes.generation, changes.human, changes.ai):
         for k, n in sorted(counts.items()):

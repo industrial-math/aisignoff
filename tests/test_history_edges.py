@@ -410,12 +410,6 @@ def test_parse_checkboxes():
     # a different model has to be named: the models that wrote it can't be it
     unnamed = parse_checkboxes(TEMPLATE.format(a2="x", model=""), "J", "c")
     assert unnamed[2].level == "A2" and unnamed[2].names == ()
-    # the template before version 4: its A1 was the self-check, which is A0 now
-    old = TEMPLATE.replace("**A1** A new AI session", "**A1** The AI that wrote the change checked its own work.")
-    assert "template before version 4" in parse_checkboxes(old.format(a2=" ", model=""), "J", "c")[2].problems[0]
-    from aisignoff.history import parse_message
-    taken_over = parse_message(old.format(a2=" ", model=""), "J", "c", version_3=True)[0][2]
-    assert (taken_over.level, taken_over.names, taken_over.problems) == ("A0", (), ())
     # the highest ticked human review box counts, whether or not the ones below are ticked
     gap = parse_checkboxes(TEMPLATE.replace("- [x] **H0**", "- [ ] **H0**").format(a2=" ", model=""), "J", "c")[1]
     assert (gap.level, gap.problems) == ("H1", ())

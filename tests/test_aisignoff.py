@@ -114,27 +114,6 @@ def test_a_policy_minimum_means_the_same_for_every_generation():
         "every generation level requires at least A1 by policy (declared A0)"]
 
 
-def test_the_scale_of_version_3_is_taken_over(tmp_path):
-    from aisignoff.model import from_version_3, policy_from_version_3
-    assert from_version_3("A1", ("M, self-check",)) == ("A0", ())
-    assert from_version_3("A2", ("M, new session",)) == ("A1", ("M, new session",))
-    assert from_version_3("A3", ("N",)) == ("A3", ("N",)) and from_version_3("TODO") == ("TODO", ())
-    # there, G1-G3 always needed A1 (nothing now), and A1 for G0 meant A2 (A1 now)
-    assert policy_from_version_3({"*": {"human": "H1", "ai": "A1"}, "G3": {"ai": "A2"}}) == {
-        "*": {"human": "H1", "ai": "A0"}, "G3": {"ai": "A1"}, "G0": {"ai": "A1"}}
-    write(tmp_path, "SIGNOFF.toml", 'version = 3\n[policy]\nG3 = { ai = "A2" }\n[[annotations]]\npath = "**"\n'
-          'AI-Generation = "G2"\nHuman-Review = "H1"\nAI-Review = "A1"\nAssisted-by = "M"\n'
-          'AI-Reviewed-by = "M, self-check by the generating session"\nReviewed-by = "J"\n')
-    write(tmp_path, "b.py")
-    config = load(tmp_path)
-    assert config.version_3 and "version = 3" in config.notes[0] and config.policy.minimum("G3") == (None, "A1")
-    res = {r.path: r for r in Project(tmp_path).results()}
-    assert (res["b.py"].declaration.short(), res["b.py"].declaration.ai_reviewed_by, res["b.py"].errors) == ("G2 H1 A0", (), [])
-    # commands that write levels take today's scale: the file is changed over first
-    assert main(["--root", str(tmp_path), "annotate", "b.py", "-g", "G0", "-H", "H1", "-a", "A0", "--reviewed-by", "J"]) == 2
-    assert main(["--root", str(tmp_path), "lint"]) == 0
-
-
 def test_old_none_level_is_invalid(tmp_path):
     # A- (format version 2) is no longer read: it is an invalid level like any other
     assert any("invalid AI-Review 'A-'" in e for e in validate(d(g="G0", h="H1", a="A-", rev="J")))

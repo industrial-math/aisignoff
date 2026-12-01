@@ -109,8 +109,8 @@ def test_an_undeclared_revert_is_reported(repo, capsys):
     git(repo, "revert", "--no-edit", bad)
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G0 H2 A0"  # the file-level declaration, not G3 H1 A1
-    assert len(project.history_warnings) == 1 and "reverts" in project.history_warnings[0]
-    assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 1
+    assert len(project.history_notes) == 1 and "reverts" in project.history_notes[0]
+    assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 0  # a note, never a failure (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{git(repo, "rev-parse", "HEAD")}"\nAI-Generation = "G3"\n'
                 'Assisted-by = "Model A"\nHuman-Review = "H1"\nReviewed-by = "Jane"\nAI-Review = "A1"\n'

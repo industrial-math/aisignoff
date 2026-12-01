@@ -62,7 +62,7 @@ from pathlib import Path
 from . import __version__
 from .globbing import compile_glob, matches
 from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, TODO, Declaration,
-                    Policy, canonical_key, findings_value, valid_findings, from_version_3, parse_policy, policy_from_version_3)
+                    Policy, canonical_key, findings_value, valid_findings, parse_policy)
 
 FILENAME = "SIGNOFF.toml"
 # Converted by 'aisignoff migrate' up to 1.0.0rc1, and no longer read: say so instead of treating
@@ -71,9 +71,8 @@ OLD_FILENAME = "AIDECL.toml"
 OLD_RELEASE = "1.0.0rc1"  # the last release that converts old formats
 CONVERT = f"convert it once with 'uvx aisignoff=={OLD_RELEASE} migrate' (or pipx run)"
 VERSION = 4
-# Version 3 had another AI review scale (A1 was the self-check of the generating session). It is
-# still read: its AI review levels, and those of the repository's commit messages, are taken over to today's scale (model.from_version_3) until the file says version = 4.
-VERSION_3 = 3
+# Version 3 had another AI review scale (A1 was the self-check of the generating session); it is no longer
+# read since 0.28 (aisignoff 0.27 converts it).
 REVIEW_DIR = "reviews"  # the default review folder ([review] dir)
 REVIEW_KEYS = ("dir", "recheck")
 PRECEDENCES = ("closest", "override")
@@ -156,7 +155,6 @@ class Config:
     warnings: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # for the reader, never a failure
     # version = 3: AI review levels here, and in commit messages are of the scale before version 4
-    version_3: bool = False
 
     def is_excluded(self, path: str) -> bool:
         return self.in_review_dir(path) or any(matches(p, path) for p in self.exclude)
@@ -302,7 +300,7 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
         raise ConfigError(f"{name}: unknown key(s) {', '.join(sorted(set(data) - {'attestations'}))} ({NEWER}, "
                           f"{__version__}): a record file in the review folder holds [[attestations]] tables only "
                           f"(a [[commits]] entry is a person's correction: it goes into {FILENAME})")
-    entries = _attestations(data, name, False)  # always on today's scale
+    entries = _attestations(data, name)
     if not entries:
         raise ConfigError(f"{name}: a record file in the review folder needs [[attestations]] tables")
     for a in entries:
@@ -364,13 +362,16 @@ def parse(data: dict, path: Path) -> Config:
     if type(version) is int and version in (1, 2):
         old = "V0-V3 levels" if version == 1 else "the AI review scale A-, A0-A3"
         raise ConfigError(f"{name} uses version {version} ({old}), which is no longer read; {CONVERT}")
+    if type(version) is int and version == 3:
+        raise ConfigError(f"{name} says version = 3, the AI review scale before version 4, which is no longer read "
+                          "(aisignoff 0.28): convert it once with aisignoff 0.27.0 and its examples/convert-to-version-4.py "
+                          "(see 'Upgrading' in the documentation of 0.27.0)")
     if type(version) is int and version > VERSION:
         raise ConfigError(f"{name} says version = {version}, a format of a newer aisignoff than this one "
-                          f"({__version__}), which reads version {VERSION} (and {VERSION_3}): upgrade aisignoff, or "
+                          f"({__version__}), which reads version {VERSION}: upgrade aisignoff, or "
                           "pin the release the repository's workflows use")
-    if type(version) is not int or version not in (VERSION, VERSION_3):
+    if type(version) is not int or version != VERSION:
         raise ConfigError(f"{name}: 'version = {VERSION}' is required")
-    old = version == VERSION_3
     warnings = []
     _check_required_version(data.get(REQUIRES), name)  # first: a newer key is then explained by it
     _refuse_unknown(set(data) - set(TOP_KEYS), name)
@@ -381,8 +382,6 @@ def parse(data: dict, path: Path) -> Config:
         policy = parse_policy(data.get("policy"), where=f"{name} [policy]")
     except ValueError as e:
         raise ConfigError(str(e)) from e
-    if old:
-        policy = Policy(policy_from_version_3(policy.rules))
 
     annotations = []
     raw = data.get("annotations", [])
@@ -398,7 +397,7 @@ def parse(data: dict, path: Path) -> Config:
         precedence = table.get("precedence", "closest")
         if precedence not in PRECEDENCES:
             raise ConfigError(f"{where}: precedence must be 'closest' or 'override'")
-        values = _parse_values(table, ("path", "precedence"), where, old)
+        values = _parse_values(table, ("path", "precedence"), where)
         annotations.append(Annotation(index=i, paths=paths, precedence=precedence, values=values, filename=name))
     history = _parse_history(data.get("history"), name)
     review = data.get("review", {})
@@ -418,38 +417,32 @@ def parse(data: dict, path: Path) -> Config:
         warnings.append(f"{name} [review]: 'recheck' is no longer used (a finding blocks nothing: it is shown as the "
                         "findings level of the lines the review covered); remove it")
     _refuse_unknown(set(review) - set(REVIEW_KEYS), f"{name} [review]")
-    commits = _commits(data, name, old)
-    attestations = _attestations(data, name, old)
+    commits = _commits(data, name)
+    attestations = _attestations(data, name)
     notes = []
-    if old:
-        notes.append(f"{name} says version = {VERSION_3}: its AI review levels, and those of this repository's commit "
-                     "messages and pull request descriptions, are read on the scale before version 4 "
-                     "and shown on today's (A1 self-check: A0, A2 new session: A1, A3 stays). Version 3 is deprecated "
-                     "(aisignoff 0.27): change over with examples/convert-to-version-4.py (see 'Upgrading' in the "
-                     "documentation)")
     if policy.rules:
         notes.append(f"{name} [policy] is deprecated (aisignoff 0.28): it is checked before the merge only. Move its "
                      "minimums to the gate's rules, [[review]] min-human and min-ai in .github/aisignoff-gate.toml "
                      "(see 'The gate' in the documentation)")
     return Config(path=path, annotations=annotations, exclude=exclude, policy=policy, history=history,
-                  commits=commits, attestations=attestations, warnings=warnings, notes=notes, version_3=old,
+                  commits=commits, attestations=attestations, warnings=warnings, notes=notes,
                   review_dir=review_dir)
 
 
-def _commits(data: dict, name: str, old: bool) -> list[CommitEntry]:
+def _commits(data: dict, name: str) -> list[CommitEntry]:
     out = []
     for i, table in enumerate(_tables(data, "commits", name), start=1):
         where = f"{name} [[commits]] entry {i}"
         commit = table.get("commit")
         if not isinstance(commit, str) or not _is_hex(commit, 4):
             raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 4 hex digits)")
-        values = _parse_values(table, ("commit",), where, old)
+        values = _parse_values(table, ("commit",), where)
         _check_axes(values, where)
         out.append(CommitEntry(index=i, commit=commit.lower(), values=values, filename=name))
     return out
 
 
-def _attestations(data: dict, name: str, old: bool) -> list[Attestation]:
+def _attestations(data: dict, name: str) -> list[Attestation]:
     """The [[attestations]] tables of a file: each a file as of its checked content (path and
     blob), or the lines one commit landed (commit, and optionally the path of one file)."""
     out = []
@@ -467,7 +460,7 @@ def _attestations(data: dict, name: str, old: bool) -> list[Attestation]:
             raise ConfigError(f"{where}: 'blob' must be the full git blob hash of the checked content")
         if commit is not None and (not isinstance(commit, str) or not _is_hex(commit, 7)):
             raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
-        values = _parse_values(table, ("path", "blob", "commit"), where, old)
+        values = _parse_values(table, ("path", "blob", "commit"), where)
         _check_axes(values, where)
         out.append(Attestation(index=i, path=apath, blob=blob.lower() if blob else None, values=values,
                                filename=name, commit=commit.lower() if commit else None))
@@ -485,9 +478,8 @@ def _tables(data: dict, key: str, name: str) -> list:
     return raw
 
 
-def _parse_values(table: dict, skip: tuple, where: str, old: bool = False) -> dict:
-    """The declaration keys of a table, validated (level values, string lists). old: the table is
-    of version 3, so its AI review is taken over to today's scale."""
+def _parse_values(table: dict, skip: tuple, where: str) -> dict:
+    """The declaration keys of a table, validated (level values, string lists)."""
     values = {}
     for k, v in table.items():
         if k in skip:
@@ -510,13 +502,6 @@ def _parse_values(table: dict, skip: tuple, where: str, old: bool = False) -> di
             if v not in LEVELS[key] and v != TODO:  # TODO: placeholder, reported by lint
                 raise ConfigError(f"{where}: invalid {key} '{v}' (use {', '.join(LEVELS[key])})")
             values[key] = v
-    if old and AIR in values:
-        level, names = from_version_3(values[AIR], values.get(AI_REVIEWED, ()))
-        values[AIR] = level
-        if names:
-            values[AI_REVIEWED] = names
-        else:
-            values.pop(AI_REVIEWED, None)
     return values
 
 
