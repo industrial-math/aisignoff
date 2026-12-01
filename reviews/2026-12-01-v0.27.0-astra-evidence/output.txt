@@ -1,0 +1,254 @@
+aisignoff 0.27.0 git version 2.47.3 3.11.18
+
+--- resurrect ---
+new NO_CACHE=0 [([[1, 1]], 'A2', 'F0'), ([[2, 2]], 'A0', 'F-')]
+new NO_CACHE=1 [([[1, 1]], 'A2', 'F0'), ([[2, 2]], 'A0', 'F-')]
+old NO_CACHE=0 [([[1, 1]], 'A2', 'F0'), ([[2, 2]], 'A2', 'F0')]
+old NO_CACHE=1 [([[1, 1]], 'A2', 'F0'), ([[2, 2]], 'A2', 'F0')]
+
+--- record_gate ---
+Same-model description (exit 1)
+✗ the pull request description: A2 is a review by a different model, but AI-Reviewed-by names only models that wrote it: a new session of a model that wrote it is A1
+✗ A2 is a review by a different model, but AI-Reviewed-by names only models that wrote it: a new session of a model that wrote it is A1: 1 file(s)
+    extra
+
+1 of 2 files have a valid declaration.
+1 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+Same-model record (exit 0)
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+Record on f: A2
+
+--- markers ---
+Refresh 1 (exit 0)
+Added the aisignoff section to AGENTS.md
+Unique rule present: True
+Refresh 2 (exit 0)
+Updated the aisignoff section in AGENTS.md
+Unique rule present: False
+
+--- paths ---
+Annotate one symlink (exit 0)
+Added an annotation for ** to SIGNOFF.toml
+Unrelated f: G3
+
+--- ignored ---
+Control (exit 1)
+✗ no declaration (not matched by SIGNOFF.toml): 1 file(s)
+    local.txt
+
+1 of 2 files have a valid declaration.
+1 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+Global excludesFile (exit 0)
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+
+--- pending ---
+No description (exit 1)
+✗ no declaration (not matched by SIGNOFF.toml): 1 file(s)
+    new
+
+1 of 2 files have a valid declaration.
+1 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+With description (exit 0)
+2 of 2 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+
+--- mixed ---
+Flat findings: F- declared severity: critical
+Parts: [(2, 'F3', []), (1, 'F-', ['A2 needs AI-Reviewed-by (reviewing model and session)'])]
+
+--- named_record ---
+PR check (exit 0)
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+Landed check (exit 1)
+✗ reviews/a"b.toml [[attestations]] entry 1: the review report reviews/report.md isn't part of this change: it was there before, so it is an earlier review's. Commit this review's report with the pull request
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- branch ---
+Feature named master (exit 0)
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+Same feature named topic (exit 1)
+✗ AI-Generation: commit 83e1399 (Only on the feature branch) says G3 for the lines it wrote, above the G0 of the pull request: declare the highest generation of the change in its description: 1 file(s)
+    f
+
+0 of 1 files have a valid declaration.
+0 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- migrate ---
+Supported converter (exit 0)
+--- SIGNOFF.toml
++++ SIGNOFF.toml (version 4)
+@@ -1,4 +1,4 @@
+-version = 3
++version = 4
+ [history]
+ [[annotations]]
+ path = "**"
+@@ -6,3 +6,8 @@
+ Human-Review = "H0"
+ AI-Review = "A0"
+ Reviewed-by = "Lee"
++
++[[commits]]   # commit ec78d76 (Initial content): its AI review on the scale before version 4
++commit = "ec78d7644ae4e7eec8860a71e393c34005d81805"
++AI-Review = "A1"
++AI-Reviewed-by = ["Model X, new session"]
+
+Wrote SIGNOFF.toml as version 4.
+
+Next: change the AI review boxes of your pull request template (docs/history.md), and check that every A3 meets today's A3 (docs/levels.md).
+Migration PR (exit 1)
+✗ SIGNOFF.toml [[commits]] entry 1: an AI review of A1-A3 goes into a record file of the review folder ('aisignoff attest --commit ...'), not into a [[commits]] entry, which may only correct it to A0
+! the change alters version in SIGNOFF.toml (allowed by --allow-policy-change); this pull request is still checked under the base branch's [policy] (main); the new rules apply once it has landed
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- badge ---
+Commit badge (exit 0)
+1 of 1 commits are declared. Wrote /tmp/tmp25gl9of4/ai-generation.json, /tmp/tmp25gl9of4/ai-human-review.json, /tmp/tmp25gl9of4/ai-review.json
+AI review badge: A2 100%
+Invalid default branch, ordinary report (exit 2)
+aisignoff report: [history] default-branch: there is no branch missing here (neither origin/missing nor missing); fetch it (in CI: fetch-depth: 0), or correct the setting
+Invalid default branch, commit badge (exit 0)
+1 of 1 commits are declared. Wrote /tmp/tmp25gl9of4/ai-generation.json, /tmp/tmp25gl9of4/ai-human-review.json, /tmp/tmp25gl9of4/ai-review.json
+
+--- merge_example ---
+Before merge (exit 1)
+✗ AI-Generation: commit ab34bec (Agent) says G3 for the lines it wrote, above the G2 of the pull request: declare the highest generation of the change in its description: 1 file(s)
+    branch
+
+1 of 2 files have a valid declaration.
+1 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+Landed generation: G2
+
+--- quickstart ---
+Quick-start step 3 followed by step 4 (exit 1)
+✗ the pull request description: A1 needs a line 'AI-Review-Findings:' with the highest severity the review found in this change (none, trivial, minor, major, critical)
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- modern_boxes ---
+Modern boxes in a v3 project (exit 0)
+! SIGNOFF.toml says version = 3: its AI review levels, and those of this repository's commit messages and pull request descriptions, are read on the scale before version 4 and shown on today's (A1 self-check: A0, A2 new session: A1, A3 stays). Version 3 is deprecated (aisignoff 0.27): change over with examples/convert-to-version-4.py (see 'Upgrading' in the documentation)
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+Preview: A1 F3
+Landed: A1 F-
+
+--- permissions_only ---
+Initial blob and generation: e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 G3
+New blob and generation:     e69de29bb2d1d6434b8b29ae775ad8c2e48c5391 G0
+
+--- conflicting_axis ---
+Before correction (exit 1)
+✗ commit be4444c (Initial content) has conflicting Human-Review trailers (H0, H2): 1 file(s)
+    f
+
+0 of 1 files have a valid declaration.
+0 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+Correct only the conflicting axis (exit 2)
+aisignoff correct: the declaration of be4444c with this correction would be invalid: the commit has conflicting Human-Review trailers (H0, H2)
+After correction attempt (exit 1)
+✗ commit be4444c (Initial content) has conflicting Human-Review trailers (H0, H2): 1 file(s)
+    f
+
+0 of 1 files have a valid declaration.
+0 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- deletion_panel ---
+File added, removed, changed: 0 1 []
+Rendered file hint: ['unchanged since HEAD']
+
+--- bot_history ---
+Landed bot, no responsible person (exit 0)
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+Human reviewer: ['example[bot] <bot@example.invalid>']
+
+--- form_review ---
+Raise the review exit 1 refusal: True
+A2 annotation present: False
+Declare files exit 0 refusal: False
+A2 annotation present: True
+Dispatched file check (exit 0)
+3 of 3 files have a valid declaration.
+All files are declared. ✓
+Check the generated PR description (exit 1)
+✗ the pull request description: Human-Review is still TODO (to be filled in by a person)
+
+3 of 3 files have a valid declaration.
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- guard ---
+Validate the suite's actual scenario_text preview (exit 1)
+✗ lines 3, 7, 11: AI-Generation: commit 27e5adf (edit) says G3 for the lines it wrote, above the G2 of the pull request: declare the highest generation of the change in its description: 1 file(s)
+    a.py
+
+3 of 4 files have a valid declaration.
+11 of 14 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- ancestor_check ---
+Leaf predicate trace: ('fixture', None)
+Calls: [call.is_symlink(), call.read_bytes()]
+
+--- gc_revert ---
+All lines replaced (exit 0)
+would delete reviews/check.toml
+gc False after restoring: A2 F0
+All lines replaced (exit 0)
+would delete reviews/check.toml
+Collect (exit 0)
+deleted reviews/check.toml
+Deleted 0 entries of SIGNOFF.toml and 1 record file(s). Their levels are unchanged; git history keeps them.
+gc True after restoring: A0 F-
+
+--- delete_generation ---
+G0 description of G3 deletion (exit 0)
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+
+--- restate ---
+Restate findings in a new correction (exit 1)
+✗ SIGNOFF.toml [[commits]] entry 1: an AI review of A1-A3 goes into a record file of the review folder ('aisignoff attest --commit ...'), not into a [[commits]] entry, which may only correct it to A0
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- signoff_help ---
+--signoff             write an AI review into SIGNOFF.toml, the file a
+                        person signs off, instead of the review folder (for a
+                        person who records it)
+Use the advertised option (exit 2)
+aisignoff attest: an AI review goes into a record file of the review folder, never into SIGNOFF.toml (0.27.0): attest the person's review (-H) and the AI review (-a, with --to or a new record file) in two calls

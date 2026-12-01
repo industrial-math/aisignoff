@@ -1,0 +1,471 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:
+# a later review goes into a new file.
+
+[[attestations]]
+path = "docs/assets/folder-report.png"
+blob = "c5e0cafa82c2aee7494b6145212918dce6586579"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/cache.md"
+blob = "f5611eef91e5a4683c745cf0c2728232388022aa"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/compatibility.md"
+blob = "0262f0123eb67fa758ef654a89b4e70e7b319c0f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/development.md"
+blob = "255f2d0b74eb851b0e19d70f8b810ea5155aaa8e"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/files.md"
+blob = "d8388a431c9636d998399fafb61f81cb5ef17ff7"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/index.md"
+blob = "8c774ea2612f08f95d686856b164f92e75a3eb5e"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/limitations.md"
+blob = "46464ca4a2b4af51ce2c321e4815ac141e525911"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/report.md"
+blob = "d1936c9885a9ef78fbc08615fb6a3760edb97142"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/requirements.txt"
+blob = "1c73bd1464c80323562e4577ed9b5cafc4418188"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "docs/signoff-toml.md"
+blob = "2e05baf301d3af85ffaa2fb84f41d815d69b58c5"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/ISSUE_TEMPLATE/signoff-request.yml"
+blob = "d768bedb8ca286c47459079b28f4139c2cebcc0f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/freeze-from-0.11.py"
+blob = "96d5251d0acff6f2957b112c4fb7d6bc0474fd8f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/inline-tags-to-toml.py"
+blob = "88a1e565b106d5895df773fa96a2ab829451ec93"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/pre-commit-config.yaml"
+blob = "778b65a05aa7e38454a6499b843f8f00334f0742"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/review-report.md"
+blob = "14793ee8573dde60ddc8c1d1d023c356b19dee65"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/unfreeze.py"
+blob = "9ecd166fda6e46f7e373c9506c4e97e25d885bbe"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/workflows/signoff-assistant.yml"
+blob = "123dd8345e402a72bc8a4a1e931658951e415c26"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/workflows/signoff-badges.yml"
+blob = "c7605a6517ec745d2fe5b3b9db53e5cdaed07fb9"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/workflows/signoff-pages.yml"
+blob = "bdf83385f6c59b4b6e33fcddf8e5b195b9ca0e36"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/workflows/signoff-pr-diff.yml"
+blob = "599a10cf4eeebb32b69af580702d8fa465f3d455"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/workflows/signoff-pr-files.yml"
+blob = "3b8f756682ed743636bf87db7979706b4de72fd1"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "examples/workflows/signoff-release.yml"
+blob = "7a6af79cba13e63a272b5561e0503b9fac9c46e6"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/__init__.py"
+blob = "84c6f042a6bc7415cfa22ca468c0998de77e6bb6"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/__main__.py"
+blob = "dd8a8c90e6b7af74ed3657ef5b74aaa5ebf0abd4"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/cache.py"
+blob = "361d97657f10bb588dd72c2eb64fd7b9f7d00f97"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/changes.py"
+blob = "f45744c36ce1a1276653796b620084f798dfdce1"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/config.py"
+blob = "aacbc919c621d53cfadeb8144100cba754f06448"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/diff.py"
+blob = "2cb4e698f6d4ad1da51abd0c7d4eb23d48fadb40"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/globbing.py"
+blob = "be2e597db64c26f6eba07be4e869394ee89f5f5e"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/guides/dev.md"
+blob = "d736921df5d3a21232a8a9a2b08b998cfba8cd88"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/guides/review.md"
+blob = "674860a5f5daf8c4a8b5c421395c29743e767d8f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/highlight.min.js"
+blob = "4919637c1466a97bac3c9eb0983085bebb9339bf"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/model.py"
+blob = "8a39dee837335320ad120f2ad08fe598fe64fe2a"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/prbody.py"
+blob = "0dab162c60b6bcf392dcf2013352c03bb8a1f0d5"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "src/aisignoff/pullrequest.py"
+blob = "982dd18cbed4c0c6b5ecaf3ee498d60beb181b7e"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/conftest.py"
+blob = "1fe60ad73e01429ee382b8298d42a1f8926cb63d"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_aisignoff.py"
+blob = "4ad564d7f913f37c0db495347acc7e463fc12e13"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_badge_commits.py"
+blob = "1cd97b1e817dd78cdd0a29244b735ba408599cb8"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_cache.py"
+blob = "bf58e4f0d51a75790c11a8358a5a11fcff926f3a"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_findings.py"
+blob = "675f09e8927a5c2a617c09a6bfe73d4e2dff8832"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_guide.py"
+blob = "e1b8f196b6a48d6b738e7170198c57241844fb45"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_history.py"
+blob = "c2ad552283dfe3ec18363a3255d4c7b1f1dac4d3"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_history_edges.py"
+blob = "5ce1bdaafd263386c418fc4e227250c78616220a"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_history_owners.py"
+blob = "d318e3e746c0f06860300379552d95d24ba8bf28"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_history_precedence.py"
+blob = "4e6706a6ea93e246deb6ffcc0609a0459e4e107d"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_pr_body.py"
+blob = "919e266b308ae45eddca6ba7e3921e84764302b3"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_pull_request.py"
+blob = "68fa3856c22c8972f921e411bf2812b0cc9c83d8"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_records.py"
+blob = "493ef0ea9705ec40f11f58f2029755736303542b"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_012.py"
+blob = "3049f3daf8147b5a9b6bf66a4a29a7f7d45982ea"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_013.py"
+blob = "c21966ef1158d151c54d3ed08e198fd0ba693ccf"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_018.py"
+blob = "1b4bde43beb774ea5536b1f9ea97c2307b8cd508"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_019.py"
+blob = "9b835c09c356f37d08a358bdf93927b84af5b8f6"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_0191.py"
+blob = "4e88cf728b0c27378868e4875fc7af6b81b69d26"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_0192.py"
+blob = "3a215709e54bb1d24d866dd09e5ad1ce63eb666a"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_0193.py"
+blob = "25c5f497ea52c1a518c3853a84b27d14e6e5b79d"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_0200.py"
+blob = "91d403d1c38d8ab598e2f0f40bb77ef182003f1c"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_0252.py"
+blob = "d01878f56aa407830cfdfa49ac9987991785fbf6"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_0260.py"
+blob = "31ec0e8aef4396a3828fb36eae5c1ce418630b00"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_folder.py"
+blob = "f4b7fef04eeac3240a0e5aa971c71686fcc40222"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_review_rc8.py"
+blob = "9f2da6b351cb08c2c6fa8c0a7ef9b8e44c5cbf61"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_signoff_request.py"
+blob = "a1e2df80933b90d26d7cfc5b0dd564c1e4fbc4e5"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_v021.py"
+blob = "6091d179ee53a82281ca638b1cc26d39a1a66893"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_v022.py"
+blob = "d596e17aaf96a23bf0c0d828496959bfac0a6d32"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_v023.py"
+blob = "2d2b004b96f6fe4f11c94c1a36229dbc2f84f1cf"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_v025.py"
+blob = "1b1ed06f5be3f546953f8bfee4641f5db9de6a38"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_version_4.py"
+blob = "9c074326811a11a21c82c2e464b2765c80103ff4"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+path = "tests/test_visualize.py"
+blob = "42b4926cd7f77ca11168574a545e34ba76a05a7f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.27.0-astra.md"]
+AI-Review-Findings = "none"
