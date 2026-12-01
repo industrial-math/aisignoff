@@ -131,6 +131,19 @@ def test_review_rules_compare_the_reviewer_with_the_writer():
     assert check(g, "a.py", decl(a="A2", reviewers=("GPT Sol 6.2 (OpenAI) [effort=medium], reviews/r.md",))) == []
 
 
+def test_review_tiers_by_level_as_init_writes_them():
+    g = rules(gate.INIT_TEXT.split("[[review]]", 1)[1].join(["\n[[review]]", ""]))
+    opus_low = "Claude Opus 6 (Anthropic) [effort=medium], new session"   # tier 2
+    sonnet = "Claude Sonnet 6 (Anthropic), new session"                  # tier 1
+    writer = ("Claude Sonnet 6 (Anthropic)",)
+    assert check(g, "a.py", decl(assisted=writer, a="A1", reviewers=(sonnet,))) == []      # A1: no minimum
+    assert any("needs tier 2 for an A2 review" in p
+               for p in check(g, "a.py", decl(assisted=writer, a="A2", reviewers=(sonnet,))))
+    assert check(g, "a.py", decl(assisted=writer, a="A2", reviewers=(opus_low + ", reviews/r.md",))) == []
+    with pytest.raises(GateError, match="table of A1, A2 and A3"):
+        parse(RANKING + CATCH_ALL + '\n[[review]]\npath = "x"\nmin-tier = { A4 = 1 }\n', "t")
+
+
 def test_template_boxes_carry_the_tuning():
     pieces = parse_checkboxes("- [x] **G3** x\n- [x] **Claude Opus 6** (Anthropic) [effort=high]\n- [x] **H1** x\n",
                               "Jane", "PR")

@@ -49,7 +49,7 @@ The terms:
 
 - **Context-free:** the reviewer gets the content and the task, not the generating conversation and not the author's conclusions. A subagent with a fresh context counts. A second model that reviews inside the generating conversation, with its context, doesn't: that is A0.
 - **Different model:** a model that is not named in `Assisted-by`. Another model of the same vendor counts (Fable reviewing Opus); another version of the same model doesn't. For G0 content, every model is a different one.
-- **Capable:** in the same tier as the model that wrote the content, or above; for G0 content, in the two top tiers ([Model tiers](#model-tiers)). A check by a weaker model counts as A1. Where a repository has a [gate](gate.md), its ranking defines the tiers and its `[[review]]` rules what is capable for each path, and the check before the merge enforces them.
+- **Capable:** what the `[[review]]` rules of the repository's [gate](gate.md) require of the reviewer for the path, by the tiers of its ranking (0.28.0). The rules that `aisignoff init` writes require tier 2 for A2 and A3, and at least the tier of the model that wrote the content (`tier-diff = 0`); a repository and its organisation set their own. The check before the merge enforces them; `lint` of what has landed doesn't judge capability. Without a ranking, [Model tiers](#model-tiers) is the guideline.
 
 ### The record of a review
 

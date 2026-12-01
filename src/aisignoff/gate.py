@@ -81,11 +81,16 @@ class Model:
         return self.tiers.get(effort)
 
 
+REVIEW_LEVELS = ("A1", "A2", "A3")
+
+
 @dataclass
 class Rule:
     paths: list[str]
     min_tier: int = 0
     tier_diff: int = 0
+    # a review rule's min-tier and tier-diff by AI review level (a number in the file: the same for each)
+    by_level: dict = field(default_factory=dict)  # {"min-tier": {"A2": 2}, "tier-diff": {...}}
     min_human: str | None = None
     min_ai: str | None = None
     source: str = ""
@@ -98,7 +103,7 @@ class Gate:
     review: list[Rule] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
 
-    def rule(self, kind: str, path: str) -> Rule:
+    def rule(self, kind: str, path: str) -> "Rule":
         found = None
         for r in (self.develop if kind == "develop" else self.review):
             if any(matches(p, path) for p in r.paths):
@@ -224,12 +229,14 @@ def check(gate: Gate, path: str | None, d: Declaration) -> list[str]:
             if model is not None and tier is not None:
                 reviewers.append((model, tier))
         if reviewers:
-            need = max([review.min_tier] + [t + review.tier_diff for _, t in writers])
+            min_tier = review.by_level.get("min-tier", {}).get(d.ai, 0 if "min-tier" in review.by_level else review.min_tier)
+            diff = review.by_level.get("tier-diff", {}).get(d.ai, 0 if "tier-diff" in review.by_level else review.tier_diff)
+            need = max([min_tier] + [t + diff for _, t in writers])
             best = max(t for _, t in reviewers)
             if best < need:
-                out.append(f"{AI_REVIEWED}: the reviewer is tier {best}, and the gate needs tier {need} to review "
-                           f"{path or 'this change'} (min-tier {review.min_tier}, tier-diff {review.tier_diff} over the "
-                           f"writer's tier; {review.source})")
+                out.append(f"{AI_REVIEWED}: the reviewer is tier {best}, and the gate needs tier {need} for an {d.ai} "
+                           f"review of {path or 'this change'} (min-tier {min_tier}, tier-diff {diff} over the writer's "
+                           f"tier; {review.source})")
             if d.ai in ("A2", "A3") and writers and all(any(_same(r.name, w.name) for w, _ in writers)
                                                         for r, _ in reviewers):
                 out.append(f"{d.ai} is a review by a different model, but {AI_REVIEWED} names only models that wrote "
@@ -289,10 +296,20 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
                 raise GateError(f"{where}: 'path' is required: a glob or a list of globs")
             rule = Rule(list(paths), source=where)
             for key, attr in (("min-tier", "min_tier"), ("tier-diff", "tier_diff")):
-                if key in r:
-                    if isinstance(r[key], bool) or not isinstance(r[key], int):
-                        raise GateError(f"{where}: '{key}' must be a number")
-                    setattr(rule, attr, r[key])
+                if key not in r:
+                    continue
+                value = r[key]
+                if kind == "review" and isinstance(value, dict):
+                    # by AI review level: { A1 = 0, A2 = 2, A3 = 2 }; a level not given needs 0
+                    unknown = set(value) - set(REVIEW_LEVELS)
+                    if unknown or any(isinstance(v, bool) or not isinstance(v, int) for v in value.values()):
+                        raise GateError(f"{where}: '{key}' must be a number, or a table of A1, A2 and A3 with numbers")
+                    rule.by_level[key] = dict(value)
+                    continue
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise GateError(f"{where}: '{key}' must be a number" + (", or a table of A1, A2 and A3 with numbers"
+                                                                             if kind == "review" else ""))
+                setattr(rule, attr, value)
             for key, attr, levels in (("min-human", "min_human", HUMAN), ("min-ai", "min_ai", AI)):
                 if key in r:
                     if r[key] not in levels:
@@ -384,9 +401,12 @@ def summary(gate: Gate) -> str:
     lines += ["", "Rules by path (the last matching rule counts):", ""]
     for kind in ("develop", "review"):
         for r in getattr(gate, kind):
-            what = [f"min-tier {r.min_tier}"]
+            def shown(key, plain):
+                levels = r.by_level.get(key)
+                return ", ".join(f"{k} {v}" for k, v in levels.items()) if levels else str(plain)
+            what = [f"min-tier {shown('min-tier', r.min_tier)}"]
             if kind == "review":
-                what.append(f"tier-diff {r.tier_diff}")
+                what.append(f"tier-diff {shown('tier-diff', r.tier_diff)}")
                 what += [f"{k} {v}" for k, v in (("min-human", r.min_human), ("min-ai", r.min_ai)) if v]
             lines.append(f"- {kind} `{', '.join(r.paths)}`: {', '.join(what)}")
     return "\n".join(lines) + "\n"
@@ -431,8 +451,8 @@ inherit = true   # the organisation's default too: aisignoff/gate.toml in its .g
 path = "**"
 min-tier = 0
 
-[[review]]    # what an AI review of a path needs: the reviewer's tier, over the writer's with tier-diff
+[[review]]    # what an AI review of a path needs: the reviewer's tier, by level, and over the writer's with tier-diff
 path = "**"
-min-tier = 0
+min-tier = { A1 = 0, A2 = 2, A3 = 2 }   # a review by a capable model (A2, A3) needs tier 2
 tier-diff = 0
 '''
