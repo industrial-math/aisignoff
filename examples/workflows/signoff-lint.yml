@@ -15,12 +15,18 @@ on:
   pull_request:
   merge_group:   # with a merge queue: checks the commit that will land (aisignoff >= 0.12)
   workflow_dispatch:
+    inputs:
+      pull-request:
+        description: The number of a pull request whose description to check (the signoff request workflow passes it)
+        type: string
+        default: ""
 
 permissions:
   contents: read
+  pull-requests: read   # the description of a dispatched pull request
 
 env:
-  AISIGNOFF_VERSION: "0.27.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.27.1"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   lint:
@@ -51,11 +57,24 @@ jobs:
           path: ${{ runner.temp }}/aisignoff-report.html
       - name: Check declarations
         run: aisignoff lint
+      # A run started by the signoff request workflow (signoff-request.yml) for its pull request: its
+      # description is what the requester signs off, so the check fails until they have ticked their review.
+      - name: Check the description of the dispatched pull request
+        if: github.event_name == 'workflow_dispatch' && inputs.pull-request != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pull-request }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .body > "$RUNNER_TEMP/description.md"
+          AUTHOR=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .user.login)
+          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base "origin/$BASE"
         # run: aisignoff lint --strict   # also fail on warnings, such as annotations that match no file
       # With [history]: a pull request's own lines are declared by its description, which lands as
       # the message of its merge or squash commit. This checks it before the merge (aisignoff >= 0.12).
       # Add "types: [opened, edited, synchronize, reopened]" to pull_request above, so that it runs
-      # again when the description is edited.
+      # again when the description is edited. With the signoff request workflow, enable it: the
+      # requester signs off by ticking a box in the description, which only this step sees.
       # - name: Check the pull request's declaration
       #   if: github.event_name == 'pull_request'
       #   env:

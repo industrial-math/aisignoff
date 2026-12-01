@@ -638,7 +638,9 @@ function drawLines(n) {
   const head = el("div", { class: "lines-head" }, el("h3", { text: "Lines" }),
     el("span", { class: "hint", text: `coloured by ${AXIS[state.axis].title.toLowerCase()}` }));
   if (SINCE && n.changed) {
-    head.append(el("span", { class: "hint", text: changed.size ? `+${fmt(n.added)} −${fmt(n.removed)} since ${SINCE.name}` : `unchanged since ${SINCE.name}` }));
+    // a removal changes the file too, though no line of it is new
+    const edited = changed.size || n.added || n.removed;
+    head.append(el("span", { class: "hint", text: edited ? `+${fmt(n.added || 0)} −${fmt(n.removed || 0)} since ${SINCE.name}` : `unchanged since ${SINCE.name}` }));
     if (src && changed.size) {
       const box = el("input", { type: "checkbox" });
       box.checked = state.onlyChanged;

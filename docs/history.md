@@ -55,8 +55,8 @@ gitGraph
 | Lines from | Get | Because |
 |---|---|---|
 | `before` | the file-level declaration | their owner declares nothing |
-| `by hand: G0 H2` | G2 H1 A1 | the pull request's: a commit message can't lower the generation (a `[[commits]]` entry can) |
-| `agent: G3 H0 A0` | G3 H1 A1 | the higher generation of the commit that wrote them; the reviews are the pull request's |
+| `by hand: G0 H2` | G2 H1 A1 | the pull request's: a commit inside a merge declares nothing (nor does a `[[commits]]` entry for it) |
+| `agent: G3 H0 A0` | G2 H1 A1 | the pull request's. Before the merge, the check fails, since this commit says G3, above the description's G2: the description must declare G3 |
 | `no declaration` | G2 H1 A1 | the pull request's |
 | `direct: G3 H1 A0` | G3 H1 A0 | its own: it landed on `main` itself |
 

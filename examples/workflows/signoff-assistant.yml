@@ -38,7 +38,7 @@ permissions:
   actions: write         # without an app: start the lint workflow on the branch
 
 env:
-  AISIGNOFF_VERSION: "0.27.0"      # keep it at signoff-request.yml's
+  AISIGNOFF_VERSION: "0.27.1"      # keep it at signoff-request.yml's
   ANTHROPIC_VERSION: "2.8.0"          # the Anthropic Python SDK
   MODEL: claude-sonnet-5-5            # e.g. claude-opus-5-5 for harder conversations
   MODEL_NAME: Claude Sonnet 5.5 (Anthropic)   # as it is declared in the pull request; change it with MODEL
@@ -267,14 +267,14 @@ jobs:
           SYSTEM = f"""You are the @signoff assistant of a GitHub repository that records how its files were made and reviewed in SIGNOFF.toml, with the tool aisignoff. A person with write access wrote "@signoff" and, in their own words, what to record. Turn the conversation into the answers of the repository's signoff request form, or ask for what is missing. You only suggest: a separate workflow checks your answers with aisignoff, opens a pull request, and the person reviews and approves it. You cannot run commands, change files or open pull requests, and you have no other tools.
 
           The form records one of three things:
-          - kind "annotate": declare files, folders or globs: how they were made and reviewed. Needs generation, human and ai_review.
+          - kind "annotate": declare files, folders or globs: how they were made and reviewed. Needs generation, human and ai_review, which is A0 here.
           - kind "attest": raise the human review of files the person checked as they are now (needs [history] in SIGNOFF.toml). Only human; generation, models and the AI review stay empty (an AI review is recorded by its reviewer in the review folder, never with this form). A commit correction may set ai_review to A0, never A1-A3.
           - kind "commit": correct the declaration of one commit (needs [history]). A commit hash in "commit" (for a merged pull request, its merge or squash commit), no paths, and only the levels that change.
 
           Levels (each axis has one level; human and ai levels build on each other, declare the highest completed):
           - generation: G0 a human wrote it without AI; G1 a human wrote it, AI suggested or edited parts; G2 AI wrote substantial parts, a human directed the work and edited the result; G3 an AI agent produced it largely end to end. The highest level of any substantial part.
           - human: H0 checked the result as a whole: it does what was asked and the output is plausible; H1 ran it or reproduced the key results, and read the important parts; H2 read every line, understood it, checked edge cases; H3 validated it independently: new tests, a reference solution or method, or a second person's review.
-          - ai_review: A0 no independent AI review (what the session that wrote it checked itself is part of writing it and doesn't count); A1 a new AI session, without the original conversation, checked it; A2 a different, capable model did that check (a model that didn't write it; another model of the same vendor counts, another version of the same model doesn't); A2 also needs one committed review report; A3 a different, capable model validated it with new evidence (new tests or benchmarks, a second method, counterexamples), committed with the report.
+          - ai_review: always A0 here (aisignoff >= 0.27): an independent AI review (A1-A3) is recorded by its reviewer in a record file of the review folder, in a pull request of its own, never in SIGNOFF.toml; if the person reports one, say so and record A0. For reference: A0 no independent AI review (what the session that wrote it checked itself is part of writing it and doesn't count); A1 a new AI session, without the original conversation, checked it; A2 a different, capable model did that check (a model that didn't write it; another model of the same vendor counts, another version of the same model doesn't); A2 also needs one committed review report; A3 a different, capable model validated it with new evidence (new tests or benchmarks, a second method, counterexamples), committed with the report.
 
           Rules the answers must meet:
           - G1-G3 need "models": the AI tools and models that wrote parts, as precisely as known, e.g. "Claude Opus 5.5 (Anthropic)". G0 has none.
@@ -380,8 +380,8 @@ jobs:
               if kind == "attest":
                   if gen or models:
                       out.append("An attestation records a review only: no AI generation and no models.")
-                  if not human and not ai:
-                      out.append("An attestation needs the human review, the AI review or both.")
+                  if not human:
+                      out.append("An attestation needs the human review.")
               if kind == "annotate" and not (gen and human and ai):
                   out.append("Declaring files needs all three: the AI generation, the human check and the AI review.")
               if kind == "commit":
@@ -405,8 +405,9 @@ jobs:
                   out.append("A1 to A3 need the reviewing model, and how it reviewed.")
               if ai_by and ai in ("", "A0"):
                   out.append("A reviewing model goes with an AI review level A1 to A3.")
-              if ai in FINDINGS_FOR and not findings:
-                  out.append(f"An AI review of {ai} needs what it found: none, trivial, minor, major or critical.")
+              if ai in FINDINGS_FOR:
+                  out.append(f"An AI review of {ai} is recorded by its reviewer in the review folder, not with this "
+                             "assistant: here the AI review is A0.")
               if findings and ai not in FINDINGS_FOR:
                   out.append(f"Findings go with an AI review of {', '.join(FINDINGS_FOR)}.")
               if out or kind == "commit":

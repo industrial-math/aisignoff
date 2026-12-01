@@ -7,6 +7,7 @@ this repository's SIGNOFF.toml sets. `--skills` writes the same text as Claude s
 from __future__ import annotations
 
 import json
+import re
 
 from importlib.resources import files
 from pathlib import Path
@@ -140,9 +141,12 @@ def add_pointer(path: Path, create: bool) -> str | None:
         path.write_text("# Instructions for AI agents\n\n" + AGENTS_SNIPPET, encoding="utf-8")
         return "created"
     old = read_pointer_file(path)
-    begin, end = old.find(MARK_BEGIN), old.find(MARK_END)
-    if begin != -1 and end > begin:
-        new = old[:begin] + AGENTS_SNIPPET.rstrip("\n") + old[end + len(MARK_END):]
+    # the markers on lines of their own, as aisignoff writes them: a mention of a marker in the text (inline,
+    # or in a code example) isn't one, so nothing of the project's own text can end up between them
+    begin = re.search(rf"^{re.escape(MARK_BEGIN)}[ \t]*$", old, re.M)
+    end = re.search(rf"^{re.escape(MARK_END)}[ \t]*$", old[begin.end():], re.M) if begin else None
+    if begin and end:
+        new = old[:begin.start()] + AGENTS_SNIPPET.rstrip("\n") + old[begin.end() + end.end():]
         if new == old:
             return None
         path.write_text(new, encoding="utf-8")

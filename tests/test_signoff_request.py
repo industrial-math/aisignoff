@@ -91,14 +91,13 @@ def request(base, body, **env_more):
 def test_declare_files_opens_a_pull_request_from_the_template(checkout):
     r, api = request(checkout, form(kind="Declare files: how they were made", paths="results/",
                                     gen="G2: AI wrote substantial parts", models="Claude Opus 5.5 (Anthropic)",
-                                    human="H1: ran it", responsible="Jane Doe", ai="A1: the AI that wrote it",
-                                    ai_by="Claude Sonnet 5.5 (Anthropic), new session", findings="none: nothing",
+                                    human="H1: ran it", responsible="Jane Doe", ai="A0: none",
                                     notes="Checked."))
     assert r.returncode == 0, r.stdout + r.stderr
     work = checkout / "work"
     assert git(work, "branch", "--show-current").strip() == "signoff-request/issue-7"
     toml = (work / "SIGNOFF.toml").read_text()
-    assert 'path = "results/**"' in toml and 'AI-Generation = "G2"' in toml and "new session" in toml
+    assert 'path = "results/**"' in toml and 'AI-Generation = "G2"' in toml and 'AI-Review = "A0"' in toml
     assert "Co-authored-by: jane <1+jane@users.noreply.github.com>" in git(work, "log", "-1", "--format=%B")
     pr = api.split("----- POST /repos/org/repo/pulls\n", 1)[1].split("\n----- ", 1)[0]
     assert pr.startswith("Declare results/ (signoff request #7)")
@@ -107,6 +106,7 @@ def test_declare_files_opens_a_pull_request_from_the_template(checkout):
     # after the comment of the AI declaration section, where the PR-signoff check reads it
     assert pr.index("Responsible person: @jane") > pr.index("below this comment. -->")
     assert "/actions/workflows/signoff-lint.yml/dispatches" in r.stdout
+    assert '"inputs": {"pull-request": "0"}' in r.stdout  # so that the lint workflow checks the description
     # the description as it will land: G0 ticked, the review left to the requester, whom the check names
     assert subprocess.run(["aisignoff", "lint"], cwd=work, capture_output=True).returncode == 0
     body = pr.split("\n", 2)[2]

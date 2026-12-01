@@ -68,6 +68,7 @@ When code is developed through pull requests, let each pull request declare the 
     Reviewed-by: Jane Doe
     AI-Review: A1
     AI-Reviewed-by: Claude Opus 5.5 (Anthropic), new session without the generating conversation
+    AI-Review-Findings: none
     ```
 
 4. Check out the whole history in CI (`fetch-depth: 0`), and add the [description check](ci.md#checking-the-pull-request-description) so an incomplete description fails before the merge.

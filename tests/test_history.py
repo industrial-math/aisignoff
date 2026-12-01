@@ -46,7 +46,10 @@ def result(root, path="solver.py"):
 
 
 def shares(r):
-    return {p.declaration.short(): p.lines for p in r.parts}
+    out = {}
+    for p in r.parts:  # parts with the same levels (advisory or not) count together
+        out[p.declaration.short()] = out.get(p.declaration.short(), 0) + p.lines
+    return out
 
 
 def edit_lines(root, numbers, text="new", path="solver.py"):

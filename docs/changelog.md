@@ -2,6 +2,26 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.27.1
+
+The fixes of the independent review of the whole codebase at 0.27.0 ([reviews/2026-12-01-v0.27.0-astra.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.27.0-astra.md)). The findings that the [Known limitations](limitations.md) now describe are documented there instead. This is the version for the trial before 1.0.
+
+- Fixed: `guide --agents-md` and `init` took a mention of the aisignoff marker in `AGENTS.md` or `CLAUDE.md` (inline, or in a code example) for the start of the section, and a second refresh deleted the project's text between it and the section's end. The markers count only on lines of their own.
+- **Levels:** a review pull request could record an A2 or A3 review by a model that wrote the lines it covers, which a pull request description can't: the lines whose AI review a record file of the change gives are checked as at the gate, against the model that wrote them.
+- Fixed: `report --html --with-source` read a file below a symbolically linked folder, which may be outside the project. Such a file is no file of the repository, and its text isn't embedded.
+- **Levels:** a local branch named `main` or `master` was taken for the default branch when `origin` named the other one, so a feature branch with that name counted as landed and passed the check before the merge. The branch `origin` (or GitHub's event) names is the default branch; without one, the first of `main` and `master` that exists.
+- Fixed: a personal excludes file (`core.excludesFile` of the user's configuration) hid files from `lint`. Files are listed with the repository's own ignore rules only, as the history is read.
+- Fixed: `annotate` on a symbolic link that points to the project root wrote `**`, declaring every file. A symbolic link in the project is a file of its own.
+- Fixed: the lines of a change that no description declares yet failed plain `lint` when no annotation matched them and no commit of the change declared anything; they fail nothing on their own (contract 5.7), as when a commit did.
+- Fixed: the file-level `Findings` of `report --json` with `[history]` came from the errors of the file's other parts, so a file whose largest part was F3 could show F-. It is the largest part's, as its other file-level keys.
+- Fixed: `correct` couldn't settle conflicting trailers of one axis (two `Human-Review` lines): the conflict was a problem of every axis. It belongs to its own axis now, and a correction of that axis settles it.
+- Fixed: a commit of a pull request's branch that only deleted lines, with a higher `AI-Generation` than the description, passed the check before the merge. The check is of the change's commits, not of the lines they left.
+- **Levels:** a commit that changed only the mode (the executable bit) of a binary or empty file or a symlink took it over. Its owner is the commit that last changed its content.
+- Fixed: a record file whose name git quotes (a `"` in it) counted as not landed after the merge, so `lint` failed it.
+- Fixed: the folder report's line view said "unchanged" for a file from which lines were only removed.
+- Fixed: the example lint workflow, started by the signoff request workflow, passed before the requester signed off: the request workflow passes the pull request's number, and the lint workflow checks its description. The signoff request form and the `@signoff` assistant refuse an AI review of A1–A3 for every kind of request.
+- Docs: the contract, "One owner per line", the quick start, the findings, `badge --commits`, `attest --help` and a lint warning no longer describe the rules before 0.27 (a raise inside a merge, AI reviews in `SIGNOFF.toml`, the word checks in history). The known limitations add the review of restored content and two limits of `version = 3`. The guard of the tests compares errors too.
+
 ## 0.27.0
 
 Restrictions before 1.0, from the design review of 0.26.1 ([reports/2026-12-01-known-limitations.md](https://github.com/industrial-math/aisignoff/blob/main/reports/2026-12-01-known-limitations.md)): rules that kept producing edge cases are made smaller, and what they can't do is documented. See [Upgrading](migrating.md#to-027-only-the-landing-commit-declares-ai-reviews-only-in-the-review-folder).
