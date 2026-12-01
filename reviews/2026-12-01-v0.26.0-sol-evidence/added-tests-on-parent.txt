@@ -1,0 +1,443 @@
+warning: The `UV_NATIVE_TLS` environment variable is deprecated and will be removed in a future release. Use `UV_SYSTEM_CERTS` instead.
+FFFFFFFFFFFFFFFFFFFFFFFFFFF                                              [100%]
+=================================== FAILURES ===================================
+_ test_a_later_commits_entry_restating_the_owners_review_counts_after_an_attestation _
+
+repo = <test_review_018.Repo object at 0x7faf227b4c90>
+
+    def test_a_later_commits_entry_restating_the_owners_review_counts_after_an_attestation(repo):
+        repo.write("f.txt", ["a", "b"])
+        c = repo.commit("add\n\n" + DECL)
+        repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{c}"\n{A2_NONE}'])
+        repo.commit("record")
+        assert levels(repo, "f.txt") == ["G3 H1 A2 F0"] * 2
+        with open(repo.d / "SIGNOFF.toml", "a") as fh:
+            fh.write(f'\n[[commits]]\ncommit = "{c}"\nAI-Review = "A1"\n'
+                     'AI-Reviewed-by = "Claude Opus (Anthropic), new session"\nAI-Review-Findings = "major"\n')
+        repo.commit("restate\n\n" + DECL)
+>       assert levels(repo, "f.txt") == ["G3 H1 A2 F2"] * 2
+E       AssertionError: assert ['G3 H1 A2 F0', 'G3 H1 A2 F0'] == ['G3 H1 A2 F2', 'G3 H1 A2 F2']
+E         
+E         At index 0 diff: 'G3 H1 A2 F0' != 'G3 H1 A2 F2'
+E         Use -v to get more diff
+
+tests/test_review_0252.py:58: AssertionError
+______ test_a_revert_to_reviewed_content_counts_after_the_earlier_review _______
+
+repo = <test_review_018.Repo object at 0x7faf224d0110>
+
+    def test_a_revert_to_reviewed_content_counts_after_the_earlier_review(repo):
+        repo.write("f.txt", ["a", "b"])
+        repo.commit("add\n\n" + DECL)
+        blob = repo.g("rev-parse", "HEAD:f.txt")
+        repo.write("reviews/r.toml", [f'[[attestations]]\npath = "f.txt"\nblob = "{blob}"\n{A2_NONE}'])
+        repo.commit("record")
+        repo.write("f.txt", ["a", "B"])
+        repo.commit("edit\n\n" + DECL)
+        repo.write("f.txt", ["a", "b"])
+        repo.commit("revert\n\nAI-Generation: G1\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Dev\n"
+                    "AI-Review: A1\nAI-Reviewed-by: Claude Opus (Anthropic), new session\nAI-Review-Findings: critical\n")
+>       assert levels(repo, "f.txt")[1] == "G1 H1 A2 F3"  # the critical finding isn't hidden by the older review
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 'G1 H1 A2 F0' == 'G1 H1 A2 F3'
+E         
+E         - G1 H1 A2 F3
+E         ?           ^
+E         + G1 H1 A2 F0
+E         ?           ^
+
+tests/test_review_0252.py:72: AssertionError
+____ test_a_binary_file_keeps_the_generation_of_the_commit_inside_the_merge ____
+
+repo = <test_review_018.Repo object at 0x7faf22c9fad0>
+
+    def test_a_binary_file_keeps_the_generation_of_the_commit_inside_the_merge(repo):
+        repo.g("switch", "-qc", "feature")
+        (repo.d / "fig.png").write_bytes(b"\x00\x01binary")
+        repo.commit("figure\n\nAI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\n")
+        repo.g("switch", "-q", "main")
+        repo.g("merge", "-q", "--no-ff", "feature", "-m",
+               "Merge pull request #1\n\n" + DECL.replace("G3", "G2"))
+>       assert levels(repo, "fig.png") == ["G3 H1 A0 F-"]
+E       AssertionError: assert ['G2 H1 A0 F-'] == ['G3 H1 A0 F-']
+E         
+E         At index 0 diff: 'G2 H1 A0 F-' != 'G3 H1 A0 F-'
+E         Use -v to get more diff
+
+tests/test_review_0252.py:83: AssertionError
+______ test_a_landed_bot_commit_takes_the_responsible_person_as_reviewer _______
+
+repo = <test_review_018.Repo object at 0x7faf22c8ff90>
+
+    def test_a_landed_bot_commit_takes_the_responsible_person_as_reviewer(repo):
+        bot_commit(repo, "Bump (#7)\n\n" + BOXES + "\nResponsible person: @jane\n")
+        res = {x.path: x for x in Project(repo.d).results(quiet=True)}["f.txt"]
+>       assert res.parts[0].declaration.reviewed_by == ("jane",) and not res.parts[0].errors
+E       AssertionError: assert (('dependabot[...xample.org>',) == ('jane',)
+E         
+E         At index 0 diff: 'dependabot[bot] <bot@example.org>' != 'jane'
+E         Use -v to get more diff)
+
+tests/test_review_0252.py:101: AssertionError
+______ test_a_landed_bot_commit_without_a_responsible_person_is_an_error _______
+
+repo = <test_review_018.Repo object at 0x7faf225d8910>
+
+    def test_a_landed_bot_commit_without_a_responsible_person_is_an_error(repo):
+        bot_commit(repo, "Bump (#7)\n\n" + BOXES)
+        res = {x.path: x for x in Project(repo.d).results(quiet=True)}["f.txt"]
+>       assert any("can't take responsibility" in e for e in res.parts[0].errors)
+E       assert False
+E        +  where False = any(<generator object test_a_landed_bot_commit_without_a_responsible_person_is_an_error.<locals>.<genexpr> at 0x7faf22518ba0>)
+
+tests/test_review_0252.py:107: AssertionError
+________________ test_a_provider_in_brackets_is_the_same_model _________________
+
+    def test_a_provider_in_brackets_is_the_same_model():
+>       assert _same_model("Claude Opus 5.5 (Amazon Bedrock), https://x", ("Claude Opus 5.5 (Anthropic)",))
+E       AssertionError: assert False
+E        +  where False = _same_model('Claude Opus 5.5 (Amazon Bedrock), https://x', ('Claude Opus 5.5 (Anthropic)',))
+
+tests/test_review_0252.py:112: AssertionError
+_____________ test_an_a2_reviewer_that_names_no_model_is_an_error ______________
+
+repo = <test_review_018.Repo object at 0x7faf22616390>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-2/test_an_a2_reviewer_that_names0')
+
+    def test_an_a2_reviewer_that_names_no_model_is_an_error(repo, tmp_path):
+        repo.g("switch", "-qc", "feature")
+        repo.write("f.txt", ["x"])
+        repo.commit("x")
+        desc = tmp_path / "d.md"
+        desc.write_text(DECL.replace("AI-Review: A0", "AI-Review: A2") +
+                        "AI-Reviewed-by: Anthropic, https://example.org/r\nAI-Review-Findings: none\n")
+        code, out = repo.cli("lint", "--declare-from", str(desc))
+>       assert code == 1 and "names no model" in out
+E       assert (0 == 1)
+
+tests/test_review_0252.py:127: AssertionError
+_____________ test_key_lines_next_to_an_unticked_template_declare ______________
+
+repo = <test_review_018.Repo object at 0x7faf22604250>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-2/test_key_lines_next_to_an_unti0')
+
+    def test_key_lines_next_to_an_unticked_template_declare(repo, tmp_path):
+        repo.g("switch", "-qc", "feature")
+        repo.write("f.txt", ["x"])
+        repo.commit("x")
+        desc = tmp_path / "d.md"
+        desc.write_text("- [ ] **G3** AI\n- [ ] **H1** tested\n- [ ] **A0** none\n\n" + DECL)
+        code, out = repo.cli("lint", "--declare-from", str(desc))
+>       assert "both as trailers" not in out and code == 0, out
+E       AssertionError: ✗ the pull request description: the pull request description declares levels both as trailers and as ticked checkboxes; use one of them, or settle it with a [[commits]] entry
+E         ✗ the pull request description declares levels both as trailers and as ticked checkboxes; use one of them, or settle it with a [[commits]] entry: 1 file(s)
+E             f.txt
+E         
+E         0 of 1 files have a valid declaration.
+E         0 of 1 lines have a valid declaration (line by line, from git history).
+E         See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+E         
+E       assert ('both as trailers' not in '✗ the pull ...tributions\n'
+E         
+E         'both as trailers' is contained here:
+E           es levels both as trailers and as ticked checkboxes; use one of them, or settle it with a [[commits]] entry
+E         ?           ++++++++++++++++
+E           ✗ the pull request description declares levels both as trailers and as ticked checkboxes; use one of them, or settle it with a [[commits]] entry: 1 file(s)
+E               f.txt
+E           ...
+E         
+E         ...Full output truncated, use '-vv' to show)
+
+tests/test_review_0252.py:138: AssertionError
+_ test_annotate_with_a_name_in_another_encoding_leaves_signoff_toml_unchanged __
+
+repo = <test_review_018.Repo object at 0x7faf2295b850>
+
+    def test_annotate_with_a_name_in_another_encoding_leaves_signoff_toml_unchanged(repo):
+        before = (repo.d / "SIGNOFF.toml").read_bytes()
+        repo.write("a.py", ["x"])
+        code, _, err = run(repo, "annotate", "a.py", "-g", "G0", "-H", "H2", "-a", "A0", "--reviewed-by",
+                           os.fsdecode(b"J\xfcrgen"))
+>       assert code == 2 and "Traceback" not in err
+E       assert (3 == 2)
+
+tests/test_review_0252.py:147: AssertionError
+_ test_attest_of_a_file_name_in_another_encoding_leaves_signoff_toml_unchanged _
+
+repo = <test_review_018.Repo object at 0x7faf226bd1d0>
+
+    def test_attest_of_a_file_name_in_another_encoding_leaves_signoff_toml_unchanged(repo):
+        before = (repo.d / "SIGNOFF.toml").read_bytes()
+        (repo.d / "src").mkdir()
+        (repo.d / os.fsdecode(b"src/bad\xff.py")).write_text("x\n")
+        repo.commit("bad name\n\n" + DECL)
+        code, _, err = run(repo, "attest", "src", "-H", "H3", "--reviewed-by", "Dev")
+>       assert code == 2 and "Traceback" not in err
+E       assert (3 == 2)
+
+tests/test_review_0252.py:157: AssertionError
+_______________ test_a_record_file_that_is_a_symlink_is_refused ________________
+
+repo = <test_review_018.Repo object at 0x7faf227b6a10>
+
+    def test_a_record_file_that_is_a_symlink_is_refused(repo):
+        (repo.d / "notes").mkdir()
+        (repo.d / "reviews").mkdir()
+        (repo.d / "notes" / "r.toml").write_text("")
+        os.symlink("../notes/r.toml", repo.d / "reviews" / "link.toml")
+        code, out = repo.cli("lint")
+>       assert code == 2 and "symbolic link" in out
+E       AssertionError: assert (2 == 2 and 'symbolic link' in 'aisignoff lint: reviews/link.toml: a record file in the review folder needs [[attestations]] tables\n')
+
+tests/test_review_0252.py:168: AssertionError
+______________ test_a_review_folder_that_is_a_symlink_is_refused _______________
+
+repo = <test_review_018.Repo object at 0x7faf225f8d10>
+
+    def test_a_review_folder_that_is_a_symlink_is_refused(repo):
+        (repo.d / "notes").mkdir()
+        os.symlink("notes", repo.d / "reviews")
+        code, out = repo.cli("report")
+>       assert code == 2 and "symbolic link" in out
+E       assert (0 == 2)
+
+tests/test_review_0252.py:175: AssertionError
+_______________ test_a_record_file_that_git_ignores_is_not_read ________________
+
+repo = <test_review_018.Repo object at 0x7faf22764d50>
+
+    def test_a_record_file_that_git_ignores_is_not_read(repo):
+        repo.write("a.txt", ["x"])
+        repo.commit("a\n\n" + DECL)
+        repo.write(".gitignore", ["reviews/local.toml"])
+        repo.commit("ignore\n\n" + DECL)
+        blob = repo.g("rev-parse", "HEAD:a.txt")
+        repo.write("reviews/local.toml", [f'[[attestations]]\npath = "a.txt"\nblob = "{blob}"\n{A2_NONE}'])
+>       assert levels(repo, "a.txt") == ["G3 H1 A0 F-"]
+E       AssertionError: assert ['G3 H1 A2 F0'] == ['G3 H1 A0 F-']
+E         
+E         At index 0 diff: 'G3 H1 A2 F0' != 'G3 H1 A0 F-'
+E         Use -v to get more diff
+
+tests/test_review_0252.py:185: AssertionError
+__________________ test_the_project_root_is_no_review_folder ___________________
+
+repo = <test_review_018.Repo object at 0x7faf22607490>
+
+    def test_the_project_root_is_no_review_folder(repo):
+        with open(repo.d / "SIGNOFF.toml", "a") as fh:
+            fh.write('\n[review]\ndir = "."\n')
+        code, out = repo.cli("lint")
+>       assert code == 2 and "project root" in out
+E       assert (2 == 2 and 'project root' in "aisignoff lint: SIGNOFF.toml: unknown key(s) annotations, history, review, version (a typo, or a key of a newer aisig... folder holds [[attestations]] tables only (a [[commits]] entry is a person's correction: it goes into SIGNOFF.toml)\n")
+
+tests/test_review_0252.py:192: AssertionError
+________________ test_a_latin_1_commit_message_gives_valid_json ________________
+
+repo = <test_review_018.Repo object at 0x7faf22607d90>
+
+    def test_a_latin_1_commit_message_gives_valid_json(repo):
+        repo.write("a.txt", ["x"])
+        repo.g("add", "-A")
+        tree = repo.g("write-tree")
+        parent = repo.g("rev-parse", "HEAD")
+        # a commit object written by hand, as an older tool did: Latin-1 bytes and no encoding header
+        message = ("a\n\n" + DECL.replace("Reviewed-by: Dev", "Reviewed-by: J\xfcrgen")).encode("latin-1")
+        who = b"D\xfcv <d@x> 1700000000 +0000"
+        raw = b"tree %s\nparent %s\nauthor %s\ncommitter %s\n\n" % (tree.encode(), parent.encode(), who, who) + message
+        sha = subprocess.run(["git", "-C", str(repo.d), "hash-object", "-t", "commit", "-w", "--stdin"], input=raw,
+                             capture_output=True, check=True).stdout.decode().strip()
+        repo.g("reset", "-q", "--hard", sha)
+        for locale in ("C.UTF-8", "C", "en_US.UTF-8"):
+            code, out, err = run(repo, "report", "--json", env={"LC_ALL": locale})
+            assert code == 0 and "Traceback" not in err, err
+>           json.loads(out.decode("utf-8"))  # valid UTF-8, whatever the locale
+                       ^^^^^^^^^^^^^^^^^^^
+E           UnicodeDecodeError: 'utf-8' codec can't decode byte 0xfc in position 297: invalid start byte
+
+tests/test_review_0252.py:211: UnicodeDecodeError
+____ test_a_users_blame_ignore_revs_file_that_doesnt_exist_changes_nothing _____
+
+repo = <test_review_018.Repo object at 0x7faf225cfb10>
+tmp_path = PosixPath('/tmp/pytest-of-agent/pytest-2/test_a_users_blame_ignore_revs0')
+
+    def test_a_users_blame_ignore_revs_file_that_doesnt_exist_changes_nothing(repo, tmp_path):
+        config = tmp_path / "gitconfig"
+        config.write_text("[blame]\n\tignoreRevsFile = .git-blame-ignore-revs\n")
+        repo.write("a.txt", ["x"])
+        repo.commit("a\n\n" + DECL)
+        code, out, _ = run(repo, "lint", env={"GIT_CONFIG_GLOBAL": str(config)})
+>       assert code == 0, out
+E       AssertionError: b''
+E       assert 2 == 0
+
+tests/test_review_0252.py:220: AssertionError
+___________________________ test_grafts_are_ignored ____________________________
+
+repo = <test_review_018.Repo object at 0x7faf22686590>
+
+    def test_grafts_are_ignored(repo):
+        repo.write("a.txt", ["1"])
+        repo.commit("first\n\n" + DECL)
+        repo.write("a.txt", ["1", "2"])
+        second = repo.commit("second\n\n" + DECL.replace("H1", "H3"))
+        before = levels(repo, "a.txt")
+        (repo.d / ".git" / "info").mkdir(exist_ok=True)
+        (repo.d / ".git" / "info" / "grafts").write_text(second + "\n")  # HEAD as a root commit
+>       assert levels(repo, "a.txt") == before
+E       AssertionError: assert ['G3 H3 A0 F-', 'G3 H3 A0 F-'] == ['G3 H1 A0 F-', 'G3 H3 A0 F-']
+E         
+E         At index 0 diff: 'G3 H3 A0 F-' != 'G3 H1 A0 F-'
+E         Use -v to get more diff
+
+tests/test_review_0252.py:231: AssertionError
+___________________ test_output_that_cant_be_written_exits_2 ___________________
+
+repo = <test_review_018.Repo object at 0x7faf225e6990>
+
+    def test_output_that_cant_be_written_exits_2(repo):
+        with open("/dev/full", "w") as full:
+            p = subprocess.run([sys.executable, "-m", "aisignoff", "report", "--json"], cwd=repo.d, stdout=full,
+                               stderr=subprocess.PIPE, text=True)
+>       assert p.returncode == 2 and "Traceback" not in p.stderr
+E       assert (120 == 2)
+E        +  where 120 = CompletedProcess(args=['/tmp/aisignoff-v0252.Xi2SiE/.venv/bin/python', '-m', 'aisignoff', 'report', '--json'], returnc...ored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>\nOSError: [Errno 28] No space left on device\n").returncode
+
+tests/test_review_0252.py:239: AssertionError
+_____________ test_pr_body_with_a_template_that_isnt_utf_8_exits_2 _____________
+
+repo = <test_review_018.Repo object at 0x7faf2266bad0>
+
+    def test_pr_body_with_a_template_that_isnt_utf_8_exits_2(repo):
+        (repo.d / ".github").mkdir()
+        (repo.d / ".github" / "pull_request_template.md").write_bytes(b"caf\xe9\n")
+        code, _, err = run(repo, "pr-body", "--offline")
+>       assert code == 2 and "Traceback" not in err and "UTF-8" in err
+E       assert (3 == 2)
+
+tests/test_review_0252.py:246: AssertionError
+______________ test_badge_commits_doesnt_count_what_lint_rejects _______________
+
+repo = <test_review_018.Repo object at 0x7faf22605d10>
+
+    def test_badge_commits_doesnt_count_what_lint_rejects(repo):
+        repo.write("a.txt", ["x"])
+        repo.commit("a\n\n" + DECL.replace("AI-Review: A0", "AI-Review: A2"))  # names no reviewer
+        repo.write("a.txt", ["y"])
+        repo.commit("b\n\n" + DECL.replace("Human-Review: H1", "Human-Review: h1"))
+        code, out = repo.cli("badge", "--commits", "--out", "out")
+        assert code == 0, out
+>       assert "A2" not in json.loads((repo.d / "out" / "ai-review.json").read_text())["message"]
+E       AssertionError: assert 'A2' not in 'A0 67% · A2 33%'
+E         
+E         'A2' is contained here:
+E           A0 67% · A2 33%
+E         ?          ++
+
+tests/test_review_0252.py:256: AssertionError
+___________________________ test_self_check_wordings ___________________________
+
+    def test_self_check_wordings():
+>       assert mentions_self_check("Claude Opus, same-session")
+E       AssertionError: assert False
+E        +  where False = mentions_self_check('Claude Opus, same-session')
+
+tests/test_review_0252.py:261: AssertionError
+_____________ test_model_boxes_count_after_the_last_generation_box _____________
+
+    def test_model_boxes_count_after_the_last_generation_box():
+        text = "- [ ] **G0** x\n- [x] **Claude Opus** (Anthropic)\n- [x] **G3** x\n- [x] **H1** x\n"
+>       assert parse_checkboxes(text, "Dev", "PR")[0].names == ()
+E       AssertionError: assert ('Claude Opus (Anthropic)',) == ()
+E         
+E         Left contains one more item: 'Claude Opus (Anthropic)'
+E         Use -v to get more diff
+
+tests/test_review_0252.py:268: AssertionError
+_________________ test_a_key_line_below_a_box_isnt_part_of_it __________________
+
+    def test_a_key_line_below_a_box_isnt_part_of_it():
+        text = ("- [x] **G3** x\n- [x] **Claude Opus** (Anthropic)\n  version 5.5\n- [x] **H1** x\n"
+                "- [x] **A3** Model and report: GPT Sol (OpenAI), https://example.org/r\nAI-Review-Findings: none\n")
+        pieces = parse_checkboxes(text, "Dev", "PR")
+>       assert pieces[0].names == ("Claude Opus (Anthropic)",)
+E       AssertionError: assert () == ('Claude Opus (Anthropic)',)
+E         
+E         Right contains one more item: 'Claude Opus (Anthropic)'
+E         Use -v to get more diff
+
+tests/test_review_0252.py:275: AssertionError
+____________________ test_the_findings_value_is_normalised _____________________
+
+    def test_the_findings_value_is_normalised():
+>       assert findings_line("AI-Review-Findings: **Minor.**\n") == "minor"
+E       AssertionError: assert 'Minor.' == 'minor'
+E         
+E         - minor
+E         + Minor.
+
+tests/test_review_0252.py:280: AssertionError
+_______________ test_correct_refuses_an_entry_lint_would_reject ________________
+
+repo = <test_review_018.Repo object at 0x7faf2263b0d0>
+
+    def test_correct_refuses_an_entry_lint_would_reject(repo):
+        before = (repo.d / "SIGNOFF.toml").read_text()
+        code, out = repo.cli("correct", "HEAD", "-g", "G1")
+>       assert code == 2 and "G1 needs Assisted-by" in out
+E       assert (0 == 2)
+
+tests/test_review_0252.py:287: AssertionError
+____________________________ test_attest_refuses_a0 ____________________________
+
+repo = <test_review_018.Repo object at 0x7faf22773310>
+
+    def test_attest_refuses_a0(repo):
+        repo.write("a.txt", ["x"])
+        repo.commit("a\n\n" + DECL)
+        code, out = repo.cli("attest", "a.txt", "-a", "A0", "--signoff")
+>       assert code == 2 and "A0 means no AI review" in out
+E       assert (0 == 2)
+
+tests/test_review_0252.py:295: AssertionError
+____________ test_a_dangling_signoff_toml_is_a_configuration_error _____________
+
+repo = <test_review_018.Repo object at 0x7faf22c80990>
+
+    def test_a_dangling_signoff_toml_is_a_configuration_error(repo):
+        (repo.d / "SIGNOFF.toml").unlink()
+        os.symlink("missing.toml", repo.d / "SIGNOFF.toml")
+        code, out = repo.cli("lint")
+>       assert code == 2 and "doesn't exist" in out
+E       assert (1 == 2)
+
+tests/test_review_0252.py:302: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_review_0252.py::test_a_later_commits_entry_restating_the_owners_review_counts_after_an_attestation
+FAILED tests/test_review_0252.py::test_a_revert_to_reviewed_content_counts_after_the_earlier_review
+FAILED tests/test_review_0252.py::test_a_binary_file_keeps_the_generation_of_the_commit_inside_the_merge
+FAILED tests/test_review_0252.py::test_a_landed_bot_commit_takes_the_responsible_person_as_reviewer
+FAILED tests/test_review_0252.py::test_a_landed_bot_commit_without_a_responsible_person_is_an_error
+FAILED tests/test_review_0252.py::test_a_provider_in_brackets_is_the_same_model
+FAILED tests/test_review_0252.py::test_an_a2_reviewer_that_names_no_model_is_an_error
+FAILED tests/test_review_0252.py::test_key_lines_next_to_an_unticked_template_declare
+FAILED tests/test_review_0252.py::test_annotate_with_a_name_in_another_encoding_leaves_signoff_toml_unchanged
+FAILED tests/test_review_0252.py::test_attest_of_a_file_name_in_another_encoding_leaves_signoff_toml_unchanged
+FAILED tests/test_review_0252.py::test_a_record_file_that_is_a_symlink_is_refused
+FAILED tests/test_review_0252.py::test_a_review_folder_that_is_a_symlink_is_refused
+FAILED tests/test_review_0252.py::test_a_record_file_that_git_ignores_is_not_read
+FAILED tests/test_review_0252.py::test_the_project_root_is_no_review_folder
+FAILED tests/test_review_0252.py::test_a_latin_1_commit_message_gives_valid_json
+FAILED tests/test_review_0252.py::test_a_users_blame_ignore_revs_file_that_doesnt_exist_changes_nothing
+FAILED tests/test_review_0252.py::test_grafts_are_ignored - AssertionError: a...
+FAILED tests/test_review_0252.py::test_output_that_cant_be_written_exits_2 - ...
+FAILED tests/test_review_0252.py::test_pr_body_with_a_template_that_isnt_utf_8_exits_2
+FAILED tests/test_review_0252.py::test_badge_commits_doesnt_count_what_lint_rejects
+FAILED tests/test_review_0252.py::test_self_check_wordings - AssertionError: ...
+FAILED tests/test_review_0252.py::test_model_boxes_count_after_the_last_generation_box
+FAILED tests/test_review_0252.py::test_a_key_line_below_a_box_isnt_part_of_it
+FAILED tests/test_review_0252.py::test_the_findings_value_is_normalised - Ass...
+FAILED tests/test_review_0252.py::test_correct_refuses_an_entry_lint_would_reject
+FAILED tests/test_review_0252.py::test_attest_refuses_a0 - assert (0 == 2)
+FAILED tests/test_review_0252.py::test_a_dangling_signoff_toml_is_a_configuration_error
+27 failed in 1.83s

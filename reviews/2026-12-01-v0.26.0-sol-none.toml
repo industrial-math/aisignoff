@@ -1,0 +1,184 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:
+# a later review goes into a new file.
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "CITATION.cff"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "docs/cache.md"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "docs/ci.md"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "docs/compatibility.md"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "docs/files.md"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "docs/levels.md"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "docs/signoff-toml.md"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/pre-commit-config.yaml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-assistant.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-badges.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-lint.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-pages.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-pr-diff.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-pr-files.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-release.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "examples/workflows/signoff-request.yml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "pyproject.toml"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "src/aisignoff/changes.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "src/aisignoff/diff.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "src/aisignoff/prbody.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "src/aisignoff/project.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "tests/test_aisignoff.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "tests/test_history.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "tests/test_history_edges.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "tests/test_review_0252.py"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "bafc755eca6b5d03442f8cb9b071e4e42153b66a"
+path = "uv.lock"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Sol (OpenAI), new session without the generating conversation, reviews/2026-12-01-v0.26.0-sol.md"]
+AI-Review-Findings = "none"

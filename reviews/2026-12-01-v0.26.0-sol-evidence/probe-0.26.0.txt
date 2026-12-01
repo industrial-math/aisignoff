@@ -1,0 +1,23 @@
+aisignoff 0.26.0
+R1 Later scoped critical after inline whole-file none (expect F3): G0 H1 A1 F0
+R2 G3 binary edited then renamed inside a G1 merge (expect G3): G1 H1 A0 F-
+R12 R100 binary rename onto a formerly used pathname (expect G1 both times): G1 H1 A0 F- -> G3 H1 A0 F-
+R3 Missing bot reviewer (expect G0, undeclared H, A0): {"AI-Generation": "undeclared", "AI-Review": "undeclared", "Findings": "F-", "Human-Review": "undeclared"}
+    G0 H1 A0 F- (the pull request was opened by the bot account example[bot], which can't take responsibility: add a line "Responsible person: @login" naming the human who does)
+R4 A2 names the writer and a provider with no model (expect lint 1): 0 (All files are declared. ✓)
+    G1 H1 A2 F0
+R13 Cursor (Claude Opus) vs Cursor (GPT Sol) (expect A2 F0 without an error): G1 H1 A2 F- (A2 is a review by a different model, but AI-Reviewed-by names only models that wrote it: a new session of a model that wrote it is A1)
+R5 Successive H then G correction (expect 0, 0 and G1): 0 (Corrected d2b6f17 (H1) in SIGNOFF.toml) 2 (aisignoff correct: the declaration of d2b6f17 with this correction would be invalid: Human-Review needs Reviewed-by (the responsible human))
+    G0 H1 A0 F-
+R5b G correction then A2 by that model (expect 0, 2): 0 (Corrected 0bae642 (G1) in SIGNOFF.toml) 0 (Corrected 0bae642 (A2) in SIGNOFF.toml)
+    G1 H1 A2 F- (A2 is a review by a different model, but AI-Reviewed-by names only models that wrote it: a new session of a model that wrote it is A1)
+R6 Correct a commit with legacy bytes in prose (expect 0): 3 (traceback; aisignoff correct: internal error in aisignoff 0.26.0, a bug: please report it with the traceback above at https://github.com/industrial-math/aisignoff/issues)
+R7 Attest writes an ignored destination (expect refusal or explicit warning): 0 (Attested the lines of 34cfe8b in all its files at A1 in reviews/local.toml)
+    G0 H1 A0 F-
+R14 Git-ignored dangling symlink in reviews (expect ignored): 2 (aisignoff report: reviews/local.toml is a symbolic link: a record file must be a file of its own, so that a change outside the review folder can't rewrite the review it records)
+R8 Tracked record in a subproject whose name starts with a space (expect F3): G0 H1 A0 F-
+R9 Shallow clone command status (changelog says all 2): lint=2, report=2, badge --out badge-files=2, badge --commits --out badge-commits=0, diff HEAD=2, gc --dry-run=2, guide --role review=0, correct HEAD -g G0=0
+R10 Failed stderr write on error path (expect 2): 120
+R11 HTML report with legacy filename (expect rendered report): 2 (aisignoff report: can't write report.html: the text isn't valid UTF-8 (the bytes b'\xff', from a command-line argument or a file name in another encoding))
+R15 Findings badge aimed at a FIFO with a reader: exit 0, FIFO remains=False, bytes read=0
+R16 Findings in the pull_request JSON object: 'minor'

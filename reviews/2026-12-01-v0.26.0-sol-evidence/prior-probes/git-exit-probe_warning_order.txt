@@ -1,0 +1,3 @@
+INFO  os.cpu_count() = 32
+PASS  all CPUs: 30 runs of lint, one output
+PASS  taskset -c 0 (one CPU): 30 runs of lint, one output

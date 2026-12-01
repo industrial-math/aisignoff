@@ -1,0 +1,35 @@
+PASS  step 0: cached run = uncached run
+PASS  step 1: cached run = uncached run
+PASS  step 2: cached run = uncached run
+PASS  step 3: cached run = uncached run
+PASS  step 4: cached run = uncached run
+PASS  step 5: cached run = uncached run
+PASS  step 6: cached run = uncached run
+PASS  step 7: cached run = uncached run
+PASS  step 8: cached run = uncached run
+PASS  step 9: cached run = uncached run
+PASS  step 10: cached run = uncached run
+PASS  step 11: cached run = uncached run
+PASS  step 12: cached run = uncached run
+PASS  step 13: cached run = uncached run
+PASS  step 14: cached run = uncached run
+PASS  step 15: cached run = uncached run
+PASS  step 16: cached run = uncached run
+PASS  step 17: cached run = uncached run
+PASS  step 18: cached run = uncached run
+PASS  step 19: cached run = uncached run
+PASS  step 20: cached run = uncached run
+PASS  step 21: cached run = uncached run
+PASS  step 22: cached run = uncached run
+PASS  step 23: cached run = uncached run
+PASS  step 24: cached run = uncached run
+INFO  cache files: ['blame-74de6332a2ab8664b9162e5fbb892b6d6700f4c8.json.gz', 'blame-9be306e9b10e6b8c464b0b298af74756d984d769.json.gz', 'blame-e6d809ba43752d88ddfedf39d95f3353515c9b9a.json.gz']
+PASS  damaged cache (truncated gzip): cached exit 0 
+PASS  damaged cache (not gzip): cached exit 0 
+PASS  damaged cache (gzip of invalid JSON): cached exit 0 
+PASS  damaged cache (JSON list instead of object): cached exit 0 
+PASS  damaged cache (right key and commit, other fields of wrong type): cached exit 0 
+PASS  damaged cache (rows pointing at indexes that don't exist): cached exit 0 
+PASS  damaged cache (cache file unreadable): cached exit 0 
+
+0 FAIL (seed 7)

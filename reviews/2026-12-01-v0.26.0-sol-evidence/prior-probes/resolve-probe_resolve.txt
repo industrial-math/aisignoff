@@ -1,0 +1,44 @@
+OK   basic owner per line: expected=['G0 H1 A0 F-', 'G2 H1 A1 F1', 'G0 H1 A0 F-'] observed=['G0 H1 A0 F-', 'G2 H1 A1 F1', 'G0 H1 A0 F-']
+OK   reindent, ignore-whitespace default: expected=['G0 H1 A0 F-', 'G0 H1 A0 F-'] observed=['G0 H1 A0 F-', 'G0 H1 A0 F-']
+OK   reindent, ignore-whitespace = false: expected=['G0 H1 A0 F-', 'G3 H1 A0 F-'] observed=['G0 H1 A0 F-', 'G3 H1 A0 F-']
+OK   ignore-revs gives reformatted lines back: expected=['G0 H1 A0 F-', 'G0 H1 A0 F-'] observed=['G0 H1 A0 F-', 'G0 H1 A0 F-']
+OK   merge: raise G3, can't lower, undeclared branch commit: expected=['G0 H1 A0 F-', 'G3 H1 A1 F1', 'G2 H1 A1 F1', 'G2 H1 A1 F1'] observed=['G0 H1 A0 F-', 'G3 H1 A1 F1', 'G2 H1 A1 F1', 'G2 H1 A1 F1']
+OK   [[commits]] lowers a branch commit's generation inside a merge: expected=['G3 H1 A1 F1', 'G0 H1 A1 F1'] observed=['G3 H1 A1 F1', 'G0 H1 A1 F1']
+OK   blob attestation covers the lines the content had: expected=['G0 H2 A0 F- [Jane Doe|]', 'G0 H1 A0 F- [Rev One|]', 'G0 H2 A0 F- [Jane Doe|]'] observed=['G0 H2 A0 F- [Jane Doe|]', 'G0 H1 A0 F- [Rev One|]', 'G0 H2 A0 F- [Jane Doe|]']
+OK   tie: attestation's names: expected=['G0 H2 A0 F- [Jane Doe|]'] observed=['G0 H2 A0 F- [Jane Doe|]']
+OK   TODO owner below attestation H1: expected=['G0 H1 A0 F- [Jane Doe|]'] observed=['G0 H1 A0 F- [Jane Doe|]']
+OK   partial declaration (no AI-Review) is an error: expected=['G0 H1 None F- ERR'] observed=['G0 H1 None F- ERR']
+OK   undeclared owner -> file level: expected=['G0 H0 A0 F-'] observed=['G0 H0 A0 F-']
+OK   undeclared = "error" -> error: expected=['None None None F- ERR'] observed=['None None None F- ERR']
+OK   require-trailers-since: commit itself accepted: expected=['G0 H0 A0 F-'] observed=['G0 H0 A0 F-']
+OK   require-trailers-since: later commit required: expected=['None None None F- ERR'] observed=['None None None F- ERR']
+OK   commit A1 minor -> F1: expected=['G2 H1 A1 F1', 'G2 H1 A1 F1'] observed=['G2 H1 A1 F1', 'G2 H1 A1 F1']
+OK   later commit attestation A2 none -> F0: expected=['G2 H1 A2 F0', 'G2 H1 A2 F0'] observed=['G2 H1 A2 F0', 'G2 H1 A2 F0']
+OK   newest review counts, not highest: expected=['G2 H1 A2 F2', 'G2 H1 A2 F2'] observed=['G2 H1 A2 F2', 'G2 H1 A2 F2']
+OK   changed line -> F-: expected=['G2 H1 A2 F2', 'G0 H1 A0 F-'] observed=['G2 H1 A2 F2', 'G0 H1 A0 F-']
+OK   review of newer content wins over later review of older content: expected=['G0 H1 A1 F1', 'G0 H1 A1 F1', 'G0 H1 A1 F1'] observed=['G0 H1 A1 F1', 'G0 H1 A1 F1', 'G0 H1 A1 F1']
+OK   NUL at byte 16383 -> 1 unit: expected=['G0 H1 A0 F-'] observed=['G0 H1 A0 F-']
+OK   NUL at byte 16384 -> 3 lines: expected=['G0 H1 A0 F-', 'G0 H1 A0 F-', 'G0 H1 A0 F-'] observed=['G0 H1 A0 F-', 'G0 H1 A0 F-', 'G0 H1 A0 F-']
+OK   empty -> 1 unit: expected=['G0 H1 A0 F-'] observed=['G0 H1 A0 F-']
+OK   symlink multiline target -> 1 unit: expected=['G0 H1 A0 F-'] observed=['G0 H1 A0 F-']
+OK   binary exact rename keeps owner: expected=['G0 H1 A0 F-'] observed=['G0 H1 A0 F-']
+OK   binary rename with edit -> new owner: expected=['G2 H1 A1 F1'] observed=['G2 H1 A1 F1']
+OK   D6: text after binary follows git blame: expected=['G3 H1 A0 F-', 'G0 H1 A0 F-', 'G0 H1 A0 F-'] observed=['G3 H1 A0 F-', 'G0 H1 A0 F-', 'G0 H1 A0 F-']
+OK   pending: G3 commit shows G3, reviews undeclared, advisory; uncommitted -> file level: expected=[((1, 1), False, 'G0', 'H1'), ((2, 2), True, 'G3', None), ((3, 3), False, 'G0', 'H0')] observed=[((1, 1), False, 'G0', 'H1'), ((2, 2), True, 'G3', None), ((3, 3), False, 'G0', 'H0')]
+OK   pending lines fail nothing (lint exit): expected=0 observed=0
+OK   deleted and re-added: owner is re-adding commit, same-blob attestation covers: expected=['G3 H1 A1 F0', 'G3 H1 A1 F0'] observed=['G3 H1 A1 F0', 'G3 H1 A1 F0']
+OK   rename with edit: lines follow, attestation follows rename: expected=['G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G3 H1 A0 F-', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0'] observed=['G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G3 H1 A0 F-', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0', 'G0 H1 A1 F0']
+OK   commit vs blob attestation after a later edit: expected=['G0 H1 A2 F1', 'G0 H1 A0 F-', 'G0 H1 A2 F1'] observed=['G0 H1 A2 F1', 'G0 H1 A0 F-', 'G0 H1 A2 F1']
+OK   attestation of a commit not on default branch: lint exit 1 with message: expected=(1, True) observed=(1, True)
+OK   ... and the line is unaffected: expected=['G0 H1 A0 F-'] observed=['G0 H1 A0 F-']
+OK   merge: expected=['G0 H1 A0 F-', 'G3 H1 A1 F1', 'G2 H1 A1 F1'] observed=['G0 H1 A0 F-', 'G3 H1 A1 F1', 'G2 H1 A1 F1']
+OK   squash: expected=['G0 H1 A0 F-', 'G2 H1 A1 F1', 'G2 H1 A1 F1'] observed=['G0 H1 A0 F-', 'G2 H1 A1 F1', 'G2 H1 A1 F1']
+OK   rebase: expected=['G0 H1 A0 F-', 'G3 H1 A0 F-', 'G0 H2 A0 F-'] observed=['G0 H1 A0 F-', 'G3 H1 A0 F-', 'G0 H2 A0 F-']
+OK   merge queue: GITHUB_REF makes lint check as --landed (exit codes plain/queue/--landed): expected=(0, 1, 1) observed=(0, 1, 1)
+OK   merge queue: report lines as landed: expected=['G0 H1 A0 F-', 'G0 H1 None F- ERR'] observed=['G0 H1 A0 F-', 'G0 H1 None F- ERR']
+DIFF shallow boundary lines: file level raised by attestation: expected=['G0 H2 A0 F-', 'G0 H2 A0 F-', 'G2 H1 A1 F1'] observed=aisignoff report: [history] is enabled, but this is a shallow clone (check out with fetch-depth: 0): the lines can't be worked out one by one without the whole history
+
+OK   shallow clone: lint fails (exit != 0): expected=True observed=True
+OK   unit raised by branch commit: before the merge: expected={'f.txt': 'G3 H1 A1 F1', 'fig.png': 'G3 H1 A1 F1', 'empty': 'G3 H1 A1 F1', 'link': 'G3 H1 A1 F1'} observed={'f.txt': 'G3 H1 A1 F1', 'fig.png': 'G3 H1 A1 F1', 'empty': 'G3 H1 A1 F1', 'link': 'G3 H1 A1 F1'}
+OK   unit raised by branch commit: after the merge (same content): expected={'f.txt': 'G3 H1 A1 F1', 'fig.png': 'G3 H1 A1 F1', 'empty': 'G3 H1 A1 F1', 'link': 'G3 H1 A1 F1'} observed={'f.txt': 'G3 H1 A1 F1', 'fig.png': 'G3 H1 A1 F1', 'empty': 'G3 H1 A1 F1', 'link': 'G3 H1 A1 F1'}
+OK   partial declaration completed by an attestation: expected=['G0 H1 A1 F0'] observed=['G0 H1 A1 F0']
