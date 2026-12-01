@@ -15,8 +15,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import HistoryError, _git, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
-from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes
+from .history import HistoryError, _git, combine, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
+from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes, validate
 
 FORMAT = "%H%x00%P%x00%s%x00%an <%ae>%x00%B%x00"
 UNKNOWN = "unknown"
@@ -42,6 +42,7 @@ class Changes:
     corrected: int = 0  # with a [[commits]] entry of SIGNOFF.toml
     lowered: int = 0  # an AI review of A1-A3 that names no reviewer: unknown
     conflicting: int = 0  # an axis with conflicting levels, counted as unknown
+    incomplete: int = 0  # an axis that breaks a hard rule (H1 without Reviewed-by, ...), counted as unknown
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -132,6 +133,16 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             out.conflicting += 1
             out.problems += sorted(conflicts)
             g, h, a = (UNKNOWN if key in bad else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
+        # the hard rules, as lint reads history: an axis whose names are missing or wrong is unknown (H3 without the
+        # responsible human, G2 without Assisted-by); a missing axis or a TODO is unknown already
+        # (commits of the policies before, "AI-Review: A-" and the V0-V3 trailers, are counted as they were meant)
+        legacy = ai is not None and str(ai.level).upper() == "A-"
+        hard = [] if legacy else [e for e in validate(combine([pieces.get(i) for i in range(3)]))
+                                  if not e.startswith("missing ") and "still TODO" not in e]
+        broken = {k for e in hard for k in error_axes(e)} - bad
+        if broken:
+            out.incomplete += 1
+            g, h, a = (UNKNOWN if key in broken else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
         if "pull request checkboxes" in pieces[0].source:
             out.boxes += 1
         elif human is None and ai is None and (v := _verification(body)):
@@ -158,6 +169,9 @@ def summary_markdown(changes: Changes) -> str:
         how.append(f"{changes.corrected} corrected by [[commits]] entries of SIGNOFF.toml.")
     if changes.lowered:
         how.append(f"{changes.lowered} with an AI review that names no reviewer, counted as unknown.")
+    if changes.incomplete:
+        how.append(f"{changes.incomplete} with a level whose names are missing or wrong (as lint reads them), counted "
+                   "as unknown on that axis.")
     if changes.conflicting:
         how.append(f"{changes.conflicting} with conflicting levels, counted as unknown on that axis.")
     if how:

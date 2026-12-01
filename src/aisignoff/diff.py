@@ -207,7 +207,7 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
     if suppressed:
         # text files whose patch git left out ('-diff' or a 'binary' diff driver in .gitattributes): their
         # lines, from a text diff of those files alone
-        paths = sorted({f":(literal){p}" for pair in suppressed for p in pair})
+        paths = sorted({p for pair in suppressed for p in pair})  # literal: git_env sets GIT_LITERAL_PATHSPECS
         forced = _parse_diff(root, _git(root, *args, "--text", base, "--", *paths), [], binary_old)
         for key in suppressed:
             if key in forced:
@@ -451,8 +451,12 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
         name = new or old
         row = rows.setdefault(name if by_file else _bucket(name, depth), _empty_row(name if by_file else _bucket(name, depth)))
         if r_new is not None:
+            annotation = project.config.match(new)
+            override = annotation is not None and annotation.precedence == "override"
             for d, errors, kinds in _line_declarations(r_new, added):
-                replaced = _with_declared(d, kinds, declared, project.config.policy, project.history_used)
+                # a file under precedence = "override" keeps its annotation's levels, whatever the change declares
+                replaced = None if override else _with_declared(d, kinds, declared, project.config.policy,
+                                                                 project.history_used)
                 if replaced:
                     d, errors = replaced
                 for target in (row, total):

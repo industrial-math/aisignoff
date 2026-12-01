@@ -174,7 +174,7 @@ def test_without_signoff_toml_only_the_description_is_checked(tmp_path, capsys):
     write(root, "Pkg.jl", "module Pkg\nend\n")
     commit(root, "change")
     code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
-    assert code == 0 and "files aren't checked" in out
+    assert code == 0 and "files are checked by the gate's rules only" in out  # 0.28.3
     code, out = lint(root, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
     assert code == 1 and "Human-Review is still TODO" in out
     assert main(["--root", str(root), "lint"]) == 1   # without --declare-from, files still need declarations

@@ -2,6 +2,24 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.3
+
+The fixes of the independent review of the whole codebase at 0.28.2 ([reviews/2026-12-01-v0.28.2-astra.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.28.2-astra.md)).
+
+- Fixed: `guide --agents-md` and `init` still took a begin marker shown in a fenced code example of `AGENTS.md` for the section's, and deleted the project's text up to the real end marker. Markers count outside fenced code blocks only, and the begin marker closest before the end marker counts.
+- **Levels:** a binary or empty file or a symlink whose name looks like a pattern (`sample[1]`) took the owner of another file it matched (`sample1`): git reads every file name as a name now, never as a pattern.
+- Fixed: the gate checked an annotation that a pull request adds by the spelling of its pattern, so `docs/**` passed a rule for `docs/a` that `docs/a` failed. It checks the files the annotation covers.
+- Fixed: a rule for the files of the root (`path = "*"`) applied to the pull request's description as a whole; only the rules for `**` do.
+- Fixed: a network error of `gh` whose text contained "404" (a host name) was taken for a missing organisation default, so the gate went on without it. Only GitHub's own "Not Found" answer is a missing file.
+- Fixed: without `SIGNOFF.toml`, `lint --declare-from --base` accepted a base that isn't a commit and didn't apply the gate's path rules to the files of the change.
+- Fixed: `pr-body --model` ticked the first matching box, not the most specific one (`Writer 6` for `Writer 6.2.1` where the template has `Writer 6.2`).
+- Fixed: `diff --declare-from` without `[history]` gave the description's levels to the added lines of a file under `precedence = "override"`, which keeps its annotation's.
+- Fixed: `badge --commits` counted a level whose names the hard rules need but the commit doesn't give (H3 without `Reviewed-by`) as declared; it counts as unknown, as `lint` reads it. The commits of the policies before (`AI-Review: A-`, V0–V3) are counted as before.
+- Fixed: a review that a pull request adds was checked by the gate only when it gave the line's highest AI level, so a weaker new review next to a stronger old one passed and still set the findings. Every new review of a line is checked on its own.
+- Security: `pr-body` showed a remote URL in a message with its user and password or token; it leaves them out.
+- Fixed: a level of a gate rule that isn't a string (`min-human = ["H1"]`) ended with an internal error; it is a configuration error. In the HTML report, a file named `constructor` (or another property of JavaScript's objects) lost its source view.
+- Docs: the reviewer's guide takes "capable" from the gate's ranking instead of a fixed table. Pages that still said `lint --strict` fails on reverts and similar notes, that `lint` applies the policy, or that version 3 is read, say what the code does. The signoff request form offers only A0 for the AI review, as its workflow accepts.
+
 ## 0.28.2
 
 The effort, without editing a template by hand.

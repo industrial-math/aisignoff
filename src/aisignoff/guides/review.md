@@ -26,9 +26,10 @@ find problems and report them, never to fix them.
 | **A2** Check by a different model | A1, by a capable model not named in `Assisted-by` (another version of the same model doesn't count) | findings line and one committed report |
 | **A3** Validated by a different model | A2, and you produced new evidence: new tests, benchmarks, a reference implementation, a second derivation | findings line, report and the evidence, committed |
 
-Capable means the same tier as the model that wrote the change, or above: tier 1 Fable, Mythos,
-Astra; tier 2 Opus, Sol; tier 3 Sonnet, Terra; tier 4 Haiku, Luna. For human-written (G0)
-content, tiers 1 and 2. A weaker model's check is A1.
+Capable is what the repository's gate requires of the reviewer: the tiers of its ranking and its
+review rules, listed in the section "The gate" below (the rules `aisignoff init` writes: tier 2 for
+A2 and A3, and at least the tier of the model that wrote the change). Without a gate, use the
+guideline on the levels page, and the person decides. A weaker model's check is A1.
 
 ## What to check
 

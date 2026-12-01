@@ -72,28 +72,9 @@ body:
     id: ai-review
     attributes:
       label: Did an AI review it?
+      description: An independent AI review (A1-A3) is recorded by its reviewer in the review folder, in a pull request of its own, not with this form (aisignoff >= 0.27).
       options:
         - "A0: no independent AI review (the checks of the session that wrote it don't count)"
-        - "A1: a new AI session, without the original conversation, checked it"
-        - "A2: a different, capable model did that check and committed a review report"
-        - "A3: a different, capable model validated it with new evidence, committed with the report"
-  - type: textarea
-    id: ai-reviewer
-    attributes:
-      label: Which model reviewed it, and how?
-      description: A1 to A3 only. One per line.
-      placeholder: "GPT Sol (OpenAI), benchmark against reference solutions"
-  - type: dropdown
-    id: ai-findings
-    attributes:
-      label: What did the AI review find?
-      description: A1 to A3 only. The most severe finding of the review; findings block nothing, reports show them.
-      options:
-        - "none: nothing found"
-        - "trivial: no effect on results or behaviour"
-        - "minor: a small effect, with a workaround"
-        - "major: wrong results or behaviour in some cases"
-        - "critical: wrong results or behaviour in normal use"
   - type: textarea
     id: notes
     attributes:

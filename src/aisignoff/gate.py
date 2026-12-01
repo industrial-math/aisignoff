@@ -105,10 +105,12 @@ class Gate:
     review: list[Rule] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
 
-    def rule(self, kind: str, path: str) -> "Rule":
+    def rule(self, kind: str, path: str | None) -> "Rule":
+        """The last rule of KIND that matches PATH; for None (a pull request's description as a whole), the last
+        rule for "**" itself, since a rule for some files (even "*", the files of the root) isn't the change's."""
         found = None
         for r in (self.develop if kind == "develop" else self.review):
-            if any(matches(p, path) for p in r.paths):
+            if (path is None and "**" in r.paths) or (path is not None and any(matches(p, path) for p in r.paths)):
                 found = r
         return found  # there is always one: a rule for "**" is required
 
@@ -200,7 +202,6 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all") -> l
     rules for "**"). scope "review": only its AI review is new (a review pull request's record of landed lines):
     the writers and the human review are history, which the gate doesn't judge; the writers only set the tier
     the reviewer needs, where the ranking knows them."""
-    path = path if path is not None else ""
     out: list[str] = []
     develop, review = gate.rule("develop", path), gate.rule("review", path)
     whole = scope == "all"
@@ -328,7 +329,7 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
                 setattr(rule, attr, value)
             for key, attr, levels in (("min-human", "min_human", HUMAN), ("min-ai", "min_ai", AI)):
                 if key in r:
-                    if r[key] not in levels:
+                    if not isinstance(r[key], str) or r[key] not in levels:
                         raise GateError(f"{where}: '{key}' must be one of {', '.join(levels)}")
                     setattr(rule, attr, r[key])
             getattr(gate, kind).append(rule)

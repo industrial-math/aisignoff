@@ -593,9 +593,11 @@ function shebangLanguage(first) {
 }
 function languageOf(path, first) {
   const name = path.split("/").pop().toLowerCase(), dot = name.lastIndexOf(".");
-  const lang = LANGUAGE_BY_NAME[name] || (dot > 0 ? LANGUAGE_BY_EXT[name.slice(dot + 1)] : null)
+  // own keys only: a file named "constructor" or "toString" isn't a language of the tables' prototype
+  const own = (table, key) => Object.prototype.hasOwnProperty.call(table, key) ? table[key] : null;
+  const lang = own(LANGUAGE_BY_NAME, name) || (dot > 0 ? own(LANGUAGE_BY_EXT, name.slice(dot + 1)) : null)
     || shebangLanguage(first);
-  return lang && window.hljs && hljs.getLanguage(lang) ? lang : null;
+  return typeof lang === "string" && window.hljs && hljs.getLanguage(lang) ? lang : null;
 }
 const highlighted = new Map();  // path -> HTML of each line, or null
 function highlightLines(n, src) {
