@@ -1,0 +1,58 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:
+# a later review goes into a new file.
+
+[[attestations]]
+path = "docs/ci.md"
+blob = "ddef97239094e4c40dcd3ca8deb6950225cbec63"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "docs/commands.md"
+blob = "0d54ed33f2325a1f725d5f1cea6a27f17cfa6ca5"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "docs/levels.md"
+blob = "ca89692e4b98d75a0adf01278527d7df1e8d62b8"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "docs/migrating.md"
+blob = "264730d8a72cd0ef9699fc569b149e0e2377938f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "docs/signoff-toml.md"
+blob = "2062343e9b5e92a016acbd803729cd81be3d3e83"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "examples/ISSUE_TEMPLATE/signoff-request.yml"
+blob = "d768bedb8ca286c47459079b28f4139c2cebcc0f"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "src/aisignoff/report.html"
+blob = "d49d4f4624039f80faf48a22b3d5bc1eca8cecaf"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+path = "tests/test_signoff_assistant.py"
+blob = "71c107bde10fc9a15a293f89d19744e0de490c6d"
+AI-Review = "A3"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-01-v0.28.2-astra.md"]
+AI-Review-Findings = "minor"
