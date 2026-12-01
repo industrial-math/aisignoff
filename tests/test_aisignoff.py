@@ -98,18 +98,19 @@ def test_policy_enforced():
     ok = d(g="G3", h="H2", a="A3", rev="J", assisted="X", airev="Y")
     low_h = d(g="G0", h="H0", a="A0", rev="J")
     low_a = d(g="G3", h="H2", a="A2", rev="J", assisted="X", airev="Y")
-    assert validate(ok, p) == []
-    assert validate(low_h, p) == ["G0 requires at least H1 by policy (declared H0)"]
-    assert "G3 requires at least A3" in validate(low_a, p)[0]
+    assert validate(ok, p, gate=True) == []
+    assert validate(low_h, p, gate=True) == ["G0 requires at least H1 by policy (declared H0)"]
+    assert "G3 requires at least A3" in validate(low_a, p, gate=True)[0]
+    assert validate(low_h, p) == []  # 0.28.0: a policy is checked at the gate only, never in history
 
 
 def test_a_policy_minimum_means_the_same_for_every_generation():
     p = parse_policy({"*": {"ai": "A1"}})
     assert p.minimum("G0") == p.minimum("G3") == (None, "A1")
-    assert validate(d(g="G0", h="H1", a="A0", rev="J"), p) == ["G0 requires at least A1 by policy (declared A0)"]
-    assert validate(d(g="G0", h="H1", a="A1", rev="J", airev="M"), p) == []
+    assert validate(d(g="G0", h="H1", a="A0", rev="J"), p, gate=True) == ["G0 requires at least A1 by policy (declared A0)"]
+    assert validate(d(g="G0", h="H1", a="A1", rev="J", airev="M"), p, gate=True) == []
     # the minimum for every generation level is also checked while the generation is missing or TODO
-    assert validate(d(g="TODO", h="H1", a="A0", rev="J"), p, allow_todo=True) == [
+    assert validate(d(g="TODO", h="H1", a="A0", rev="J"), p, allow_todo=True, gate=True) == [
         "every generation level requires at least A1 by policy (declared A0)"]
 
 
@@ -157,7 +158,7 @@ def test_policy_in_config(tmp_path):
           f'[[annotations]]\npath = "**"\n{TOML_G0}')
     write(tmp_path, "a.jl")
     (r,) = Project(tmp_path).results()
-    assert r.errors == ["G0 requires at least H3 by policy (declared H2)"]
+    assert r.errors == []  # 0.28.0: a policy (deprecated) is checked at the gate only, never in what has landed
 
 
 # ------------------------------------------------------------------ config
@@ -345,9 +346,10 @@ def test_cli_workflow(tmp_path, capsys):
 
     out = tmp_path / "badges"
     assert main(["--root", root, "badge", "--out", str(out)]) == 0
-    assert json.loads((out / "aisignoff-generation.json").read_text())["message"] == "G0 67% · G2 33%"
-    assert json.loads((out / "aisignoff-human-review.json").read_text())["message"] == "H1 33% · H2 67%"
-    assert json.loads((out / "aisignoff-ai-review.json").read_text())["message"] == "A0 67% · A2 33%"
+    # four files: init also wrote .github/aisignoff-gate.toml (0.28.0)
+    assert json.loads((out / "aisignoff-generation.json").read_text())["message"] == "G0 75% · G2 25%"
+    assert json.loads((out / "aisignoff-human-review.json").read_text())["message"] == "H1 25% · H2 75%"
+    assert json.loads((out / "aisignoff-ai-review.json").read_text())["message"] == "A0 75% · A2 25%"
 
 
 def test_annotate_respects_policy(tmp_path):

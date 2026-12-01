@@ -85,6 +85,8 @@ What a complete declaration needs is on [Levels and rules](levels.md#what-a-vali
 
 ## `[policy]`
 
+*Deprecated (0.28.0):* minimum levels belong to the [gate](gate.md), as `[[review]]` rules by path with `min-human` and `min-ai`. A `[policy]` is still read, and checked before the merge only: it no longer fails `lint` of what has landed.
+
 Minimum levels, keyed by `"*"` (every generation level) or `G0`–`G3` (overriding `"*"` key by key). Each value is a table with `human` (H0–H3) and/or `ai` (A0–A3). See [Minimum levels](levels.md#minimum-levels).
 
 ## `[review]`
@@ -130,7 +132,7 @@ Declares or corrects the declaration of one commit, axis by axis. See [Correctin
 
 [`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.
 
-`lint` checks each entry of `SIGNOFF.toml` as the declaration of its commit (the commit's message, corrected by the entry) against the built-in rules and the `[policy]`, also when the commit owns no line that is checked, such as one that changed only `SIGNOFF.toml`. An axis that neither declares is left out of the check. (`[[attestations]]` only raise reviews, so they can't bring a line below the policy.)
+`lint` checks each entry of `SIGNOFF.toml` as the declaration of its commit (the commit's message, corrected by the entry) against the built-in rules (and an entry that a change adds, against the gate and a deprecated `[policy]`), also when the commit owns no line that is checked, such as one that changed only `SIGNOFF.toml`. An axis that neither declares is left out of the check. (`[[attestations]]` only raise reviews, so they can't bring a line below the policy.)
 
 ## `[[attestations]]`
 

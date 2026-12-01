@@ -73,9 +73,8 @@ def repository_notes(root: Path) -> list[str]:
             if req:
                 parts = ", ".join(req[k] for k in ("human", "ai") if k in req)
                 rules.append(f"{'every level' if gen == '*' else gen}: at least {parts}")
-        out.append(f"- Minimum review levels (`[policy]`): {'; '.join(rules)}. `lint` fails below them.")
-    else:
-        out.append("- No minimum review levels (`[policy]`).")
+        out.append(f"- Minimum review levels (`[policy]`, deprecated): {'; '.join(rules)}. The check before the "
+                   "merge fails below them.")
     if config.review_dir:
         out.append(f"- The review folder is `{config.review_dir}/`: it holds the AI reviews, needs no declaration, and "
                    f"a change may only add files to it. `{FILENAME}` is the file a person signs off.")
@@ -83,7 +82,27 @@ def repository_notes(root: Path) -> list[str]:
         out.append("- No review folder (`[review] dir = \"\"`).")
     if config.exclude:
         out.append(f"- Need no declaration (`exclude`): {', '.join(f'`{p}`' for p in config.exclude)}.")
+    out += gate_notes(root)
     return out
+
+
+def gate_notes(root: Path) -> list[str]:
+    """The gate's rules (gate.py), for the agent that writes or reviews: which models it may name, and how."""
+    from .gate import GateError, load, summary
+    try:
+        rules = load(root, None)
+    except (GateError, OSError) as e:
+        return ["", "## The gate", "", f"The gate's rules can't be read here ({e}). Ask the person what to declare."]
+    if rules is None:
+        return ["", "## The gate", "", "No gate rules (`.github/aisignoff-gate.toml`, or the organisation's default): "
+                "name models as precisely as you can, with their version and vendor."]
+    return ["", "## The gate", "",
+            "The check before the merge reads these rules. Name every model in `Assisted-by` and `AI-Reviewed-by` "
+            "as the ranking does, with its version, the vendor in brackets and your effort in square brackets, "
+            "for example `Claude Opus 6 (Anthropic) [effort=high]`. Without an effort, the model's smallest tier "
+            "counts. A model or effort the ranking doesn't have fails the check, and so does one below a path's "
+            "tier. If you can't meet a rule, tell the person instead of declaring something else.", "",
+            summary(rules).rstrip("\n")]
 
 
 def full(role: str, root: Path) -> str:

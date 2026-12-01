@@ -30,6 +30,7 @@ import json
 import os
 import re
 import subprocess
+import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -341,7 +342,8 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
 
 _BOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*)$")
 _BOX_LEVEL = re.compile(r"^\*\*([GHA][0-3])\*\*")
-_BOX_MODEL = re.compile(r"^\*\*([^*:]+)\*\*\s*(\([^()]*\))?$")
+# a model box: **Name** (Vendor), and the tuning of the gate's ranking after it: [effort=high] (0.28.0)
+_BOX_MODEL = re.compile(r"^\*\*([^*:]+)\*\*\s*(\([^()]*\))?\s*(\[[^\[\]]*\])?$")
 _BOX_OTHER = re.compile(r"^\*\*Other:\*\*\s*(.*)$")
 
 
@@ -454,7 +456,7 @@ def parse_checkboxes(text: str, author: str, source: str, version_3: bool = Fals
             continue
         model = _BOX_MODEL.match(item) or _BOX_MODEL.match(own)  # a wrapped line below doesn't change the model
         if model:
-            models.append(model.group(1).strip() + (f" {model.group(2)}" if model.group(2) else ""))
+            models.append(" ".join(x for x in (model.group(1).strip(), model.group(2), model.group(3)) if x))
     if not seen:
         return {}
     problems = []
@@ -552,6 +554,11 @@ def _records(out: str) -> list[tuple[str, str, str, str, str]]:
             raise HistoryError(f"unexpected git log output near {sha[:20]!r}")
         records.append((sha, fields[i + 1], fields[i + 2], fields[i + 3].strip(), fields[i + 4]))
     return records
+
+
+def gate_check(rules, path, d):
+    from .gate import check
+    return check(rules, path, d)
 
 
 def combine(pieces) -> Declaration:
@@ -663,6 +670,8 @@ class History:
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
         self._ages: dict[tuple, float] = {}  # see _scoped_age
         self._by_ordinal: dict[int, str] | None = None  # see _owner_review_age
+        self._gate = False  # see gate_rules: not read yet
+        self._gate_lock = threading.Lock()
         self._blob_logs: dict[str, str] = {}  # see _blob_until
         self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
         self.attestations = self._load_attestations()
@@ -875,12 +884,15 @@ class History:
         commit's message, corrected by the entry), under the built-in rules and the policy, also when
         the commit owns no line that is checked: a correction that breaks the rules isn't recorded
         quietly. An entry that leaves an axis undeclared is checked on the axes it has."""
-        for entry in self.config.commits:
+        late = len(self.order) + 1
+        landed = self._landed_entries("commits", late) if self.config.commits else []
+        for entry, at in zip(self.config.commits, landed):
             sha = self._resolve(entry.commit)
             if sha is None or sha not in self.corrections:
                 continue  # reported by _load_corrections
             d = combine([self.commit_pieces(sha).get(i) for i in range(3)])
-            errors = [e for e in validate(d, self.policy) if not e.startswith("missing ")]
+            # an entry that the change under check adds is a new declaration: checked as at the gate
+            errors = [e for e in validate(d, self.policy, gate=at >= late) if not e.startswith("missing ")]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
 
@@ -1313,6 +1325,17 @@ class History:
         content then count in the order they were recorded, and a whole-file review of newer content
         counts after the review of the commit."""
         return self._age_at(attestation[7] if len(attestation) > 7 else None, path)
+
+    def gate_rules(self):
+        """The gate's rules for the change under check (gate.load), read once, when a line needs them."""
+        with self._gate_lock:
+            if self._gate is False:
+                from .gate import GateError, load
+                try:
+                    self._gate = load(self.root, self.base)
+                except GateError as e:
+                    raise HistoryError(str(e)) from e
+            return self._gate
 
     def _owner_review_age(self, sha: str, path: str) -> tuple[float, int]:
         """When the review that the owner SHA declares was recorded, as the attestations are ordered
@@ -1776,7 +1799,10 @@ class History:
             if key is None:
                 pieces, advisory, gate = origin_key
                 d = combine(pieces)
-                errors = validate(d, self.policy, gate=gate)
+                rules = self.gate_rules() if gate and not advisory else None
+                errors = validate(d, self.policy, gate=gate, words=rules is None or not rules.models)
+                if rules is not None:
+                    errors += gate_check(rules, path, d)
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not

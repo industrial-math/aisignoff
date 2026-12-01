@@ -1,0 +1,106 @@
+# The gate
+
+aisignoff has two layers, and keeping them apart is what keeps it stable:
+
+- **The record**, `aisignoff lint` of the default branch. It trusts what has landed, and checks only the hard rules: valid levels, and the names each level needs. Its keys and rules are fixed, and the [1.0 contract](contract.md) freezes them. Nothing a repository configures can make it fail on history it accepted.
+- **The gate**, the check before the merge: `lint --declare-from` on a pull request, and the lines and record files a change adds. It decides what may land: which models may write a path, which reviews a path needs, at which levels. Its rules are a repository's and an organisation's to change at any time, and they change nothing that has landed.
+
+So a stricter or looser rule, a new model or a model that slips a tier applies to the next pull request, never to history. A line keeps the levels it was accepted with.
+
+## The rules file
+
+The gate reads two files:
+
+- **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's signed in) when the gate has something to judge. A change there applies to every repository at its next pull request.
+- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it: a pull request is checked against the rules it goes into, not the ones it brings. `aisignoff init` writes one. Its models replace the organisation's of the same name and version, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read.
+
+Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"`, so that every file has a rule. Without any `[[model]]` (a repository whose organisation has no default yet), the gate checks only the minimum levels of its rules, and compares model names by their words. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
+
+```toml
+version = 1
+inherit = true
+
+# The ranking: the model environments that may be used, and their tier
+[[model]]
+name = "Claude Opus"
+vendor = "Anthropic"
+version = "6"                              # 6, 6.1, 6.2.3, ...
+tier = { medium = 2, high = 3, max = 3 }   # by effort; efforts not listed may not be used
+
+[[model]]
+name = "Claude Opus"
+vendor = "Anthropic"
+version = "5"                              # degraded when 6 came out
+tier = { high = 1, max = 2 }
+
+[[model]]
+name = "GPT Sol"
+vendor = "OpenAI"
+version = "6.2"                            # 6.2 and 6.2.x only, not 6.1 or 6.3
+tier = { medium = 2, high = 2, xhigh = 3 }
+
+# Who may write a path: every model of Assisted-by needs the tier
+[[develop]]
+path = "**"
+min-tier = 0
+
+[[develop]]
+path = "src/**"
+min-tier = 2
+
+# What a review of a path needs
+[[review]]
+path = "**"
+min-tier = 0
+tier-diff = 0
+
+[[review]]
+path = "src/**"
+min-tier = 2       # the reviewer's tier at least
+tier-diff = 0      # and at least the writer's highest tier + tier-diff (1: one higher, -1: one lower)
+min-human = "H1"   # minimum levels (the former [policy] of SIGNOFF.toml)
+min-ai = "A1"
+```
+
+## The ranking
+
+One tier number describes a **model environment**: a model, its version and its tuning. Policies only compare tiers, so they don't need to know vendors' effort scales, which differ and aren't comparable.
+
+- **`name`, `vendor`**: as the model is named in `Assisted-by` and `AI-Reviewed-by`.
+- **`version`**: the digits given are fixed, the ones left out are open. `"6"` is every 6.x, `"6.2"` is 6.2 and 6.2.x only. The most specific entry that matches counts, and each version has one entry, so a newer model can push an older one down a tier: `Claude Opus` `"6"` at tier 2 and `"5"` at tier 1. An entry without `version` matches any version.
+- **`tier`**: a number for every effort, or a table by effort in the vendor's words. An effort that isn't listed may not be used at all.
+
+The tiers are the organisation's to define: three, four or five levels, whatever separates the models it uses.
+
+## Naming a model
+
+`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed, and a report, come after a comma:
+
+```
+Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
+AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation, reviews/pull12.md
+```
+
+In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's smallest tier counts. A model the ranking doesn't have, or an effort it doesn't allow, fails the gate.
+
+`aisignoff template` writes aisignoff's pull request template with one box per model of the ranking, for the organisation's `.github` repository: `aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md`.
+
+## The rules
+
+Rules have a `path`, a glob or a list of globs as in `SIGNOFF.toml`'s annotations, and the last rule that matches a file counts.
+
+- **`[[develop]]`**: every model of `Assisted-by` of the lines of the path (G1–G3) must reach `min-tier`.
+- **`[[review]]`**: an AI review of A1–A3 needs a reviewer of at least `min-tier`, and of at least the highest tier among the models that wrote the content plus `tier-diff`. An A2 or A3 also needs a reviewer that is another model of the ranking than the writers (another version of the same model doesn't count). `min-human` and `min-ai` are the minimum levels of the path.
+- **The pull request's description** as a whole is checked with the rules for `**`, and each line with the rule of its file.
+
+## What the gate checks, and when
+
+The gate judges declarations that are about to land:
+
+- a pull request's description (`lint --declare-from`), and the lines it adds;
+- the record files a review pull request adds;
+- what `annotate`, `attest` and `correct` are about to write.
+
+It also applies the checks that judge words: a self-check is no AI review, and without a ranking, model names are compared by their words. Everything else is the record's: once a change has landed, `lint` checks it by the hard rules only, and never with the gate's rules.
+
+The agents' guides (`aisignoff guide --role dev` and `--role review`) list the gate's models, tiers and rules, so that an agent names itself as the gate expects.

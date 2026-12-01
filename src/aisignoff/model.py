@@ -251,7 +251,8 @@ class Declaration:
         return " ".join(v or "--" for v in (self.generation, self.human, self.ai))
 
 
-def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = False, gate: bool = False) -> list[str]:
+def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = False, gate: bool = False,
+             words: bool = True) -> list[str]:
     """Return the rule violations of a declaration (empty list = valid).
 
     With allow_todo, TODO placeholders are not reported themselves (used by 'annotate', so an
@@ -263,7 +264,9 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
     that judge words applied: that a self-check isn't an AI review, and that A2 and A3 name a model that
     didn't write the content. They recognise common ways of naming models and sessions, not all of them,
     so a declaration that has landed is never judged by them again: a release that recognises more never
-    makes lint fail on history it accepted.
+    makes lint fail on history it accepted. words=False leaves out the comparison of model names by their
+    words, where the gate's ranking names the models (gate.check). The minimums of a [policy] (deprecated)
+    are checked at the gate only too.
     """
     if d.source == "none":
         return ["no declaration (not matched by SIGNOFF.toml)"]
@@ -298,18 +301,18 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
     if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         errors.append(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
                       "is no AI review (A0, the scale before version 4 called it A1)")
-    elif a in ("A2", "A3") and reviewers and not any(_model_words(n) for n in reviewers):
+    elif a in ("A2", "A3") and reviewers and words and not any(_model_words(n) for n in reviewers):
         errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
                       "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"")
-    elif a in ("A2", "A3") and reviewers and all(not _model_words(n) or _same_model(n, d.assisted_by)
-                                                 for n in reviewers):
+    elif a in ("A2", "A3") and reviewers and words and all(not _model_words(n) or _same_model(n, d.assisted_by)
+                                                           for n in reviewers):
         errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
                       "a new session of a model that wrote it is A1")
 
     # The minimum for every generation level ("*") doesn't depend on the generation: it is also
     # checked when that is missing or still TODO.
     known = g in GENERATION
-    if (known or g is None or g == TODO) and (h is None or h in HUMAN or h == TODO) and (a is None or a in AI or a == TODO):
+    if gate and (known or g is None or g == TODO) and (h is None or h in HUMAN or h == TODO) and (a is None or a in AI or a == TODO):
         min_h, min_a = (policy or Policy()).minimum(g if known else None)
         what = g if known else "every generation level"
         if min_h and h in HUMAN and not at_least(h, min_h):

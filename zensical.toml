@@ -26,6 +26,7 @@ nav = [
   ] },
   { "CI and workflows" = "ci.md" },
   { "Reports" = "report.md" },
+  { "The gate" = "gate.md" },
   { "Known limitations" = "limitations.md" },
   { "Reference" = [
     { "Commands" = "commands.md" },

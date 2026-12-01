@@ -49,7 +49,7 @@ The terms:
 
 - **Context-free:** the reviewer gets the content and the task, not the generating conversation and not the author's conclusions. A subagent with a fresh context counts. A second model that reviews inside the generating conversation, with its context, doesn't: that is A0.
 - **Different model:** a model that is not named in `Assisted-by`. Another model of the same vendor counts (Fable reviewing Opus); another version of the same model doesn't. For G0 content, every model is a different one.
-- **Capable:** in the same tier as the model that wrote the content, or above; for G0 content, in the two top tiers ([Model tiers](#model-tiers)). A check by a weaker model counts as A1.
+- **Capable:** in the same tier as the model that wrote the content, or above; for G0 content, in the two top tiers ([Model tiers](#model-tiers)). A check by a weaker model counts as A1. Where a repository has a [gate](gate.md), its ranking defines the tiers and its `[[review]]` rules what is capable for each path, and the check before the merge enforces them.
 
 ### The record of a review
 
@@ -124,7 +124,7 @@ F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attent
 
 ### Model tiers
 
-A guideline as of November 2026, with names only: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
+A guideline as of November 2026, with names only; a repository's [gate](gate.md) replaces it with its own ranking, by version and effort: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
 
 | Tier | Claude (Anthropic) | ChatGPT (OpenAI) | Capable reviewer for |
 |---|---|---|---|
@@ -155,7 +155,7 @@ No level of generation requires an AI review by itself. A repository that wants 
 
 ## Minimum levels
 
-A repository can require more with a `[policy]` table in `SIGNOFF.toml`:
+A repository requires more with the `[[review]]` rules of its [gate](gate.md), by path: `min-human` and `min-ai`, checked before the merge. The `[policy]` table in `SIGNOFF.toml` below is deprecated (0.28.0): it is still read, and checked before the merge only.
 
 ```toml
 [policy]
@@ -167,7 +167,7 @@ G3  = { human = "H2", ai = "A1" }    # AI-autonomous content needs more
 - `human` takes H0–H3, `ai` takes A0–A3, and both mean the same for every generation level.
 - The `"*"` minimum also applies to a declaration whose generation is missing or `TODO`.
 
-`lint` fails on any file or line below the policy.
+The check before the merge fails a change below the policy; `lint` of what has landed doesn't (0.28.0).
 
 ## TODO: left for a person
 

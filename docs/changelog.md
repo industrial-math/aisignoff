@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.0
+
+The gate: the check before the merge gets rules of its own, which a repository and its organisation can change at any time without touching the check of history. See [The gate](gate.md) and [Upgrading](migrating.md#to-028-the-gate).
+
+- Added: the gate's rules, in `.github/aisignoff-gate.toml` (the default branch's) on top of the organisation's default `aisignoff/gate.toml` in its `.github` repository. A **ranking** gives each model environment (name, vendor, version, effort) one tier: the digits of a version that are given are fixed, the others open, and the most specific entry counts; efforts not listed may not be used. **Rules by path**, the last match counting: `[[develop]]` sets the tier the models of `Assisted-by` need, `[[review]]` the tier a reviewer needs (`min-tier`, and `tier-diff` over the writer's highest tier) and minimum levels (`min-human`, `min-ai`). Both files together need a rule for `**` of each kind; without any `[[model]]`, only the minimum levels are checked. Checked before the merge only: the description, the lines a change adds, the record files a review adds.
+- Added: models are named with their tuning in square brackets, `Claude Opus 6 (Anthropic) [effort=high]`, also in a template's model boxes. Without an effort, the model's smallest tier counts. With a ranking, A2 and A3 compare models by the ranking instead of by the words of their names.
+- Added: `aisignoff template` writes the pull request template with one model box per model of the ranking. `init` writes `.github/aisignoff-gate.toml` with the rules for `**`. The agents' guides list the gate's models, tiers and rules.
+- **Deprecated:** `[policy]` in `SIGNOFF.toml`: minimum levels belong to the gate's `[[review]]` rules. A `[policy]` is still read, and checked before the merge only.
+- **Changed:** `lint` of what has landed no longer applies minimum levels (a `[policy]`): only the gate does, so tightening them can't break the check of history. A `[[commits]]` entry that a change adds is checked against them before the merge.
+- Docs: the record and the gate are the two layers of aisignoff ([The gate](gate.md)); the contract freezes the record, and covers the gate only as far as its commands and file format go.
+
 ## 0.27.0
 
 Restrictions before 1.0, from the design review of 0.26.1 ([reports/2026-12-01-known-limitations.md](https://github.com/industrial-math/aisignoff/blob/main/reports/2026-12-01-known-limitations.md)): rules that kept producing edge cases are made smaller, and what they can't do is documented. See [Upgrading](migrating.md#to-027-only-the-landing-commit-declares-ai-reviews-only-in-the-review-folder). It also has the fixes of the independent review of the whole codebase that followed ([reviews/2026-12-01-v0.27.0-astra.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.27.0-astra.md)), which were made before it was published; the findings that the [Known limitations](limitations.md) describe are documented there instead. This is the version for the trial before 1.0.
