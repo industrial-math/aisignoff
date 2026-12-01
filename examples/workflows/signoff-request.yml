@@ -57,7 +57,7 @@ permissions:
   actions: write         # without an app: start the lint workflow on the branch
 
 env:
-  AISIGNOFF_VERSION: "0.26.1"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.27.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   request:
@@ -241,8 +241,14 @@ jobs:
               if gen or models:
                   problems.append("An attestation records a review only: leave the AI generation and the models empty "
                                   "(correct a generation with \"Correct the declaration of a commit\").")
-              if not human and not ai:
-                  problems.append("Give the human review, the AI review or both that you did.")
+              if not human:
+                  problems.append("Give the human review that you did.")
+          if kind in ("attest", "commit") and ai in FINDINGS_FOR:
+              # aisignoff >= 0.27: an AI review is recorded by its reviewer in a record file of the review folder,
+              # in a pull request of its own, never in SIGNOFF.toml
+              problems.append(f"An AI review of {ai} is recorded by the reviewer in the review folder, not with this "
+                              "form: run `aisignoff guide --role review`. A commit correction may set the AI review "
+                              "to A0.")
           if kind == "annotate" and not (gen and human and ai):
               problems.append("Declaring files needs all three: the AI generation, the human check and the AI review.")
           if kind == "commit":
@@ -284,8 +290,8 @@ jobs:
           options += [f"--findings={findings}"] if findings else []
 
           if kind in ("annotate", "attest"):
-              # the requester signs it off: it goes into SIGNOFF.toml, also an AI review (--signoff)
-              r = run("aisignoff", kind, *options, *(["--signoff"] if kind == "attest" else []), "--", *paths, check=False)
+              # the requester signs it off: it goes into SIGNOFF.toml
+              r = run("aisignoff", kind, *options, "--", *paths, check=False)
               if r.returncode:
                   reject([f"`aisignoff {kind}` refused the request."], r.stdout + r.stderr)
           else:

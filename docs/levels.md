@@ -144,12 +144,12 @@ The rows pair each vendor's lineup by position, its most capable model first, no
 | `Assisted-by` | for G1–G3; not allowed with G0 |
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
 
-`lint` also fails on two declarations that contradict the definitions:
+Before the merge, the check of a pull request (`lint --declare-from`, and the lines of a change that hasn't landed) also fails on two declarations that contradict the definitions:
 
 - **A self-check is A0.** A1–A3 whose `AI-Reviewed-by` names only a self-check, the same session or the generating session.
-- **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or names no model at all (`Anthropic, reviews/pull12.md`). A new session of a model that wrote the content is A1.
+- **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or no model at all (`Anthropic, reviews/pull12.md`). A new session of a model that wrote the content is A1.
 
-aisignoff compares model names by their words, without the vendor or provider in brackets and without version numbers: `Claude Opus 5.5 (Anthropic)`, `Claude Opus 5.5 (Amazon Bedrock)`, `Claude Opus via Vertex` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, and `Claude Fable` doesn't. Where the words outside the brackets name no model, the brackets do: `Claude Code (Claude Opus 5.5)` is Claude Opus. It doesn't check tiers: whether a reviewer is capable, and whether a review was context-free, stays with the people who declare it.
+These two checks judge words: they compare model names by their words, without vendors, providers and tools (`Claude Opus 5.5 (Amazon Bedrock)`, `Cursor (Claude Opus)` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, `Claude Fable` doesn't), and look for words that name a self-check. That recognises common ways of naming models and sessions, not all of them, and a release may recognise more. So they are applied only at the gate, before the merge: `lint` never judges the words of a declaration that has landed again, and a release that recognises more never makes it fail on history it accepted (0.27.0). aisignoff can't verify who reviewed: `AI-Reviewed-by` is a declaration. It doesn't check tiers either: whether a reviewer is capable, and whether a review was context-free, stays with the people who declare it.
 
 No level of generation requires an AI review by itself. A repository that wants one sets a minimum. The [findings](#findings-f0-to-f3) are never a minimum: they are shown, and block nothing.
 

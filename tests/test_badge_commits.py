@@ -112,18 +112,17 @@ def test_a_version_3_repository_counts_on_its_scale(tmp_path):
     assert badges(root, tmp_path)["ai-review.json"] == "A0 50% · A1 50%"
 
 
-def test_a_self_check_counts_as_no_review(tmp_path):
-    """Without SIGNOFF.toml (today's scale), an A1 whose reviewer is only a self-check is A0 by definition."""
+def test_landed_reviews_are_counted_by_the_hard_rules_only(tmp_path):
+    """0.27.0: whether a reviewer is a self-check or the writing model is judged before the merge, never in
+    history; a commit that has landed counts as it declares, and an AI review that names no reviewer as unknown."""
     root = repo_with(tmp_path)
     commit(root, "self-check", SELF_CHECK)
-    assert badges(root, tmp_path)["ai-review.json"] == "A0 100%"
-
-
-def test_a_different_model_level_by_the_writing_model_is_a1(tmp_path):
-    root = repo_with(tmp_path)
+    write(root, "b.txt", "b\n")
     commit(root, "same model", SELF_CHECK.replace("AI-Review: A1", "AI-Review: A2")
            .replace("self-check by the generating session", "new session, reviews/r.md"))
-    assert badges(root, tmp_path)["ai-review.json"] == "A1 100%"
+    write(root, "c.txt", "c\n")
+    commit(root, "no reviewer", "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: R\nAI-Review: A2\n")
+    assert badges(root, tmp_path)["ai-review.json"] == "A1 34% · A2 33% · unknown 33%"  # shares rounded to 100
 
 
 def test_conflicting_levels_are_unknown_and_reported(tmp_path, capsys):

@@ -52,8 +52,8 @@ Reviewed-by = "Jane Doe"
 | Grows | as fast as a person signs off | add-only, one file per review |
 
 - **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
-- **AI reviews count in the order they were recorded,** by the commit of the default branch that recorded them: the one that added the entry to `SIGNOFF.toml` or the record file to the review folder. Neither file counts before the other, so a re-review recorded with `attest --signoff` replaces the findings of an earlier review in the review folder, and the other way round. The later review of the same lines gives their findings, unless the earlier one saw newer content of the file ([The later review counts](history.md#the-review-folder)).
-- **An AI review a change adds to `SIGNOFF.toml`** (an `[[attestations]]` entry, or a `[[commits]]` entry that gives `AI-Review`) is checked like a record file: A1–A3 give their findings, and A2 and A3 name their report, a file of the repository or a link. Entries that have landed are read as they are, so a review recorded before findings existed keeps F-.
+- **AI reviews go only into the review folder** (0.27.0), and count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The later review of the same lines gives their findings, unless the earlier one saw newer content of the file ([The later review counts](history.md#the-review-folder)).
+- **An AI review a change adds to `SIGNOFF.toml`** (an `[[attestations]]` entry that gives `AI-Review`, or a `[[commits]]` entry that gives A1–A3) fails the check before the merge; `attest --signoff` and `correct -a A1` refuse one. A `[[commits]]` entry may correct an AI review to A0. AI reviews that `SIGNOFF.toml` has from before 0.27.0 are read as they are, and count before every record file.
 - **Make it hold on GitHub:** give `SIGNOFF.toml` a code owner and require their review, so that a change to it needs a person's approval. aisignoff can't tell who edited a file.
 
 ```text

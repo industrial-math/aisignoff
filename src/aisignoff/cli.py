@@ -133,7 +133,7 @@ def _refuse_version_3(config) -> None:
 
 
 def _check_complete(values: dict, policy: Policy) -> None:
-    problems = validate(Declaration.from_mapping(values, source="command line"), policy, allow_todo=True)
+    problems = validate(Declaration.from_mapping(values, source="command line"), policy, allow_todo=True, gate=True)
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
 
@@ -895,7 +895,7 @@ def cmd_attest(args) -> int:
     if values.get(AIR) in FINDINGS_REVIEWS and FINDINGS not in values:
         raise UsageError(f"an AI review of {values[AIR]} records what it found: give --findings ({NO_FINDINGS}, "
                          f"{', '.join(SEVERITIES)}); it sets the findings level of the attested lines")
-    problems = [e for e in validate(Declaration.from_mapping(values, "command line"))
+    problems = [e for e in validate(Declaration.from_mapping(values, "command line"), gate=True)
                 if not any(e == f"missing {k}" for k in (GEN, HUM, AIR))]
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
@@ -907,6 +907,10 @@ def cmd_attest(args) -> int:
     target_file = None
     if args.signoff and args.to:
         raise UsageError(f"give --to (a record file of the review folder) or --signoff ({FILENAME}), not both")
+    if AIR in values and (args.signoff or HUM in values):
+        raise UsageError(f"an AI review goes into a record file of the review folder, never into {FILENAME} (0.27.0): "
+                         f"attest the person's review (-H) and the AI review (-a, with --to or a new record file) "
+                         "in two calls")
     if HUM not in values and not args.to and not args.signoff:
         # an AI review goes into a new file in the review folder, never SIGNOFF.toml
         if not project.config.review_dir:
@@ -1005,6 +1009,9 @@ def cmd_correct(args) -> int:
     for level, names in ((GEN, ASSISTED), (HUM, REVIEWED), (AIR, AI_REVIEWED)):
         if names in values and level not in values:
             raise UsageError(f"{names} without {level}")
+    if values.get(AIR) in FINDINGS_REVIEWS:
+        raise UsageError("a correction may set a commit's AI review to A0, never record one of A1-A3: an AI review "
+                         "goes into a record file of the review folder ('aisignoff attest --commit ...')")
     # the commit's message, corrected by the entry, must be a valid declaration, as lint will check it
     from .history import combine, parse_landed, pieces_from_values
     from .model import validate
@@ -1016,7 +1023,7 @@ def cmd_correct(args) -> int:
         if _git_out(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}") == sha:
             pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
     pieces.update(pieces_from_values(values, "the correction", "commit"))
-    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy)
+    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy, gate=True)
               if not e.startswith("missing ")]
     if errors:
         raise UsageError(f"the declaration of {sha[:7]} with this correction would be invalid: {'; '.join(errors)}")

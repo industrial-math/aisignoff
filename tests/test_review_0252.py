@@ -45,17 +45,18 @@ def run(r, *args, env=None, stdin=None):
 
 
 # ---------------------------------------------------------------- 1. the order of the owner's review
-def test_a_later_commits_entry_restating_the_owners_review_counts_after_an_attestation(repo):
+def test_a_commits_entry_cant_record_an_ai_review(repo, tmp_path):
+    """0.27.0: an AI review of A1-A3 goes into a record file; a [[commits]] entry that a change adds and that
+    gives one fails the check before the merge (the one of 0.26.0 that restated a review is gone with it)."""
     repo.write("f.txt", ["a", "b"])
     c = repo.commit("add\n\n" + DECL)
-    repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{c}"\n{A2_NONE}'])
-    repo.commit("record")
-    assert levels(repo, "f.txt") == ["G3 H1 A2 F0"] * 2
+    repo.g("switch", "-qc", "restate")
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{c}"\nAI-Review = "A1"\n'
                  'AI-Reviewed-by = "Claude Opus (Anthropic), new session"\nAI-Review-Findings = "major"\n')
-    repo.commit("restate\n\n" + DECL)
-    assert levels(repo, "f.txt") == ["G3 H1 A2 F2"] * 2
+    repo.commit("restate")
+    code, out = repo.pr_check("restate", DECL, tmp_path)
+    assert code == 1 and "goes into a record file of the review folder" in out
 
 
 def test_a_revert_to_reviewed_content_counts_after_the_earlier_review(repo):
@@ -73,14 +74,15 @@ def test_a_revert_to_reviewed_content_counts_after_the_earlier_review(repo):
 
 
 # ---------------------------------------------------------------- 2. a unit written inside a merge
-def test_a_binary_file_keeps_the_generation_of_the_commit_inside_the_merge(repo):
+def test_a_binary_file_takes_the_generation_of_the_merge(repo):
+    """0.27.0: a unit, like a line, is declared by the commit that landed it, whatever a commit inside says."""
     repo.g("switch", "-qc", "feature")
     (repo.d / "fig.png").write_bytes(b"\x00\x01binary")
     repo.commit("figure\n\nAI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\n")
     repo.g("switch", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "feature", "-m",
            "Merge pull request #1\n\n" + DECL.replace("G3", "G2"))
-    assert levels(repo, "fig.png") == ["G3 H1 A0 F-"]
+    assert levels(repo, "fig.png") == ["G2 H1 A0 F-"]
 
 
 # ---------------------------------------------------------------- 3. a bot that opened a squashed pull request
@@ -101,10 +103,12 @@ def test_a_landed_bot_commit_takes_the_responsible_person_as_reviewer(repo):
     assert res.parts[0].declaration.reviewed_by == ("jane",) and not res.parts[0].errors
 
 
-def test_a_landed_bot_commit_without_a_responsible_person_is_an_error(repo):
+def test_a_landed_bot_commit_without_a_responsible_person_keeps_its_author(repo):
+    """0.27.0: a bot is recognised by its name, which is judged before the merge, never in history."""
     bot_commit(repo, "Bump (#7)\n\n" + BOXES)
     res = {x.path: x for x in Project(repo.d).results(quiet=True)}["f.txt"]
-    assert any("can't take responsibility" in e for e in res.parts[0].errors)
+    assert res.parts[0].declaration.reviewed_by == ("dependabot[bot] <bot@example.org>",)
+    assert not res.parts[0].errors
 
 
 # ---------------------------------------------------------------- 4. model names

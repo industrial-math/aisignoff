@@ -124,19 +124,19 @@ The levels of the lines changed between the merge base of `BASE` and `HEAD`, and
 
 ```bash
 aisignoff attest PATHS -H H --reviewed-by … [--at REV]                                  # into SIGNOFF.toml
-aisignoff attest PATHS -a A --findings SEVERITY --ai-reviewed-by … [--at REV] [--to reviews/FILE.toml | --signoff]
+aisignoff attest PATHS -a A --findings SEVERITY --ai-reviewed-by … [--at REV] [--to reviews/FILE.toml]
 aisignoff attest [PATHS] --commit REV -a A --findings SEVERITY --ai-reviewed-by … [--to reviews/FILE.toml]
 ```
 
-Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give at least one review level with the names it needs. An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. Generation, `--assisted-by` and `TODO` are refused, and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`, also with `-a`) is appended to `SIGNOFF.toml`. An AI review on its own goes into a new record file of the [review folder](history.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder), never into a file that exists; `--signoff` appends it to `SIGNOFF.toml` instead, for a person who records it there. Counts only with `[history]`. See [Raising a review](history.md#raising-a-review-attestations).
+Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give at least one review level with the names it needs. An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. Generation, `--assisted-by` and `TODO` are refused, and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](history.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` or `--signoff` is refused (0.27.0); attest the two in two calls. Counts only with `[history]`. See [Raising a review](history.md#raising-a-review-attestations).
 
 ## correct
 
 ```bash
-aisignoff correct REV [-g G] [-H H] [-a A [--findings SEVERITY]] [names…]
+aisignoff correct REV [-g G] [-H H] [-a A0] [names…]
 ```
 
-Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis. `TODO` is refused.
+Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. `TODO` is refused, and so is an AI review of A1–A3, which goes into a record file of the review folder (`attest --commit`); `-a A0` takes a wrong AI review off. `REV` is the commit that landed the lines (a merge or squash commit): an entry for a commit inside a merge counts for nothing.
 
 ## gc
 

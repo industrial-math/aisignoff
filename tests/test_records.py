@@ -132,12 +132,12 @@ def test_attest_writes_an_ai_review_into_the_review_folder(repo, capsys):
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A2", "--findings", "none",
                  "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/r.md"]) == 0
     assert len(list((repo / "reviews").glob("*-solver-2.toml"))) == 1  # a new file, never an existing one
-    # a person's review, and an AI review a person records with --signoff, go into SIGNOFF.toml
+    # a person's review goes into SIGNOFF.toml; an AI review never does, also with --signoff (0.27.0)
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-H", "H3", "--reviewed-by", "Jane"]) == 0
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A1", "--findings", "none",
-                 "--ai-reviewed-by", "Model B", "--signoff"]) == 0
+                 "--ai-reviewed-by", "Model B", "--signoff"]) == 2
     text = (repo / "SIGNOFF.toml").read_text()
-    assert 'Human-Review = "H3"' in text and 'AI-Review = "A1"' in text
+    assert 'Human-Review = "H3"' in text and 'AI-Review = "A1"' not in text
 
 
 def test_correct_writes_into_signoff_toml(repo, capsys):

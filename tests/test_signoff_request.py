@@ -130,43 +130,27 @@ def test_attest_and_correct_a_commit(checkout):
 
     commit = git(checkout / "work", "rev-parse", "--short", "origin/main").strip()
     r, _ = request(checkout, form(kind="Correct the declaration of a commit", commit=commit, gen="G1: x",
-                                  models="M (V)", human="H2: read", responsible='Jane "JD" Doe', ai="A1: y",
-                                  ai_by="M (V), new session", findings="minor: x"))
+                                  models="M (V)", human="H2: read", responsible='Jane "JD" Doe', ai="A0: none"))
     assert r.returncode == 0, r.stdout + r.stderr
     toml = (checkout / "work/SIGNOFF.toml").read_text()
     assert "[[attestations]]" not in toml   # each run starts from the default branch
     assert f'[[commits]]\ncommit = "{commit}"\nAI-Generation = "G1"' in toml
     assert 'Reviewed-by = ["Jane \\"JD\\" Doe"]' in toml
 
-    # an AI review gives its findings: needed to attest it, recorded with a commit correction
-    r, api = request(checkout, form(kind="Raise the review", paths="results/fit.csv", ai="A1: x",
-                                    ai_by="M (V), new session"))
-    assert r.returncode == 1 and 'An AI review of A1 records what it found: choose it under' in api
-    r, _ = request(checkout, form(kind="Raise the review", paths="results/fit.csv", ai="A1: x",
-                                  ai_by="M (V), new session", findings="major: a wrong result"))
-    assert r.returncode == 0, r.stdout + r.stderr
-    toml = (checkout / "work/SIGNOFF.toml").read_text()
-    assert 'AI-Review = "A1"' in toml and 'AI-Review-Findings = "major"' in toml
-    r, _ = request(checkout, form(kind="Correct the declaration of a commit", commit=commit, ai="A1: y",
-                                  ai_by="M (V), new session", findings="none: nothing"))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert 'AI-Reviewed-by = ["M (V), new session"]\nAI-Review-Findings = "none"' in (checkout / "work/SIGNOFF.toml").read_text()
+    assert 'AI-Review = "A0"' in toml
 
 
-def test_an_independent_review_records_its_findings(checkout):
-    r, _ = request(checkout, form(kind="Raise the review", paths="results/fit.csv", ai="A2: a different model",
-                                  ai_by="GPT Sol (OpenAI), https://example.org/review",
-                                  findings="major: wrong results or behaviour in some cases"))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert 'AI-Review = "A2"' in (checkout / "work/SIGNOFF.toml").read_text()
-    assert 'AI-Review-Findings = "major"' in (checkout / "work/SIGNOFF.toml").read_text()
-
+def test_an_ai_review_isnt_recorded_with_the_form(checkout):
+    """0.27.0: an AI review is recorded by its reviewer in a record file of the review folder, never in
+    SIGNOFF.toml, so the form refuses one, for an attestation and for a commit correction alike."""
+    r, api = request(checkout, form(kind="Raise the review", paths="results/fit.csv", ai="A2: a different model",
+                                    ai_by="GPT Sol (OpenAI), https://example.org/review",
+                                    findings="major: wrong results or behaviour in some cases"))
+    assert r.returncode == 1 and "is recorded by the reviewer in the review folder" in api
     commit = git(checkout / "work", "rev-parse", "--short", "origin/main").strip()
-    r, _ = request(checkout, form(kind="Correct the declaration of a commit", commit=commit, ai="A2: x",
-                                  ai_by="GPT Sol (OpenAI), https://example.org/review", findings="none: nothing found"))
-    assert r.returncode == 0, r.stdout + r.stderr
-    assert 'AI-Review = "A2"\nAI-Reviewed-by = ["GPT Sol (OpenAI), https://example.org/review"]\n' \
-           'AI-Review-Findings = "none"' in (checkout / "work/SIGNOFF.toml").read_text()
+    r, api = request(checkout, form(kind="Correct the declaration of a commit", commit=commit, ai="A2: x",
+                                    ai_by="GPT Sol (OpenAI), https://example.org/review", findings="none: nothing found"))
+    assert r.returncode == 1 and "is recorded by the reviewer in the review folder" in api
 
 
 @pytest.mark.parametrize("answers, message", [

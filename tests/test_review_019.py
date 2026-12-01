@@ -118,8 +118,9 @@ def test_a_quoted_header_keeps_the_order_of_reviews(repo, header):
     a1(repo, ["--commit", x], "major", to="reviews/1.toml")
     repo.commit("review 1")
     assert set(repo.findings("a.py").values()) == {"major"}
-    a1(repo, ["--commit", x], "none", signoff=True)
-    repo.commit("re-review, recorded by a person")
+    # an old AI review of SIGNOFF.toml, whatever its header, counts before every record file (0.27.0)
+    a1(repo, ["--commit", x], "none", to="reviews/2.toml")
+    repo.commit("re-review")
     assert set(repo.findings("a.py").values()) == {"none"}
 
 
@@ -143,7 +144,7 @@ def test_entries_that_arent_tables_are_landed_if_the_default_branch_has_them(rep
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("inline", DECL, tmp_path)
     assert code == 1, out
-    assert "entry 2: A2 needs a line 'AI-Review-Findings:'" in out and "entry 1:" not in out, out
+    assert "entry 2: an AI review goes into a record file" in out and "entry 1:" not in out, out
 
 
 # ------------------------------------------------------------------ finding 3: gc and exclusions

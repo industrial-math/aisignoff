@@ -303,4 +303,4 @@ def description_problems(pieces: dict, policy) -> list[str]:
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
-    return validate(d, policy)
+    return validate(d, policy, gate=True)

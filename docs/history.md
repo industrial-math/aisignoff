@@ -15,10 +15,9 @@ Nothing else has to change at first. Lines whose commit declares nothing keep th
 
 Every line has **one owner**, and the owner declares it:
 
-1. **Owner.** Its owner is the commit that landed it on the default branch, as `git blame --first-parent` finds it: a commit made there directly, a squash commit, or the merge commit of a pull request. The owner's message declares the levels, and a [`[[commits]]` entry](#correcting-a-commit) corrects them. Commits and pull requests *inside* a merge declare nothing, with one exception:
-2. **Generation of a commit inside a merge.** The commit on the branch that wrote a line can say a *higher* `AI-Generation` for it, such as an agent's G3 commit in a pull request declared G1. Its message can't lower it; only a `[[commits]]` entry for that commit can (a hand-written commit in an AI-written pull request), because G0 takes the AI review requirement off a line.
-3. **Reviews.** Each review is the higher of the owner's level and an [attestation](#raising-a-review-attestations) whose checked content had the line. On a tie, the attestation's names.
-4. **Nothing declared.** An owner whose message declares nothing leaves its lines to the file-level declaration, unless [`undeclared = "error"`](#commits-that-declare-nothing) makes that a failure.
+1. **Owner.** Its owner is the commit that landed it on the default branch, as `git blame --first-parent` finds it: a commit made there directly, a squash commit, or the merge commit of a pull request. The owner's message declares the levels, and a [`[[commits]]` entry](#correcting-a-commit) corrects them. Commits and pull requests *inside* a merge declare nothing, and neither does a `[[commits]]` entry for one of them: everything else goes through `SIGNOFF.toml` and the review folder. *(0.27.0: before, a commit inside a merge could raise the generation of the lines it wrote.)*
+2. **Reviews.** Each review is the higher of the owner's level and an [attestation](#raising-a-review-attestations) whose checked content had the line. On a tie, the attestation's names.
+3. **Nothing declared.** An owner whose message declares nothing leaves its lines to the file-level declaration, unless [`undeclared = "error"`](#commits-that-declare-nothing) makes that a failure.
 
 Why the landing commit? The lines that `git blame --first-parent` gives to a commit of the default branch are exactly the diff its pull request showed the reviewer, whether it landed as a merge or a squash, and in whatever order stacked pull requests were merged. The pull request description is the one statement made about exactly those lines.
 
@@ -28,7 +27,7 @@ For one line and one axis:
 flowchart TD
     start(["One line, one axis"]) --> owner["The owner: the commit that landed<br/>the line on the default branch"]
     owner --> gives{"Does the owner<br/>give this axis?"}
-    gives -- "yes" --> att(["Generation: its level, or a higher one that the<br/>commit that wrote the line says inside a merge.<br/>Reviews: the higher of it and an attestation"])
+    gives -- "yes" --> att(["Generation: its level.<br/>Reviews: the higher of it and an attestation"])
     gives -- "no" --> other{"Does it give<br/>another axis?"}
     other -- "yes" --> missing(["Missing, unless an attestation<br/>gives it: lint fails"])
     other -- "no" --> required{"undeclared = &quot;error&quot;, or after<br/>require-trailers-since?"}
@@ -135,19 +134,19 @@ How a pull request lands decides which commit owns its lines:
 
 | Lands as | Its lines are declared by |
 |---|---|
-| **Merge commit** | the merge commit, so the description. A commit of the branch can raise `AI-Generation` for the lines it wrote |
+| **Merge commit** | the merge commit, so the description. The branch's commits declare nothing |
 | **Squash** | the squash commit, so the description. The branch's commits are gone |
 | **Rebase** | each commit on its own, without the description. A commit that declares nothing falls back to the file level |
 | **Direct commit** | that commit |
 
-Merge and squash give the same reviews. Tell aisignoff which one you use, so that checks before the merge show what will land:
+Merge and squash give the same levels, and a repository may use both. Tell aisignoff if pull requests land by rebase, so that checks before the merge show what will land:
 
 ```toml
 [history]
 merge-method = "merge"   # the default; or "squash", or "rebase"
 ```
 
-With `squash`, the branch commits' generation is ignored, since the squash commit won't carry them. With `rebase`, the description is ignored and each commit must declare itself.
+With `rebase`, the description is ignored and each commit must declare itself. In the check before the merge (with `merge` or `squash`), a commit of the branch that says a higher `AI-Generation` than the description is an error of the pull request: the description declares the highest generation of everything that lands. *`merge-method = "rebase"` is not covered by the 1.0 promise ([Known limitations](limitations.md)).*
 
 **Stacked pull requests.** When B is merged into A and A into the default branch, A's commit owns all the lines, B's included, and B's description is never read. `lint` warns when B's merge commit declares a higher `AI-Generation` than A's description does: declare the highest generation of everything that lands in A's description. When B is retargeted and lands on the default branch itself, it owns the lines its merge brings in.
 
@@ -216,10 +215,10 @@ Reviewed-by = "Jane Doe"
 
 - An entry takes whole axes: at least one level, and a name only next to its level. It replaces those axes of the commit's message.
 - It corrects the commit that **owns** the lines: for a pull request, its merge or squash commit. The same works for old commits without a declaration.
-- For a commit inside a merged pull request, only `AI-Generation` counts, and it may be lower than the pull request's. `lint` warns about review levels there.
+- An entry for a commit inside a merged pull request counts for nothing, and `lint` warns: correct the merge or squash commit that landed it.
 - An entry for a commit that isn't in the history of `HEAD` (rebased or squashed away) declares nothing, and `lint` says so.
 - An entry counts as soon as it lands, for every line its commit owns, however old.
-- An entry that gives `AI-Review` replaces the commit's review, findings line included: give `AI-Review-Findings` there too, or the commit's lines are at F- ([Findings](levels.md#findings-f0-to-f3)).
+- An entry may correct a commit's `AI-Review` to A0, never record one of A1–A3: an AI review goes into a [record file](#the-review-folder) of the review folder. Entries with an AI review that landed before 0.27.0 are read as they are.
 - A correction is a person's word, always in `SIGNOFF.toml`. An agent that finds a wrong declaration tells a person instead of correcting it.
 
 ## Raising a review: attestations
@@ -285,7 +284,7 @@ aisignoff attest --commit 6686c01 -a A2 --findings minor \
 - **An AI review only.** An attestation there gives `AI-Review` (A1, A2 or A3), `AI-Reviewed-by` and `AI-Review-Findings`, nothing else; a person's review and the corrections of a commit go into `SIGNOFF.toml`. `lint` checks each entry like the description of a reviewed pull request: A1–A3 give their findings, and A2 and A3 name their report, a link or a file of the repository. In the check before the merge, that file is one the change adds or modifies: an earlier review's report isn't this one's.
 - **Add-only.** The folder keeps every review as it was recorded. In the [check before the merge](ci.md#checking-the-pull-request-description), a change that modifies, deletes or renames a file in it fails; `attest` writes a new file and refuses one that exists. A later review, such as the one of a fix, goes into a new file. The one exception: a change may delete a record file that covers no line any more ([below](#records-that-cover-no-line)).
 - **A review pull request declares nothing.** A pull request that only adds files to the review folder has no lines to declare, so its description needs no declaration; `lint` says it reads it as a review. One that changes anything else is an ordinary change and declares itself, and it can't add a record file: that would raise its own lines without a review the check can see. A change's own AI review goes into its description.
-- **The later review counts.** AI reviews count in the order they were recorded: a record file by the commit of the default branch that added it, an entry of `SIGNOFF.toml` by the commit that last changed one of its lines, those of the change under check last. Neither file counts before the other. Where two reviews saw different content of the file, the review of the newer content counts (see `--at` above). A review of a commit (`--commit`) saw the file as it was when the review was recorded, so a review of the whole file recorded later counts after it, and the other way round. A version of the file is as new as when it was replaced: if an edit is reverted, a review recorded before the edit still saw the older version, so a review recorded during the edit counts after it on the lines both cover. The review that a line's owner declares is ordered in the same way: by the content of the file at that commit, recorded by that commit, or for an `AI-Review` that a `[[commits]]` entry gives, by the commit that added the entry. So a commit that reverts to content an earlier attestation reviewed, or an entry recorded after an attestation, counts after it.
+- **The later review counts.** AI reviews count in the order they were recorded: a record file by the commit of the default branch that added it, those of the change under check last. AI reviews go only into record files (0.27.0); the ones that `SIGNOFF.toml` has from before count before every record file. Where two reviews saw different content of the file, the review of the newer content counts (see `--at` above). A review of a commit (`--commit`) saw the file as it was when the review was recorded, so a review of the whole file recorded later counts after it, and the other way round. A version of the file is as new as when it was replaced: if an edit is reverted, a review recorded before the edit still saw the older version, so a review recorded during the edit counts after it on the lines both cover. The review that a line's owner declares is ordered in the same way: by the content of the file at that commit, recorded by that commit. So a commit that reverts to content an earlier attestation reviewed counts after it.
 
 **Fixing a finding.** The author fixes it in a change of their own; the lines the fix touches go back to F-, the others keep the finding. The next review then attests both commits, the one with the finding and the fix, in one file, and sets the findings of all their lines:
 
@@ -337,6 +336,5 @@ aisignoff finds the default branch as `origin`'s default branch, else the one Gi
 - **Without history**, outside git, aisignoff warns and uses the file-level declarations; with `undeclared = "error"` or `require-trailers-since`, `lint` fails instead. In a shallow clone, every command that works out lines stops with exit code `2`, since the lines can't be worked out one by one: no report or badge gives the file-level declarations in their place.
 - **Binary** means a NUL byte among the first 16,384 bytes of the content as git stores it: for a file that git converts (`working-tree-encoding`, or a filter such as Git LFS), the blob, not the work tree's bytes: the default branch's, or for a change that is committed (as in a pull request's CI run) HEAD's. Only a converted file with changes that aren't committed is read from the work tree.
 - **A binary unit follows a rename** only when the file's content didn't change with it (git's `R100`); the lines of a text file follow renames as `git blame` finds them.
-- **A generation raised inside a merge** is read from a second blame of the file, which follows the commits that wrote the lines. When it gives the file another number of lines than the first-parent blame, aisignoff can't pair the lines, and no line takes a generation from a commit inside a merge.
 - **A line from a commit that isn't on the default branch's first-parent history** (a history grafted or cut short by hand) has no owner: it takes the file-level declaration, raised by attestations.
-- **The order of reviews recorded in one commit:** the entries of `SIGNOFF.toml` first, then the record files of the review folder by path, each in the order of its entries. An entry of `SIGNOFF.toml` counts as recorded by the commit that last changed one of its lines (comments and blank lines aside). A record file that was deleted and added again counts from when it was added last.
+- **The order of reviews recorded in one commit:** the record files of the review folder by path, each in the order of its entries. A record file that was deleted and added again counts from when it was added last. AI reviews that `SIGNOFF.toml` has from before 0.27.0 count before every record file, in their order in the file.

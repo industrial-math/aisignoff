@@ -38,7 +38,7 @@ permissions:
   actions: write         # without an app: start the lint workflow on the branch
 
 env:
-  AISIGNOFF_VERSION: "0.26.1"      # keep it at signoff-request.yml's
+  AISIGNOFF_VERSION: "0.27.0"      # keep it at signoff-request.yml's
   ANTHROPIC_VERSION: "2.8.0"          # the Anthropic Python SDK
   MODEL: claude-sonnet-5-5            # e.g. claude-opus-5-5 for harder conversations
   MODEL_NAME: Claude Sonnet 5.5 (Anthropic)   # as it is declared in the pull request; change it with MODEL
@@ -268,7 +268,7 @@ jobs:
 
           The form records one of three things:
           - kind "annotate": declare files, folders or globs: how they were made and reviewed. Needs generation, human and ai_review.
-          - kind "attest": raise the review of files the person checked as they are now (needs [history] in SIGNOFF.toml). Only human and/or ai_review; generation and models stay empty.
+          - kind "attest": raise the human review of files the person checked as they are now (needs [history] in SIGNOFF.toml). Only human; generation, models and the AI review stay empty (an AI review is recorded by its reviewer in the review folder, never with this form). A commit correction may set ai_review to A0, never A1-A3.
           - kind "commit": correct the declaration of one commit (needs [history]). A commit hash in "commit" (for a merged pull request, its merge or squash commit), no paths, and only the levels that change.
 
           Levels (each axis has one level; human and ai levels build on each other, declare the highest completed):

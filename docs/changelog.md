@@ -2,6 +2,19 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.27.0
+
+Restrictions before 1.0, from the design review of 0.26.1 ([reports/2026-12-01-known-limitations.md](https://github.com/industrial-math/aisignoff/blob/main/reports/2026-12-01-known-limitations.md)): rules that kept producing edge cases are made smaller, and what they can't do is documented. See [Upgrading](migrating.md#to-027-only-the-landing-commit-declares-ai-reviews-only-in-the-review-folder).
+
+- **Levels:** only the commit that lands a pull request (its merge or squash commit) declares its lines. A commit inside a merge no longer raises the generation of the lines it wrote, and a `[[commits]]` entry for such a commit counts for nothing, with a warning. Merge and squash now give the same levels. Before the merge, a branch commit that says a higher `AI-Generation` than the description is an error of the pull request.
+- **Levels:** AI reviews go only into record files of the review folder. A pull request that adds an AI review to `SIGNOFF.toml` (an `[[attestations]]` entry, or a `[[commits]]` entry with A1–A3) fails the check before the merge, and `attest --signoff -a`, `attest -H … -a …` and `correct -a A1`–`A3` are refused (`correct -a A0` takes a wrong review off). AI reviews that `SIGNOFF.toml` has already count before every record file, in their order in the file. Their order no longer comes from `git blame` of `SIGNOFF.toml`, so reformatting it can't change which review counts.
+- **Levels:** `lint` checks declarations that have landed by the hard rules only: levels, required names, the policy. That a self-check isn't an AI review, that A2 and A3 name a model that didn't write the change, and that a bot can't be the responsible person judge words; they are checked before the merge (the description, the lines of a change, the commands that write a declaration), never again in history. A release that recognises more names never fails history. `badge --commits` counts the same way: an AI review that names no reviewer is unknown, the rest as declared.
+- **Changed:** git runs without the user's and the system's configuration (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, and none from the environment); the user's `safe.directory` is passed on.
+- **Deprecated:** `SIGNOFF.toml` `version = 3`, its AI review scale and its pull request template. `lint` notes it.
+- Changed: the signoff request and `@signoff` assistant examples no longer record AI reviews.
+- Added: two guards in the tests. The check before the merge shows the levels that land, for merge and squash, over the cases of the earlier reviews; and aisignoff's own history gives the same result with and without the blame cache.
+- Docs: a [Known limitations](limitations.md) page. The contract no longer freezes the model-name algorithm; it lists the features that aren't covered by the 1.0 promise (release branches, `merge-method = "rebase"`, the V0–V3 counts of `badge --commits`) and the deprecated version 3.
+
 ## 0.26.1
 
 The fixes of the independent review of 0.26.0 ([reviews/2026-12-01-v0.26.0-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.26.0-sol.md)): two regressions of 0.26.0 and the gaps of its fixes.

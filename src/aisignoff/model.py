@@ -251,12 +251,19 @@ class Declaration:
         return " ".join(v or "--" for v in (self.generation, self.human, self.ai))
 
 
-def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = False) -> list[str]:
+def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = False, gate: bool = False) -> list[str]:
     """Return the rule violations of a declaration (empty list = valid).
 
     With allow_todo, TODO placeholders are not reported themselves (used by 'annotate', so an
     agent can leave e.g. the human review for a person); the other rules still apply to the
     axes that are filled in.
+
+    gate: the declaration is new, one that is about to be made (a pull request description before the
+    merge, the lines of a change that hasn't landed, a command that writes it). Only then are the checks
+    that judge words applied: that a self-check isn't an AI review, and that A2 and A3 name a model that
+    didn't write the content. They recognise common ways of naming models and sessions, not all of them,
+    so a declaration that has landed is never judged by them again: a release that recognises more never
+    makes lint fail on history it accepted.
     """
     if d.source == "none":
         return ["no declaration (not matched by SIGNOFF.toml)"]
@@ -287,7 +294,7 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
         errors.append(f"{a} needs {AI_REVIEWED} (reviewing model and session)")
     if a == "A0" and d.ai_reviewed_by:
         errors.append(f"A0 means no AI review, but {AI_REVIEWED} is set")
-    reviewers = [n for n in d.ai_reviewed_by if n != TODO]
+    reviewers = [n for n in d.ai_reviewed_by if n != TODO] if gate else []
     if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         errors.append(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
                       "is no AI review (A0, the scale before version 4 called it A1)")

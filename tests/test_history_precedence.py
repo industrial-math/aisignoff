@@ -68,7 +68,8 @@ def test_trailers_and_boxes_both_count_until_a_correction_settles_it(repo):
 
 
 # ------------------------------------------------------------------ precedence
-def test_the_merge_commit_owns_its_lines_and_a_branch_commit_only_says_generation(repo):
+def test_the_merge_commit_owns_its_lines_and_declares_them(repo):
+    """0.27.0: the commits inside a merge declare nothing, not even a generation: the merge does."""
     git(repo, "checkout", "-q", "-b", "feature")
     edit_lines(repo, [2, 3])
     commit(repo, "agent", D("G3", "H0", "A1"))
@@ -79,9 +80,8 @@ def test_the_merge_commit_owns_its_lines_and_a_branch_commit_only_says_generatio
     merge(repo, "feature", "Merge feature\n\n" + D("G2", "H2", "A2"))
     r, project = result(repo)
     lines = by_line(r)
-    # a commit inside can say a higher generation than the pull request for its lines
-    assert lines[2].declaration.short() == "G3 H2 A2" and lines[2].kinds == ("branch", "commit", "commit")
-    # but not a lower one: "written by hand" would take the AI review requirement off its lines
+    # a commit inside can't say another generation for its lines, higher or lower
+    assert lines[2].declaration.short() == "G2 H2 A2" and lines[2].kinds == ("commit", "commit", "commit")
     assert lines[4].declaration.short() == "G2 H2 A2" and lines[4].kinds[0] == "commit"
     # the review that a commit inside claims doesn't count, higher or lower: the pull request's does
     assert lines[4].declaration.reviewed_by == ("Jane",)
@@ -91,14 +91,15 @@ def test_the_merge_commit_owns_its_lines_and_a_branch_commit_only_says_generatio
         f.write(f'\n[[commits]]\ncommit = "{hand}"\nAI-Generation = "G0"\n')
     r, project = result(repo)
     lines = by_line(r)
-    assert lines[4].declaration.short() == "G0 H2 A2" and lines[4].kinds[0] == "branch"
-    assert r.errors == [] and project.history_warnings == []
+    # nor can a [[commits]] entry for it: it counts for nothing, with a warning
+    assert lines[4].declaration.short() == "G2 H2 A2" and lines[4].kinds[0] == "commit"
+    assert r.errors == [] and any("which declares nothing" in w for w in project.history_warnings)
     merge_sha = git(repo, "rev-parse", "HEAD")
     with open(repo / "SIGNOFF.toml", "a") as f:  # a correction of the merge reaches all its lines
         f.write(f'\n[[commits]]\ncommit = "{merge_sha}"\nHuman-Review = "H3"\nReviewed-by = "Rita"\n')
     lines = by_line(result(repo)[0])
-    assert {lines[n].declaration.short() for n in (2, 3)} == {"G3 H3 A2"} and lines[5].declaration.short() == "G2 H3 A2"
-    assert lines[4].declaration.short() == "G0 H3 A2"
+    assert {lines[n].declaration.short() for n in (2, 3)} == {"G2 H3 A2"} and lines[5].declaration.short() == "G2 H3 A2"
+    assert lines[4].declaration.short() == "G2 H3 A2"  # the entry for the commit inside still counts for nothing
 
 
 def test_a_partial_declaration_doesnt_take_the_rest_from_the_file(repo):
@@ -293,11 +294,12 @@ def test_a_hand_written_commit_inside_a_checked_pull_request(repo):
     edit_lines(repo, [3])
     commit(repo, "agent")
     merge(repo, "feature", "Merge feature\n\n" + D("G3", "H1", "A1"))
-    assert by_line(result(repo)[0])[2].declaration.short() == "G3 H1 A1"  # the message alone doesn't lower it
+    assert by_line(result(repo)[0])[2].declaration.short() == "G3 H1 A1"  # the merge declares it
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{hand}"\nAI-Generation = "G0"\n')
     lines = by_line(result(repo)[0])
-    assert lines[2].declaration.short() == "G0 H1 A1" and lines[2].errors == []
+    # 0.27.0: an entry for a commit inside a merge counts for nothing; the merge is what to correct
+    assert lines[2].declaration.short() == "G3 H1 A1" and lines[2].errors == []
     assert lines[3].declaration.short() == "G3 H1 A1" and lines[3].errors == []
 
 
@@ -475,8 +477,10 @@ def test_commit_messages_follow_the_scale_of_signoff_toml(repo):
     commit(repo, "reviewed", "AI-Generation: G3\nAssisted-by: M\nHuman-Review: H1\nReviewed-by: J\n"
                              "AI-Review: A2\nAI-Reviewed-by: M, new session")
     lines = by_line(result(repo)[0])
-    assert "self-check" in lines[2].errors[0]  # read on today's scale, a self-check is no A1
-    assert "names only models that wrote it" in lines[3].errors[0]
+    # read on today's scale; whether a reviewer is a self-check or the writing model is judged before the
+    # merge, never in history (0.27.0)
+    assert lines[2].declaration.short() == "G3 H1 A1" and lines[2].errors == []
+    assert lines[3].declaration.short() == "G3 H1 A2" and lines[3].errors == []
     (repo / "SIGNOFF.toml").write_text(toml.replace("version = 4", "version = 3"))
     lines = by_line(result(repo)[0])
     assert (lines[2].declaration.short(), lines[2].declaration.ai_reviewed_by, lines[2].errors) == ("G3 H1 A0", (), [])
