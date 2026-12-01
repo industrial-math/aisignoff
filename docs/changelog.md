@@ -18,6 +18,7 @@ The fixes of the independent review of the whole codebase at 0.28.2 ([reviews/20
 - Fixed: a review that a pull request adds was checked by the gate only when it gave the line's highest AI level, so a weaker new review next to a stronger old one passed and still set the findings. Every new review of a line is checked on its own.
 - Security: `pr-body` showed a remote URL in a message with its user and password or token; it leaves them out.
 - Fixed: a level of a gate rule that isn't a string (`min-human = ["H1"]`) ended with an internal error; it is a configuration error. In the HTML report, a file named `constructor` (or another property of JavaScript's objects) lost its source view.
+- **Removed:** the example of the `@signoff` assistant (`examples/workflows/signoff-assistant.yml`) and its tests, which needed the Claude SDK. Its maintained version is in [industrial-math/agent](https://github.com/industrial-math/agent) (`scripts/signoff/`). The example signoff request workflow no longer has a `workflow_call` trigger for it.
 - Docs: the reviewer's guide takes "capable" from the gate's ranking instead of a fixed table. Pages that still said `lint --strict` fails on reverts and similar notes, that `lint` applies the policy, or that version 3 is read, say what the code does. The signoff request form offers only A0 for the AI review, as its workflow accepts.
 
 ## 0.28.2

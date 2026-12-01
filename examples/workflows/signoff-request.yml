@@ -23,32 +23,14 @@
 # Only people with write access get a branch. The form's text never reaches a shell: it is read from the
 # event file and passed to aisignoff as separate arguments. No code of the repository runs.
 #
-# The @signoff assistant (signoff-assistant.yml, optional, uses the Claude API) calls this workflow with
-# the answers it read from a conversation, written as the form would write them (input "request"). They
-# then go through the same checks; the pull request says that an AI suggested them.
+# An assistant that reads such a request from a conversation (with the Claude API) is maintained in the
+# industrial-math/agent repository (scripts/signoff/); aisignoff no longer ships it (0.28.3). The script below
+# still reads the variables it sets (SIGNOFF_REQUEST, SIGNOFF_REQUESTER, SIGNOFF_ASSISTANT).
 name: aisignoff signoff request
 
 on:
   issues:
     types: [opened, edited, reopened]
-  workflow_call:   # from signoff-assistant.yml
-    inputs:
-      request:
-        description: The answers, in the issue form's Markdown ("### What should be recorded?" ...)
-        type: string
-        required: true
-      requester:
-        description: GitHub login of the person who asked
-        type: string
-        required: true
-      requester-id:
-        description: Their numeric GitHub user ID (for the Co-authored-by line)
-        type: string
-        default: "0"
-      assistant-model:
-        description: The model that read the answers from the conversation, as it is declared
-        type: string
-        default: ""
 
 permissions:
   contents: write        # push the branch
@@ -63,9 +45,9 @@ jobs:
   request:
     # issues made with the form, and edits of their text
     if: >-
-      inputs.request || (github.event_name == 'issues' &&
+      github.event_name == 'issues' &&
       github.event.issue.state == 'open' && contains(github.event.issue.body, '### What should be recorded?') &&
-      (github.event.action != 'edited' || github.event.changes.body))
+      (github.event.action != 'edited' || github.event.changes.body)
     runs-on: ubuntu-latest
     concurrency:
       group: signoff-request-${{ github.event.issue.number }}
@@ -95,10 +77,6 @@ jobs:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
           DISPATCH_WORKFLOWS: signoff-lint.yml   # or signoff-badges.yml; "" for none
-          SIGNOFF_REQUEST: ${{ inputs.request }}   # from the @signoff assistant; else the issue's text
-          SIGNOFF_REQUESTER: ${{ inputs.requester }}
-          SIGNOFF_REQUESTER_ID: ${{ inputs.requester-id }}
-          SIGNOFF_ASSISTANT: ${{ inputs.assistant-model }}
         run: |
           python3 - <<'PY'
           import base64, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request
