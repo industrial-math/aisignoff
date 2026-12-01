@@ -177,7 +177,7 @@ def test_renamed_binary_empty_and_new_files_of_a_change(repo, capsys):
     data = json.loads(capsys.readouterr().out)
     total = data["total"]
     # the description declares every line (0.27.0); that the commits of the branch say G3, above its G2, is an
-    # error of the change (0.27.1: of the change as a whole, not of the lines); the new file isn't committed
+    # error of the change (of the change as a whole, not of the lines); the new file isn't committed
     assert total["added"] == 4 and total["levels_added"]["AI-Generation"] == {"G2": 4}
     assert any("says G3, above the G2 of the pull request" in p for p in data["problems"])
 

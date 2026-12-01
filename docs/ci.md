@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.27.1"
+      - run: pip install "aisignoff==0.27.0"
       - run: aisignoff lint
 ```
 
@@ -148,7 +148,7 @@ The pull request description comes from the repository's PR template (else the o
 !!! note "Pull requests that change only SIGNOFF.toml"
     aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare, but its description still declares the change: [`lint --declare-from`](#checking-the-pull-request-description) requires it to be complete, so the check stays red until the requester has ticked their review. That is the human signoff the workflow leaves to them.
 
-Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows (GitHub's rule against loops), apart from `workflow_dispatch`. That's why the workflow starts your lint workflow on the branch, so its check shows on the pull request. It passes the pull request's number as the input `pull-request`, and the example lint workflow then checks the description, which fails until the requester has ticked their review (since aisignoff 0.27.1; a lint workflow without that input is started without it). When the requester edits the description, the description check of the lint workflow's `pull_request` run (enable it, with `edited` among its types) checks it again.
+Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows (GitHub's rule against loops), apart from `workflow_dispatch`. That's why the workflow starts your lint workflow on the branch, so its check shows on the pull request. It passes the pull request's number as the input `pull-request`, and the example lint workflow then checks the description, which fails until the requester has ticked their review (since aisignoff 0.27; a lint workflow without that input is started without it). When the requester edits the description, the description check of the lint workflow's `pull_request` run (enable it, with `edited` among its types) checks it again.
 
 ### Your own bot account
 
@@ -190,7 +190,7 @@ Because an AI turned the requester's words into the answers, the pull request ti
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.27.1   # the same version as in your workflows
+    rev: v0.27.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

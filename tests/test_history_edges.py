@@ -304,7 +304,7 @@ def test_file_names_with_control_characters_are_escaped(repo, capsys):
     name = "bad\n::warning title=forged::Injected"
     write(repo, name, "x\n")
     (repo / "SIGNOFF.toml").write_text(BASE_TOML.replace('path = "**"', 'path = "solver.py"'))
-    commit(repo, "landed without a declaration")  # an uncommitted file fails nothing on its own (0.27.1)
+    commit(repo, "landed without a declaration")  # an uncommitted file fails nothing on its own (0.27.0)
     capsys.readouterr()
     assert main(["--root", str(repo), "lint"]) == 1
     out = capsys.readouterr().out

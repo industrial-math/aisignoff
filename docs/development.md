@@ -26,8 +26,9 @@ The *Docs* workflow builds the site on every pull request and publishes it to Gi
 
 ## Releasing
 
-1. Bump the version with `uv version --bump patch` (or `minor`, `major`). This updates `pyproject.toml` and `uv.lock`; the package reads its version from there, so there is no other copy.
-2. Merge that to `main`.
-3. Publish a GitHub release with the tag `vX.Y.Z`, e.g. `gh release create v0.4.3 --generate-notes`.
+1. Set the version with `python scripts/set_version.py X.Y.Z`. It writes it into `pyproject.toml` (the source, which the package reads its version from), `uv.lock`, `CITATION.cff`, the pins of the example workflows and the pre-commit example, and the pages of the docs that show them to copy (`ci.md`, `cache.md`, and the line "aisignoff is at" of `compatibility.md`).
+2. Write the changelog's entry: a section `## X.Y.Z` at the top of `docs/changelog.md`. `python scripts/set_version.py --check` says what is still missing; `tests/test_versions.py` runs the same check, so CI fails while a place disagrees with `pyproject.toml`.
+3. Merge that to `main`.
+4. Publish a GitHub release with the tag `vX.Y.Z`, e.g. `gh release create v0.4.3 --generate-notes`.
 
 The *Publish to PyPI* workflow checks that the tag matches the version, runs the tests, builds the package and uploads it through PyPI's trusted publishing. No token is stored in the repository.
