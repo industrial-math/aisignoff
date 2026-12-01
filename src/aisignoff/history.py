@@ -40,6 +40,7 @@ from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, TOD
                     valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
+_REV_LIKE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/^~@{}-]{0,79}")  # a hash, tag or branch, as an entry names one
 REVERT = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.M)
 # GitHub's Revert button: the pull request's description, and the subject of its commits
 REVERT_PR = re.compile(r"^Reverts ([\w.-]+/[\w.-]+#\d+)", re.M)
@@ -517,9 +518,9 @@ def _records(out: str) -> list[tuple[str, str, str, str, str]]:
     return records
 
 
-def gate_check(rules, path, d, scope="all"):
+def gate_check(rules, path, d, scope="all", axes=None):
     from .gate import check
-    return check(rules, path, d, scope)
+    return check(rules, path, d, scope, axes)
 
 
 def combine(pieces) -> Declaration:
@@ -714,6 +715,16 @@ class History:
                                  "lines are new; the declaration was not applied")
             self.declared = None
             return landed
+        if start != landed and self.is_ancestor(landed, start) and tip and self.is_ancestor(start, tip):
+            # the base is in the default branch, but only through a merge that HEAD doesn't have (a stacked
+            # branch whose parent was merged): which lines are new can't be told from here, and dropping the
+            # declaration would let the change pass undeclared
+            self.problems.append(f"--declare: {short(base)} is in the default branch only through a merge that HEAD "
+                                 "doesn't have, so it's unclear which lines are new; check the merge preview (the "
+                                 "merge of the change into the default branch, with --base HEAD^1), or merge the "
+                                 "default branch into the change first")
+            self.declared = None
+            return landed
         if start != landed and self.is_ancestor(landed, start):
             # the change goes into a branch that isn't the default branch: a pull request into a pull request
             self.notes.append("this change doesn't go into the default branch: only the pull request that lands "
@@ -860,7 +871,9 @@ class History:
                       if not e.startswith("missing ")]
             if rules is not None:
                 # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**"
-                errors += [e for e in gate_check(rules, None, d) if e not in errors]
+                # only on the axes it gives: the rest is the commit's message, history the gate doesn't judge
+                axes = set(pieces_from_values(entry.values, "the correction", "commit"))
+                errors += [e for e in gate_check(rules, None, d, axes=axes) if e not in errors]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
 
@@ -875,20 +888,28 @@ class History:
             if not (self.root / ".git-blame-ignore-revs").is_file():
                 return []
             name = ".git-blame-ignore-revs"
+        path = self.root / name
+        if path.is_symlink():
+            # a link could point at any file the runner can read (.git/config with its token, a key), whose lines
+            # would be named in the problems below
+            raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
         try:
-            text = (self.root / name).read_text(encoding="utf-8", errors="replace")
+            text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
             if self.config.history.ignore_revs_file is not None:  # a setting that names nothing
                 raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
             return []
         options = []
-        for line in text.splitlines():
+        for number, line in enumerate(text.splitlines(), 1):
             rev = line.split("#", 1)[0].strip()
             if not rev:
                 continue
             sha = self._resolve(rev)
             if sha is None:
-                self.problems.append(f"{name}: {rev} is not a commit of this repository; remove it, or give the full hash")
+                # only something that looks like a revision is repeated: never a line of another kind of file
+                shown = rev if _REV_LIKE.fullmatch(rev) else "the entry"
+                self.problems.append(f"{name} line {number}: {shown} is not a commit of this repository; remove it, "
+                                     "or give the full hash")
             else:
                 options += ["--ignore-rev", sha]
                 self._ignored.append((sha, name))
@@ -1106,6 +1127,13 @@ class History:
         if present(self.root, a.path) and moves and moves[-1][0] == a.path:
             problems.append(f"{where}: {a.path} was renamed to {moves[-1][1]}, and a new {a.path} created "
                             f"since; set the path of the file that was checked")
+            return None
+        away = [new for old, new in moves if old == a.path]
+        if present(self.root, a.path) and away and hash_file(self.root, a.path) != a.blob:
+            # the name was given up once, and another file (or this one, renamed back) has it since: which of them
+            # was checked can't be told from the path, and the content alone would credit the other one
+            problems.append(f"{where}: {a.path} was renamed to {away[-1]}, and another file has the name {a.path} "
+                            "since; set the path of the file that was checked, or run 'aisignoff attest' again")
             return None
         if not present(self.root, path):
             if self._existed(path):
@@ -1365,8 +1393,10 @@ class History:
         added: dict[str, int] = {}
         if self.base:
             # -z: the names as they are (git quotes a name with a quote or a control character otherwise)
+            # --no-renames: a commit that deletes a record file and adds a similar one (gc and attest in one
+            # review) adds the new one, which git would otherwise report as a rename of the old
             out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=A",
-                       "--name-only", "-z", "--relative", "--format=%x1e%H", self.base, "--",
+                       "--no-renames", "--name-only", "-z", "--relative", "--format=%x1e%H", self.base, "--",
                        self.config.review_dir, check=False) or ""
             for record in out.split("\x1e")[1:]:
                 sha, _, rest = record.partition("\0")

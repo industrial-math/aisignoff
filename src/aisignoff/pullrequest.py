@@ -66,6 +66,8 @@ def _show(root: Path, rev: str, name: str) -> str | None:
 
 
 def _read(path: Path) -> str | None:
+    if path.is_symlink():
+        return None  # never followed: lint refuses a linked blame ignore file
     try:
         return path.read_text(encoding="utf-8", errors="replace")
     except OSError:

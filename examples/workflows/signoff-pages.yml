@@ -5,7 +5,9 @@
 #
 # Needs Settings → Pages → Build and deployment → Source: "GitHub Actions".
 # The report is then at https://<owner>.github.io/<repo>/ and updates on every push to main.
-# Pages of private repositories need a paid GitHub plan and are visible to everyone with repository access.
+# Pages of private repositories need a paid GitHub plan, and the site is still public on the internet (only GitHub
+# Enterprise Cloud can restrict who sees it). The report shows the file tree, the HEAD commit and every name in
+# Assisted-by, Reviewed-by and AI-Reviewed-by: publish it from a private repository only if that may be public.
 name: aisignoff report on Pages
 
 on:
@@ -21,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  AISIGNOFF_VERSION: "0.28.3"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.28.4"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   build:

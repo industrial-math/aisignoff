@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.28.3"
+      - run: pip install "aisignoff==0.28.4"
       - run: aisignoff lint
 ```
 
@@ -71,6 +71,7 @@ With `--declare-from`, `lint` checks the pull request as a whole, before it is m
 - **The review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares. (With `merge-method = "rebase"`, the description lands nowhere and isn't checked.)
 - **The base branch sets the rules.** With `--base`, the `[policy]` of the base branch's `SIGNOFF.toml` applies to the merged result, not the pull request's own.
 - **A pull request can't change them.** A change to `[policy]`, `exclude`, `[history]`, `[review] dir` or `version` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`version` decides the scale the AI review levels are read on, and `[review] dir` which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move. A change to version 4 that leaves an entry's level as it was written fails also for a maintainer: [convert the file](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-policy-change` for pull requests it trusts (for example by their author's permission). Even then the pull request itself is checked under the base branch's `[policy]`, and `lint` says that it changes the rules: a change can't lower the bar for itself, and the new rules apply to the pull requests after it. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
+- **Records are add-only, and annotations are checked by what they declare.** A pull request can't remove a `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml` that still covers lines (`aisignoff gc` removes the ones that cover none); correct an entry with a new one. When a pull request adds, edits, deletes or reorders annotations, every file that `SIGNOFF.toml` then declares differently is checked with the gate's rules for its path, as if the change had written its new annotation. A `[[commits]]` correction is judged by the gate on the axes it sets only: the commit's other levels and writers are history.
 - **Without `SIGNOFF.toml`,** only the description is checked, so the same workflow can check pull requests in repositories that declare no files.
 
 `report --json` with the same options adds `pull_request`: the levels and names the description declares, whether it `applies` (not for a pull request into another branch) and its `errors`, for labels and the like.
@@ -167,7 +168,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.28.3   # the same version as in your workflows
+    rev: v0.28.4   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

@@ -129,7 +129,8 @@ def _check_complete(values: dict, policy: Policy) -> None:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
 
 
-def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], scope: str = "all") -> list[str]:
+def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], scope: str = "all",
+                           axes: set[int] | None = None) -> list[str]:
     """What the gate's rules say about a declaration a command is about to write (annotate, attest, correct),
     for each path (None: the rules for "**"). The check before the merge is the binding one; here the rules
     are read as the work tree has them, and when they can't be read (the organisation's default offline),
@@ -145,7 +146,7 @@ def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], 
         return []
     out = []
     for path in paths:
-        out += [p for p in check(rules, path, d, scope) if p not in out]
+        out += [p for p in check(rules, path, d, scope, axes) if p not in out]
     return out
 
 
@@ -456,32 +457,73 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base) -> list
 
 
 def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
-    """The annotations a change adds to SIGNOFF.toml, or changes, are new declarations of their paths: checked
-    with the gate's rules (an annotation that the base branch has already is history)."""
+    """The files whose annotation a change adds, edits, deletes or reorders: each file that SIGNOFF.toml declares
+    differently than on the base branch is declared anew by the annotation that matches it now, and checked with
+    the gate's rules for its path (an annotation the file had on the base branch already is history). Deleting or
+    moving an annotation hands its files to another one, which is checked as if the change had written it. An
+    annotation that matches no file yet is checked as written."""
     from .gate import check
     if project.config.path is None or not base:
         return []
     text = _git_out(project.root, "show", f"{base}:./{FILENAME}", strip=False)
-    before = set()
+    before = None
     if text is not None:
         try:
-            before = {(a.paths, a.precedence, repr(sorted(a.values.items())))
-                      for a in load_text(text, Path(FILENAME)).annotations}
+            before = load_text(text, Path(FILENAME))
         except ConfigError:
             pass
+
+    def key(a):
+        return None if a is None else (a.paths, a.precedence, repr(sorted(a.values.items())))
+
     out = []
-    files = None
-    for a in project.config.annotations:
-        if (a.paths, a.precedence, repr(sorted(a.values.items()))) in before:
+
+    def add(a, path):
+        out.extend(p for p in (f"{FILENAME} [[annotations]] {a.index} ({path}): {x}"
+                               for x in check(gate_rules, path, a.declaration())) if p not in out)
+    files = project.files()
+    old = {key(a) for a in before.annotations} if before is not None else set()
+    for f in files:
+        a = project.config.match(f)
+        if a is None:
+            continue  # resolved without an annotation: from history, or undeclared, which lint reports
+        if before is not None and key(before.match(f)) == key(a):
             continue
-        if files is None:
-            files = project.files()
-        # the files it declares, each with its path's rules (not the spelling of its pattern: "docs/**" is the files
-        # in docs/); a pattern that matches no file yet is checked as written
-        covered = [f for f in files if a.matches(f)] or list(a.paths)
-        for path in covered:
-            out += [p for p in (f"{FILENAME} [[annotations]] {a.index} ({path}): {x}"
-                                for x in check(gate_rules, path, a.declaration())) if p not in out]
+        add(a, f)
+    for a in project.config.annotations:
+        if key(a) not in old and not any(a.matches(f) for f in files):
+            for path in a.paths:
+                add(a, path)
+    return out
+
+
+def _removed_entry_problems(project: Project, base_config) -> list[str]:
+    """The [[commits]] and [[attestations]] entries of the base branch's SIGNOFF.toml that a change removes: a
+    record is add-only, like the files of the review folder, unless it covers no line any more (aisignoff gc),
+    since removing it would change the levels of the lines it covers (a correction gone puts a commit's message
+    back, an attestation gone its review)."""
+    history = project.history
+    if base_config is None or history is None:
+        return []
+    have = [_entry_identity(e) for e in project.config.attestations + project.config.commits]
+    out = []
+    touched = None
+    for e in base_config.attestations + base_config.commits:
+        ident = _entry_identity(e)
+        if ident in have:
+            have.remove(ident)
+            continue
+        if hasattr(e, "blob"):
+            if history.is_dead([e], FILENAME):
+                continue
+        else:
+            if touched is None:
+                touched = history._touched()
+            sha = history._resolve(e.commit)
+            if sha is not None and sha not in touched:
+                continue
+        out.append(f"the change removes {FILENAME} {_describe_entry(e)}, which still covers lines: a record is "
+                   "add-only (correct it with a new entry; 'aisignoff gc' removes the ones that cover no line)")
     return out
 
 
@@ -546,6 +588,8 @@ def _pull_request(project: Project, args) -> dict | None:
         if gate_rules is not None:
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base) if p not in problems]
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
+    if not review_only and rules is not None:
+        problems += [p for p in _removed_entry_problems(project, rules.config) if p not in problems]
     if rules is not None and rules.config is not None:
         what = (f"removes {FILENAME}" if project.config.path is None
                 else f"alters {', '.join(rules.changed)} in {FILENAME}" if rules.changed else None)
@@ -876,11 +920,13 @@ def _append_toml(root: Path, block: list[str]) -> Path:
         target = config_path(root)
     except ConfigError as e:
         raise UsageError(str(e))
-    old = target.read_text(encoding="utf-8") if target.exists() else None
+    # newline="": the file as it is, so that a file with CRLF line ends keeps them (and is restored byte for byte)
+    old = _read_as_is(target) if target.exists() else None
     text = old if old is not None else f"version = {VERSION}\n"
+    eol = "\r\n" if "\r\n" in text else "\n"
     if not text.endswith("\n"):
-        text += "\n"
-    write_text(target, text + "\n".join(block) + "\n")
+        text += eol
+    write_text(target, text + eol.join(block) + eol)
     try:
         load(root)  # make sure the result is still a valid SIGNOFF.toml
     except ConfigError as e:
@@ -890,6 +936,12 @@ def _append_toml(root: Path, block: list[str]) -> Path:
             write_text(target, old)
         raise UsageError(f"{e}; {target.name} was left unchanged")
     return target
+
+
+def _read_as_is(path: Path) -> str:
+    """A text file with its line ends as they are (CRLF too)."""
+    with open(path, encoding="utf-8", newline="") as fh:
+        return fh.read()
 
 
 def _shown(root: Path, target: Path) -> str:
@@ -1145,7 +1197,9 @@ def cmd_correct(args) -> int:
     errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy, gate=True)
               if not e.startswith("missing ")]
     corrected = combine([pieces.get(i) for i in range(3)])
-    errors += [e for e in _gate_command_problems(root, corrected, [None]) if e not in errors]
+    # the gate judges what the correction sets: the commit's other axes are history
+    axes = set(pieces_from_values(values, "the correction", "commit"))
+    errors += [e for e in _gate_command_problems(root, corrected, [None], axes=axes) if e not in errors]
     if errors:
         raise UsageError(f"the declaration of {sha[:7]} with this correction would be invalid: {'; '.join(errors)}")
     block = ["", "[[commits]]", f'commit = "{sha}"'] + [f"{k} = {_toml_value(v)}" for k, v in values.items()]
@@ -1221,7 +1275,7 @@ def cmd_gc(args) -> int:
         path = project.config.path
         before = project.config
         try:
-            text = path.read_text(encoding="utf-8")
+            text = _read_as_is(path)
             for kind, cls, entries in (("attestations", True, before.attestations), ("commits", False, before.commits)):
                 gone = {e.index for e in own if hasattr(e, "blob") == cls}
                 if gone:

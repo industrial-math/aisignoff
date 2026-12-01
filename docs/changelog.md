@@ -2,6 +2,20 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.4
+
+The fixes of two independent reviews of 0.28.3 (by Claude Opus 5.5, high effort: one of the core logic, one of the commands and the pull request check).
+
+- **Gate:** a pull request that deleted or reordered annotations handed files to a weaker annotation, and passed: only the annotations it added or edited were checked. Every file that `SIGNOFF.toml` declares differently than on the base branch is checked now, with the annotation that declares it.
+- **Records are add-only:** a pull request could remove a `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml` that still covered lines, and lower or raise their levels (a correction gone put a commit's message back). It can only remove entries that cover no line, as `aisignoff gc` does.
+- **Levels:** a whole-file attestation moved to another file that was later renamed into the attested path (`main.py` renamed away, `main_new.py` renamed to `main.py`). An attestation of a path that was renamed away and is taken again is reported, unless it checked the current content.
+- Fixed: a record file that a review added in the commit that also deleted a similar one (`gc` and `attest` in one review) was read as a rename by git, so it never counted as landed: `lint` of the default branch failed and its review sorted as the newest.
+- Security: the blame ignore file was read through a symbolic link, and every line that isn't a commit was repeated in the output, so a pull request could print any file the runner can read (`.git/config` with its token) into the log. A linked file is a configuration error, `ignore-revs-file` must be a relative path inside the project, and a line that doesn't look like a revision is shown by its number only.
+- Fixed: a `[[commits]]` correction (and `aisignoff correct`) was checked by the gate as a whole new declaration, so correcting the human review of a commit whose writer is no longer in the ranking was refused. The gate judges only the axes a correction sets.
+- Fixed: `lint --declare-from --base main` on a branch whose base is in the default branch only through a merge it doesn't have (a stacked branch after its parent was merged with a merge commit) dropped the description and passed. It fails and asks for the merge preview.
+- Fixed: `annotate`, `attest -H`, `correct`, `gc`, `init` and `guide --agents-md` rewrote a file with CRLF line ends as LF, also when the message said the file was left unchanged. They keep the file's line ends, and restore it byte for byte.
+- Docs: the example Pages workflow said a private repository's Pages site is visible only to people with access; it is public unless GitHub Enterprise Cloud restricts it.
+
 ## 0.28.3
 
 The fixes of the independent review of the whole codebase at 0.28.2 ([reviews/2026-12-01-v0.28.2-astra.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.28.2-astra.md)).
