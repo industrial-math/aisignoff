@@ -114,5 +114,5 @@ def test_the_converter_writes_what_version_3_was_read_as(tmp_path):
     assert 'AI-Review = "A1"\nReviewed-by = "J"\nAI-Reviewed-by = "N, new session"' in new
     assert 'AI-Review = "A3"\nAI-Reviewed-by = "N, benchmark"' in new
     before, after = (config.load_text(text, tmp_path / "SIGNOFF.toml") for text in (TOML_3, new))
-    assert before.version_3 and not after.version_3 and not after.notes
+    assert before.version_3 and not after.version_3 and not [n for n in after.notes if "deprecated (aisignoff 0.28)" not in n]  # the [policy] note aside
     assert (before.annotations, before.policy, before.commits) == (after.annotations, after.policy, after.commits)

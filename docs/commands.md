@@ -17,6 +17,7 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | [`badge`](#badge) | write shields.io badge files |
 | [`guide`](#guide) | the brief for an AI agent that writes or reviews a change |
 | [`pr-body`](#pr-body) | print the pull request template to fill in |
+| [`template`](#template) | write the pull request template with the model boxes of the gate's ranking |
 
 **Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version.
 
@@ -66,7 +67,7 @@ aisignoff init [-g G -H H -a A --reviewed-by … [--assisted-by …] [--ai-revie
 
 Creates a commented `SIGNOFF.toml`. With the three levels, it adds a default annotation for `**`; without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists, or an `AIDECL.toml` that was never converted.
 
-It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
+It also writes `.github/aisignoff-gate.toml`, the rules of the [gate](gate.md), with the `[[develop]]` and `[[review]]` rules for `**` that every gate needs, unless the file exists. It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
 
 A workflow can set up a repository with defaults that a person completes: `aisignoff init -g TODO -H TODO -a TODO --history` writes a `**` annotation with every level and `Reviewed-by` left `TODO`, which `lint` reports until they are filled in.
 
@@ -201,3 +202,12 @@ A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub A
 - Without either, it asks `gh` who it is signed in as (not with `--offline`), and adds the placeholder line for a bot or a GitHub App.
 
 The [developer's guide](#guide) tells an agent to start its pull request description from this command.
+
+## template
+
+```bash
+aisignoff template                                    # print it
+aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md
+```
+
+Writes aisignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking. It needs a ranking: `.github/aisignoff-gate.toml`, or the organisation's default.

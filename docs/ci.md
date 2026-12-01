@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.27.0"
+      - run: pip install "aisignoff==0.28.0"
       - run: aisignoff lint
 ```
 
@@ -190,7 +190,7 @@ Because an AI turned the requester's words into the answers, the pull request ti
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.27.0   # the same version as in your workflows
+    rev: v0.28.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

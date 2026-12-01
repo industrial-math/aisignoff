@@ -2,6 +2,14 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.28: the gate
+
+0.28 adds the gate's own rules. Nothing that has landed changes, and a repository without them keeps working.
+
+1. **Move a `[policy]` to the gate.** Write `.github/aisignoff-gate.toml` (`aisignoff init` writes one in a new repository) with the rules for `**`, and put the minimums into `[[review]]` rules, by path: `[policy] "*" = { human = "H1" }` becomes `[[review]] path = "**"` with `min-human = "H1"`. A `[policy]` is still read, before the merge only; `lint` of what has landed no longer applies it.
+2. **Agree on a ranking**, in the organisation's `.github` repository (`aisignoff/gate.toml`), so that every repository shares it. Then write the organisation's template from it with `aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md`.
+3. **Name models as the ranking does**, with version and effort: `Claude Opus 6 (Anthropic) [effort=high]`. The guides tell the agents.
+
 ## To 0.27: only the landing commit declares, AI reviews only in the review folder
 
 0.27 makes the rules smaller before 1.0. Run `aisignoff report` before and after raising the pin. The levels change only in the cases below:

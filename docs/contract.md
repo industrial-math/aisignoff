@@ -5,6 +5,8 @@
 
 This page says exactly what every 1.x release keeps: what a repository, a workflow or a script can rely on when it raises its pin from 1.x to a later 1.y. [Compatibility](compatibility.md) is the short version for readers; where the two differ, this page counts.
 
+**The record and the gate.** This page freezes the record: `lint` of what has landed, with its fixed keys and hard rules, and the results that depend only on history. The [gate](gate.md), the check before the merge with the rules a repository and its organisation configure (the ranking of models, the rules by path), is covered here only as far as its commands and options go, and its file format by its `version`: its rules may be extended in any release, since they never apply to what has landed *(0.28.0)*.
+
 The words **must**, **must not**, **may** and **will** are used as in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119): "aisignoff will" is a promise of every 1.x release, "a repository must" is a condition for that promise.
 
 ## 1. Versions
@@ -53,9 +55,9 @@ The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](le
 | Findings key and values | `AI-Review-Findings`: `none`, `trivial`, `minor`, `major`, `critical` |
 | Findings levels (shown, never declared) | `F-`, `F0`–`F3` |
 
-These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels and the policy minimums are cumulative. They are the only rules `lint` applies to declarations that have landed.
+These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels are cumulative. They are the only rules `lint` applies to declarations that have landed. Minimum levels (the gate's `[[review]]` rules, and the deprecated `[policy]`) are the gate's, and never fail what has landed *(0.28.0)*.
 
-"A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history *(0.27.0)*. The [model tiers](levels.md#model-tiers) are guidance and not checked; they are not part of this contract.
+"A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history *(0.27.0)*. The [model tiers](levels.md#model-tiers) are guidance; a repository's [gate](gate.md) makes its own ranking binding before the merge. Neither is part of this contract. A name that carries a tuning in square brackets (`Claude Opus 6 (Anthropic) [effort=high]`) is one name to `lint`, as any other text.
 
 ### 4.2 `SIGNOFF.toml`
 
@@ -125,7 +127,7 @@ The rules that turn history into the levels of a line are stable. They are those
 
 ### 6.1 Commands and options
 
-The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, `gc`, `badge`, `guide` and `pr-body`, the global options `--root` and `--version`, and every option of the [command reference](commands.md) of 1.0.0 are stable: their names, what they take, and what they do as the reference describes it. New commands and options may be added. An option's default doesn't change in 1.x. What `pr-body` prints depends on the repository's and its owner's templates on GitHub, so on the network and on `gh`; it is no result in the sense of [2](#2-what-a-result-depends-on).
+The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, `gc`, `badge`, `guide`, `pr-body` and `template`, the global options `--root` and `--version`, and every option of the [command reference](commands.md) of 1.0.0 are stable: their names, what they take, and what they do as the reference describes it. New commands and options may be added. An option's default doesn't change in 1.x. What `pr-body` prints depends on the repository's and its owner's templates on GitHub, so on the network and on `gh`; it is no result in the sense of [2](#2-what-a-result-depends-on).
 
 ### 6.2 Exit codes
 
@@ -199,6 +201,7 @@ These may change in any release, with an entry under **Changed**:
 - the example workflows and scripts in `examples/`, and the organisation's reusable workflows, which pin their own version;
 - the layout of the TOML that commands write, and the names of record files that `attest` chooses;
 - the guides' text and the model tiers;
+- *(0.28.0)* the gate's rules: the file `.github/aisignoff-gate.toml` and the organisation's `aisignoff/gate.toml` (their `version` says which format), what they can express, and how the check before the merge applies them;
 - *(0.27.0)* **features with few users, best effort:** release branches (`--landed` outside a merge queue), `merge-method = "rebase"`, and the counts of the V0–V3 trailers of the first policy in `badge --commits`. They work as documented, but may change in a minor release.
 
 **Deprecated** *(0.27.0)*: `SIGNOFF.toml` `version = 3`, the AI review scale before version 4, and its pull request template (the A1 box that says "its own work"). 1.x reads them as now; 2.0 may remove them. `aisignoff` notes a file of version 3.

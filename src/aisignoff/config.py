@@ -427,6 +427,10 @@ def parse(data: dict, path: Path) -> Config:
                      "and shown on today's (A1 self-check: A0, A2 new session: A1, A3 stays). Version 3 is deprecated "
                      "(aisignoff 0.27): change over with examples/convert-to-version-4.py (see 'Upgrading' in the "
                      "documentation)")
+    if policy.rules:
+        notes.append(f"{name} [policy] is deprecated (aisignoff 0.28): it is checked before the merge only. Move its "
+                     "minimums to the gate's rules, [[review]] min-human and min-ai in .github/aisignoff-gate.toml "
+                     "(see 'The gate' in the documentation)")
     return Config(path=path, annotations=annotations, exclude=exclude, policy=policy, history=history,
                   commits=commits, attestations=attestations, warnings=warnings, notes=notes, version_3=old,
                   review_dir=review_dir)

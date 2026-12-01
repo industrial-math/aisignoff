@@ -1,4 +1,4 @@
-"""Command-line interface: aisignoff init | lint | report | annotate | attest | correct | gc | diff | badge | guide | pr-body."""
+"""Command-line interface: aisignoff init | lint | report | annotate | attest | correct | gc | diff | badge | guide | pr-body | template."""
 from __future__ import annotations
 
 import argparse
@@ -226,6 +226,13 @@ def cmd_init(args) -> int:
         guide.check_pointer_files(root)  # before SIGNOFF.toml is written: init does all or nothing
     write_text(target, "\n".join(lines) + "\n")
     print(f"Created {target}")
+    from .gate import FILE as GATE_FILE, INIT_TEXT
+    gate_file = root / GATE_FILE
+    if not gate_file.exists():
+        # the gate's rules, with the catch-all rules every gate needs; the models come from the organisation's default
+        gate_file.parent.mkdir(parents=True, exist_ok=True)
+        write_text(gate_file, INIT_TEXT)
+        print(f"Created {gate_file}")
     if not args.no_agents_md:
         for message in guide.point_agents(root):
             print(message)
@@ -283,6 +290,27 @@ def cmd_pr_body(args) -> int:
                   "(or pass --responsible LOGIN)", file=sys.stderr)
         text = new
     print(text, end="")
+    return 0
+
+
+# ---------------------------------------------------------------- template
+def cmd_template(args) -> int:
+    from .gate import load, template
+    root = Path(args.root)
+    if not root.is_dir():
+        raise UsageError(f"project root {root} is not a directory")
+    rules = load(root.resolve(), None)
+    if rules is None:
+        raise UsageError("there is no gate ranking here (.github/aisignoff-gate.toml, or the organisation's default "
+                         "aisignoff/gate.toml in its .github repository) to take the models from")
+    text = template(rules)
+    if args.out:
+        out = Path(args.out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        write_text(out, text)
+        print(f"Wrote {out}")
+    else:
+        print(text, end="")
     return 0
 
 
@@ -444,8 +472,11 @@ def _pull_request(project: Project, args) -> dict | None:
     else:
         problems += [f"the pull request description: {p}" for p in args.pr_problems]
     if not review_only and not (project.history_used and project.config.history.merge_method == "rebase"):
+        from .gate import load as load_gate
+        gate_rules = load_gate(project.root, base)
         problems += [f"the pull request description: {p}"
-                     for p in description_problems(args.pr_pieces, project.config.policy) if p not in problems]
+                     for p in description_problems(args.pr_pieces, project.config.policy, gate_rules)
+                     if p not in problems]
         if getattr(args, "pr_today", True):
             problems += [f"the pull request description: {p}" for p in
                          review_problems(project.root, args.pr_pieces.get(2), args.pr_findings,
@@ -1434,8 +1465,14 @@ def _main(argv: list[str] | None = None) -> int:
                    "added when gh is signed in as a bot or a GitHub App)")
     p.set_defaults(func=cmd_pr_body)
 
+    p = sub.add_parser("template", help="write the pull request template with the model boxes of the gate's ranking "
+                       "(for the organisation's .github repository, or the repository's own)")
+    p.add_argument("--out", metavar="FILE", help="write it to FILE instead of standard output")
+    p.set_defaults(func=cmd_template)
+
     args = parser.parse_args(argv)
     from .diff import DiffError
+    from .gate import GateError
     from .history import HistoryError
     # UTF-8 output whatever the locale (which is no input of a result), and a name in another encoding (the
     # surrogates that stand for its bytes) written as an escape, so that --json stays valid UTF-8
@@ -1448,7 +1485,7 @@ def _main(argv: list[str] | None = None) -> int:
         code = args.func(args)
         sys.stdout.flush()  # a write that fails at the end is the environment's (exit 2), not a silent exit 120
         return code
-    except (UsageError, ConfigError, ProjectError, HistoryError, DiffError, guide.GuideError) as e:
+    except (UsageError, ConfigError, ProjectError, HistoryError, DiffError, guide.GuideError, GateError) as e:
         print(f"aisignoff {args.command}: {e}", file=sys.stderr)
         return EXIT_USAGE
     except BrokenPipeError:

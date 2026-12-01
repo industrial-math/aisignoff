@@ -295,7 +295,7 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
                        "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
 
 
-def description_problems(pieces: dict, policy) -> list[str]:
+def description_problems(pieces: dict, policy, gate=None) -> list[str]:
     """What is missing from a pull request description, checked on its own: every axis with the names
     its level needs, the built-in rules and the policy, whether or not the change has lines to declare."""
     from .history import combine
@@ -303,4 +303,8 @@ def description_problems(pieces: dict, policy) -> list[str]:
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
-    return validate(d, policy, gate=True)
+    if gate is None:
+        return validate(d, policy, gate=True)
+    from .gate import check
+    # with the gate's rules, its ranking names the models: no comparison of names by their words
+    return validate(d, policy, gate=True, words=not gate.models) + check(gate, None, d)
