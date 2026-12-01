@@ -21,6 +21,7 @@ The rules come from two files:
     vendor = "Anthropic"
     version = "6"             # 6, 6.1, 6.2.3, ...; "6.2" is 6.2 and 6.2.x only; no version: any
     tier = { medium = 2, high = 3, max = 3 }   # by effort (efforts not listed may not be used), or one number
+    default-effort = "high"   # optional: what a name without an effort counts as (else the smallest tier)
 
     [[develop]]               # which environments may write a path: every model of Assisted-by
     path = "**"
@@ -35,7 +36,7 @@ The rules come from two files:
 
 A model is named in Assisted-by and AI-Reviewed-by as the ranking names it, with its version, the vendor in
 brackets and the tuning in square brackets: "Claude Opus 6 (Anthropic) [effort=high]". Without an effort, the
-smallest tier of the model counts. Both files must have, together, a rule for "**" of each kind."""
+model's default-effort counts, or else its smallest tier. Both files must have, together, a rule for "**" of each kind."""
 from __future__ import annotations
 
 import re
@@ -50,7 +51,7 @@ FILE = ".github/aisignoff-gate.toml"
 ORG_FILE = "aisignoff/gate.toml"   # in the organisation's .github repository
 FORMAT = 1
 TOP_KEYS = {"version", "inherit", "model", "develop", "review"}
-MODEL_KEYS = {"name", "vendor", "version", "tier"}
+MODEL_KEYS = {"name", "vendor", "version", "tier", "default-effort"}
 DEVELOP_KEYS = {"path", "min-tier"}
 REVIEW_KEYS = {"path", "min-tier", "tier-diff", "min-human", "min-ai"}
 
@@ -66,6 +67,7 @@ class Model:
     version: tuple[int, ...] | None
     tiers: dict[str | None, int]   # effort -> tier; None: any effort (one number)
     source: str
+    default_effort: str | None = None  # what a name without an effort counts as (else the smallest tier)
 
     def label(self) -> str:
         version = ".".join(map(str, self.version)) if self.version else ""
@@ -77,7 +79,7 @@ class Model:
         if None in self.tiers:
             return self.tiers[None]
         if effort is None:
-            return min(self.tiers.values())
+            return self.tiers[self.default_effort] if self.default_effort else min(self.tiers.values())
         return self.tiers.get(effort)
 
 
@@ -288,8 +290,13 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
                 if isinstance(t, bool) or not isinstance(t, int):
                     raise GateError(f"{where}: the tier of effort {effort!r} must be a number")
                 tiers[effort.lower()] = t
+        default = m.get("default-effort")
+        if default is not None and (not isinstance(default, str) or default.lower() not in tiers):
+            raise GateError(f"{where}: 'default-effort' must be one of the efforts of 'tier' "
+                            f"({', '.join(e for e in tiers if e) or 'none: tier is one number'})")
         model = Model(name.strip(), vendor.strip() if vendor else None,
-                      tuple(int(x) for x in version.split(".")) if version else None, tiers, where)
+                      tuple(int(x) for x in version.split(".")) if version else None, tiers, where,
+                      default.lower() if default else None)
         key = (model.name.casefold(), (model.vendor or "").casefold(), model.version)
         if key in seen:
             raise GateError(f"{where}: {model.label()} is in the ranking twice: each version has one tier")
@@ -409,7 +416,8 @@ def summary(gate: Gate) -> str:
     lines = ["Models the gate allows (name them exactly so in Assisted-by and AI-Reviewed-by, with the effort):", ""]
     for m in gate.models:
         tiers = (f"tier {m.tiers[None]}" if None in m.tiers else
-                 ", ".join(f"effort {e}: tier {t}" for e, t in m.tiers.items()))
+                 ", ".join(f"effort {e}: tier {t}" for e, t in m.tiers.items())
+                 + (f"; without an effort: {m.default_effort}" if m.default_effort else "; without an effort: the smallest"))
         lines.append(f"- `{m.label()} [effort=...]`: {tiers}")
     lines += ["", "Rules by path (the last matching rule counts):", ""]
     for kind in ("develop", "review"):
@@ -435,8 +443,10 @@ def model_boxes(gate: Gate) -> str:
         allowed = [e for e in m.tiers if e]
         if allowed:
             efforts.append(f"{m.label()}: {', '.join(allowed)}")
-    hint = ([f"<!-- The efforts the gate allows: {'; '.join(efforts)}. Left empty, the model's smallest tier "
-             "counts. -->"] if efforts else [])
+    defaults = [f"{m.label()}: {m.default_effort}" for m in gate.models if m.default_effort]
+    empty = (f"Left empty, it counts as the default effort ({'; '.join(defaults)}), or else the model's smallest "
+             "tier." if defaults else "Left empty, the model's smallest tier counts.")
+    hint = ([f"<!-- The efforts the gate allows: {'; '.join(efforts)}. {empty} -->"] if efforts else [])
     return "\n".join(hint + lines + ["- [ ] **Other:** "]) + "\n"
 
 

@@ -178,6 +178,7 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 | `AISIGNOFF_NO_CACHE` | `1` turns the cache off | yes |
 | `GITHUB_SHA`, `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` | links in the HTML report | no (the report isn't covered) |
 | `GH_TOKEN`, `GITHUB_TOKEN` | `pr-body`: the token for GitHub's API when `gh` isn't there | yes |
+| `AISIGNOFF_EFFORT`, `CLAUDE_EFFORT` | `pr-body --model`: the effort to fill in, without `--effort` | yes |
 
 **Platforms.** aisignoff 1.x supports Linux ([D4](#decisions)): its main use is in containers, such as GitHub Actions' runners. It supports the CPython versions that are not past their end of life when the release is made, from 3.11 on. A minor release may drop a Python version past its end of life. Other systems may work, but aren't tested. *(0.21.0)* CI tests every supported Python version, including 3.14, and the lowest supported git (a job in an Ubuntu 22.04 container).
 

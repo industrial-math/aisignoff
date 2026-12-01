@@ -63,7 +63,8 @@ template GitHub would use: the repository's own, else the default in its owner's
 repository. Fill it in and pass it on, for example:
 
 ```bash
-aisignoff pr-body > description.md   # then fill it in: what changed, and the declaration
+aisignoff pr-body --model "Claude Opus 5" > description.md   # your model's box ticked, with your effort
+# then fill it in: what changed, and the rest of the declaration
 gh pr create --title "..." --body-file description.md
 ```
 

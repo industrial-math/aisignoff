@@ -69,6 +69,7 @@ One tier number describes a **model environment**: a model, its version and its 
 - **`name`, `vendor`**: as the model is named in `Assisted-by` and `AI-Reviewed-by`.
 - **`version`**: the digits given are fixed, the ones left out are open. `"6"` is every 6.x, `"6.2"` is 6.2 and 6.2.x only. The most specific entry that matches counts, and each version has one entry, so a newer model can push an older one down a tier: `Claude Opus` `"6"` at tier 2 and `"5"` at tier 1. An entry without `version` matches any version.
 - **`tier`**: a number for every effort, or a table by effort in the vendor's words. An effort that isn't listed may not be used at all.
+- **`default-effort`** (optional): what a name without an effort counts as, one of the efforts of `tier`, for example the effort the tool uses unless told otherwise. Without it, the model's smallest tier counts.
 
 The tiers are the organisation's to define: three, four or five levels, whatever separates the models it uses.
 
@@ -81,7 +82,9 @@ Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
 AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation, reviews/pull12.md
 ```
 
-In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's smallest tier counts. A model the ranking doesn't have, or an effort it doesn't allow, fails the gate.
+In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.
+
+The effort is a setting of the tool that runs the model, which an agent can read but not see in its context: Claude Code sets the environment variable `CLAUDE_EFFORT` for the commands it runs; Codex has it as `model_reasoning_effort` in its `config.toml` (in `$CODEX_HOME`, by default `~/.codex/`) or in the `-c model_reasoning_effort=...` it was started with; `AISIGNOFF_EFFORT` is the variable a workflow or a person sets for any tool. `aisignoff pr-body --model "Claude Opus 6"` prints the template with that model's box ticked and its effort filled in, from `--effort`, `AISIGNOFF_EFFORT` or `CLAUDE_EFFORT`, so an agent edits no Markdown by hand. The guides tell agents where to look. A model the ranking doesn't have, or an effort it doesn't allow, fails the gate.
 
 `aisignoff template` writes aisignoff's pull request template with one box per model of the ranking, for the organisation's `.github` repository: `aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md`.
 
