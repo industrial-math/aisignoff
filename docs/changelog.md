@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.6
+
+The fixes of the release-readiness review of 0.28.5 by GPT Astra 6.2 ([reviews/2026-12-02-v0.28.5-contract.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-02-v0.28.5-contract.md)).
+
+- **Levels:** two project folders whose names differ only by leading spaces (`pkg` and ` pkg`) shared a cache key, since git's project prefix was stripped of its spaces: one project's report could show the other's levels. Only git's line end is removed.
+- **Levels:** an exact rename of a binary or empty file or a symlink in a project below the top of the repository (a subfolder with its own `SIGNOFF.toml`) gave it to the renaming commit, which the history rules keep from it: git's names were compared with the project's.
+- Fixed: git still read the personal ignore file (`~/.config/git/ignore`) without a global configuration, so the files to check, and `lint`'s exit code, depended on the machine. It is turned off like the rest of the user's configuration.
+- **Levels:** a ticked AI review box of a landed message without "Model:" (`- [x] **A2** Model review completed`) took the box's own words for the reviewer, so an A2 passed without one. Only the text after "Model…:" names the reviewer. A numbered list item below a box (`1. …`) was joined to its text, and so to the reviewer's name; it starts something of its own.
+- Fixed: `badge --commits` counted a commit whose names were left TODO (`Assisted-by: TODO`) with its levels, and left a commit with an invalid generation (`g3`) out of every badge. A name left TODO makes its axis unknown, and an invalid generation is unknown while the other axes count.
+- Fixed: a file that is there but can't be read (no read permission) counted as zero lines, and `report` exited 0 with wrong totals. It is an error, exit code `2`. A tracked file that was deleted still counts as zero lines.
+- Fixed: a review folder spelt with `.` or doubled slashes (`dir = "docs/./reviews"`) didn't match its files, so a report there needed a declaration. The setting is normalised once.
+- Fixed: `badge --commits` didn't check the `[history]` settings that name something (`default-branch`, `ignore-revs-file`, `require-trailers-since`), and counted on a configuration that is wrong; like the other commands, it exits with `2`.
+- Fixed: `attest --commit` wrote a record of a commit inside a merged branch, which the next `lint` refused. It refuses such a commit before writing: name the merge or squash commit.
+- Fixed: `pr-body --model` with two models without a box of their own put only the first into the box Other. The box lists both, separated by commas.
+
 ## 0.28.5
 
 The fixes of an independent review of the whole codebase at 0.28.4 (by Claude Opus 5.5, high effort; a review by GPT Sol 6.2 was stopped by OpenAI's content filter).

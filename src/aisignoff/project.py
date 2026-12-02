@@ -70,13 +70,16 @@ class FileResult:
 
 def line_count(root: Path, path: str) -> int:
     """Lines of a file. Binary and empty files and symlinks count as one line (one unit, as in
-    [history]); unreadable files as zero. A last line without a newline counts."""
+    [history]); a file that is gone (deleted, not committed yet) as zero. A last line without a newline counts.
+    A file that is there but can't be read is an error: its lines would be missing from every total."""
     if (root / path).is_symlink():
         return 1
     try:
         data = (root / path).read_bytes()
-    except OSError:
+    except FileNotFoundError:
         return 0
+    except OSError as e:
+        raise ProjectError(f"{path} can't be read: {e.strerror or e}") from e
     if not data or b"\x00" in data[:16384]:
         return 1
     return data.count(b"\n") + (not data.endswith(b"\n"))
