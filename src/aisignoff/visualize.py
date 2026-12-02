@@ -54,7 +54,7 @@ def _runs(numbers) -> list[list[int]]:
 def _source(root: Path, path: str) -> tuple[str | None, str | None]:
     """(text, None) of a text file, or (None, why it isn't embedded)."""
     # never what a symlink points to, the file's own or a folder's on the way to it: that may be outside the
-    # project, or .git/config
+    # project, or in .git
     parts = Path(path).parts
     if any((root / Path(*parts[:n])).is_symlink() for n in range(1, len(parts) + 1)):
         return None, "symlink"

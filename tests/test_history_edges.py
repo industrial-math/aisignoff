@@ -182,16 +182,16 @@ def test_subfolder_root_links_include_the_prefix(nested, monkeypatch):
 
 # ------------------------------------------------------------------ symlinks
 def test_with_source_never_embeds_what_a_symlink_points_to(repo, tmp_path_factory, capsys):
-    git(repo, "config", "http.extraheader", "AUTHORIZATION: basic SECRET-TOKEN")
-    secret = tmp_path_factory.mktemp("outside") / "secret.txt"
-    secret.write_text("OUTSIDE-SECRET\n")
+    git(repo, "config", "http.extraheader", "X-Private: PRIVATE-VALUE")
+    private = tmp_path_factory.mktemp("outside") / "private.txt"
+    private.write_text("OUTSIDE-VALUE\n")
     os.symlink(".git/config", repo / "gitcfg")
-    os.symlink(str(secret), repo / "outside")
+    os.symlink(str(private), repo / "outside")
     commit(repo, "links", G3)
     out = tmp_path_factory.mktemp("out") / "r.html"
     assert main(["--root", str(repo), "report", "--html", str(out), "--with-source"]) == 0
     html = out.read_text()
-    assert "SECRET-TOKEN" not in html and "OUTSIDE-SECRET" not in html
+    assert "PRIVATE-VALUE" not in html and "OUTSIDE-VALUE" not in html
     files = {c["name"]: c for c in report_data(out)["tree"]["children"]}
     assert files["gitcfg"]["source_skipped"] == "symlink"
     r, _ = result(repo, "gitcfg")

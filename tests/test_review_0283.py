@@ -140,17 +140,17 @@ def test_a_record_file_added_where_git_sees_a_rename_has_landed(repo):
 
 # ---------------------------------------------------------------- 4. the blame ignore file
 def test_a_linked_blame_ignore_file_is_refused_and_never_printed(repo, tmp_path):
-    secret = tmp_path / "secret"
-    secret.write_text("SECRET_TOKEN=ghp_example\n")
-    os.symlink(secret, repo.d / ".git-blame-ignore-revs")
+    outside = tmp_path / "outside.txt"
+    outside.write_text("PRIVATE=example-value\n")
+    os.symlink(outside, repo.d / ".git-blame-ignore-revs")
     code, out = repo.cli("lint")
-    assert code == 2 and "symbolic link" in out and "ghp_example" not in out
+    assert code == 2 and "symbolic link" in out and "example-value" not in out
 
 
 def test_a_blame_ignore_line_that_isnt_a_revision_isnt_repeated(repo):
-    repo.write(".git-blame-ignore-revs", ["extraheader = AUTHORIZATION: basic c2VjcmV0"])
+    repo.write(".git-blame-ignore-revs", ["key = private-value"])
     code, out = repo.cli("lint")
-    assert code == 1 and "line 1: the entry is not a commit" in out and "c2VjcmV0" not in out
+    assert code == 1 and "line 1: the entry is not a commit" in out and "private-value" not in out
 
 
 def test_the_blame_ignore_setting_names_a_file_of_the_project(repo):

@@ -890,7 +890,7 @@ class History:
             name = ".git-blame-ignore-revs"
         path = self.root / name
         if path.is_symlink():
-            # a link could point at any file the runner can read (.git/config with its token, a key), whose lines
+            # a link could point at any file outside the project (or in .git), whose lines
             # would be named in the problems below
             raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
         try:
