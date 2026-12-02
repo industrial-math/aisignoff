@@ -410,7 +410,9 @@ def parse(data: dict, path: Path) -> Config:
     if review_dir.strip() and not review_dir.removeprefix("./").strip("/").removeprefix(".").strip("/"):
         raise ConfigError(f"{name} [review]: 'dir' = {review_dir!r} is the project root, which can't be the review "
                           "folder: name a folder inside it, such as \"reviews\", or \"\" for none")
-    review_dir = review_dir.removeprefix("./").strip("/")
+    # one spelling for every consumer: "docs/./reviews/" and "docs//reviews" are the folder docs/reviews, as the file
+    # system and git name its files
+    review_dir = "/".join(p for p in review_dir.split("/") if p not in ("", "."))
     if "recheck" in review:
         # 1.0.0rc8 had a threshold from which a finding failed lint; findings are now recorded as the
         # findings level of the lines the review covered, and block nothing

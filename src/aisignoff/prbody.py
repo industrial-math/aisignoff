@@ -354,6 +354,7 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     lines = text.split("\n")
     notes: list[str] = []
     extra: list[str] = []
+    filled_other: int | None = None  # the box Other, once a model went into it
     for wanted in models:
         named = parse_name(wanted)
         level = named.tunings.get("effort") or effort
@@ -381,7 +382,13 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
         other = next((i for i, line in enumerate(lines) if re.match(r"^\s*[-*]\s+\[ \]\s+\*\*Other:\*\*", line)), None)
         if other is not None:
             lines[other] = re.sub(r"\[ \]", "[x]", lines[other], count=1).rstrip() + " " + full
+            filled_other = other
             notes.append(f"{wanted}: no box of its own, so it went into the box Other")
+        elif filled_other is not None:
+            # a second model without a box of its own: the box Other lists several, separated by commas, as an
+            # Assisted-by value does
+            lines[filled_other] = lines[filled_other].rstrip() + ", " + full
+            notes.append(f"{wanted}: no box of its own, so it went into the box Other too")
         else:
             extra.append(full)
     if extra:

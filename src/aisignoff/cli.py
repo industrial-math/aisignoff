@@ -1107,6 +1107,12 @@ def cmd_attest(args) -> int:
         sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
         if not sha:
             raise UsageError(f"{args.commit} is not a commit")
+        chain = (_git_out(root, "rev-list", "--first-parent", "HEAD") or "").split()
+        if project.config.history.enabled and sha not in chain:
+            # lint would refuse the record it writes: only a commit of the first-parent history lands lines
+            raise UsageError(f"{args.commit} isn't a commit of the first-parent history of HEAD (a commit inside a "
+                             "merged branch?): an attestation of a commit covers the lines that commit landed on the "
+                             "default branch, so name its merge or squash commit")
     files = set(project.files())
     chosen: list[str] = []
     for arg in args.paths:

@@ -127,12 +127,14 @@ def git_env() -> dict[str, str]:
     # GIT_GRAFT_FILE: grafts (.git/info/grafts) are local to a clone like replace refs; an empty file turns them off
     env = {k: v for k, v in os.environ.items() if k != "GIT_DIFF_OPTS" and k != "GIT_CONFIG_PARAMETERS"
            and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")) and k != "GIT_CONFIG_COUNT"}
-    safe = _user_safe_directories()
-    env.update({f"GIT_CONFIG_KEY_{n}": "safe.directory" for n in range(len(safe))})
-    env.update({f"GIT_CONFIG_VALUE_{n}": value for n, value in enumerate(safe)})
+    # core.excludesFile: without a global configuration, git still reads the personal ignore file of the XDG folder
+    # (~/.config/git/ignore), which would make the files to check depend on the machine
+    settings = [("safe.directory", value) for value in _user_safe_directories()] + [("core.excludesFile", os.devnull)]
+    env.update({f"GIT_CONFIG_KEY_{n}": key for n, (key, _) in enumerate(settings)})
+    env.update({f"GIT_CONFIG_VALUE_{n}": value for n, (_, value) in enumerate(settings)})
     # GIT_LITERAL_PATHSPECS: a file name is a file name, never a pattern ("sample[1]" isn't "sample1")
     return {**env, "GIT_LITERAL_PATHSPECS": "1",
-            "GIT_CONFIG_COUNT": str(len(safe)), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "GIT_CONFIG_COUNT": str(len(settings)), "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
             "LC_ALL": "C", "LANGUAGE": "", "GIT_NO_REPLACE_OBJECTS": "1", "GIT_GRAFT_FILE": os.devnull}
 
 
@@ -354,6 +356,9 @@ _BOX_OTHER = re.compile(r"^\*\*Other:\*\*\s*(.*)$")
 _NOT_WRAPPED = re.compile(r"^(?:[A-Za-z][\w-]*:|\s*(?:[-*+]\s+)?[*_]*" + FINDINGS + r"[*_]*\s*:)", re.I)
 
 
+_LIST_ITEM = re.compile(r"^\s*\d+[.)](\s|$)")  # a numbered list item starts something of its own
+
+
 def _boxes(text: str) -> list[tuple[bool, str, str]]:
     """The checkbox items of a Markdown text: (ticked, text with wrapped lines joined, the box's own line).
     A key line or the findings line right below a box isn't a wrapped line of it."""
@@ -364,8 +369,8 @@ def _boxes(text: str) -> list[tuple[bool, str, str]]:
         if m:
             items.append([m.group(1) != " ", m.group(2).strip(), m.group(2).strip()])
             joinable = True
-        elif joinable and line.strip() and not line.lstrip().startswith(("#", "-", "*", ">")) \
-                and not _NOT_WRAPPED.match(line):
+        elif joinable and line.strip() and not line.lstrip().startswith(("#", "-", "*", "+", ">")) \
+                and not _LIST_ITEM.match(line) and not _NOT_WRAPPED.match(line):
             items[-1][1] += " " + line.strip()
         else:
             joinable = False
@@ -424,10 +429,9 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
                 models = []  # the models are the boxes after the last generation level
             if ticked:
                 levels[code[0]].append(code)
-            if ticked and code[0] == "A" and "Model" in item:
-                name = re.split(r"Model[^:]*:", item, maxsplit=1)[-1].strip()
-                if name:
-                    reviewer[code] = name
+            found = re.search(r"Model[^:]*:(.*)", item) if ticked and code[0] == "A" else None
+            if found and found.group(1).strip():  # only the text after "Model...:", never the box's own words
+                reviewer[code] = found.group(1).strip()
             continue
         if not ticked or "G" not in seen or "H" in seen:  # models are listed after the generation levels
             continue
@@ -613,7 +617,8 @@ class History:
             if ref:
                 raise HistoryError(f"HEAD is {ref}, but git can't read that commit: "
                                    f"{_git_error(self.root, 'cat-file', '-t', ref).strip() or 'missing or corrupt'}")
-        self.prefix = (_git(self.root, "rev-parse", "--show-prefix", check=False) or "").strip()
+        # only git's line end: a folder may begin or end with a space (" pkg/"), and the cache key needs it
+        self.prefix = (_git(self.root, "rev-parse", "--show-prefix", check=False) or "").rstrip("\n")
         self.declared = declared
         self.landed = landed
         self._declared_given, self._base_given = declared is not None, base is not None
@@ -1711,8 +1716,9 @@ class History:
             sha = (_git(self.root, "log", "-1", "--first-parent", "--format=%H", rev, "--", name, check=False) or "").strip()
             if not sha:
                 break
-            raw = _git(self.root, "diff-tree", "-r", "-M", "--raw", "-z", "--no-abbrev", "--no-commit-id", f"{sha}^",
-                       sha, check=False)
+            # --relative: the names as the project (a subfolder with its own SIGNOFF.toml) has them, like NAME
+            raw = _git(self.root, "diff-tree", "-r", "-M", "--relative", "--raw", "-z", "--no-abbrev", "--no-commit-id",
+                       f"{sha}^", sha, check=False)
             moved = None
             fields = (raw or "").split("\0")  # -z: ":meta", then one name, or two for a rename or copy
             k = 0

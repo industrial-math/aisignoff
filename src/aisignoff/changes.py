@@ -92,6 +92,24 @@ def _ai_as_defined(level: str, piece) -> str:
     return level
 
 
+def _check_settings(root: Path, config) -> None:
+    """The [history] settings that name something must name something that exists, as for every other command
+    (exit code 2): a count of the commits isn't made on a configuration that is wrong."""
+    h = config.history
+    if not h.enabled:
+        return
+    if h.default_branch and not any(
+            _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
+            for ref in (f"refs/remotes/origin/{h.default_branch}", f"refs/heads/{h.default_branch}")):
+        raise HistoryError(f"[history] default-branch: there is no branch {h.default_branch} here (neither "
+                           f"origin/{h.default_branch} nor {h.default_branch})")
+    if h.ignore_revs_file and not (root / h.ignore_revs_file).is_file():
+        raise HistoryError(f"[history] ignore-revs-file: {h.ignore_revs_file} does not exist")
+    if h.require_trailers_since and not _git(root, "rev-parse", "--verify", "--quiet",
+                                             f"{h.require_trailers_since}^{{commit}}", check=False):
+        raise HistoryError(f"[history] require-trailers-since: {h.require_trailers_since} is not a commit")
+
+
 def count(root: Path, rev: str = "HEAD") -> Changes:
     """The declarations of the commits on the first-parent history of `rev`. Commits without a generation
     level (from before the policy) are not counted."""
@@ -101,6 +119,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         raise HistoryError("this is a shallow clone (check out with fetch-depth: 0): the commits of the default "
                            "branch can't all be counted")
     config = load(root)  # no SIGNOFF.toml: today's scale, no corrections
+    _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)
     log = _git(root, "log", "--first-parent", f"--format={FORMAT}", rev)
@@ -111,8 +130,9 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         if sha in corrections:
             pieces = {**pieces, **corrections[sha]}
         g = _level(pieces.get(0), GENERATION)
-        if g == UNKNOWN:
-            continue
+        if pieces.get(0) is None:
+            continue  # no generation level at all: a commit from before the policy
+        # a generation that is declared but isn't a level ("g3", TODO) is unknown; the other axes still count
         if sha in corrections:
             out.corrected += 1
         if both:
@@ -134,11 +154,12 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             out.problems += sorted(conflicts)
             g, h, a = (UNKNOWN if key in bad else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
         # the hard rules, as lint reads history: an axis whose names are missing or wrong is unknown (H3 without the
-        # responsible human, G2 without Assisted-by); a missing axis or a TODO is unknown already
-        # (commits of the policies before, "AI-Review: A-" and the V0-V3 trailers, are counted as they were meant)
+        # responsible human, G2 without Assisted-by, a name left TODO); a missing axis or a TODO level is unknown
+        # already (commits of the policies before, "AI-Review: A-" and the V0-V3 trailers, are counted as they
+        # were meant)
         legacy = ai is not None and str(ai.level).upper() == "A-"
         hard = [] if legacy else [e for e in validate(combine([pieces.get(i) for i in range(3)]))
-                                  if not e.startswith("missing ") and "still TODO" not in e]
+                                  if not e.startswith("missing ")]
         broken = {k for e in hard for k in error_axes(e)} - bad
         if broken:
             out.incomplete += 1

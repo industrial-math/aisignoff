@@ -408,7 +408,7 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
     if declared is not None and not isinstance(declared, Declaration):
         from .history import combine
         declared = combine([declared.get(i) for i in range(3)])
-    prefix = _git(root, "rev-parse", "--show-prefix", check=False).strip()  # root below the top of the repo
+    prefix = _git(root, "rev-parse", "--show-prefix", check=False).rstrip("\n")  # root below the top of the repo
     with tempfile.TemporaryDirectory(prefix="aisignoff-base-") as tmp:
         top = Path(tmp) / "base"
         where = top / prefix if prefix else top
