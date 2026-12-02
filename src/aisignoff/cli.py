@@ -236,7 +236,7 @@ def cmd_init(args) -> int:
         ]
     if not args.no_agents_md:
         guide.check_pointer_files(root)  # before SIGNOFF.toml is written: init does all or nothing
-    from .gate import FILE as GATE_FILE, INIT_TEXT
+    from .gate import FILE as GATE_FILE
     gate_file = root / GATE_FILE
     if not gate_file.exists():
         # before SIGNOFF.toml is written, so that init does all or nothing: its folder must be a folder
@@ -245,8 +245,12 @@ def cmd_init(args) -> int:
     print(f"Created {target}")
     if not gate_file.exists():
         # the gate's rules, with the catch-all rules every gate needs; the models come from the organisation's default
-        write_text(gate_file, INIT_TEXT)
+        from .gate import init_text
+        text, note = init_text(root)
+        write_text(gate_file, text)
         print(f"Created {gate_file}")
+        if note:
+            print(f"note: {note}")
     if not args.no_agents_md:
         for message in guide.point_agents(root):
             print(message)
@@ -505,14 +509,13 @@ def _removed_entry_problems(project: Project, base_config) -> list[str]:
     history = project.history
     if base_config is None or history is None:
         return []
-    have = [_entry_identity(e) for e in project.config.attestations + project.config.commits]
+    from .history import match_in_order
+    left = []
+    for kind in ("attestations", "commits"):
+        left += match_in_order(getattr(base_config, kind), getattr(project.config, kind))[1]
     out = []
     touched = None
-    for e in base_config.attestations + base_config.commits:
-        ident = _entry_identity(e)
-        if ident in have:
-            have.remove(ident)
-            continue
+    for e in left:
         if hasattr(e, "blob"):
             if history.is_dead([e], FILENAME):
                 continue

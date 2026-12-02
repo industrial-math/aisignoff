@@ -3,6 +3,7 @@ removed from SIGNOFF.toml, CRLF files rewritten, a record file added in a commit
 ignore file read through a link and echoed, a review credited to another file renamed into its path, a correction
 judged by today's ranking on the axes it doesn't set, and a stacked branch whose base is in the default branch only
 through a merge it doesn't have."""
+import json
 import os
 
 import pytest
@@ -172,7 +173,11 @@ def test_a_review_isnt_credited_to_a_file_renamed_into_its_path(repo):
     repo.g("mv", "main_new.py", "main.py")
     repo.commit("the new solver becomes main")
     code, out = repo.cli("lint")
-    assert code == 1 and "another file has the name main.py" in out
+    # 0.28.5: no error (records are add-only, so no pull request could clear it), but no credit either
+    assert code == 0 and "another file has the name main.py" in out
+    code, out = repo.cli("report", "--json")
+    files = {f["path"]: f for f in json.loads(out)["files"]}
+    assert files["main.py"]["Human-Review"] != "H3"
 
 
 # ---------------------------------------------------------------- 6. a correction is judged on what it sets

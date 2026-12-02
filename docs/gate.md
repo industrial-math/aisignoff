@@ -12,7 +12,7 @@ So a stricter or looser rule, a new model or a model that slips a tier applies t
 The gate reads two files:
 
 - **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's signed in) when the gate has something to judge. A change there applies to every repository at its next pull request.
-- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one. Its models replace the organisation's of the same name and version, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`).
+- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`).
 
 Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"`, so that every file has a rule. Without any `[[model]]` (a repository whose organisation has no default yet), the gate checks only the minimum levels of its rules, and compares model names by their words. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
 
@@ -75,14 +75,14 @@ The tiers are the organisation's to define: three, four or five levels, whatever
 
 ## Naming a model
 
-`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed, and a report, come after a comma:
+`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed, and a report, come after a comma in `AI-Reviewed-by`; in `Assisted-by`, commas separate models, and the gate judges each of them as a writer:
 
 ```
 Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
 AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation, reviews/pull12.md
 ```
 
-In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.
+A writer that the ranking doesn't know (`claude-opus-6`) is compared with the reviewer by its words, as without a ranking, so that a review by the same model isn't taken for one by another model. In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.
 
 The effort is a setting of the tool that runs the model, which an agent can read but not see in its context: Claude Code sets the environment variable `CLAUDE_EFFORT` for the commands it runs; Codex has it as `model_reasoning_effort` in its `config.toml` (in `$CODEX_HOME`, by default `~/.codex/`) or in the `-c model_reasoning_effort=...` it was started with; `AISIGNOFF_EFFORT` is the variable a workflow or a person sets for any tool. `aisignoff pr-body --model "Claude Opus 6"` prints the template with that model's box ticked and its effort filled in, from `--effort`, `AISIGNOFF_EFFORT` or `CLAUDE_EFFORT`, so an agent edits no Markdown by hand. The guides tell agents where to look. A model the ranking doesn't have, or an effort it doesn't allow, fails the gate.
 

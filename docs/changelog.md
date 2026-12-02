@@ -2,6 +2,16 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.5
+
+The fixes of an independent review of the whole codebase at 0.28.4 (by Claude Opus 5.5, high effort; a review by GPT Sol 6.2 was stopped by OpenAI's content filter).
+
+- **Gate:** `aisignoff init` wrote catch-all rules for `**` into the repository's gate file also with `inherit = true`. The repository's rules come after the organisation's and the last match counts, so they replaced every rule of the organisation's default (its minimum levels and path rules) in every repository that ran `init`. `init` writes them only when the organisation has no default, and else as comments. **Check the gate files written by `init` 0.28.0–0.28.4**: delete their `[[develop]]` and `[[review]]` rules for `**` where the organisation's default should apply.
+- **Records:** a pull request could append a copy of an older `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml`, or reorder entries, and the copy counted as landed: the gate, the refusal of AI reviews in `SIGNOFF.toml` and the add-only check were skipped, though the copy, as the last entry, decided the levels. The base branch's entries are matched in their order: a copied or moved entry is new, and moving one counts as removing it.
+- Fixed: an attestation of a path that was renamed away and taken again (a shim left at the old name, or a file renamed back and edited) was a `lint` error that no pull request could clear, since records are add-only and the entry wasn't "covering no line". It counts for no line, with a warning, and `gc` may delete it.
+- **Gate:** an `Assisted-by` value that lists several models (`A (X) [effort=high], B (Y)`, as an Other box with two models reads) was judged by its first model only: the second escaped `[[develop]] min-tier` and could review the change as "a different model". Every model of the value is a writer. A writer the ranking doesn't know (`claude-opus-6`) is compared with the reviewer by its words.
+- Fixed: moving the review folder (`[review] dir`) dated every record file to the commit that moved it, so the order of the reviews became the order of the file names, and an earlier review's findings could replace a later one's. A record file keeps the place of the commit that first added its content.
+
 ## 0.28.4
 
 The fixes of two independent reviews of 0.28.3 (by Claude Opus 5.5, high effort: one of the core logic, one of the commands and the pull request check).
