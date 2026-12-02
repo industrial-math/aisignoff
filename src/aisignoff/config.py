@@ -530,8 +530,10 @@ def _parse_history(table, name: str) -> HistorySettings:
     if since is not None and (not isinstance(since, str) or not since.strip()):
         raise ConfigError(f"{where}: 'require-trailers-since' must be a commit (hash, tag or branch)")
     revs = table.get("ignore-revs-file")
-    if revs is not None and (not isinstance(revs, str) or not revs):
-        raise ConfigError(f"{where}: 'ignore-revs-file' must be a path")
+    if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
+                             or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
+        # its lines are read and named in messages: only a file of the project, never one elsewhere on the machine
+        raise ConfigError(f"{where}: 'ignore-revs-file' must be a relative path inside the project (no '..')")
     method = table.get("merge-method", "merge")
     if method not in MERGE_METHODS:
         raise ConfigError(f"{where}: 'merge-method' must be one of {', '.join(MERGE_METHODS)}")

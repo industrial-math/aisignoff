@@ -145,7 +145,8 @@ def read_pointer_file(path: Path) -> str | None:
     if not path.exists():
         return None
     try:
-        return path.read_text(encoding="utf-8")
+        with open(path, encoding="utf-8", newline="") as fh:  # line ends as they are: a CRLF file keeps them
+            return fh.read()
     except UnicodeDecodeError as e:
         raise GuideError(f"{path} is not UTF-8 text, so the aisignoff section can't be added to it: {e}") from e
     except OSError as e:
@@ -193,15 +194,17 @@ def add_pointer(path: Path, create: bool) -> str | None:
         path.write_text("# Instructions for AI agents\n\n" + AGENTS_SNIPPET, encoding="utf-8")
         return "created"
     old = read_pointer_file(path)
+    eol = "\r\n" if "\r\n" in old else "\n"
+    snippet = AGENTS_SNIPPET.replace("\n", eol)
     span = _section(old)
     if span:
-        new = old[:span[0]] + AGENTS_SNIPPET.rstrip("\n") + old[span[1]:]
+        new = old[:span[0]] + snippet.rstrip("\r\n") + old[span[1]:]
         if new == old:
             return None
-        path.write_text(new, encoding="utf-8")
+        path.write_text(new, encoding="utf-8", newline="")
         return "updated"
-    sep = "" if not old or old.endswith("\n\n") else ("\n" if old.endswith("\n") else "\n\n")
-    path.write_text(old + sep + AGENTS_SNIPPET, encoding="utf-8")
+    sep = "" if not old or old.endswith(eol * 2) else (eol if old.endswith("\n") else eol * 2)
+    path.write_text(old + sep + snippet, encoding="utf-8", newline="")
     return "added"
 
 

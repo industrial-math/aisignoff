@@ -197,14 +197,17 @@ def environment(gate: Gate, text: str, role: str) -> tuple[Model | None, int | N
 
 
 # ---------------------------------------------------------------- checks
-def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all") -> list[str]:
+def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
+          axes: frozenset[int] | set[int] | None = None) -> list[str]:
     """The gate's problems with a new declaration of PATH (None: the description as a whole, checked with the
     rules for "**"). scope "review": only its AI review is new (a review pull request's record of landed lines):
     the writers and the human review are history, which the gate doesn't judge; the writers only set the tier
-    the reviewer needs, where the ranking knows them."""
+    the reviewer needs, where the ranking knows them. AXES (0 generation, 1 human review, 2 AI review): only these
+    are new (a [[commits]] correction of a landed commit), the others are history."""
     out: list[str] = []
     develop, review = gate.rule("develop", path), gate.rule("review", path)
     whole = scope == "all"
+    new = (lambda axis: whole and (axes is None or axis in axes))
     # without a ranking (the files have no [[model]] yet), the minimum levels are all the gate can check
     ranked = bool(gate.models)
     writers: list[tuple[str, int | None]] = []  # (the model's name, its tier, None: not in the ranking)
@@ -217,19 +220,19 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all") -> l
                 continue
             model, tier, problems = environment(gate, name, "writer")
             writers.append((model.name if model is not None else parse_name(name).name, tier))
-            if not whole:
+            if not new(0):
                 continue  # landed: its name and tier are history
             out += [f"{ASSISTED}: {p}" for p in problems]
             if tier is not None and tier < develop.min_tier:
                 out.append(f"{ASSISTED}: {name!r} is tier {tier}, below the tier {develop.min_tier} that the gate "
                            f"needs to write {path or 'this change'} ({develop.source})")
-    if whole and review.min_human and d.human in HUMAN and not at_least(d.human, review.min_human):
+    if new(1) and review.min_human and d.human in HUMAN and not at_least(d.human, review.min_human):
         out.append(f"the gate needs at least {review.min_human} for {path or 'this change'} (declared {d.human}; "
                    f"{review.source})")
-    if whole and review.min_ai and d.ai in AI and not at_least(d.ai, review.min_ai):
+    if new(2) and review.min_ai and d.ai in AI and not at_least(d.ai, review.min_ai):
         out.append(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
                    f"{review.source})")
-    if ranked and d.ai in ("A1", "A2", "A3"):
+    if ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
         reviewers: list[tuple[Model, int]] = []
         for name in d.ai_reviewed_by:
             if name == TODO:
