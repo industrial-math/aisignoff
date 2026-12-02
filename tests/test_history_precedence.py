@@ -394,7 +394,9 @@ def test_attestation_of_a_path_renamed_away_and_recreated(repo):
     commit(repo, "new solver", D("G0", "H2", "A0"))
     project = Project(repo)
     project.results(quiet=True)
-    assert any("was renamed to moved.py" in p for p in project.history_problems)
+    # 0.28.5: it counts for no line, with a warning; an error could not be cleared, since records are add-only
+    assert not any("was renamed to moved.py" in p for p in project.history_problems)
+    assert any("was renamed to moved.py" in w for w in project.history.warnings())
 
 
 def test_what_is_landed_follows_the_default_branch_not_the_subject_or_the_environment(repo, monkeypatch):

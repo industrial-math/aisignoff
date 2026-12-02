@@ -523,6 +523,30 @@ def gate_check(rules, path, d, scope="all", axes=None):
     return check(rules, path, d, scope, axes)
 
 
+def entry_identity(e) -> tuple:
+    """What an attestation or [[commits]] entry is: what it covers and what it says."""
+    return (getattr(e, "path", None), getattr(e, "blob", None), e.commit, e.values)
+
+
+def match_in_order(base: list, head: list) -> tuple[list[bool], list]:
+    """Which entries of HEAD (SIGNOFF.toml of a change) are entries of BASE (of the default branch), matched in their
+    order, each base entry once: what is left of the base's entries keeps its order in the change. An entry the change
+    copies or moves is new (the order decides which correction or review counts), and the base's entries it doesn't
+    keep in order are left over: the ones it removes or moves."""
+    flags, left, j = [], [], 0
+    keys = [entry_identity(b) for b in base]
+    for e in head:
+        key = entry_identity(e)
+        k = next((n for n in range(j, len(base)) if keys[n] == key), None)
+        if k is None:
+            flags.append(False)
+            continue
+        flags.append(True)
+        left += base[j:k]  # skipped: removed (gc), or moved past
+        j = k + 1
+    return flags, left + list(base[j:])
+
+
 def combine(pieces) -> Declaration:
     """A Declaration from one piece (or None) per axis."""
     values, sources, problems = {}, [], []
@@ -1124,17 +1148,15 @@ class History:
         names = self._names_since(a.path)  # the attested file's names, the current one last
         path = names[-1]
         moves = [(old, new) for old, new in self.renames() if a.path in (old, new)]
-        if present(self.root, a.path) and moves and moves[-1][0] == a.path:
-            problems.append(f"{where}: {a.path} was renamed to {moves[-1][1]}, and a new {a.path} created "
-                            f"since; set the path of the file that was checked")
-            return None
         away = [new for old, new in moves if old == a.path]
         if present(self.root, a.path) and away and hash_file(self.root, a.path) != a.blob:
             # the name was given up once, and another file (or this one, renamed back) has it since: which of them
-            # was checked can't be told from the path, and the content alone would credit the other one
-            problems.append(f"{where}: {a.path} was renamed to {away[-1]}, and another file has the name {a.path} "
-                            "since; set the path of the file that was checked, or run 'aisignoff attest' again")
-            return None
+            # was checked can't be told from the path, and the content alone would credit the other one. It counts
+            # for no line, as for a deleted file: no error, which no pull request could fix (records are add-only),
+            # and 'aisignoff gc' may remove it
+            warnings.append(f"{where}: {a.path} was renamed to {away[-1]}, and another file has the name {a.path} "
+                            "since, so the attestation counts for no line; attest the file that was checked again")
+            return "gone"
         if not present(self.root, path):
             if self._existed(path):
                 return "gone"
@@ -1321,9 +1343,8 @@ class History:
                 landed = base.attestations if table == "attestations" else base.commits
             except ConfigError:
                 pass
-        same = [(getattr(e, "path", None), getattr(e, "blob", None), e.commit, e.values) for e in landed]
-        return [0 if (getattr(e, "path", None), getattr(e, "blob", None), e.commit, e.values) in same else late
-                for e in entries]
+        flags, _ = match_in_order(landed, entries)
+        return [0 if f else late for f in flags]
 
     def _scoped_age(self, attestation: tuple, path: str) -> float:
         """How new the content of PATH was that an attestation of a commit saw: the content the file
@@ -1394,17 +1415,31 @@ class History:
         if self.base:
             # -z: the names as they are (git quotes a name with a quote or a control character otherwise)
             # --no-renames: a commit that deletes a record file and adds a similar one (gc and attest in one
-            # review) adds the new one, which git would otherwise report as a rename of the old
+            # review) adds the new one, which git would otherwise report as a rename of the old. --raw: the content
+            # (blob) of each, so that a record file moved with the folder ([review] dir) keeps the place of the commit
+            # that first added that content, and the order of the reviews survives the move
             out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=A",
-                       "--no-renames", "--name-only", "-z", "--relative", "--format=%x1e%H", self.base, "--",
-                       self.config.review_dir, check=False) or ""
-            for record in out.split("\x1e")[1:]:
+                       "--no-renames", "--raw", "--no-abbrev", "-z", "--relative", "--format=%x1e%H", self.base,
+                       check=False) or ""  # every folder: the content may have been added to the folder before a move
+            folder = self.config.review_dir.rstrip("/") + "/"
+            first: dict[str, int] = {}  # blob -> the ordinal of the commit that first added it
+            rows: list[tuple[str, str, int]] = []
+            for record in reversed(out.split("\x1e")[1:]):  # oldest first
                 sha, _, rest = record.partition("\0")
-                names = (rest[1:] if rest.startswith("\n") else rest).split("\0")
-                if sha in self.order:
-                    for name in names:
-                        if name:
-                            added.setdefault(name, self.order[sha])  # newest first: keep the last time it was added
+                if sha not in self.order:
+                    continue
+                fields = rest.lstrip("\n").split("\0")
+                for meta, name in zip(fields[0::2], fields[1::2]):
+                    parts = meta.split()
+                    if len(parts) < 5 or not name.endswith(".toml"):
+                        continue
+                    blob = parts[3]
+                    first.setdefault(blob, self.order[sha])
+                    rows.append((name, blob, self.order[sha]))
+            for name, blob, _ in rows:
+                if not name.startswith(folder):
+                    continue
+                added[name] = first[blob]  # oldest first: the last time a name was added counts
         return added
 
     def _content_age(self, until: int, commit: str | None) -> float:

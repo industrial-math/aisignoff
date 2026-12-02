@@ -162,6 +162,21 @@ def parse_name(text: str) -> Named:
     return Named(" ".join(words), vendor, version, tunings)
 
 
+def _parts(text: str) -> list[str]:
+    """The models an Assisted-by value lists, separated by commas outside brackets ("A (X) [effort=high], B (Y)")."""
+    out, depth, start = [], 0, 0
+    for i, c in enumerate(text):
+        if c in "([":
+            depth += 1
+        elif c in ")]":
+            depth = max(depth - 1, 0)
+        elif c == "," and depth == 0:
+            out.append(text[start:i])
+            start = i + 1
+    out.append(text[start:])
+    return [p.strip() for p in out if p.strip()]
+
+
 def _same(a: str | None, b: str | None) -> bool:
     return (a or "").casefold().split() == (b or "").casefold().split()
 
@@ -212,7 +227,8 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     ranked = bool(gate.models)
     writers: list[tuple[str, int | None]] = []  # (the model's name, its tier, None: not in the ranking)
     if d.generation in GENERATION and d.generation != "G0":
-        for name in d.assisted_by:
+        # every model a value lists, as the word checks read it: one comma-separated value is several writers
+        for name in (part for value in d.assisted_by for part in _parts(value)):
             if name == TODO:
                 continue
             if not ranked:
@@ -233,21 +249,25 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
         out.append(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
                    f"{review.source})")
     if ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
-        reviewers: list[tuple[Model, int]] = []
+        from .model import _same_model
+        reviewers: list[tuple[Model, int, str]] = []
         for name in d.ai_reviewed_by:
             if name == TODO:
                 continue
             model, tier, problems = environment(gate, name, "reviewer")
             out += [f"{AI_REVIEWED}: {p}" for p in problems]
             if model is not None and tier is not None:
-                reviewers.append((model, tier))
+                reviewers.append((model, tier, name))
         if reviewers:
             min_tier = review.by_level.get("min-tier", {}).get(d.ai, 0 if "min-tier" in review.by_level else review.min_tier)
             diff = review.by_level.get("tier-diff", {}).get(d.ai, 0 if "tier-diff" in review.by_level else review.tier_diff)
             need = max([min_tier] + [t + diff for _, t in writers if t is not None])
             # one reviewer must meet both: of the tier needed, and for A2 and A3 another model than the writers
-            other = [(m, t) for m, t in reviewers
-                     if d.ai == "A1" or not any(_same(m.name, w) for w, _ in writers)]
+            # a writer the ranking doesn't know ("claude-opus-6") is compared by its words, as without a ranking
+            other = [(m, t) for m, t, name in reviewers
+                     if d.ai == "A1" or not (any(_same(m.name, w) for w, _ in writers)
+                                             or (d.generation in GENERATION and d.generation != "G0"
+                                                 and _same_model(name, d.assisted_by)))]
             if d.ai in ("A2", "A3") and writers and not other:
                 out.append(f"{d.ai} is a review by a different model, but {AI_REVIEWED} names only models that wrote "
                            "it (by the gate's ranking): a new session of a model that wrote it is A1")
@@ -483,3 +503,32 @@ path = "**"
 min-tier = { A1 = 0, A2 = 2, A3 = 2 }   # a review by a capable model (A2, A3) needs tier 2
 tier-diff = 0
 '''
+
+
+def init_text(root: Path) -> tuple[str, str | None]:
+    """The gate file aisignoff init writes, and a note about it. The catch-all rules for "**" are written only when
+    there is no organisation's default: the repository's rules come after the organisation's and the last matching
+    rule counts, so a "**" rule here would replace every rule of the default, for every path. With a default (or one
+    that can't be read now), they are written as comments, to uncomment when the repository wants its own."""
+    try:
+        org = _org_default(root)
+    except GateError:
+        org, unread = None, True
+    else:
+        unread = False
+    if org is None and not unread:
+        return INIT_TEXT, None
+    head, rules = INIT_TEXT.split("[[develop]]", 1)
+    rules = "[[develop]]" + rules
+    commented = "".join(f"# {line}" if line.strip() else line for line in rules.splitlines(True))
+    why = ("# The organisation's default has the rules for every path (\"**\"). A rule here comes after its rules and\n"
+           "# replaces them for the paths it matches: uncomment these to replace all of them for this repository.\n"
+           if not unread else
+           "# The organisation's default couldn't be read when this file was written. If the organisation has none,\n"
+           "# uncomment these rules: the gate needs a rule for \"**\" of each kind.\n")
+    note = ("the organisation's default gate applies: the catch-all rules in the repository's gate file are comments, "
+            "since they would replace all of its rules" if not unread else
+            "the organisation's default gate couldn't be read: the catch-all rules in the repository's gate file are "
+            "comments; uncomment them if the organisation has no default")
+    return head + why + commented, note
+
