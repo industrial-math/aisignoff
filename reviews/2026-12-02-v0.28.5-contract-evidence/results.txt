@@ -1,0 +1,23 @@
+binary before rename G3
+binary after exact rename, want G3 G0
+personal ignore ['core', 'draft.py'] 1
+personal ignore ['core'] 0
+unreadable tree, want exit 2 0 [('core', 0), ('draft.py', 1)]
+A2 without Model colon ['**A2** Model review completed'] F0 lint 0
+reviewer before numbered list, want Example ['Example 1. Sign checklist']
+missing default branch report 2
+missing default branch badge 0
+review folder contents in report, want [] ['docs/reviews/report.md']
+24 incremental histories matched the independent per-line oracle in three cache runs; 23 diffs matched
+TODO-only names () {'aisignoff-ai-review.json': 'A0 100%', 'aisignoff-findings.json': 'F- 100%', 'aisignoff-generation.json': 'undeclared 100%', 'aisignoff-human-review.json': 'undeclared 100%'}
+TODO-only names ('--commits',) {'ai-generation.json': 'G3 100%', 'ai-human-review.json': 'H1 100%', 'ai-review.json': 'A0 100%'}
+invalid generation with valid H1 no declarations yet
+neighbor project G0
+leading-space project, no cache / shared cache G3 G0
+first-parent merge matched expected owners
+attestation of merged side commit, writer / lint 0 1 ["✗ SIGNOFF.toml [[attestations]] entry 1: 078ae9725d79066c477d7f41d80229e5c2455ee4 isn't a commit of the default branch's history (the merge or squash commit of a pull request, or a commit made there directly); an attestation of a commit covers the lines that commit landed there"]
+two Other models in body True False
+installed CLI smoke tests completed
+12 version and unknown-key cases returned configuration errors
+all six history/commit-count command variants refused the shallow clone
+gc preserved the live attestation and every reported line after deleting the obsolete entry

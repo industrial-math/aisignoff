@@ -1,0 +1,16 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:
+# a later review goes into a new file.
+
+[[attestations]]
+path = "src/aisignoff/changes.py"
+blob = "74222c023d48086b866622c65d4156fb74a00683"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-02-v0.28.5-contract.md"]
+AI-Review-Findings = "major"
+
+[[attestations]]
+path = "src/aisignoff/project.py"
+blob = "3c10ee8c8defda584cfdd4fadaf493b655f8612d"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Astra 6.2 (OpenAI) [effort=medium], new session without the generating conversation, reviews/2026-12-02-v0.28.5-contract.md"]
+AI-Review-Findings = "major"
