@@ -103,37 +103,6 @@ def test_a_bot_names_the_responsible_person(branch, tmp_path, capsys):
     assert pr["applies"] and pr["Reviewed-by"] == ["jane"] and pr["Human-Review"] == "H1" and pr["errors"] == []
 
 
-def test_the_base_branch_sets_the_rules(branch, tmp_path, capsys):
-    git(branch, "checkout", "-q", "main")
-    write(branch, "SIGNOFF.toml", BASE_TOML + '\n[policy]\n"*" = { human = "H1" }\n')
-    commit(branch, "policy")
-    git(branch, "checkout", "-q", "feature")
-    git(branch, "merge", "-q", "main")
-    write(branch, "SIGNOFF.toml", BASE_TOML + '\n[policy]\n"*" = { human = "H0" }\n')
-    write(branch, "solver.py", "changed\n")
-    commit(branch, "lower the policy")
-    h0 = FILLED.replace("[x] **H1**", "[ ] **H1**")
-    code, out = lint(branch, tmp_path, h0, "--author", "jane", capsys=capsys)
-    assert code == 1 and "G0 requires at least H1 by policy" in out   # the base's policy
-    assert "the change alters [policy] in SIGNOFF.toml" in out
-    # a maintainer's change may alter the policy, but can't lower the bar for itself
-    code, out = lint(branch, tmp_path, h0, "--author", "jane", "--allow-policy-change", capsys=capsys)
-    assert code == 1 and "G0 requires at least H1 by policy" in out
-    assert "the change alters [policy] in SIGNOFF.toml, which only" not in out
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-policy-change", capsys=capsys)
-    assert code == 0, out   # it meets the base's policy: the new one applies to the pull requests after it
-    assert "the change alters [policy] in SIGNOFF.toml (allowed by --allow-policy-change)" in out
-    assert "still checked under the base branch's [policy] (main)" in out
-    # after it has landed, the lower policy is main's
-    git(branch, "checkout", "-q", "main")
-    git(branch, "merge", "-q", "--no-ff", "-m", "Merge the policy change\n\nAI-Generation: G0\nHuman-Review: H1\n"
-        "AI-Review: A0\nReviewed-by: jane", "feature")
-    git(branch, "checkout", "-q", "-b", "next")
-    write(branch, "solver.py", "changed again\n")
-    commit(branch, "next change")
-    assert lint(branch, tmp_path, h0, "--author", "jane")[0] == 0
-
-
 @pytest.mark.parametrize("change, what", [
     ('exclude = ["solver.py"]\n', "exclude"),
     (None, "[history]"),
@@ -145,6 +114,9 @@ def test_exclude_and_history_are_protected(branch, tmp_path, capsys, change, wha
     commit(branch, "change settings")
     code, out = lint(branch, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 1 and f"the change alters {what} in SIGNOFF.toml" in out
+    # a maintainer's change may alter them, said out loud
+    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-policy-change", capsys=capsys)
+    assert f"the change alters {what} in SIGNOFF.toml (allowed by --allow-policy-change)" in out
 
 
 def test_a_first_signoff_toml_is_allowed(tmp_path, capsys):
@@ -156,7 +128,7 @@ def test_a_first_signoff_toml_is_allowed(tmp_path, capsys):
     write(root, "a.py", "1\n")
     commit(root, "start")
     git(root, "checkout", "-q", "-b", "feature")
-    write(root, "SIGNOFF.toml", BASE_TOML + '\n[policy]\n"*" = { human = "H1" }\n')
+    write(root, "SIGNOFF.toml", BASE_TOML)
     commit(root, "declare")
     code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 0, out
@@ -225,21 +197,21 @@ COMMIT_ENTRY = ('\n[[commits]]\ncommit = "{c}"\nAI-Generation = "G3"\nAssisted-b
                 'Human-Review = "H0"\nReviewed-by = ["Jane"]\nAI-Review = "A1"\n')
 
 
-def test_a_commits_entry_is_checked_against_the_policy_also_without_lines(repo, tmp_path, capsys):
+def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):
     """A correction for a commit that owns no checked line (it changed only SIGNOFF.toml) still has to
-    meet the rules: playground PR #9 recorded a G3 with less review than its policy needs for G3."""
-    write(repo, "SIGNOFF.toml", BASE_TOML + '\n[policy]\nG3 = { human = "H1", ai = "A2" }\n')
-    target = commit(repo, "policy", "AI-Generation: G0\nHuman-Review: H2\nAI-Review: A0\nReviewed-by: Jane")
+    meet the hard rules (playground PR #9)."""
+    git(repo, "commit", "-q", "--allow-empty", "-m", "owns no line\n\nAI-Generation: G0\nHuman-Review: H2\nAI-Review: A0\n"
+        "Reviewed-by: Jane")
+    target = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "-q", "-b", "feature")
     write(repo, "SIGNOFF.toml", (repo / "SIGNOFF.toml").read_text() + COMMIT_ENTRY.format(c=target[:7]))
     commit(repo, "correct the policy commit")
     code, out = lint(repo, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 1, out
-    assert f"[[commits]] entry 1 ({target[:7]}): G3 requires at least H1 by policy (declared H0)" in out
-    assert "G3 requires at least A2" in out and "A1 needs AI-Reviewed-by" in out
-    # a correction can't record an AI review (0.27.0): one that meets the policy without it
+    assert f"[[commits]] entry 1 ({target[:7]})" in out and "A1 needs AI-Reviewed-by" in out
+    # a correction can't record an AI review (0.27.0): one without it
     good = COMMIT_ENTRY.replace('"G3"', '"G2"').replace('"H0"', '"H1"').replace('"A1"', '"A0"')
-    write(repo, "SIGNOFF.toml", BASE_TOML + '\n[policy]\nG3 = { human = "H1", ai = "A2" }\n' + good.format(c=target[:7]))
+    write(repo, "SIGNOFF.toml", BASE_TOML + good.format(c=target[:7]))
     commit(repo, "a valid correction")
     assert lint(repo, tmp_path, FILLED, "--author", "jane")[0] == 0
     # a partial entry is checked together with the commit's own message: G1 without a model breaks a built-in rule

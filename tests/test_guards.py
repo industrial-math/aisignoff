@@ -130,7 +130,7 @@ def test_the_check_before_the_merge_shows_what_lands(tmp_path, scenario, method)
     git(d, "config", "user.name", "Dev")
     git(d, "config", "user.email", "d@x")
     git(d, "config", "commit.gpgsign", "false")
-    (d / "SIGNOFF.toml").write_text(TOML + f'merge-method = "{method}"\n')
+    (d / "SIGNOFF.toml").write_text(TOML)  # merge and squash commits are read alike (0.29: no merge-method)
     commit(d, "init\n\n" + BASE)
     scenario(d)
     description = tmp_path / "description.md"

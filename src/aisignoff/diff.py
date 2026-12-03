@@ -363,7 +363,7 @@ def _line_declarations(r: FileResult, lines: list[int]):
     return out
 
 
-def _with_declared(d: Declaration, kinds, declared: Declaration | None, policy, history: bool):
+def _with_declared(d: Declaration, kinds, declared: Declaration | None, history: bool):
     """File-level mode: a change declared with --declare takes those levels for its added lines.
     (In history mode, History applies it line by line; files with precedence = "override" stay
     at their file-level declaration.)"""
@@ -376,7 +376,7 @@ def _with_declared(d: Declaration, kinds, declared: Declaration | None, policy, 
     if declared.ai is not None:
         values[FINDINGS] = declared.findings  # the findings travel with the AI review that found them
     merged = Declaration.from_mapping(values, "declared for this change")
-    return merged, validate(merged, policy, gate=True)
+    return merged, validate(merged, gate=True)
 
 
 def _shares(root: Path, results) -> dict:
@@ -455,8 +455,7 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
             override = annotation is not None and annotation.precedence == "override"
             for d, errors, kinds in _line_declarations(r_new, added):
                 # a file under precedence = "override" keeps its annotation's levels, whatever the change declares
-                replaced = None if override else _with_declared(d, kinds, declared, project.config.policy,
-                                                                 project.history_used)
+                replaced = None if override else _with_declared(d, kinds, declared, project.history_used)
                 if replaced:
                     d, errors = replaced
                 for target in (row, total):

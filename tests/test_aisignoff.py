@@ -8,7 +8,7 @@ import pytest
 from aisignoff.cli import badge_json, main, percentages
 from aisignoff.config import ConfigError, load
 from aisignoff.globbing import matches
-from aisignoff.model import Declaration, Policy, parse_policy, validate
+from aisignoff.model import Declaration, validate
 from aisignoff.project import Project
 
 
@@ -83,61 +83,12 @@ def test_no_declaration():
     assert validate(Declaration()) == ["no declaration (not matched by SIGNOFF.toml)"]
 
 
-# ------------------------------------------------------------------ policy
-def test_policy_merge_and_floor():
-    p = parse_policy({"*": {"human": "H1"}, "G3": {"human": "H2", "ai": "A2"}})
-    assert p.minimum("G0") == ("H1", None)
-    assert p.minimum("G2") == ("H1", None)          # no built-in minimum
-    assert p.minimum("G3") == ("H2", "A2")
-    assert Policy().minimum("G1") == (None, None)
-    assert p.minimum(None) == ("H1", None)          # "*" alone, when the generation isn't known
-
-
-def test_policy_enforced():
-    p = parse_policy({"*": {"human": "H1"}, "G3": {"ai": "A3"}})
-    ok = d(g="G3", h="H2", a="A3", rev="J", assisted="X", airev="Y")
-    low_h = d(g="G0", h="H0", a="A0", rev="J")
-    low_a = d(g="G3", h="H2", a="A2", rev="J", assisted="X", airev="Y")
-    assert validate(ok, p, gate=True) == []
-    assert validate(low_h, p, gate=True) == ["G0 requires at least H1 by policy (declared H0)"]
-    assert "G3 requires at least A3" in validate(low_a, p, gate=True)[0]
-    assert validate(low_h, p) == []  # 0.28.0: a policy is checked at the gate only, never in history
-
-
-def test_a_policy_minimum_means_the_same_for_every_generation():
-    p = parse_policy({"*": {"ai": "A1"}})
-    assert p.minimum("G0") == p.minimum("G3") == (None, "A1")
-    assert validate(d(g="G0", h="H1", a="A0", rev="J"), p, gate=True) == ["G0 requires at least A1 by policy (declared A0)"]
-    assert validate(d(g="G0", h="H1", a="A1", rev="J", airev="M"), p, gate=True) == []
-    # the minimum for every generation level is also checked while the generation is missing or TODO
-    assert validate(d(g="TODO", h="H1", a="A0", rev="J"), p, allow_todo=True, gate=True) == [
-        "every generation level requires at least A1 by policy (declared A0)"]
-
-
 def test_old_none_level_is_invalid(tmp_path):
     # A- (format version 2) is no longer read: it is an invalid level like any other
     assert any("invalid AI-Review 'A-'" in e for e in validate(d(g="G0", h="H1", a="A-", rev="J")))
-    with pytest.raises(ValueError, match="must be one of"):
-        parse_policy({"*": {"ai": "A-"}})
     write(tmp_path, "SIGNOFF.toml", HEAD + '[[annotations]]\npath = "**"\n' + TOML_G0.replace('"A0"', '"A-"'))
     with pytest.raises(ConfigError, match="invalid AI-Review 'A-'"):
         load(tmp_path)
-
-
-@pytest.mark.parametrize("bad", [
-    {"G9": {"human": "H1"}}, {"*": "H1"}, {"*": {"human": "H5"}}, {"*": {"ai": "A9"}}, {"*": {"robot": "A2"}},
-])
-def test_policy_errors(bad):
-    with pytest.raises(ValueError):
-        parse_policy(bad)
-
-
-def test_policy_in_config(tmp_path):
-    write(tmp_path, "SIGNOFF.toml", HEAD + '[policy]\n"*" = { human = "H3" }\n'
-          f'[[annotations]]\npath = "**"\n{TOML_G0}')
-    write(tmp_path, "a.jl")
-    (r,) = Project(tmp_path).results()
-    assert r.errors == []  # 0.28.0: a policy (deprecated) is checked at the gate only, never in what has landed
 
 
 # ------------------------------------------------------------------ config
@@ -155,7 +106,7 @@ def test_config_errors(tmp_path):
         'version = 4\nannotations = [1]\n': "annotations",
         'version = 4\n[[annotations]]\npath = []\n': "must not be empty",
         'version = 4\n[[annotations]]\npath = "**"\nHuman-Review = "H0"\nhuman-review = "H1"\n': "more than once",
-        'version = 4\n[policy]\nG7 = { human = "H1" }\n': "unknown key 'G7'",
+        'version = 4\n[policy]\nG7 = { human = "H1" }\n': r"\[policy\] was removed in aisignoff 0.29",
         'version = 2\n': "aisignoff==1.0.0rc1 migrate",
         'version = 1\n': "aisignoff==1.0.0rc1 migrate",
     }
@@ -331,14 +282,6 @@ def test_cli_workflow(tmp_path, capsys):
     assert json.loads((out / "aisignoff-ai-review.json").read_text())["message"] == "A0 75% · A2 25%"
 
 
-def test_annotate_respects_policy(tmp_path):
-    write(tmp_path, "SIGNOFF.toml", HEAD + '[policy]\n"*" = { human = "H2" }\n')
-    write(tmp_path, "a.txt")
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.txt"),
-                 "-g", "G0", "-H", "H1", "-a", "A0", "--reviewed-by", "J"]) == 2
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.txt"), *ARGS_G0]) == 0
-
-
 def test_cli_annotate_directory_and_quotes(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     write(tmp_path, "notebooks/a.ipynb", "{}")
@@ -455,14 +398,6 @@ def test_badge_small_share_shown():
 
 
 # ------------------------------------------------------------------ regressions from the G/H/A review
-def test_policy_array_is_a_clean_error(tmp_path):
-    (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[policy]\n"*" = { human = ["H1"] }\n')
-    with pytest.raises(ConfigError, match="human must be one of"):
-        load(tmp_path)
-    write(tmp_path, "a.txt")
-    assert main(["--root", str(tmp_path), "lint"]) == 2
-
-
 def test_badge_labels(tmp_path):
     write(tmp_path, "SIGNOFF.toml", HEAD + f'[[annotations]]\npath = "**"\n{TOML_G0}')
     write(tmp_path, "a.txt")
@@ -481,7 +416,6 @@ def test_todo_placeholder_in_toml(tmp_path, capsys):
     out = capsys.readouterr()
     assert "Human-Review is still TODO" in out.out and "Reviewed-by is still TODO" in out.out
     assert "invalid" not in out.out + out.err
-
 
 
 AGENT_TODO = ["-g", "G2", "-H", "TODO", "-a", "A1", "--assisted-by", "Model A",
@@ -517,15 +451,6 @@ def test_annotate_todo_still_checks_other_axes(tmp_path):
     assert main([*base, "-g", "G2", "-a", "A1", "--assisted-by", "M"]) == 2
     assert main([*base, "-g", "G2", "-a", "A2", "--assisted-by", "M", "--ai-reviewed-by", "M"]) == 2
     assert not (tmp_path / "SIGNOFF.toml").exists()
-
-
-def test_annotate_todo_respects_ai_policy(tmp_path):
-    write(tmp_path, "SIGNOFF.toml", HEAD + '[policy]\nG2 = { human = "H2", ai = "A2" }\n')
-    write(tmp_path, "a.py")
-    base = ["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"), "-g", "G2", "-H", "TODO",
-            "--assisted-by", "M"]
-    assert main([*base, "-a", "A1", "--ai-reviewed-by", "M"]) == 2   # AI minimum still applies
-    assert main([*base, "-a", "A2", "--ai-reviewed-by", "M2"]) == 0  # human minimum waits for the person
 
 
 def test_annotate_todo_human_adds_reviewed_by_todo(tmp_path):

@@ -114,15 +114,6 @@ def test_a_pull_requests_report_shows_no_review_its_commits_claim(repo, capsys):
     assert run(repo, capsys, "report", "--base", "HEAD^1")[0] == 2
 
 
-def test_commits_that_land_as_they_are_keep_their_reviews_in_the_report(repo):
-    setting(repo, 'merge-method = "rebase"')
-    commit(repo, "config", D("G0", "H2", "A0"))
-    git(repo, "checkout", "-q", "-b", "pr")
-    edit_lines(repo, [2])
-    commit(repo, "agent", D("G3", "H1", "A1"))
-    assert by_line(result(repo)[0])[2].declaration.short() == "G3 H1 A1"
-
-
 # ------------------------------------------------------------------ M4
 def test_a_revert_through_a_pull_request_is_reported(repo, capsys):
     edit_lines(repo, [2])

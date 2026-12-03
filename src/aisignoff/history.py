@@ -685,7 +685,6 @@ class History:
         check_git()
         self.root = Path(root)
         self.config = config
-        self.policy = config.policy
         self.problems: list[str] = []
         self.notes: list[str] = []  # for the reader, never a failure
         self._warnings: list[str] = []
@@ -738,9 +737,6 @@ class History:
         if self.release and self.pending:
             chain = (_git(self.root, "rev-list", "--first-parent", self.head, f"^{self.base}", check=False) or "").split()
             self.branch_order = {sha: len(chain) - i for i, sha in enumerate(chain)}
-        head_parents = (_git(self.root, "rev-parse", f"{self.head}^@", check=False) or "").split() if self.head else []
-        # HEAD merges the change into the default branch: the merge preview of a pull request's CI run
-        self.preview = self.head in self.pending and len(head_parents) == 2 and head_parents[0] == self.base
         self.head_files = self._tree("HEAD") if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
@@ -918,8 +914,8 @@ class History:
     def _check_branch_generations(self) -> None:
         """Before the merge, the description declares every line of the change: a commit of its branch that says
         a higher AI-Generation is an error of the change, whatever lines it left (a commit that only deletes
-        lines too). Commits that land as they are (rebase) declare themselves."""
-        if self.declared is None or 0 not in self.declared or self.config.history.merge_method == "rebase":
+        lines too)."""
+        if self.declared is None or 0 not in self.declared:
             return
         top = self.declared[0].level
         for sha in sorted(self.pending):
@@ -946,7 +942,7 @@ class History:
                 continue
             source = f"{entry.filename} [[commits]] {short(sha)}"
             pieces = pieces_from_values(entry.values, source, "commit")
-            if sha not in self.order and (sha not in self.pending or self.config.history.merge_method != "rebase"):
+            if sha not in self.order:
                 self._warnings.append(f"{where}: {entry.commit} is a commit inside a pull request, which declares "
                                       "nothing: only the commit that landed it on the default branch (its merge or "
                                       "squash commit) declares its lines, so correct that one")
@@ -955,7 +951,7 @@ class History:
 
     def _check_entries(self) -> None:
         """Each [[commits]] entry of SIGNOFF.toml must be a valid declaration of its commit (the
-        commit's message, corrected by the entry), under the built-in rules and the policy, also when
+        commit's message, corrected by the entry), under the built-in rules (and the gate's, for a new one), also when
         the commit owns no line that is checked: a correction that breaks the rules isn't recorded
         quietly. An entry that leaves an axis undeclared is checked on the axes it has."""
         late = self.newest
@@ -976,7 +972,7 @@ class History:
             # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**", only
             # on the axes it gives (the rest is the commit's message, history the gate doesn't judge)
             axes = set(pieces_from_values(entry.values, "the correction", "commit"))
-            errors = [e for e in (judge(d, self.policy, self.gate_rules(), axes=axes) if new else validate(d, self.policy))
+            errors = [e for e in (judge(d, self.gate_rules(), axes=axes) if new else validate(d))
                       if not e.startswith("missing ")]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
@@ -2000,12 +1996,11 @@ class History:
                 pieces, advisory, gate, reviews = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = judge(d, self.policy, rules, path) if gate == "all" else \
-                    validate(d, None, words=rules is None or not rules.models)
+                errors = judge(d, rules, path) if gate == "all" else validate(d, words=rules is None or not rules.models)
                 for review in reviews if gate == "review" else ():
                     # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
                     new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)
-                    errors += [e for e in judge(new, None, rules, path, "review") if e not in errors]
+                    errors += [e for e in judge(new, rules, path, "review") if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not
@@ -2058,26 +2053,16 @@ class History:
             return self._combine(owner, attested, fb, required, who, advice=advice, before=before), False
         # a line that isn't on the default branch yet
         writer = origin[1]
-        method = self.config.history.merge_method
         own = self.commit_pieces(writer) if writer and len(self.parents.get(writer, [])) <= 1 else {}
-        if self.declared is not None and method != "rebase":
+        if self.declared is not None:
             # the pull request's description will be the message of the commit that lands it, and declares
             # all its lines: a commit of its branch that says a higher generation is an error of the change
             who = "the declaration of this change"
             required = "required for a pull request into the default branch"
             return self._combine(self.declared, attested, fb, required, who), False
-        if method == "rebase" and (self.declared is not None or self.preview):
-            # each commit lands as it is, without the description
-            required = None
-            if writer and (self.config.history.undeclared == "error" or self.since is not None):
-                required = "required by [history] " + ('undeclared = "error"' if self.since is None
-                                                       else "require-trailers-since")
-            who = self.describe(writer) if writer else "this change"
-            return self._combine(own, attested, fb, required, who), False
-        # nothing declares the change yet: what its commits say is shown, and fails nothing. Unless
-        # the commits land as they are (rebase), that is their generation only: the reviews are
-        # what the pull request will declare
-        own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0 or method == "rebase"}
+        # nothing declares the change yet: what its commits say is shown, and fails nothing: their generation only, the
+        # reviews are what the pull request will declare
+        own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0}
         return self._combine(own, attested, fb, None, self.describe(writer) if writer else "this change",
                              waiting=True), True  # waiting for its pull request: shown, failing nothing (5.7)
 

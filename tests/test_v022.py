@@ -21,7 +21,7 @@ TAIL = b"same line 2\nsame line 3\n"
     ('version = 4\n[history]\nignore-whitespce = false\n', "[history]: unknown key(s) ignore-whitespce"),
     ('version = 4\n[review]\ndirectory = "r"\n', "[review]: unknown key(s) directory"),
     ('version = 4\n[[annotations]]\npath = "**"\nHuman-Reveiw = "H1"\n', "unknown key 'Human-Reveiw'"),
-    ('version = 4\n[policy]\n"*" = { humans = "H1" }\n', "unknown key(s) humans"),
+    ('version = 4\n[policy]\n"*" = { humans = "H1" }\n', "removed in aisignoff 0.29"),
 ])
 def test_every_unknown_key_is_an_error(tmp_path, text, where):
     (tmp_path / "SIGNOFF.toml").write_text(text)
