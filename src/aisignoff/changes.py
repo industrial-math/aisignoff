@@ -15,10 +15,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import HistoryError, _git, combine, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
+from .history import History, HistoryError, _git, default_tip, combine, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes, validate
 
-FORMAT = "%H%x00%P%x00%s%x00%an <%ae>%x00%B%x00"
 UNKNOWN = "unknown"
 
 # The first version of the policy declared "AI-Verification: V0-V3" instead of human and AI review. Commit
@@ -40,7 +39,6 @@ class Changes:
     boxes: int = 0  # declared with the ticked boxes of the pull request template
     legacy: int = 0  # declared with the V0-V3 trailers of the first policy
     corrected: int = 0  # with a [[commits]] entry of SIGNOFF.toml
-    lowered: int = 0  # an AI review of A1-A3 that names no reviewer: unknown
     conflicting: int = 0  # an axis with conflicting levels, counted as unknown
     incomplete: int = 0  # an axis that breaks a hard rule (H1 without Reviewed-by, ...), counted as unknown
     problems: list[str] = field(default_factory=list)
@@ -82,25 +80,15 @@ def _corrections(root: Path, config) -> dict[str, dict]:
     return out
 
 
-def _ai_as_defined(level: str, piece) -> str:
-    """An AI review as the hard rules count it: A1-A3 that name no reviewer at all is unknown. Whether a
-    reviewer is a self-check or the model that wrote the change is judged at the gate, before the merge,
-    never in history."""
-    reviewers = [n for n in (piece.names if piece is not None else ()) if n != TODO]
-    if level in ("A1", "A2", "A3") and not reviewers:
-        return UNKNOWN
-    return level
-
-
 def _check_settings(root: Path, config) -> None:
     """The [history] settings that name something must name something that exists, as for every other command
-    (exit code 2): a count of the commits isn't made on a configuration that is wrong."""
+    (exit code 2): a count of the commits isn't made on a configuration that is wrong. The default branch as lint
+    finds it (history.default_tip)."""
     h = config.history
     if not h.enabled:
         return
-    if h.default_branch and not any(
-            _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False)
-            for ref in (f"refs/remotes/origin/{h.default_branch}", f"refs/heads/{h.default_branch}")):
+    tip = default_tip(root, h.default_branch)
+    if h.default_branch and tip is None:
         raise HistoryError(f"[history] default-branch: there is no branch {h.default_branch} here (neither "
                            f"origin/{h.default_branch} nor {h.default_branch})")
     if h.ignore_revs_file and not (root / h.ignore_revs_file).is_file():
@@ -108,13 +96,9 @@ def _check_settings(root: Path, config) -> None:
     if h.require_trailers_since:
         since = (_git(root, "rev-parse", "--verify", "--quiet", f"{h.require_trailers_since}^{{commit}}", check=False)
                  or "").strip()
-        # as lint reads it: a commit of the default branch (the one it names, else origin's, main or master)
-        names = [h.default_branch] if h.default_branch else ["HEAD", "main", "master"]
-        tips = [t.strip() for name in names for ref in (f"refs/remotes/origin/{name}", f"refs/heads/{name}")
-                if (t := _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False))]
-        tip = tips[0] if tips else (_git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False) or "").strip()
-        on_branch = since and tip and (_git(root, "rev-list", "--first-parent", tip, check=False) or "").split().count(since)
-        if not on_branch:
+        tip = tip or (_git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False) or "").strip()
+        chain = (_git(root, "rev-list", "--first-parent", tip, check=False) or "").split() if tip else []
+        if not since or since not in chain:
             raise HistoryError(f"[history] require-trailers-since: {h.require_trailers_since} is not a commit of the "
                                "default branch")
 
@@ -131,7 +115,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)
-    log = _git(root, "log", "--first-parent", f"--format={FORMAT}", rev)
+    log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
     for sha, _parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
@@ -151,10 +135,6 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             h, a = _level(human, HUMAN), "A0"
         else:
             h, a = _level(human, HUMAN), _level(ai, AI)
-            defined = _ai_as_defined(a, ai)
-            if defined != a:
-                out.lowered += 1
-                a = defined
         # conflicting levels for one axis in one message: that axis is unknown
         conflicts = {x for p in pieces.values() if p is not None for x in p.problems}
         bad = {k for x in conflicts for k in error_axes(x)}
@@ -197,8 +177,6 @@ def summary_markdown(changes: Changes) -> str:
     how = []
     if changes.corrected:
         how.append(f"{changes.corrected} corrected by [[commits]] entries of SIGNOFF.toml.")
-    if changes.lowered:
-        how.append(f"{changes.lowered} with an AI review that names no reviewer, counted as unknown.")
     if changes.incomplete:
         how.append(f"{changes.incomplete} with a level whose names are missing or wrong (as lint reads them), counted "
                    "as unknown on that axis.")

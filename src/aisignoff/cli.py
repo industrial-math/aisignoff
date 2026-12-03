@@ -401,14 +401,9 @@ def _history_results(project: Project, args):
         except DiffError as e:
             raise UsageError(str(e))
         args.pr_merge_base = base
-        # the rules of the branch the change goes into apply to it: it can't lower them itself, not even
-        # with --allow-policy-change, which lets it change them for the pull requests after it
-        if not hasattr(args, "pr_rules"):
-            _load_base_rules(project, args)
     elif getattr(args, "allow_policy_change", False):
         raise UsageError("--allow-policy-change needs --base")
     project.landed = args.landed
-    project.base_spec = args.base
     try:
         return project.results(declared=declared, base=base)
     except ProjectError as e:
@@ -443,13 +438,19 @@ def _waiting(results) -> str | None:
             "that lands them declares them (--declare-from reads its description)")
 
 
+def _change_files(project: Project, base) -> set[str] | None:
+    """The files a change adds or modifies since BASE, as the history read them when it has that base."""
+    from .pullrequest import change_files
+    history = project.history
+    return history._change_files() if history is not None and history.base == base else change_files(project.root, base)
+
+
 def _gate_file_problems(project: Project, gate_rules, declaration, base) -> list[str]:
     """The gate's path rules for the files a change adds or modifies that aren't resolved line by line (no
     [history], or an annotation with precedence = "override"): the description declares them as a whole, so each
     is checked with its path's rules, as a line of it would be."""
     from .gate import check
-    from .pullrequest import change_files
-    files = change_files(project.root, base)
+    files = _change_files(project, base)
     if not files:
         return []
     prefix = (_git_out(project.root, "rev-parse", "--show-prefix", strip=False) or "").rstrip("\n")
@@ -476,13 +477,17 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
     from .gate import check
     if project.config.path is None or not base:
         return []
-    text = _git_out(project.root, "show", f"{base}:./{FILENAME}", strip=False)
-    before = None
-    if text is not None:
-        try:
-            before = load_text(text, Path(FILENAME))
-        except ConfigError:
-            pass
+    history = project.history
+    if history is not None and history.base == base:
+        before = history.base_config()  # read once, as the history has it
+    else:
+        text = _git_out(project.root, "show", f"{base}:./{FILENAME}", strip=False)
+        before = None
+        if text is not None:
+            try:
+                before = load_text(text, Path(FILENAME))
+            except ConfigError:
+                pass
 
     def key(a):
         return None if a is None else (a.paths, a.precedence, repr(sorted(a.values.items())))
@@ -521,19 +526,9 @@ def _removed_entry_problems(project: Project, base_config) -> list[str]:
     for kind in ("attestations", "commits"):
         left += match_in_order(getattr(base_config, kind), getattr(project.config, kind))[1]
     out = []
-    touched = None
     for e in left:
-        if hasattr(e, "blob"):
-            if history.is_dead([e], FILENAME):
-                continue
-        else:
-            if touched is None:
-                touched = history._touched()
-            sha = history._resolve(e.commit)
-            # as gc decides: also a commit whose lines are in excluded files that are still there covers lines,
-            # which come back when the exclusion is lifted
-            if sha is not None and sha not in touched and not history._may_cover_excluded(None, sha):
-                continue
+        if not history.covers_lines(e, FILENAME):  # as gc decides
+            continue
         out.append(f"the change removes {FILENAME} {_describe_entry(e)}, which still covers lines: a record is "
                    "add-only (correct it with a new entry; 'aisignoff gc' removes the ones that cover no line)")
     return out
@@ -547,7 +542,7 @@ def _pull_request(project: Project, args) -> dict | None:
     if args.declare_from is None:
         return None
     from .history import combine
-    from .pullrequest import change_files, description_problems, review_folder_changes, review_problems
+    from .pullrequest import description_problems, review_folder_changes, review_problems
     if not hasattr(args, "pr_pieces"):
         _declared(args)
     rules = getattr(args, "pr_rules", None)
@@ -596,7 +591,7 @@ def _pull_request(project: Project, args) -> dict | None:
                      if p not in problems]
         problems += [f"the pull request description: {p}" for p in
                      review_problems(project.root, args.pr_pieces.get(2), args.pr_findings,
-                                     change_files(project.root, base))]
+                                     _change_files(project, base))]
         if gate_rules is not None:
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base) if p not in problems]
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
@@ -609,7 +604,6 @@ def _pull_request(project: Project, args) -> dict | None:
             # its entries give lines back to the commits before them, as [history] steers resolution
             ignore = f"edits the entries of {rules.ignore_revs}"
             what = f"{what} and {ignore}" if what else ignore
-        problems += rules.unconverted
         if what and getattr(args, "allow_policy_change", False):
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
             out["notes"].append(f"the change {what} (allowed by --allow-policy-change); this pull request is "
@@ -1272,12 +1266,8 @@ def remove_tables(text: str, kind: str, indices: set[int], count: int | None = N
     return "".join(out).rstrip("\n") + "\n"
 
 
-def _entry_identity(e) -> tuple:
-    """What an attestation or [[commits]] entry is: what it covers and what it says."""
-    return (getattr(e, "path", None), getattr(e, "blob", None), e.commit, e.values)
-
-
 def cmd_gc(args) -> int:
+    from .history import entry_identity
     project = _open(args.root)
     if not project.config.history.enabled:
         raise UsageError("gc needs [history]: without it, every entry counts as written")
@@ -1308,10 +1298,10 @@ def cmd_gc(args) -> int:
             # exactly those entries are gone, the rest as they were: what each covers (path, blob,
             # commit) and what it says, so that deleting the wrong one of two equal reviews fails
             new = load_text(text, path)
-            want_a = [_entry_identity(a) for a in before.attestations if not any(a is e for e in own)]
-            want_c = [_entry_identity(c) for c in before.commits if not any(c is e for e in own)]
-            if [_entry_identity(a) for a in new.attestations] != want_a \
-                    or [_entry_identity(c) for c in new.commits] != want_c \
+            want_a = [entry_identity(a) for a in before.attestations if not any(a is e for e in own)]
+            want_c = [entry_identity(c) for c in before.commits if not any(c is e for e in own)]
+            if [entry_identity(a) for a in new.attestations] != want_a \
+                    or [entry_identity(c) for c in new.commits] != want_c \
                     or [(a.paths, a.precedence, a.values) for a in new.annotations] \
                     != [(a.paths, a.precedence, a.values) for a in before.annotations]:
                 raise ConfigError("the entries left over aren't the ones expected")

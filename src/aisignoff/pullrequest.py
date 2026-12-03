@@ -10,8 +10,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import FILENAME, Config, ConfigError, load_text
-from .model import AI_REVIEWED, AIR
+from .config import FILENAME, Config, load_text
+from .model import AI_REVIEWED
 
 _RESPONSIBLE = re.compile(r"^\s*Responsible person:\s*@?([A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?)\s*$", re.I)
 
@@ -54,8 +54,6 @@ class BaseRules:
 
     config: Config | None  # None: that branch has no SIGNOFF.toml
     changed: list[str] = field(default_factory=list)  # protected settings the pull request changes
-    # declarations that read differently only because the pull request changes 'version' to 4
-    unconverted: list[str] = field(default_factory=list)
     ignore_revs: str | None = None  # the blame ignore file, when the pull request changes its entries
 
 
@@ -102,8 +100,7 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     if _revs(_show(root, base, ignore)) != _revs(_read(root / ignore)):
         # its entries give lines back to the commits before them: they steer resolution as [history] does
         ignored = ignore
-    unconverted: list = []  # since 0.28 there is no other version to convert from
-    return BaseRules(config, changed, unconverted, ignored)
+    return BaseRules(config, changed, ignored)
 
 
 _REPORT_LINK = re.compile(r"https?://[^\s,;()<>]+", re.I)
