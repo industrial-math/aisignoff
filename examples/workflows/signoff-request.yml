@@ -260,7 +260,9 @@ jobs:
               reject(["This repository has no SIGNOFF.toml yet. Create it once with `aisignoff init` "
                       "(see the aisignoff documentation), then edit this issue to run the bot again."])
 
-          options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human), ("--ai", ai)) if v]
+          # an attestation raises the human review only: its AI review is A0, which attest doesn't take
+          options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human),
+                                                   ("--ai", ai if kind != "attest" else None)) if v]
           options += [f"--assisted-by={m}" for m in models]
           options += [f"--reviewed-by={responsible}"] if human else []
 

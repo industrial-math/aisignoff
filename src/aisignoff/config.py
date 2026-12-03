@@ -400,8 +400,9 @@ def parse(data: dict, path: Path) -> Config:
             # SIGNOFF.toml records a person's review; AI reviews go into record files (0.27.0), and those from before
             # are no longer read (0.30.0)
             raise ConfigError(f"{where}: an AI review goes into a record file of the review folder, not into {name} "
-                              "(aisignoff 0.30): move the entry as it is into a new .toml file there, on the default "
-                              "branch directly, or delete it")
+                              "(aisignoff 0.30): move its path or commit, AI-Review, AI-Reviewed-by and "
+                              "AI-Review-Findings into a new .toml file there, on the default branch directly (a "
+                              "person's review, Human-Review and Reviewed-by, stays here), or delete it")
         if {GEN, ASSISTED} & set(a.values):
             raise ConfigError(f"{where}: an attestation records a review; correct the generation of a commit with a "
                               "[[commits]] entry")

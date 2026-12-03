@@ -253,7 +253,7 @@ def unavailable_reason(root: Path) -> str | None:
     """Why history can't be used here (None if it can)."""
     inside = _git(root, "rev-parse", "--is-inside-work-tree", check=False)
     if inside is None or inside.strip() != "true":
-        return "not a git work tree"
+        return "directory outside a git work tree"
     if (_git(root, "rev-parse", "--is-shallow-repository", check=False) or "").strip() == "true":
         return "shallow clone (check out with fetch-depth: 0)"
     return None

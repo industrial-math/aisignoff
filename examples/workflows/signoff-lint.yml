@@ -13,6 +13,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, edited, synchronize, reopened]   # edited: the description is checked again when it changes
   merge_group:   # with a merge queue: checks the commit that will land
   workflow_dispatch:
     inputs:
@@ -64,7 +65,7 @@ jobs:
           name: aisignoff-report
           path: ${{ runner.temp }}/aisignoff-report.html
       - name: Check declarations
-        run: aisignoff lint
+        run: aisignoff lint   # or "aisignoff lint --strict": also fail on warnings, such as annotations that match no file
       # A run started by the signoff request workflow (signoff-request.yml) for its pull request: its
       # description is what the requester signs off, so the check fails until they have ticked their review.
       - name: Check the description of the dispatched pull request
@@ -77,20 +78,17 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .body > "$RUNNER_TEMP/description.md"
           AUTHOR=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq .user.login)
           aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base "origin/$BASE"
-        # run: aisignoff lint --strict   # also fail on warnings, such as annotations that match no file
-      # With [history]: a pull request's own lines are declared by its description, which lands as
-      # the message of its merge or squash commit. This checks it before the merge.
-      # Add "types: [opened, edited, synchronize, reopened]" to pull_request above, so that it runs
-      # again when the description is edited. With the signoff request workflow, enable it: the
-      # requester signs off by ticking a box in the description, which only this step sees.
-      # - name: Check the pull request's declaration
-      #   if: github.event_name == 'pull_request'
-      #   env:
-      #     DESCRIPTION: ${{ github.event.pull_request.body }}
-      #     AUTHOR: ${{ github.event.pull_request.user.login }}
-      #   run: |
-      #     printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
-      #     aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base HEAD^1
+      # The pull request's description declares its lines (it lands as the message of its merge or squash commit),
+      # and is what a requester of the signoff request workflow signs off by ticking a box: checked before the merge,
+      # again when it is edited. The description goes through a file, never into the script.
+      - name: Check the pull request's declaration
+        if: github.event_name == 'pull_request'
+        env:
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
+          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base HEAD^1
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6   # only the default branch's runs write it: a pull request never changes the cache
         with:

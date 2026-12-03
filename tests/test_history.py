@@ -209,7 +209,7 @@ def test_history_falls_back_outside_git_and_in_shallow_clones(tmp_path_factory, 
     write(tmp_path / "plain", "a.py", "x\n")
     project = Project(tmp_path / "plain")
     assert project.results()[0].parts is None and not project.history_used
-    assert "not a git work tree" in capsys.readouterr().err
+    assert "outside a git work tree" in capsys.readouterr().err
     edit_lines(repo, [1])
     commit(repo, "second")
     shallow = tmp_path / "shallow"
