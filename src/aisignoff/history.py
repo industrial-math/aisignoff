@@ -852,8 +852,10 @@ class History:
         top = self.declared[0].level
         for sha in sorted(self.pending):
             own = self.commit_pieces(sha).get(0)  # reads the commit, and its parents
-            if len(self.parents.get(sha, [])) > 1:
-                continue  # a merge inside the branch, or the merge preview
+            if sha == self.head and self.preview:
+                continue  # the merge preview of the CI run: the merge the description declares
+            # a merge inside the branch counts like any of its commits: one that landed a pull request into this one
+            # with a higher AI-Generation is part of the change
             if own is not None and _level_value(own.level) > _level_value(top):
                 self.problems.append(f"AI-Generation: {self.describe(sha)} says {own.level}, above the {top} of the pull "
                                      "request: declare the highest generation of the change in its description")
@@ -1154,7 +1156,8 @@ class History:
         path = names[-1]
         moves = [(old, new) for old, new in self.renames() if a.path in (old, new)]
         away = [new for old, new in moves if old == a.path]
-        if present(self.root, a.path) and away and hash_file(self.root, a.path) != a.blob:
+        if present(self.root, a.path) and away and hash_file(self.root, a.path) != a.blob \
+                and not self._content_since_renamed_away(a.path, a.blob):
             # the name was given up once, and another file (or this one, renamed back) has it since: which of them
             # was checked can't be told from the path, and the content alone would credit the other one. It counts
             # for no line, as for a deleted file: no error, which no pull request could fix (records are add-only),
@@ -1418,34 +1421,58 @@ class History:
             return {}
         added: dict[str, int] = {}
         if self.base:
-            # -z: the names as they are (git quotes a name with a quote or a control character otherwise)
-            # --no-renames: a commit that deletes a record file and adds a similar one (gc and attest in one
-            # review) adds the new one, which git would otherwise report as a rename of the old. --raw: the content
-            # (blob) of each, so that a record file moved with the folder ([review] dir) keeps the place of the commit
-            # that first added that content, and the order of the reviews survives the move
-            out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=A",
+            # -z: the names as they are (git quotes a name with a quote or a control character otherwise).
+            # --no-renames: a commit that deletes a record file and adds a similar one (gc and attest in one review)
+            # adds the new one, which git would otherwise report as a rename of the old. --raw: the content (blob) of
+            # each, so that a record file moved with the folder ([review] dir) keeps the place of the commit that
+            # recorded it: only through a move in one commit, from the review folder of that time
+            out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD",
                        "--no-renames", "--raw", "--no-abbrev", "-z", "--relative", "--format=%x1e%H", self.base,
-                       check=False) or ""  # every folder: the content may have been added to the folder before a move
+                       check=False) or ""
             folder = self.config.review_dir.rstrip("/") + "/"
-            first: dict[str, int] = {}  # blob -> the ordinal of the commit that first added it
-            rows: list[tuple[str, str, int]] = []
+            at: dict[str, int] = {}  # a record file of a review folder -> the ordinal of the commit that recorded it
             for record in reversed(out.split("\x1e")[1:]):  # oldest first
                 sha, _, rest = record.partition("\0")
                 if sha not in self.order:
                     continue
                 fields = rest.lstrip("\n").split("\0")
+                adds, gone = [], {}
                 for meta, name in zip(fields[0::2], fields[1::2]):
                     parts = meta.split()
                     if len(parts) < 5 or not name.endswith(".toml"):
                         continue
-                    blob = parts[3]
-                    first.setdefault(blob, self.order[sha])
-                    rows.append((name, blob, self.order[sha]))
-            for name, blob, _ in rows:
-                if not name.startswith(folder):
-                    continue
-                added[name] = first[blob]  # oldest first: the last time a name was added counts
+                    if parts[4] == "A":
+                        adds.append((name, parts[3]))
+                    elif parts[4] == "D" and name in at:
+                        n = at.pop(name)
+                        if self._was_record(name, sha):
+                            gone[parts[2]] = n  # its blob -> when it was recorded
+                for name, blob in adds:
+                    # moved: the same content deleted from a record file in the same commit keeps its place
+                    at[name] = gone.pop(blob, self.order[sha])
+            for name, n in at.items():
+                # only what the default branch has: a record file of the change, even under a name a deleted record
+                # file once had, is new, and checked as such
+                if name.startswith(folder) and "/" not in name[len(folder):] and name in self.base_blobs:
+                    added[name] = n
         return added
+
+    def _was_record(self, name: str, sha: str) -> bool:
+        """Whether NAME was a record file (a .toml file directly in the review folder) before commit SHA, by the
+        SIGNOFF.toml SHA's parent had: a file elsewhere (a draft) moved into the folder is recorded when it arrives."""
+        if not hasattr(self, "_dirs_before"):
+            self._dirs_before: dict[str, str | None] = {}
+        if sha not in self._dirs_before:
+            from .config import REVIEW_DIR, ConfigError, load_text
+            text = _git(self.root, "show", f"{sha}^:./{self.config.path.name if self.config.path else 'SIGNOFF.toml'}",
+                        check=False)
+            try:
+                self._dirs_before[sha] = (load_text(text, Path("SIGNOFF.toml")).review_dir if text is not None
+                                          else REVIEW_DIR)
+            except ConfigError:
+                self._dirs_before[sha] = None
+        folder = self._dirs_before[sha]
+        return bool(folder) and name.startswith(folder + "/") and "/" not in name[len(folder) + 1:]
 
     def _content_age(self, until: int, commit: str | None) -> float:
         """How new the checked content of an attestation is, for ordering the reviews of a line:
@@ -1458,6 +1485,29 @@ class History:
                    check=False) if self.base else None
         merged = [self.order[s] for s in (out or "").split() if s in self.order]
         return min(merged) - 0.5 if merged else len(self.order) + 0.5
+
+    def _content_since_renamed_away(self, path: str, blob: str) -> bool:
+        """Whether PATH had the content BLOB in a commit of HEAD's first-parent history at or after the last one that
+        renamed a file away from PATH: then the content is the one of the file that has the name now (a review of the
+        replacement), not of the file that left."""
+        out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "-M", "--diff-filter=R",
+                   "--name-status", "--relative", "-z", "--format=%x1e%H", "HEAD", check=False) or ""
+        last_away = None
+        for record in out.split("\x1e")[1:]:  # newest first; -z: "R<score>", old name, new name
+            sha, _, rest = record.partition("\0")
+            fields = rest.lstrip("\n").split("\0")
+            if any(re.fullmatch(r"R\d*", fields[k]) and fields[k + 1] == path for k in range(len(fields) - 2)):
+                last_away = sha
+                break
+        if last_away is None:
+            return False
+        found = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%H",
+                     f"--find-object={blob}", "HEAD", "--", path, check=False) or ""
+        for sha in found.split():  # newest first: the first commit after which PATH has the content
+            here = (_git(self.root, "rev-parse", "--verify", "--quiet", f"{sha}:./{path}", check=False) or "").strip()
+            if here == blob:
+                return sha == last_away or self.is_ancestor(last_away, sha)
+        return False
 
     def renames(self) -> list[tuple[str, str]]:
         """(old, new) paths relative to root of the renames on this branch, oldest first,
@@ -1709,15 +1759,20 @@ class History:
         return {name for name in out.split("\0") if name}
 
     def _last_content_change(self, old: str) -> str:
-        """The first-parent commit that last changed a file's content, under this name or one it had before."""
-        sha, name, rev, seen = "", old, self.base, set()
+        """The first-parent commit that last changed a file's content, under this name or one it had before. Names
+        from the top of the repository: a project below it (a subfolder with its own SIGNOFF.toml) may have received
+        the file by a rename from outside it, which a name relative to the project would read as an addition."""
+        if not hasattr(self, "_top"):
+            self._top = Path((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n")
+                             or self.root)
+        top = self._top
+        sha, name, rev, seen = "", self.prefix + old, self.base, set()
         while name and rev and (name, rev) not in seen:
             seen.add((name, rev))
-            sha = (_git(self.root, "log", "-1", "--first-parent", "--format=%H", rev, "--", name, check=False) or "").strip()
+            sha = (_git(top, "log", "-1", "--first-parent", "--format=%H", rev, "--", name, check=False) or "").strip()
             if not sha:
                 break
-            # --relative: the names as the project (a subfolder with its own SIGNOFF.toml) has them, like NAME
-            raw = _git(self.root, "diff-tree", "-r", "-M", "--relative", "--raw", "-z", "--no-abbrev", "--no-commit-id",
+            raw = _git(top, "diff-tree", "-r", "-M", "--raw", "-z", "--no-abbrev", "--no-commit-id",
                        f"{sha}^", sha, check=False)
             moved = None
             fields = (raw or "").split("\0")  # -z: ":meta", then one name, or two for a rename or copy

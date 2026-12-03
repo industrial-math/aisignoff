@@ -39,7 +39,10 @@ permissions:
   actions: write         # without an app: start the lint workflow on the branch
 
 env:
-  AISIGNOFF_VERSION: "0.28.6"   # pin a release, so a new version can't break your CI unannounced
+  # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
+  # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
+  GH_TOKEN: ${{ github.token }}
+  AISIGNOFF_VERSION: "0.28.7"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   request:
@@ -76,7 +79,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ steps.app.outputs.token || github.token }}
           APP_SLUG: ${{ steps.app.outputs.app-slug }}
-          DISPATCH_WORKFLOWS: signoff-lint.yml   # or signoff-badges.yml; "" for none
+          DISPATCH_WORKFLOWS: signoff-lint.yml   # workflows with a "pull-request" input that check the description; "" for none
         run: |
           python3 - <<'PY'
           import base64, json, os, re, subprocess, sys, urllib.error, urllib.parse, urllib.request
@@ -411,14 +414,17 @@ jobs:
           for wf in ([] if APP_SLUG or (unchanged and existing) else os.environ.get("DISPATCH_WORKFLOWS", "").split()):
               try:
                   # with the pull request's number, so that the lint workflow checks its description, which
-                  # fails until the requester has signed off; a workflow without that input gets none
+                  # fails until the requester has signed off. A workflow without that input isn't started: its
+                  # check would pass on the files alone, before the requester signed off
                   try:
                       api("POST", f"/repos/{REPO}/actions/workflows/{wf}/dispatches",
                           {"ref": BRANCH, "inputs": {"pull-request": str(pr["number"])}})
                   except SystemExit as e:
                       if "422" not in str(e):
                           raise
-                      api("POST", f"/repos/{REPO}/actions/workflows/{wf}/dispatches", {"ref": BRANCH})
+                      print(f"::error::{wf} has no 'pull-request' input, so it can't check the description of the "
+                            "pull request: list only workflows like signoff-lint.yml in DISPATCH_WORKFLOWS")
+                      continue
               except SystemExit as e:
                   print(f"::warning::Couldn't start {wf} on {BRANCH}: {e}")
 

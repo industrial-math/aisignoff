@@ -2,6 +2,20 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.7
+
+The fixes of the review of the whole codebase at 0.28.6 by GPT Sol 6.2 ([reviews/2026-12-03-v0.28.6-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-03-v0.28.6-sol.md)).
+
+- **Pull request check:** a merge inside the branch (a pull request merged into this one) that said a higher `AI-Generation` than the description was skipped, so a G0 description passed for G3 lines. Only the merge preview of the CI run is skipped.
+- **Gate:** a record file under the name of one that `gc` had deleted counted as landed, so the new review skipped the gate's checks (an A2 by a tier-1 reviewer passed). A record file has landed only if the default branch has it.
+- **Levels:** a record file's place in the order of the reviews came from the first commit that added its content anywhere, so a draft committed outside the review folder could move a review that lands later before an earlier one, and its findings were lost (F3 back to F0). A record file keeps an earlier place only when it was moved in one commit from the review folder of that time.
+- **Levels:** a binary or empty file or symlink renamed into a project below the top of the repository from outside it was given to the renaming commit when that project was reported, and the shared cache passed that on to the report of the whole repository. Renames are followed with names from the top of the repository; the cache format changes, so cached owners are worked out again.
+- Fixed: a review of the file that took a path another file was renamed away from counted for no line after the next edit of the file. It counts when its content was at that path after the rename.
+- **Records:** the pull request check let a change remove the correction of a commit whose lines are in excluded files, which `gc` keeps (they come back when the exclusion is lifted). It decides as `gc` does.
+- Fixed: `attest -a` judged the reviewer by the gate's rule for `**`, not the rule of the attested files, and refused a review that the pull request check accepts. It checks the files given, or those the commit changed.
+- **Example workflows:** the signoff request workflow started a dispatched workflow without the `pull-request` input (`signoff-badges.yml`) when it refused the input, and that check passed before the requester signed off. It no longer starts such a workflow, and reports an error.
+- **Example workflows:** they read the organisation's default gate without a token, so a busy runner could hit GitHub's rate limit, and `lint` stopped with exit code `2`. They pass the job's token as `GH_TOKEN`.
+
 ## 0.28.6
 
 The fixes of the release-readiness review of 0.28.5 by GPT Astra 6.2 ([reviews/2026-12-02-v0.28.5-contract.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-02-v0.28.5-contract.md)).

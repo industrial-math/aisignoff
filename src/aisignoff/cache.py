@@ -20,7 +20,8 @@ import tempfile
 import threading
 from pathlib import Path
 
-FORMAT = 2  # 2: unit origins that 0.19.1 and before cached for a quoted name can be stale
+FORMAT = 3  # 2: unit origins that 0.19.1 and before cached for a quoted name can be stale; 3: a unit renamed into a
+# project below the top of the repository was cached with the renaming commit (0.28.6 and before)
 KEEP = 3  # cache files kept, the newest first: one per commit of the default branch
 PREFIX = "blame-"
 SUFFIX = ".json.gz"

@@ -523,7 +523,9 @@ def _removed_entry_problems(project: Project, base_config) -> list[str]:
             if touched is None:
                 touched = history._touched()
             sha = history._resolve(e.commit)
-            if sha is not None and sha not in touched:
+            # as gc decides: also a commit whose lines are in excluded files that are still there covers lines,
+            # which come back when the exclusion is lifted
+            if sha is not None and sha not in touched and not history._may_cover_excluded(None, sha):
                 continue
         out.append(f"the change removes {FILENAME} {_describe_entry(e)}, which still covers lines: a record is "
                    "add-only (correct it with a new entry; 'aisignoff gc' removes the ones that cover no line)")
@@ -1069,12 +1071,6 @@ def cmd_attest(args) -> int:
                 if not any(e == f"missing {k}" for k in (GEN, HUM, AIR))]
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
-    if AIR in values:  # the reviewer, as the gate's ranking names models (the writers are history)
-        gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
-                                               [None], scope="review")
-        if gate_problems:
-            raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
-
     if args.at and args.commit:
         raise UsageError("give --at (whole files, as of a commit) or --commit (the lines a commit landed), not both")
     if not args.paths and not args.commit:
@@ -1132,6 +1128,18 @@ def cmd_attest(args) -> int:
                 chosen.append(rel)
         else:
             raise UsageError(f"{arg} is not a file that needs a declaration (excluded or ignored?)")
+    if AIR in values:
+        # the reviewer, as the gate's ranking names models (the writers are history), by the rules of the files it
+        # reviewed: those given, else the ones the commit changed, as the check before the merge judges each line
+        paths: list = list(chosen)
+        if not paths and sha:
+            changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--relative", "-z",
+                               f"{sha}^", sha, strip=False) or ""
+            paths = [f for f in changed.split("\0") if f in files]
+        gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
+                                               paths or [None], scope="review")
+        if gate_problems:
+            raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
     for rel in chosen:
         annotation = project.config.match(rel)
         if annotation is not None and annotation.precedence == "override":
