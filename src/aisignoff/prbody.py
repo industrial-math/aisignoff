@@ -96,7 +96,8 @@ def _join(loc: str, name: str) -> str:
 # ---------------------------------------------------------------- the repository's own template
 def git_toplevel(root: Path) -> Path:
     try:
-        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True)
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
+                           encoding="utf-8", errors="surrogateescape")
     except FileNotFoundError:
         return root
     return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else root
@@ -157,7 +158,8 @@ def owner_of(url: str) -> tuple[str, str] | None:
 def remote_url(top: Path, remote: str | None) -> str | None:
     def run(*args):
         try:
-            r = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True)
+            r = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True,
+                               encoding="utf-8", errors="surrogateescape")
         except FileNotFoundError:
             return None
         return r.stdout.strip() if r.returncode == 0 else None
@@ -291,7 +293,7 @@ def gh_account(host: str = "github.com") -> tuple[str | None, bool]:
     if host != "github.com":
         args[2:2] = ["--hostname", host]
     try:
-        r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2, text=True)
+        r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2, text=True, encoding="utf-8", errors="replace")
     except (OSError, subprocess.TimeoutExpired):
         return None, False
     if r.returncode == 0 and r.stdout.strip():

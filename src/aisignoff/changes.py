@@ -105,9 +105,18 @@ def _check_settings(root: Path, config) -> None:
                            f"origin/{h.default_branch} nor {h.default_branch})")
     if h.ignore_revs_file and not (root / h.ignore_revs_file).is_file():
         raise HistoryError(f"[history] ignore-revs-file: {h.ignore_revs_file} does not exist")
-    if h.require_trailers_since and not _git(root, "rev-parse", "--verify", "--quiet",
-                                             f"{h.require_trailers_since}^{{commit}}", check=False):
-        raise HistoryError(f"[history] require-trailers-since: {h.require_trailers_since} is not a commit")
+    if h.require_trailers_since:
+        since = (_git(root, "rev-parse", "--verify", "--quiet", f"{h.require_trailers_since}^{{commit}}", check=False)
+                 or "").strip()
+        # as lint reads it: a commit of the default branch (the one it names, else origin's, main or master)
+        names = [h.default_branch] if h.default_branch else ["HEAD", "main", "master"]
+        tips = [t.strip() for name in names for ref in (f"refs/remotes/origin/{name}", f"refs/heads/{name}")
+                if (t := _git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False))]
+        tip = tips[0] if tips else (_git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False) or "").strip()
+        on_branch = since and tip and (_git(root, "rev-list", "--first-parent", tip, check=False) or "").split().count(since)
+        if not on_branch:
+            raise HistoryError(f"[history] require-trailers-since: {h.require_trailers_since} is not a commit of the "
+                               "default branch")
 
 
 def count(root: Path, rev: str = "HEAD") -> Changes:

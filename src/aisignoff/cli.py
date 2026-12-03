@@ -408,10 +408,17 @@ def _history_results(project: Project, args):
     elif getattr(args, "allow_policy_change", False):
         raise UsageError("--allow-policy-change needs --base")
     project.landed = args.landed
+    project.base_spec = args.base
     try:
         return project.results(declared=declared, base=base)
     except ProjectError as e:
         raise UsageError(str(e))
+
+
+def _repository_problems(project: Project) -> list[str]:
+    """What lint reports about the repository rather than a file (a record that names no commit, a setting): in
+    report --json as "problems", so that a consumer of the JSON sees what makes lint fail."""
+    return [printable(p) for p in project.history_problems]
 
 
 def _print_errors(results, max_files: int, file=None) -> None:
@@ -773,7 +780,8 @@ def cmd_report(args) -> int:
         if not args.tree:
             return 0
         if args.json:
-            print(json.dumps({**_json_header(), **tree}, indent=2, ensure_ascii=False))
+            print(json.dumps({**_json_header(), **tree, "problems": _repository_problems(project)}, indent=2,
+                             ensure_ascii=False))
         elif args.markdown:
             print(visualize.render_markdown(tree, args.weight, args.depth, args.files))
             if _waiting(results):
@@ -784,7 +792,7 @@ def cmd_report(args) -> int:
                 print(f"\nnote: {_waiting(results)}")
         return 0
     if args.json:
-        out = {**_json_header(), "files": [_result_json(r) for r in results]}
+        out = {**_json_header(), "files": [_result_json(r) for r in results], "problems": _repository_problems(project)}
         pr = _pull_request(project, args)
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies

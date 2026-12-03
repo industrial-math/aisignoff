@@ -429,7 +429,8 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
                 models = []  # the models are the boxes after the last generation level
             if ticked:
                 levels[code[0]].append(code)
-            found = re.search(r"Model[^:]*:(.*)", item) if ticked and code[0] == "A" else None
+            # the word Model on its own ("Model:", "Model, if not one of the above:"), never one that starts with it
+            found = re.search(r"\bModel\b[^:]*:(.*)", item) if ticked and code[0] == "A" else None
             if found and found.group(1).strip():  # only the text after "Model...:", never the box's own words
                 reviewer[code] = found.group(1).strip()
             continue
@@ -584,7 +585,7 @@ class History:
     """Resolves the declaration of each line of a project's files from git history."""
 
     def __init__(self, root: Path, config, declared: dict[int, Piece] | None = None, base: str | None = None,
-                 landed: bool = False, cache=None):
+                 landed: bool = False, cache=None, base_spec: str | None = None):
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
@@ -649,6 +650,13 @@ class History:
         head_parents = (_git(self.root, "rev-parse", f"{self.head}^@", check=False) or "").split() if self.head else []
         # HEAD merges the change into the default branch: the merge preview of a pull request's CI run
         self.preview = self.head in self.pending and len(head_parents) == 2 and head_parents[0] == self.base
+        # the merge a CI run made to check the change, not a merge of the change's own: said by --base HEAD^1 (the
+        # examples' check of the merge preview), or GitHub's message for its merge preview. A merge of the same shape
+        # on a topic branch (main merged in, as its first parent) is a commit of the change, checked like the others
+        self.synthetic_preview = self.preview and (
+            (base_spec or "").replace("~", "^") in ("HEAD^", "HEAD^1")
+            or bool(re.match(r"Merge [0-9a-f]{40} into [0-9a-f]{40}\s*$",
+                             _git(self.root, "log", "-1", "--format=%B", self.head, check=False) or "")))
         self.head_files = self._tree("HEAD") if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
@@ -852,7 +860,7 @@ class History:
         top = self.declared[0].level
         for sha in sorted(self.pending):
             own = self.commit_pieces(sha).get(0)  # reads the commit, and its parents
-            if sha == self.head and self.preview:
+            if sha == self.head and self.synthetic_preview:
                 continue  # the merge preview of the CI run: the merge the description declares
             # a merge inside the branch counts like any of its commits: one that landed a pull request into this one
             # with a higher AI-Generation is part of the change
@@ -1436,7 +1444,7 @@ class History:
                 if sha not in self.order:
                     continue
                 fields = rest.lstrip("\n").split("\0")
-                adds, gone = [], {}
+                adds, gone = [], []
                 for meta, name in zip(fields[0::2], fields[1::2]):
                     parts = meta.split()
                     if len(parts) < 5 or not name.endswith(".toml"):
@@ -1446,10 +1454,16 @@ class History:
                     elif parts[4] == "D" and name in at:
                         n = at.pop(name)
                         if self._was_record(name, sha):
-                            gone[parts[2]] = n  # its blob -> when it was recorded
+                            gone.append((name.rsplit("/", 1)[-1], parts[2], n))  # file name, blob, when recorded
                 for name, blob in adds:
-                    # moved: the same content deleted from a record file in the same commit keeps its place
-                    at[name] = gone.pop(blob, self.order[sha])
+                    # moved: a record file deleted in the same commit with the same content keeps its place, one for
+                    # one, the one of the same file name first (two equal records each keep their own)
+                    base = name.rsplit("/", 1)[-1]
+                    match = next((g for g in gone if g[1] == blob and g[0] == base), None) \
+                        or next((g for g in gone if g[1] == blob), None)
+                    if match is not None:
+                        gone.remove(match)
+                    at[name] = match[2] if match is not None else self.order[sha]
             for name, n in at.items():
                 # only what the default branch has: a record file of the change, even under a name a deleted record
                 # file once had, is new, and checked as such
@@ -1613,9 +1627,28 @@ class History:
             owner, writer = origin[1], origin[2] or origin[1]
             if owner is None:  # older than anything we can see
                 return True
-            return self.is_ancestor(writer, commit) if commit else until >= self.order[owner]
+            if not commit:
+                return until >= self.order[owner]
+            # content of a merged branch: the line must be in it, not only written before it (the branch may have
+            # dropped a line that the default branch kept)
+            line = origin[3] if len(origin) > 3 else None
+            return (self.is_ancestor(writer, commit) and line is not None
+                    and (writer, line) in self._lines_of(commit, attestation[3]))
         writer = origin[1]
         return bool(commit and writer and self.is_ancestor(writer, commit))
+
+    def _lines_of(self, commit: str, blob: str) -> set[tuple[str, int]]:
+        """(the commit that wrote it, its line number there) of each line of the file with content BLOB in COMMIT."""
+        if not hasattr(self, "_lines_memo"):
+            self._lines_memo: dict[tuple[str, str], set] = {}
+        key = (commit, blob)
+        if key not in self._lines_memo:
+            tree = _git(self.root, "ls-tree", "-r", "-z", commit, check=False) or ""
+            name = next((row.partition("\t")[2] for row in tree.split("\0")
+                         if row.partition("\t")[0].split()[2:3] == [blob]), None)
+            rows = self._blame(commit, name, False, None) if name else []
+            self._lines_memo[key] = {(sha, line) for sha, line, _stopped, _path in rows}
+        return self._lines_memo[key]
 
     # ------------------------------------------------------------ blame
     def _blame(self, rev: str | None, path: str, first_parent: bool, stop: str | None) -> list[tuple[str, int, bool, str]]:
@@ -1657,9 +1690,13 @@ class History:
         for n, (sha, line, stopped, name) in enumerate(landed):
             if stopped or sha not in self.order:
                 out.append(("landed", None, None))  # a shallow boundary: older than anything we can see
+            elif written is None:
+                out.append(("landed", sha, None))
             else:
-                writer = written[n][0] if written and not written[n][2] else None
-                out.append(("landed", sha, writer if writer != sha else None))
+                # with the writer's own line number: whether the content an attestation checked on a merged branch
+                # had this line, not only a commit after the writer (_covers)
+                writer = written[n][0] if not written[n][2] else None
+                out.append(("landed", sha, writer if writer != sha else None, written[n][1] if writer else None))
         return out
 
     def _base_blame(self, path: str, first_parent: bool, landed: list | None = None) -> list[tuple[str, int, bool, str]]:

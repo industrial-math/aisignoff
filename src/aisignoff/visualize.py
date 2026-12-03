@@ -284,7 +284,8 @@ def _collect_errors(node: dict, out: list) -> None:
 # ------------------------------------------------------------------ HTML
 def _git(root: Path, *args: str) -> str | None:
     try:
-        out = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=10)
+        out = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, timeout=10,
+                             encoding="utf-8", errors="surrogateescape")
     except (OSError, subprocess.SubprocessError):
         return None
     return out.stdout.strip() or None if out.returncode == 0 else None

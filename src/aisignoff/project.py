@@ -132,6 +132,7 @@ class Project:
         self.history_used = False
         # HEAD is a commit of the default branch, or will be one as it is (lint --landed)
         self.landed = False
+        self.base_spec: str | None = None  # --base as given ("HEAD^1": the check of a merge preview)
         self.use_cache = True  # the blame cache in .git/aisignoff (cache.py)
 
     def history_wanted(self) -> bool:
@@ -198,7 +199,7 @@ class Project:
         try:
             from .cache import BlameCache
             history = History(self.root, self.config, declared, base, self.landed,
-                              BlameCache(self.root) if self.use_cache else None)
+                              BlameCache(self.root) if self.use_cache else None, base_spec=self.base_spec)
         except HistoryError as e:
             raise ProjectError(str(e))
         self.history_used = True
