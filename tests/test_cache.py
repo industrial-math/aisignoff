@@ -8,7 +8,6 @@ import pytest
 
 from aisignoff import cache
 from aisignoff.cli import main
-from aisignoff.history import parse_message
 from aisignoff.project import Project
 
 from test_aisignoff import write
@@ -147,7 +146,7 @@ def test_decode_of_a_bad_entry_is_no_hit(data, tmp_path):
     assert cache.CacheRun._read(f) is None
 
 
-def test_binary_files_and_symlinks_are_cached_and_follow_their_changes(repo):
+def test_binary_files_and_symlinks_follow_their_changes(repo):
     (repo / "logo.png").write_bytes(b"\x89PNG\x00one")
     (repo / "other.bin").write_bytes(b"\x00same")
     commit(repo, "AI images", G3)
@@ -164,9 +163,9 @@ def test_binary_files_and_symlinks_are_cached_and_follow_their_changes(repo):
     (repo / "logo.png").write_bytes(b"\x89PNG\x00one")
     commit(repo, "AI puts the old logo back", G3)
     assert json.loads(same(repo)[("logo.png", 1)][0])["AI-Generation"] == "G3"
-    # a run after an unrelated commit keeps every file's commit for the next one
+    # after an unrelated commit, every unit keeps its commit (0.29: found in one pass over the history, uncached)
     edit_lines(repo, [4], "later")
     commit(repo, "unrelated", D("G0", "H2", "A0"))
-    lines(repo)
-    with gzip.open(max(files(repo), key=lambda f: f.stat().st_mtime), "rt") as fh:
-        assert {"logo.png", "moved.bin"} <= set(json.load(fh)["units"])
+    got = same(repo)
+    assert json.loads(got[("logo.png", 1)][0])["AI-Generation"] == "G3"
+    assert json.loads(got[("moved.bin", 1)][0])["AI-Generation"] == "G3"

@@ -26,7 +26,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.29.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.29.1"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   build:
@@ -39,6 +39,11 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install "aisignoff==${AISIGNOFF_VERSION}"
+      - uses: actions/cache/restore@v6   # the blame cache of the default branch's last run: blames only the commits since
+        with:
+          path: .git/aisignoff
+          key: aisignoff-${{ github.sha }}
+          restore-keys: aisignoff-
       - name: Write the report
         run: |
           mkdir -p "$RUNNER_TEMP/site"
@@ -47,6 +52,11 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: ${{ runner.temp }}/site
+      - if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: actions/cache/save@v6   # only the default branch's runs write it: a pull request never changes the cache
+        with:
+          path: .git/aisignoff
+          key: aisignoff-${{ github.sha }}
 
   deploy:
     needs: build

@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # the whole history, for [history]
-      - uses: actions/cache@v6   # what git blame found, so that a run only blames the commits since
+      - uses: actions/cache/restore@v6   # what git blame found, so that a run only blames the commits since
         with:
           path: .git/aisignoff
           key: aisignoff-${{ github.sha }}
@@ -31,13 +31,18 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.29.0"
+      - run: pip install "aisignoff==0.29.1"
       - run: aisignoff lint
+      - if: ${{ !cancelled() && github.event_name == 'push' }}   # only the default branch's runs save it
+        uses: actions/cache/save@v6
+        with:
+          path: .git/aisignoff
+          key: aisignoff-${{ github.sha }}
 ```
 
 Then require the check in the branch protection of the default branch, so no undeclared file is merged. Pin the version, so that a new release can't change your check unannounced, and raise the pin when you update.
 
-With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, a shallow checkout is enough. The `actions/cache` step keeps the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without it, each run blames the whole history.
+With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, a shallow checkout is enough. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
 
 `lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
 
@@ -165,7 +170,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.29.0   # the same version as in your workflows
+    rev: v0.29.1   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
