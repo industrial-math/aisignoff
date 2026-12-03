@@ -1,0 +1,485 @@
+$ git --version
+git version 2.47.3
+exit 0
+$ uv run --locked aisignoff --version
+aisignoff 0.28.7
+exit 0
+
+=== record_move ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+066e53de3fd4663ba6bcb1d18ce21082e8caf4b2
+exit 0
+$ uv run --locked aisignoff attest code.txt -a A1 --findings none --ai-reviewed-by Reviewer --to reviews/older-a.toml
+Attested 1 file(s) at A1 in reviews/older-a.toml
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Add older-a review' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+ad99f60d9abaecc58e91755060cf0e4f14cbe283
+exit 0
+$ uv run --locked aisignoff attest code.txt -a A1 --findings none --ai-reviewed-by Reviewer --to reviews/older-b.toml
+Attested 1 file(s) at A1 in reviews/older-b.toml
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Add older-b review' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+77831bc1eb6a38e86d1839da3511d44232cad80f
+exit 0
+$ uv run --locked aisignoff attest code.txt -a A1 --findings critical --ai-reviewed-by Reviewer --to reviews/newest.toml
+Attested 1 file(s) at A1 in reviews/newest.toml
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Add newest review' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+43634f86a0f97a2437d1d7bf0bf6fa9b9f28413a
+exit 0
+The two older records have identical bytes.
+$ uv run --locked aisignoff report --json
+[{"runs": [[1, 2]], "AI-Review": "A1", "AI-Reviewed-by": ["Reviewer"], "Findings": "F3", "errors": []}]
+exit 0
+$ git mv reviews reports
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Move review folder without changing any record' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+1de49fbdfb0c544527132b74bda5be3156f71441
+exit 0
+$ git diff --name-status -M 'HEAD^' HEAD
+M	SIGNOFF.toml
+R100	reviews/newest.toml	reports/newest.toml
+R100	reviews/older-a.toml	reports/older-a.toml
+R100	reviews/older-b.toml	reports/older-b.toml
+exit 0
+$ uv run --locked aisignoff lint
+
+1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+exit 0
+$ uv run --locked aisignoff report --json
+[{"runs": [[1, 2]], "AI-Review": "A1", "AI-Reviewed-by": ["Reviewer"], "Findings": "F0", "errors": []}]
+exit 0
+
+=== side_blob ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A1
+AI-Reviewed-by: First reviewer
+AI-Review-Findings: critical'
+exit 0
+$ git rev-parse HEAD
+58c5b888a75e2482b4504955450cdd31f466a8d4
+exit 0
+$ git switch -qc topic
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Side version of code' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+bb79bfb6eacdc09c37de6a824cd751dc26d2063e
+exit 0
+$ git switch -q main
+exit 0
+$ git merge --no-ff --no-commit topic
+Automatic merge went well; stopped before committing as requested
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Merge with additional lines' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+9e8c64892f074fed74421d00ffda2e7f3ac89716
+exit 0
+$ git show bb79bfb6eacdc09c37de6a824cd751dc26d2063e:code.txt
+original line
+side draft line
+exit 0
+$ git show HEAD:code.txt
+original line
+second original line
+side draft line
+exit 0
+$ uv run --locked aisignoff report --json
+[{"runs": [[1, 2]], "AI-Review": "A1", "AI-Reviewed-by": ["First reviewer"], "Findings": "F3", "errors": []}, {"runs": [[3, 3]], "AI-Review": "A0", "AI-Reviewed-by": [], "Findings": "F-", "errors": []}]
+exit 0
+$ uv run --locked aisignoff attest code.txt --at bb79bfb6eacdc09c37de6a824cd751dc26d2063e -a A1 --findings none --ai-reviewed-by 'Second reviewer' --to reviews/side.toml
+Attested 1 file(s) at A1 as of bb79bfb6eacdc09c37de6a824cd751dc26d2063e in reviews/side.toml
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Record review of side version' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+524ffc5b9b543c2179d476a8b4556351d8f1ebb7
+exit 0
+$ uv run --locked aisignoff lint
+
+1 of 1 files have a valid declaration.
+3 of 3 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+exit 0
+$ uv run --locked aisignoff report --json
+[{"runs": [[1, 2]], "AI-Review": "A1", "AI-Reviewed-by": ["Second reviewer"], "Findings": "F0", "errors": []}, {"runs": [[3, 3]], "AI-Review": "A1", "AI-Reviewed-by": ["Second reviewer"], "Findings": "F0", "errors": []}]
+exit 0
+
+=== topic_merge ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+d5ad1244ad731957f8088fa6c22a57f269753fd9
+exit 0
+$ git switch -qc nested
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Nested change' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+0fcb862dd358f4bb3d6cb991d1ccba8f356d36eb
+exit 0
+$ git switch -qc topic d5ad1244ad731957f8088fa6c22a57f269753fd9
+exit 0
+$ git merge --no-ff --no-commit nested
+Automatic merge went well; stopped before committing as requested
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Real topic branch merge' -m 'AI-Generation: G3
+Assisted-by: Model
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+d3a2798878676e898ba76d74d8ee56c3d829228a
+exit 0
+$ git log -1 --format=%B
+Real topic branch merge
+
+AI-Generation: G3
+Assisted-by: Model
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0
+
+exit 0
+$ uv run --locked aisignoff lint --base main --declare-from -
+stdin: 'AI-Generation: G0\nHuman-Review: H0\nReviewed-by: Sam\nAI-Review: A0'
+
+1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+exit 0
+$ git commit --allow-empty -qm 'One more commit'
+exit 0
+$ uv run --locked aisignoff lint --base main --declare-from -
+stdin: 'AI-Generation: G0\nHuman-Review: H0\nReviewed-by: Sam\nAI-Review: A0'
+✗ AI-Generation: commit d3a2798 (Real topic branch merge) says G3, above the G0 of the pull request: declare the highest generation of the change in its description
+
+1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+exit 1
+$ git switch -q main
+exit 0
+$ git merge --no-ff --no-commit d3a2798878676e898ba76d74d8ee56c3d829228a
+Automatic merge went well; stopped before committing as requested
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Land the original topic merge with the accepted declaration' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+16375882b28b3626d2b31594e67ac98973ff2d97
+exit 0
+$ uv run --locked aisignoff report --json
+{"generation": "G0", "runs": [[1, 2]]}
+exit 0
+
+=== reviewer_word ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m '- [x] **G0** Human
+- [x] **H0** Checked the result
+- [x] **A2** Models supported: example
+AI-Review-Findings: none
+'
+exit 0
+$ git rev-parse HEAD
+b272bc6b4ddbd40af947735a9f32f11f95fa08d2
+exit 0
+$ git log -1 --format=%B
+Initial content
+
+- [x] **G0** Human
+- [x] **H0** Checked the result
+- [x] **A2** Models supported: example
+AI-Review-Findings: none
+
+exit 0
+$ uv run --locked aisignoff lint
+
+1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+exit 0
+$ uv run --locked aisignoff report --json
+[{"runs": [[1, 2]], "AI-Review": "A2", "AI-Reviewed-by": ["example"], "Findings": "F0", "errors": []}]
+exit 0
+
+=== cache_locale ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+218e8f319eecf9a44234bc7a93d152372fc40ef3
+exit 0
+environment: LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 AISIGNOFF_NO_CACHE=1
+$ uv run --locked aisignoff report --json
+[{"runs": [[1, 2]], "AI-Review": "A0", "AI-Reviewed-by": [], "Findings": "F-", "errors": []}]
+exit 0
+environment: LC_ALL=C PYTHONUTF8=0 PYTHONCOERCECLOCALE=0 AISIGNOFF_NO_CACHE=0
+$ uv run --locked aisignoff report --json
+Traceback (most recent call last):
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/cli.py", line 1641, in _main
+    code = args.func(args)
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/cli.py", line 746, in cmd_report
+    results = _history_results(project, args)
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/cli.py", line 412, in _history_results
+    return project.results(declared=declared, base=base)
+           ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/project.py", line 150, in results
+    history = self._history(declared, base, quiet)
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/project.py", line 200, in _history
+    history = History(self.root, self.config, declared, base, self.landed,
+                      BlameCache(self.root) if self.use_cache else None)
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/history.py", line 660, in __init__
+    self.cache = cache.open(self) if cache is not None and self.base else None
+                 ~~~~~~~~~~^^^^^^
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/cache.py", line 75, in open
+    folder = _folder(self.root)
+  File "/workspace/aisignoff-review-0.28.7/src/aisignoff/cache.py", line 39, in _folder
+    out = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                         capture_output=True, text=True)
+  File "/home/agent/.local/share/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/subprocess.py", line 671, in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/agent/.local/share/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/subprocess.py", line 1395, in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/agent/.local/share/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/subprocess.py", line 2446, in _communicate
+    stdout = self._translate_newlines(stdout,
+                                      self.stdout.encoding,
+                                      self.stdout.errors)
+  File "/home/agent/.local/share/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/subprocess.py", line 1274, in _translate_newlines
+    return _translate_newlines(data, encoding, errors)
+  File "/home/agent/.local/share/uv/python/cpython-3.15.2-linux-x86_64-gnu/lib/python3.15/subprocess.py", line 403, in _translate_newlines
+    data = data.decode(encoding, errors)
+UnicodeDecodeError: 'ascii' codec can't decode byte 0xc3 in position 40: ordinal not in range(128)
+decoding with 'ANSI_X3.4-1968' codec failed
+aisignoff report: internal error in aisignoff 0.28.7, a bug: please report it with the traceback above at https://github.com/industrial-math/aisignoff/issues
+exit 3
+
+=== report_errors ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+218e8f319eecf9a44234bc7a93d152372fc40ef3
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Land a review record with a missing target' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+d8be026075b035b3e776b1a74f3e198873bcd8de
+exit 0
+$ uv run --locked aisignoff lint
+✗ reviews/bad.toml [[attestations]] entry 1: 1234567 isn't a commit of the default branch's history (the merge or squash commit of a pull request, or a commit made there directly); an attestation of a commit covers the lines that commit landed there
+
+1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+exit 1
+$ uv run --locked aisignoff report --json
+{"keys": ["format", "aisignoff", "files"], "file_errors": [[]]}
+exit 0
+$ uv run --locked aisignoff report --tree --json
+{"keys": ["format", "aisignoff", "name", "path", "type", "files", "lines", "counts", "errors", "children"], "errors": 0}
+exit 0
+$ uv run --locked aisignoff diff 'HEAD^' --json
+{"problems": ["reviews/bad.toml [[attestations]] entry 1: 1234567 isn't a commit of the default branch's history (the merge or squash commit of a pull request, or a commit made there directly); an attestation of a commit covers the lines that commit landed there"]}
+exit 0
+
+=== badge_boundary ===
+$ git init -qb main
+exit 0
+$ git config user.name Sam
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+1e2fe1f7d727036d109a6a0c056ae5b27f8a7d1b
+exit 0
+$ git switch -qc topic
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Change on topic' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+aa2eec0f7d862b7dacf8fd6d3a9e59ff0935301d
+exit 0
+$ git switch -q main
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Set a non-default-branch cutoff' -m 'AI-Generation: G0
+Human-Review: H0
+Reviewed-by: Sam
+AI-Review: A0'
+exit 0
+$ git rev-parse HEAD
+58d4a69fef28aff316ecf0ffbb17020f8cd2c5bc
+exit 0
+$ uv run --locked aisignoff lint
+aisignoff lint: [history] require-trailers-since: aa2eec0f7d862b7dacf8fd6d3a9e59ff0935301d is not a commit of the default branch
+exit 2
+$ uv run --locked aisignoff badge --commits --out .git/badges
+2 of 2 commits are declared. Wrote .git/badges/ai-generation.json, .git/badges/ai-human-review.json, .git/badges/ai-review.json
+exit 0
+
+=== bot_author ===
+$ git init -qb main
+exit 0
+$ git config user.name 'checks[bot]'
+exit 0
+$ git config user.email sam@example.invalid
+exit 0
+$ git add -A
+exit 0
+$ git commit -qm 'Initial content' -m '- [x] **G0** Human
+- [x] **H0** Checked the result
+- [x] **A0** No independent review
+'
+exit 0
+$ git rev-parse HEAD
+7fff1dbb7b2378e0b8c2d0abb8cfa588a29a57ee
+exit 0
+$ uv run --locked aisignoff lint
+
+1 of 1 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+exit 0
+$ uv run --locked aisignoff report --json
+["checks[bot] <sam@example.invalid>"]
+exit 0
