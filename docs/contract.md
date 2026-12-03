@@ -55,7 +55,7 @@ The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](le
 | Findings key and values | `AI-Review-Findings`: `none`, `trivial`, `minor`, `major`, `critical` |
 | Findings levels (shown, never declared) | `F-`, `F0`–`F3` |
 
-These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels are cumulative. They are the only rules `lint` applies to declarations that have landed. Minimum levels (the gate's `[[review]]` rules, and the deprecated `[policy]`) are the gate's, and never fail what has landed *(0.28.0)*.
+These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels are cumulative. They are the only rules `lint` applies to declarations that have landed. Minimum levels are the gate's `[[review]]` rules, and never fail what has landed *(0.28.0)*. `SIGNOFF.toml` has none: a `[policy]` table is a configuration error *(0.29.0)*.
 
 "A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history *(0.27.0)*. The [model tiers](levels.md#model-tiers) are guidance; a repository's [gate](gate.md) makes its own ranking binding before the merge. Neither is part of this contract. A name that carries a tuning in square brackets (`Claude Opus 6 (Anthropic) [effort=high]`) is one name to `lint`, as any other text.
 
@@ -114,7 +114,7 @@ The rules that turn history into the levels of a line are stable. They are those
 2. **Only the owner declares.** The commits inside a merge declare nothing, and neither does a `[[commits]]` entry for one of them; a branch commit that says a higher `AI-Generation` than the pull request's description is an error of the pull request, before the merge. So merge and squash give the same levels *(0.27.0)*.
 3. **Reviews.** Each review level is the higher of the owner's and that of an attestation whose checked content had the line; the names of the attestation on a tie. `TODO` is below every level.
 4. **Nothing declared.** An owner that declares nothing leaves its lines to the file-level declaration, or fails `lint` under `undeclared = "error"` or after `require-trailers-since`. An owner that declares some axes but not all is an error, unless an attestation gives the missing review.
-5. **Findings.** The newest AI review of A1–A3 that gave findings and covers a line sets its findings level. Reviews are ordered by the commit of the default branch that recorded them (a record file moved in one commit from the review folder of that time, as when the folder moves, keeps its place: each one of the same name and content its own), and where two saw different content of the file, the review of the newer content counts. That holds for the review the owner declares too: it was recorded by the owner and saw the file as it was there. AI reviews are recorded only in record files of the review folder; those that `SIGNOFF.toml` has from before 0.27.0 count before every record file, in their order in the file *(0.27.0)*. A line that a later commit changes is `F-` until a review covers it.
+5. **Findings.** The newest AI review of A1–A3 that gave findings and covers a line sets its findings level. Reviews are ordered only by when they were recorded: by the commit of the default branch that recorded them (a record file moved in one commit from the review folder of that time, as when the folder moves, keeps its place: each one of the same name and content its own); those of the change under check come last. A review covers only the lines its content had, so a review of older content recorded later counts after an earlier one, on the lines that content had. The review the owner declares was recorded by the owner. AI reviews are recorded only in record files of the review folder; those that `SIGNOFF.toml` has from before 0.27.0 count before every record file, in their order in the file *(0.27.0)*. A line that a later commit changes is `F-` until a review covers it. *(0.29.0: before, where two reviews saw different content of the file, the review of the newer content counted.)*
 6. **Units.** A binary file (a NUL byte in the first 16,384 bytes of its content as git stores it), an empty file and a symlink are one unit, counted as one line, owned by the commit that last changed it. A text file's lines follow git's line diff also after a binary version of it: a line that was in the binary version keeps the levels of the commit that added it ([D6](#decisions)). *(0.22.0)*
 7. **Lines that haven't landed** are the diff against the newest commit of the default branch that `HEAD` contains, and fail nothing on their own.
 
@@ -134,7 +134,7 @@ The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, 
 | Code | Meaning | Who returns it |
 |---|---|---|
 | `0` | The command did what was asked. For `lint`: everything is declared and valid | every command |
-| `1` | `lint` found a problem: a declaration missing, invalid or below the policy, a record that points nowhere, a problem the check before the merge reports, no files found, or with `--strict` a warning | `lint` only |
+| `1` | `lint` found a problem: a declaration missing or invalid, a record that points nowhere, a problem the check before the merge reports, no files found, or with `--strict` a warning | `lint` only |
 | `2` | The command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a shallow clone with `[history]` for a command that works out lines, and for `badge --commits`, a setting that names something that doesn't exist (`default-branch`, `ignore-revs-file`, `require-trailers-since`), a file that can't be read or written, a git that is missing, too old to read history or fails, or a `HEAD` that git can't read; with a message and no traceback | every command |
 | `3` | An internal error: a bug in aisignoff, with the traceback and where to report it ([D3](#decisions)) | every command |
 | `130` | Interrupted (Ctrl-C), as a shell reports it | every command |
@@ -187,7 +187,7 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 The promises above hold for a repository that:
 
 - keeps the whole history of the default branch in CI (`fetch-depth: 0`);
-- lets merge and squash commits carry the pull request description, when it declares with descriptions;
+- lands pull requests as a merge or squash commit, and lets that commit carry the pull request description, when it declares with descriptions;
 - doesn't rewrite the history of the default branch;
 - pins the aisignoff version in every workflow and in the pre-commit hook, and raises them together.
 
@@ -203,7 +203,6 @@ These may change in any release, with an entry under **Changed**:
 - the layout of the TOML that commands write, and the names of record files that `attest` chooses;
 - the guides' text and the model tiers;
 - *(0.28.0)* the gate's rules: the file `.github/aisignoff-gate.toml` and the organisation's `aisignoff/gate.toml` (their `version` says which format), what they can express, and how the check before the merge applies them;
-- *(0.27.0)* **features with few users, best effort:** release branches (`--landed` outside a merge queue), `merge-method = "rebase"`, and the counts of the V0–V3 trailers of the first policy in `badge --commits`. They work as documented, but may change in a minor release.
 
 The [known limitations](limitations.md) say what the line model can't express, and where aisignoff is best effort.
 

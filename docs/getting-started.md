@@ -55,7 +55,6 @@ When code is developed through pull requests, let each pull request declare the 
     ```toml
     [history]
     enabled = true
-    merge-method = "squash"   # or "merge" (the default) or "rebase": how your pull requests land
     ```
 
 2. In *Settings → General → Pull Requests*, set the default commit message for merge and squash commits to **Pull request title and description**, so the description lands in git.

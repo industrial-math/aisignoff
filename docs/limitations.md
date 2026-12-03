@@ -22,7 +22,8 @@ aisignoff can't verify who reviewed, or how. `AI-Reviewed-by` and `Reviewed-by` 
 - **The word checks are best effort, and only at the gate.** "A self-check is A0" and "A2 and A3 need a different model" judge words: model names compared without vendors, providers, tools and version numbers, and words that name a self-check. They recognise common ways of writing these, not all of them: a model behind a tool that isn't known, another language, or a name without its comma may pass. They are checked before the merge (the pull request's description, and the lines of a change that hasn't landed), never again in history: `lint` of landed commits checks the hard rules only.
 - **Bots.** A pull request opened by an account whose login ends in `[bot]` names its responsible human on a `Responsible person` line, which the check before the merge requires. Bot accounts without that suffix aren't recognised, and in history the author is taken as written.
 - **The same content, the same review.** A review of a whole file (an attestation of its content) covers the file whenever it has exactly that content again: a line that was replaced and later restored byte for byte gets the review back, also when the commit that restored it declares none. The review was of that content. `aisignoff gc` deletes a review of content that is gone; a later review replaces it.
-- **Which review counts.** The review of the newest content, then the one recorded last: record files of the review folder by the commit that added them. AI reviews go only into record files. Those that `SIGNOFF.toml` has from before 0.27.0 count before every record file.
+- **Which review counts.** The one recorded last: record files of the review folder by the commit that added them. AI reviews go only into record files. Those that `SIGNOFF.toml` has from before 0.27.0 count before every record file.
+- **A late review of older content counts as late.** Reviews are ordered by when they were recorded, not by which content they saw. A review of an older version (`attest --at`), recorded after a review of the current file, gives its findings to the lines that older content had, although the other review saw them later. Lines changed since keep the other review. Record the review of older content first, or review the current file again.
 
 ## The check before the merge is a preview
 
@@ -41,12 +42,6 @@ The result after the merge counts. The check before the merge works out the same
 
 Other input is refused where aisignoff can detect it, and best effort otherwise.
 
-## Not covered by the 1.0 promise
-
-These work as documented, but have few users and may change in a minor release:
-
-- release branches: `--landed` outside a merge queue;
-- `merge-method = "rebase"`;
-- the counts of the V0–V3 trailers of the first policy in `badge --commits`.
+## Formats no longer read
 
 `SIGNOFF.toml` `version = 3` and its pull request template are no longer read since 0.28: convert a file of version 3 once with aisignoff 0.27.0 and its `examples/convert-to-version-4.py`. A commit that landed with that template's A1 box ("its own work") reads as today's A1, and one whose A2 box ("new session") is ticked without a model reads as an A2 that names no reviewer, which `lint` fails: settle such a commit with a `[[commits]]` entry (`AI-Review = "A0"`, or the level and reviewer it meant).

@@ -9,10 +9,6 @@ version = 4
 requires-aisignoff = "0.22"
 exclude = ["docs/build/**"]   # the review folder (reviews/) is left out by itself
 
-[policy]
-"*" = { human = "H1" }
-G3  = { human = "H2", ai = "A1" }
-
 [[annotations]]
 path = "**"
 precedence = "closest"
@@ -24,7 +20,6 @@ Reviewed-by = "Jane Doe"
 [history]
 enabled = true
 default-branch = "main"
-merge-method = "merge"
 undeclared = "baseline"
 require-trailers-since = "1a2b3c4"
 ignore-whitespace = true
@@ -52,7 +47,7 @@ Reviewed-by = "Jane Doe"
 | Grows | as fast as a person signs off | add-only, one file per review |
 
 - **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
-- **AI reviews go only into the review folder** (0.27.0), and count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The later review of the same lines gives their findings, unless the earlier one saw newer content of the file ([The later review counts](history.md#the-review-folder)).
+- **AI reviews go only into the review folder** (0.27.0), and count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The later review of the same lines gives their findings, whatever content each saw: each covers only the lines its content had ([The later review counts](history.md#the-review-folder)).
 - **An AI review a change adds to `SIGNOFF.toml`** (an `[[attestations]]` entry that gives `AI-Review`, or a `[[commits]]` entry that gives A1–A3) fails the check before the merge; `attest --signoff` and `correct -a A1` refuse one. A `[[commits]]` entry may correct an AI review to A0. AI reviews that `SIGNOFF.toml` has from before 0.27.0 are read as they are, and count before every record file.
 - **Make it hold on GitHub:** give `SIGNOFF.toml` a code owner and require their review, so that a change to it needs a person's approval. aisignoff can't tell who edited a file.
 
@@ -85,9 +80,7 @@ What a complete declaration needs is on [Levels and rules](levels.md#what-a-vali
 
 ## `[policy]`
 
-*Deprecated (0.28.0):* minimum levels belong to the [gate](gate.md), as `[[review]]` rules by path with `min-human` and `min-ai`. A `[policy]` is still read, and checked before the merge only: it no longer fails `lint` of what has landed.
-
-Minimum levels, keyed by `"*"` (every generation level) or `G0`–`G3` (overriding `"*"` key by key). Each value is a table with `human` (H0–H3) and/or `ai` (A0–A3). See [Minimum levels](levels.md#minimum-levels).
+*Removed (0.29.0), deprecated since 0.28.0.* A `[policy]` table is a configuration error (exit code `2`) that points to the gate. Minimum levels belong to the [gate](gate.md), as `[[review]]` rules by path with `min-human` and `min-ai`: move them there and delete the table ([Upgrading](migrating.md#to-029)).
 
 ## `[review]`
 
@@ -115,7 +108,7 @@ Line-level declarations from git, described in [Declaring lines](history.md).
 |---|---|---|
 | `enabled` | `true` once the table is there | `true` or `false` |
 | `default-branch` | `origin`'s default branch, else the one GitHub Actions names, else `main` or `master` | the branch whose commits own the lines; one that isn't here is a configuration error |
-| `merge-method` | `"merge"` | `"merge"`, `"squash"` or `"rebase"`: how pull requests land, for checks before the merge |
+| `merge-method` | none | no longer needed (0.29.0): merge and squash commits are read alike. `"merge"` or `"squash"` is accepted with a note asking to remove it; `"rebase"` is a configuration error, since landing pull requests by rebase is no longer supported |
 | `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
 | `require-trailers-since` | none | a commit of the default branch: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
@@ -132,7 +125,7 @@ Declares or corrects the declaration of one commit, axis by axis. See [Correctin
 
 [`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.
 
-`lint` checks each entry of `SIGNOFF.toml` as the declaration of its commit (the commit's message, corrected by the entry) against the built-in rules (and an entry that a change adds, against the gate and a deprecated `[policy]`), also when the commit owns no line that is checked, such as one that changed only `SIGNOFF.toml`. An axis that neither declares is left out of the check. (`[[attestations]]` only raise reviews, so they can't bring a line below the policy.)
+`lint` checks each entry of `SIGNOFF.toml` as the declaration of its commit (the commit's message, corrected by the entry) against the built-in rules (and an entry that a change adds, against the gate), also when the commit owns no line that is checked, such as one that changed only `SIGNOFF.toml`. An axis that neither declares is left out of the check. (`[[attestations]]` only raise reviews, so they can't bring a line below the gate's minimum levels.)
 
 ## `[[attestations]]`
 

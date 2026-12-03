@@ -58,7 +58,7 @@ tier-diff = 0
 path = "src/**"
 min-tier = 2       # the reviewer's tier at least
 tier-diff = 0      # and at least the writer's highest tier + tier-diff (1: one higher, -1: one lower)
-min-human = "H1"   # minimum levels (the former [policy] of SIGNOFF.toml)
+min-human = "H1"   # minimum levels
 min-ai = "A1"
 ```
 

@@ -2,6 +2,19 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.29
+
+0.29 removes features that few repositories used. Run `aisignoff report` before and after raising the pin.
+
+1. **Move a `[policy]` to the gate**, as for 0.28 below, and delete the table: a `[policy]` in `SIGNOFF.toml` is now a configuration error (exit code `2`). Its minimums go into the gate's `[[review]]` rules, `min-human` and `min-ai` ([Minimum levels](levels.md#minimum-levels)). Commit the change to the default branch directly, before or with raising the pin: while the default branch's `SIGNOFF.toml` has a `[policy]`, 0.29 can't read it, so the check of a pull request stops with exit code `2`.
+2. **Remove `merge-method`** from `[history]`. Merge and squash commits are read alike, so `"merge"` and `"squash"` decide nothing, and `lint` notes them until they are removed. Removing it is no change to `[history]`, so a pull request may do it.
+3. **Rebase is gone.** `merge-method = "rebase"` is a configuration error. Land pull requests as a merge or squash commit, which declares their lines with the description ([Merge or squash](history.md#merge-or-squash)).
+4. **Release branches are gone.** `--landed` always takes `HEAD`'s first-parent history as the default branch's. On a release branch of its own, a merge that syncs from the default branch owns the lines it brings in and needs declaring like any commit; a release built from the default branch is checked as before.
+5. **Reviews count in the order they were recorded,** whatever content they saw: a review of older content recorded later (`attest --at`) now counts after an earlier one, on the lines its content had ([The later review counts](history.md#the-review-folder)).
+6. **Fewer notes.** No note for `git pull` merges with declared commits inside, nor for a pull request merged into another that declared a higher generation; a revert is noted only by its own message. Lines are owned as before.
+7. **`gc` counts owners only.** A `[[commits]]` entry for a commit inside a merged pull request covers no line, so `gc` deletes it.
+8. **`badge --commits`** no longer maps `AI-Verification: V0`–`V3` and `AI-Review: A-`: those axes count as `unknown`, as `lint` reads them.
+
 ## To 0.28: the gate
 
 0.28 adds the gate's own rules. Nothing that has landed changes, and a repository without them keeps working.

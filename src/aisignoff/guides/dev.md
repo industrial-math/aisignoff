@@ -43,7 +43,7 @@ person responsible which commit it is and what you think it should say.
 | The repository | Declare in |
 |---|---|
 | `[history]` on, pull requests merged or squashed | the pull request description: the ticked boxes of its template, or "Key: value" lines. One form per description, never both |
-| `[history]` on, rebase merges or direct commits | every commit message, as "Key: value" lines |
+| `[history]` on, commits made on the default branch directly | every commit message, as "Key: value" lines |
 | no `[history]` | `SIGNOFF.toml`, with `aisignoff annotate PATH -g G3 -H TODO -a A0 --assisted-by "<model>"` for the files you added or changed |
 
 "Key: value" lines, anywhere in the message body (not in a code block):

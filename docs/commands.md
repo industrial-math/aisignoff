@@ -54,10 +54,10 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | `--declare-from FILE` | declare the change that hasn't landed from its pull request description (`-`: standard input), read as its merge or squash commit's message will be. `lint` then requires it to be complete |
 | `--author NAME` | with `--declare-from`: who the human review of a ticked template is by |
 | `--base REV` | with `--declare-from`: the branch the pull request goes into. If that isn't the default branch, the description declares nothing |
-| `--landed` | check `HEAD` as a commit of the default branch: for a merge queue's commit (recognised by itself on GitHub Actions) and release branches. Not with `--declare-from` |
-| `--allow-policy-change` | `lint` only, with `--base`: let the change alter `[policy]`, `exclude` or `[history]` of `SIGNOFF.toml`, or remove it. The change itself is still checked under the base branch's `[policy]` |
+| `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
+| `--allow-policy-change` | `lint` only, with `--base`: let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`), or remove it, or change the entries of the blame ignore file; `lint` notes what it alters |
 
-`lint --declare-from` also checks the description on its own, the base branch's policy applies with `--base`, and a change to its rules fails: see [Checking the pull request description](ci.md#checking-the-pull-request-description).
+`lint --declare-from` also checks the description on its own, the gate's rules of the base branch apply, and a change to the protected settings fails: see [Checking the pull request description](ci.md#checking-the-pull-request-description).
 
 ## init
 
@@ -77,7 +77,7 @@ A workflow can set up a repository with defaults that a person completes: `aisig
 aisignoff annotate PATHS -g G -H H -a A [names…] [--precedence closest|override]
 ```
 
-Appends one annotation for all `PATHS` (files, folders or quoted globs). The levels are required; the declaration must be complete and meet the policy, with `TODO` allowed. See [Declaring files](files.md#annotations-in-signofftoml).
+Appends one annotation for all `PATHS` (files, folders or quoted globs). The levels are required; the declaration must be complete and meet the [gate's](gate.md) minimum levels, with `TODO` allowed. See [Declaring files](files.md#annotations-in-signofftoml).
 
 ## lint
 
@@ -85,9 +85,9 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). The lev
 aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--allow-policy-change]] | --landed]
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the change falls below the gate's rules (minimum levels are checked before the merge only). It also fails on a commit message with an invalid `AI-Review-Findings:` line; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, record files of the review folder without their findings or report (and AI reviews a change adds to `SIGNOFF.toml` without them), `[[commits]]` entries that break the built-in rules or the policy, entries in `.git-blame-ignore-revs` that aren't commits, and a `SIGNOFF.snapshot.json` left from 0.16 or earlier. Lines that haven't landed fail nothing on their own.
+Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the change falls below the gate's rules (minimum levels are checked before the merge only). It also fails on a commit message with an invalid `AI-Review-Findings:` line; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, record files of the review folder without their findings or report (and AI reviews a change adds to `SIGNOFF.toml` without them), `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), entries in `.git-blame-ignore-revs` that aren't commits, and a `SIGNOFF.snapshot.json` left from 0.16 or earlier. Lines that haven't landed fail nothing on their own.
 
-`--strict` also fails on warnings: annotations that match no file; a `[[commits]]` entry for a commit inside a pull request; attestations of files under `precedence = "override"` or with an `AI-Generation`; an ignore-revs file that lists a commit that declares levels or is a merge. What the words of history suggest (reverts, `git pull` merges, commits that look like pull requests, a misspelt findings line) is a note, which `--strict` doesn't fail on (0.28.0).
+`--strict` also fails on warnings: annotations that match no file; a `[[commits]]` entry for a commit inside a pull request; attestations of files under `precedence = "override"` or with an `AI-Generation`; an ignore-revs file that lists a commit that declares levels or is a merge. What the words of history suggest (reverts, commits that look like pull requests, a misspelt findings line) is a note, which `--strict` doesn't fail on (0.28.0).
 
 ## report
 
@@ -156,7 +156,7 @@ aisignoff badge --commits [--out DIR] [--markdown]
 
 Writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json` into `DIR` (default `badges`), as UTF-8. See [Badges](report.md#badges).
 
-With `--commits`, it counts changes instead of files: the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as the check before the merge reads a pull request description, the ticked boxes of the template or "Key: value" lines. It writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, needs no `SIGNOFF.toml`, and skips commits without a generation level (from before the declarations). A human or AI review that a commit leaves out counts as `unknown`. Where the repository has a `SIGNOFF.toml`, its [`[[commits]]` entries](history.md#correcting-a-commit) count. Either way, commits are counted by the hard rules only, as `lint` reads history (0.27.0): an AI review of A1–A3 that names no reviewer, a level that isn't one (`g3`), and an axis with conflicting levels in one message count as `unknown` (the conflict with a warning); the rest counts as declared. Whether a reviewer is a self-check or a model that wrote the change is judged before the merge, never here. In a shallow clone it stops with exit code `2`: it would count only the commits at hand. `--markdown` prints a summary for a CI job summary. The organisation's *Signoff-Badges* workflow runs it.
+With `--commits`, it counts changes instead of files: the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as the check before the merge reads a pull request description, the ticked boxes of the template or "Key: value" lines. It writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, needs no `SIGNOFF.toml`, and skips commits without a generation level (from before the declarations). A human or AI review that a commit leaves out counts as `unknown`. Where the repository has a `SIGNOFF.toml`, its [`[[commits]]` entries](history.md#correcting-a-commit) count. Either way, commits are counted by the hard rules only, as `lint` reads history (0.27.0): an axis that breaks a hard rule (an AI review of A1–A3 that names no reviewer, H2 without `Reviewed-by`), a level that isn't one (`g3`), and an axis with conflicting levels in one message count as `unknown` (the conflict with a warning); the rest counts as declared. The values of the earlier policies, `AI-Verification: V0`–`V3` and `AI-Review: A-`, are read as `lint` reads them: they aren't levels, so that axis is `unknown` (0.29.0). Whether a reviewer is a self-check or a model that wrote the change is judged before the merge, never here. In a shallow clone it stops with exit code `2`: it would count only the commits at hand. `--markdown` prints a summary for a CI job summary. The organisation's *Signoff-Badges* workflow runs it.
 
 `migrate`, which converted `AIDECL.toml` and the format versions 1 and 2, was removed in 1.0.0rc2; see [Upgrading](migrating.md#from-aidecl-or-format-version-1-or-2).
 
@@ -169,7 +169,7 @@ aisignoff guide --agents-md      # point AGENTS.md (and an existing CLAUDE.md) a
 aisignoff guide --skills [DIR]   # write both guides as Claude skills (default: the repository's .claude/skills)
 ```
 
-Prints a one-page brief for an AI agent, so that it doesn't have to read the documentation or the package. The text comes with the installed aisignoff, so it matches the version the repository pins, and ends with what the repository's `SIGNOFF.toml` sets: whether the pull request description or each commit declares the change, the minimum levels, and `exclude`.
+Prints a one-page brief for an AI agent, so that it doesn't have to read the documentation or the package. The text comes with the installed aisignoff, so it matches the version the repository pins, and ends with what the repository's `SIGNOFF.toml` sets: whether the pull request description or the file-level annotations declare the change, the review folder, `exclude`, and the [gate's](gate.md) rules with their minimum levels.
 
 - **dev:** which generation level and `Assisted-by` to declare, that human review is left `TODO` for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
 - **review:** that the review must be context-free and read-only, how to tell A1, A2 and A3 apart, what to check, the two lists of findings and the [severity scale](levels.md#severity), the lines to give (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), and how the result becomes F0–F3.
