@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.28.6"
+      - run: pip install "aisignoff==0.28.7"
       - run: aisignoff lint
 ```
 
@@ -129,7 +129,7 @@ For people who'd rather not edit TOML or use git, an issue form and a workflow t
 
 1. Copy [`examples/ISSUE_TEMPLATE/signoff-request.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/ISSUE_TEMPLATE/signoff-request.yml) to `.github/ISSUE_TEMPLATE/` and [`examples/workflows/signoff-request.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-request.yml) to `.github/workflows/`.
 2. Allow it to open pull requests: *Settings → Actions → General → Workflow permissions* → **Allow GitHub Actions to create and approve pull requests** (or let it act as [your own app](#your-own-bot-account)).
-3. Set `DISPATCH_WORKFLOWS` in the workflow to the file name of your lint workflow (`signoff-lint.yml` by default). It needs `workflow_dispatch:` among its triggers, which the examples have.
+3. Set `DISPATCH_WORKFLOWS` in the workflow to the file name of your lint workflow (`signoff-lint.yml` by default). It needs `workflow_dispatch:` among its triggers, which the examples have, and the `pull-request` input of `signoff-lint.yml`, which checks the description: a workflow without it (`signoff-badges.yml`) would pass before the requester signed off, so the request workflow doesn't start it and reports an error.
 
 Someone with write access opens an issue with the form **Signoff: declare or attest files** and picks one of three things to record:
 
@@ -168,7 +168,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.28.6   # the same version as in your workflows
+    rev: v0.28.7   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
