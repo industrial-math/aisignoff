@@ -676,7 +676,7 @@ class History:
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
-        the default branch, or will be one as it is (a merge queue's commit, a release branch).
+        the default branch, or will be one as it is (a merge queue's commit, a release).
         cache: the BlameCache to read the origins of earlier runs from and record this run's in."""
         check_git()
         self.root = Path(root)
@@ -708,9 +708,6 @@ class History:
         self.declared = declared
         self.landed = landed
         self._declared_given, self._base_given = declared is not None, base is not None
-        # landed, on a branch of its own (a release branch): its first-parent commits since the
-        # default branch land its lines; what it has of the default branch is resolved as there
-        self.release = False
         self.default_tip: str | None = None  # see _find_base
         self._gate = False  # see gate_rules: not read yet
         self._gate_lock = threading.Lock()
@@ -727,11 +724,6 @@ class History:
         self.pending: set[str] = set()
         if self.head and self.head != self.base:
             self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}", check=False) or "").split())
-        # with release: the first-parent commits of HEAD since the default branch, oldest = 1
-        self.branch_order: dict[str, int] = {}
-        if self.release and self.pending:
-            chain = (_git(self.root, "rev-list", "--first-parent", self.head, f"^{self.base}", check=False) or "").split()
-            self.branch_order = {sha: len(chain) - i for i, sha in enumerate(chain)}
         self.head_files = self._tree("HEAD") if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
@@ -768,13 +760,8 @@ class History:
         # a pull request's run must know what has landed; so must --landed
         needed = bool(name) or self.landed or self._declared_given or self._base_given
         if self.landed:
-            tip = self._branch_tip(names, report=needed)
-            chain = set((_git(self.root, "rev-list", "--first-parent", self.head, check=False) or "").split())
-            if tip is None or tip in chain or self.is_ancestor(self.head, tip):
-                # a merge queue's commit (on top of the default branch, as it lands), or one of its commits
-                return self.head
-            self.release = True  # a branch of its own, which may have merged the default branch
-            return tip
+            # HEAD lands as it is (a merge queue's commit, a release): its first-parent history is the default branch's
+            return self.head
         return self._branch_tip(names, report=needed)
 
     def _branch_tip(self, names: list[str], report: bool = False) -> str | None:
@@ -1592,14 +1579,11 @@ class History:
     def _covers(self, attestation, origin) -> bool:
         """Whether the content an attestation checked had a line."""
         if attestation.scope is not None:  # an attestation of a commit: the lines it landed, as they are
-            return origin[0] in ("landed", "released") and origin[1] == attestation.scope
+            return origin[0] == "landed" and origin[1] == attestation.scope
         until, commit = attestation.until, attestation.commit
         if until == self.newest:
             return True
         kind = origin[0]
-        if kind == "released":
-            writer = origin[2] or origin[1]
-            return bool(commit and self.is_ancestor(writer, commit))
         if kind == "landed":
             owner, writer = origin[1], origin[2] or origin[1]
             if owner is None:  # older than anything we can see
@@ -1735,11 +1719,6 @@ class History:
             if self.pending and not _git(self.root, "status", "--porcelain", "--", path, check=False):
                 writer = (_git(self.root, "log", "-1", "--format=%H", "HEAD", f"^{self.base}", "--", path,
                                check=False) or "").strip() or None
-                if self.release:
-                    owner = (_git(self.root, "log", "-1", "--first-parent", "--format=%H", "HEAD", f"^{self.base}",
-                                  "--", path, check=False) or "").strip()
-                    if owner in self.branch_order:
-                        return ("released", owner, writer if writer != owner else None)
             return ("pending", writer)
         # the last commit that changed its content, following renames: a commit that only moved it
         # (R100) leaves it to the one before, as blame does for the lines of a text file. One
@@ -1867,17 +1846,9 @@ class History:
 
     def _pending_origins(self, path: str, lines: int, out: list) -> list[tuple]:
         """The origins of the lines (None in out) that aren't on the default branch: ("pending",
-        the commit of the change that wrote it), or on a release branch (landed) ("released",
-        the first-parent commit of the branch that landed it there, the one that wrote it)."""
+        the commit of the change that wrote it)."""
         writers = self._writers(path, lines)
-        owners = [None] * lines
-        if self.release and self.pending and path in self.head_files:
-            rows = self._blame(None, path, True, self.base)
-            if len(rows) == lines:
-                owners = [sha if not stopped and sha in self.branch_order else None for sha, _, stopped, _ in rows]
-        return [o if o is not None else
-                ("released", owners[n], writers[n] if writers[n] != owners[n] else None) if owners[n] else
-                ("pending", writers[n]) for n, o in enumerate(out)]
+        return [o if o is not None else ("pending", writers[n]) for n, o in enumerate(out)]
 
     # ------------------------------------------------------------ resolution
     def resolve_lines(self, path: str, fallback: Declaration) -> list[Part]:
@@ -1945,7 +1916,7 @@ class History:
                        for a in attestations if self._covers(a, origin)), key=lambda t: t[:3])
         attested = [t[3] for t in aged]
         kind = origin[0]
-        if kind in ("landed", "released"):
+        if kind == "landed":
             sha = origin[1]
             if sha is None:
                 return self._combine({}, attested, fb, None, ""), False

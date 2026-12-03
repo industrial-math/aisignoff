@@ -27,24 +27,6 @@ def test_a_correction_of_an_old_commit_counts_at_once(repo, capsys):
     assert lint(repo, capsys)[0] == 0
 
 
-def test_landed_on_a_release_branch_resolves_mains_lines_as_on_main(repo, capsys):
-    git(repo, "checkout", "-q", "-b", "release/1.x")
-    git(repo, "checkout", "-q", "main")
-    edit_lines(repo, [2])
-    commit(repo, "AI change (#3)", G3)
-    git(repo, "checkout", "-q", "release/1.x")
-    edit_lines(repo, [9], text="fix")
-    commit(repo, "backport", HAND)
-    git(repo, "merge", "-q", "--no-ff", "main", "-m", "sync with main")  # declares nothing
-    project = Project(repo)
-    project.landed = True
-    lines = by_line(next(r for r in project.results() if r.path == "solver.py"))
-    assert lines[2].declaration.short() == "G3 H1 A1"  # PR #3's, not the sync merge's
-    assert lines[9].declaration.short() == "G0 H2 A0"
-    assert lines[1].declaration.short() == "G0 H2 A0"
-    assert lint(repo, capsys, "--landed", "--strict")[0] == 0
-
-
 def test_a_partial_commits_entry_on_an_undeclared_commit_says_how_to_raise_a_review(repo, capsys):
     edit_lines(repo, [2])
     sha = commit(repo, "undeclared")
