@@ -1284,15 +1284,9 @@ class History:
 
     # ------------------------------------------------------------ records that cover no line any more
     def _touched(self) -> set[str]:
-        """The commits that own or wrote a line of the files resolved so far."""
-        out = set()
-        for origins in self.origins.values():
-            for o in origins:
-                if o[0] in ("landed", "released"):
-                    out.update(x for x in o[1:3] if x)
-                elif o[0] == "pending" and o[1]:
-                    out.add(o[1])
-        return out
+        """The commits that own a line of the files resolved so far: only the owner's declaration counts for a line
+        (a commit inside a merged pull request declares nothing), so a correction of another commit covers none."""
+        return {o[1] for origins in self.origins.values() for o in origins if o[1]}
 
     def _covers_any(self, key: str | None, t: tuple) -> bool:
         files = self.origins.values() if key is None else [self.origins.get(key, ())]

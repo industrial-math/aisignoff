@@ -32,7 +32,7 @@ def init(root):
     git(root, "config", "commit.gpgsign", "false")
 
 
-def test_counts_boxes_lines_and_legacy_without_signoff_toml(tmp_path):
+def test_counts_boxes_lines_and_old_values_as_lint_reads_them(tmp_path):
     root = tmp_path / "repo"
     root.mkdir()
     init(root)
@@ -47,8 +47,10 @@ def test_counts_boxes_lines_and_legacy_without_signoff_toml(tmp_path):
     commit(root, "first policy", "AI-Generation: G0\nAI-Verification: V0")
     found = badges(root, tmp_path)
     assert found["ai-generation.json"] == "G0 67% · G2 33%"
-    assert found["ai-human-review.json"] == "H1 33% · H2 67%"
-    assert found["ai-review.json"] == "A0 100%"
+    # 0.29: the values of the policies before count as lint reads them: "AI-Review: A-" and "AI-Verification" are no
+    # levels, and H2 without Reviewed-by breaks a hard rule, so those axes are unknown
+    assert found["ai-human-review.json"] == "H1 33% · unknown 67%"
+    assert found["ai-review.json"].startswith("A0 33%") and "unknown 67%" in found["ai-review.json"]
 
 
 def test_highest_ticked_human_review_counts(tmp_path):
