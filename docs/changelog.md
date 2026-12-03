@@ -2,6 +2,14 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.29.1
+
+Faster without the cache, and a smaller cache, after measuring what the cache saves.
+
+- The commits that last changed the binary and empty files and the symlinks are found in one pass over the history instead of two git calls per file, and are no longer cached (the part of the cache behind the fixes of 0.19 and 0.28.7). Without a warm cache, a repository with many binary files is twice as fast; with one, a run takes 0.1–0.4 s longer. Cache format 5.
+- Fewer git calls for the reviews: where each checked content was comes from one `git log` of the attested files, and commits and the hashes of the files are asked once per run. `lint` of a repository with many reviews (this one) takes about 1.2 s instead of 3 s.
+- The example workflows keep the blame cache from run to run: each run restores it, and only the runs of the default branch save it, so no pull request can change what a later run reads. `docs/ci.md` and [The blame cache](cache.md) show the same steps, with new measurements.
+
 ## 0.29.0
 
 The core features only: features with few users that needed constant fixes are gone, so that what stays is robust. See [Upgrading](migrating.md) for what to change.
