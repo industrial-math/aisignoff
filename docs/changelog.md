@@ -14,6 +14,7 @@ The fixes of the review of the whole codebase at 0.28.6 by GPT Sol 6.2 ([reviews
 - **Records:** the pull request check let a change remove the correction of a commit whose lines are in excluded files, which `gc` keeps (they come back when the exclusion is lifted). It decides as `gc` does.
 - Fixed: `attest -a` judged the reviewer by the gate's rule for `**`, not the rule of the attested files, and refused a review that the pull request check accepts. It checks the files given, or those the commit changed.
 - **Example workflows:** the signoff request workflow started a dispatched workflow without the `pull-request` input (`signoff-badges.yml`) when it refused the input, and that check passed before the requester signed off. It no longer starts such a workflow, and reports an error.
+- **Example workflows:** they read the organisation's default gate without a token, so a busy runner could hit GitHub's rate limit, and `lint` stopped with exit code `2`. They pass the job's token as `GH_TOKEN`.
 
 ## 0.28.6
 
