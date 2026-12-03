@@ -608,7 +608,6 @@ class Checked(NamedTuple):
     commit: str | None  # the commit that wrote that content elsewhere (a merged branch, the change)
     pieces: dict  # axis -> Piece
     blob: str | None
-    age: float | None  # how new the checked content is (_content_age)
     scope: str | None  # for an attestation of a commit: that commit
     seq: int  # the order of recording
     recorded: str | None = None  # the commit of the default branch that recorded it
@@ -737,8 +736,6 @@ class History:
         self.gone: list = []  # attestations of files deleted since: they cover no line
         self.attestation_keys: list[tuple] = []  # (attestation, the file it is listed under, its Checked)
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
-        self._ages: dict[tuple, float] = {}  # see _scoped_age
-        self._by_ordinal: dict[int, str] | None = None  # see _owner_review_age
 
         self._blob_logs: dict[str, str] = {}  # see _blob_until
         self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
@@ -1081,8 +1078,8 @@ class History:
 
     # ------------------------------------------------------------ attestations
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
-        """Per file: (until, commit, pieces, blob, age, scope, seq, recorded, at) of each attestation (age: see
-        _content_age). 'until' is the ordinal of the last commit of the default branch at which the
+        """Per file: the Checked (until, commit, pieces, blob, scope, seq, recorded, at) of each attestation.
+        'until' is the ordinal of the last commit of the default branch at which the
         file still was the checked content (newest: it is the file as it is now). The commit is set
         instead when no commit of the default branch had that content, only a merged branch or the
         change that hasn't landed (a pull request whose file the default branch changed meanwhile):
@@ -1115,10 +1112,6 @@ class History:
                     # landed, but the commit that recorded it can't be told (SIGNOFF.toml entries that
                     # aren't [[attestations]] tables): it was recorded at the commit it reviews or later
                     recorded = t.scope
-                if t.scope is None and recorded is not None and path is not None:
-                    # a review of the whole file: how new its content was when the review was recorded
-                    t = t._replace(age=self._content_age(*self._blob_until(set(self._names_since(path)), path, t.blob,
-                                                                            at=self.order.get(recorded))))
                 t = t._replace(recorded=recorded, at=at)
                 self.attestation_keys.append((a, path, t))
                 if t.pieces:
@@ -1163,7 +1156,7 @@ class History:
         if pieces.pop(0, None) is not None:
             warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
                             "count; correct the generation of a commit with a [[commits]] entry")
-        return path, Checked(until, commit, pieces, a.blob, self._content_age(until, commit), None, seq)
+        return path, Checked(until, commit, pieces, a.blob, None, seq)
 
     def _scoped(self, a, where: str, seq: int, problems: list, warnings: list):
         """An attestation of a commit: of the lines it landed on the default branch, in one file or all."""
@@ -1185,8 +1178,7 @@ class History:
         if pieces.pop(0, None) is not None:
             warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
                             "count; correct the generation of a commit with a [[commits]] entry")
-        # how new the content it saw is depends on the file and on when it was recorded: see _scoped_age
-        return path, Checked(None, None, pieces, None, None, sha, seq)
+        return path, Checked(None, None, pieces, None, sha, seq)
 
     def _existed(self, path: str) -> bool:
         """Whether a file of this path was ever in the history of HEAD: an attestation of it then
@@ -1338,16 +1330,6 @@ class History:
                     pass
         return self._base_config
 
-    def _scoped_age(self, attestation: tuple, path: str) -> float:
-        """How new the content of PATH was that an attestation of a commit saw: the content the file
-        had at the commit that recorded the review, aged like the content of an attestation of the
-        file (_content_age) as of that commit: until that version of the file was replaced, even if
-        the same content returned later (an edit reverted). A review of a commit and a review of the
-        whole file that saw the same
-        content then count in the order they were recorded, and a whole-file review of newer content
-        counts after the review of the commit."""
-        return self._age_at(attestation.recorded, path)
-
     def gate_rules(self):
         """The gate's rules for the change under check (gate.load), read once, when a line needs them."""
         with self._gate_lock:
@@ -1360,43 +1342,6 @@ class History:
                 except GateError as e:
                     raise HistoryError(str(e)) from e
             return self._gate
-
-    def _owner_review_age(self, sha: str, path: str) -> tuple[float, int]:
-        """When the review that the owner SHA declares was recorded, as the attestations are ordered
-        (how new the content it saw was, the ordinal of the commit that recorded it): by the commit
-        itself, or by the commit that added the [[commits]] entry that gives its AI-Review."""
-        late = self.newest
-        at = self.order.get(sha)  # an AI review of a [[commits]] entry (only those that have landed) is the commit's
-        if at is None:
-            return float(self.newest), late
-        if self._by_ordinal is None:
-            self._by_ordinal = {n: s for s, n in self.order.items()}
-        return self._age_at(self._by_ordinal[at], path), at
-
-    def _age_at(self, recorded: str | None, path: str) -> float:
-        """How new the content of PATH was at the commit RECORDED of the default branch (see
-        _scoped_age); None: content no commit of the default branch has yet."""
-        key = (recorded, path)
-        if key in self._ages:
-            return self._ages[key]
-        age = float(self.newest)
-        if recorded is not None:
-            names = self._names_since(path)
-            blob = None
-            for name in reversed(names):
-                blob = _git(self.root, "rev-parse", "--verify", "--quiet", f"{recorded}:./{name}", check=False)
-                if blob:
-                    blob = blob.strip()
-                    break
-            if blob:
-                # the file as it was when the review was recorded, not a later return to the same content
-                until, commit = self._blob_until(set(names), path, blob, at=self.order.get(recorded))
-                if until is not None:
-                    age = self._content_age(until, commit)
-            else:
-                age = float(self.order.get(recorded, self.newest))
-        self._ages[key] = age
-        return age
 
     def _review_order(self, entries: list) -> dict[str, int]:
         """The ordinal of the commit of the default branch that added each record file of the review
@@ -1460,18 +1405,6 @@ class History:
         folder = self._dirs_before[sha]
         return bool(folder) and name.startswith(folder + "/") and "/" not in name[len(folder) + 1:]
 
-    def _content_age(self, until: int, commit: str | None) -> float:
-        """How new the checked content of an attestation is, for ordering the reviews of a line:
-        the ordinal of the last commit of the default branch that had it; content of a merged branch
-        just before the commit that merged it, and of the change that hasn't landed just before the
-        current file. A review of older content is the older review, whenever it was recorded."""
-        if commit is None:
-            return float(until)
-        out = _git(self.root, "rev-list", "--first-parent", "--ancestry-path", f"{commit}..{self.base}",
-                   check=False) if self.base else None
-        merged = [self.order[s] for s in (out or "").split() if s in self.order]
-        return min(merged) - 0.5 if merged else len(self.order) + 0.5
-
     def _content_since_renamed_away(self, path: str, blob: str) -> bool:
         """Whether PATH had the content BLOB in a commit of HEAD's first-parent history at or after the last one that
         renamed a file away from PATH: then the content is the one of the file that has the name now (a review of the
@@ -1523,20 +1456,16 @@ class History:
                     names.append(new)
         return names
 
-    def _blob_until(self, names: set[str], path: str, blob: str, at: int | None = None) -> tuple[int | None, str | None]:
+    def _blob_until(self, names: set[str], path: str, blob: str) -> tuple[int | None, str | None]:
         """Where the checked content was the attested file's content, under any of its names. The
         same content in another file doesn't count, so a copy can't extend an attestation to lines
         added since. The current file counts as newest (an attestation written before its commit):
         then every line is the checked content. On the default branch: the ordinal of the last
         commit that still had it. Only elsewhere (a merged branch, or the change that hasn't
-        landed): the commit that wrote it there.
-        at: the ordinal of a commit of the default branch (the one that recorded a review): the file
-        as it was there, if it had that content then or before; the same content again later (an edit
-        reverted) is a later version of the file. Its last commit is newest only if the content
-        stayed until now."""
+        landed): the commit that wrote it there."""
         current = hash_file(self.root, path)
         is_current = current == blob
-        if is_current and at is None:
+        if is_current:
             return self.newest, None
         if not self.order:
             return (self.newest if is_current else None), None
@@ -1547,15 +1476,6 @@ class History:
                        check=False) or ""
             self._blob_logs[blob] = out
         wrote, removed = self._find_blob(out, names, blob)
-        if at is not None:
-            # a rename writes the content under the new name where it removes it under the old one
-            gone = [r for r in removed if r not in wrote]
-            started = [self.order[s] for s in wrote if self.order.get(s, at + 1) <= at]
-            if started:
-                later = [self.order[r] for r in gone if self.order.get(r, 0) > max(started)]
-                return (min(later) - 1 if later else self.newest if is_current else len(self.order)), None
-        if is_current:
-            return self.newest, None
         for sha in wrote:
             if sha in self.order:
                 later = [self.order[r] for r in removed if self.order.get(r, 0) > self.order[sha]]
@@ -1907,14 +1827,10 @@ class History:
 
     def _line_pieces(self, origin: tuple, attestations: list, fb: dict[int, Piece], path: str = "") -> tuple[tuple, bool]:
         """One piece per axis for the lines of one origin, and whether they are advisory."""
-        # oldest checked content first: the later of two reviews is the review of the newer content
-        # (an attestation of a commit: the content of the file when the review was recorded)
-        # (content age, the ordinal it was recorded at as the recording order has it: 0 for an entry that has
-        # landed but can't be told apart in SIGNOFF.toml, one past the newest for one that hasn't, seq, pieces)
-        aged = sorted(((a.age if a.age is not None else self._scoped_age(a, path),
-                        a.at, a.seq, a.pieces)
-                       for a in attestations if self._covers(a, origin)), key=lambda t: t[:3])
-        attested = [t[3] for t in aged]
+        # in the order they were recorded (the ordinal of the commit that recorded each: 0 for an entry of SIGNOFF.toml
+        # that has landed but can't be told apart, one past the newest for one that hasn't), the later one counts
+        aged = sorted(((a.at, a.seq, a.pieces) for a in attestations if self._covers(a, origin)), key=lambda t: t[:2])
+        attested = [t[2] for t in aged]
         kind = origin[0]
         if kind == "landed":
             sha = origin[1]
@@ -1923,10 +1839,10 @@ class History:
             owner = self.commit_pieces(sha)
             before = 0
             if 2 in owner and aged:
-                # for findings, the owner's review counts among the attestations by how new the content it
-                # saw was and when it was recorded, like theirs: a later review of the line counts after it
-                at = self._owner_review_age(sha, path)
-                before = sum(1 for t in aged if t[:2] < at)
+                # for findings, the owner's review was recorded by the owner: the reviews recorded before it count
+                # before it, the later ones after it
+                at = self.order.get(sha, self.newest)
+                before = sum(1 for t in aged if t[0] < at)
             required = None
             if self.config.history.undeclared == "error":
                 required = 'required by [history] undeclared = "error"'
