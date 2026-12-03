@@ -17,21 +17,6 @@ G1 = DECL.replace("G3", "G1")
 
 
 # ---------------------------------------------------------------- 1. an inline attestation in the order of reviews
-def test_a_later_record_counts_after_an_inline_attestation_of_signoff_toml(repo):
-    repo.write("f.txt", ["one"])
-    sha = repo.commit("add\n\n" + DECL)
-    blob = repo.g("rev-parse", "HEAD:f.txt")
-    text = (repo.d / "SIGNOFF.toml").read_text()
-    inline = (f'attestations = [{{ path = "f.txt", blob = "{blob}", "AI-Review" = "A1", '
-              '"AI-Reviewed-by" = ["First new session"], "AI-Review-Findings" = "none" }]\n')
-    (repo.d / "SIGNOFF.toml").write_text(text.replace("[history]", inline + "[history]"))
-    repo.commit("record the first review\n\n" + DECL)
-    repo.write("reviews/later.toml", [f'[[attestations]]\ncommit = "{sha}"\nAI-Review = "A1"\n'
-                                      'AI-Reviewed-by = ["New session"]\nAI-Review-Findings = "critical"'])
-    repo.commit("record the later review")
-    assert levels(repo, "f.txt") == ["G3 H1 A1 F3"]
-
-
 # ---------------------------------------------------------------- 2. binary renames and merges
 def test_a_binary_renamed_onto_a_name_another_file_had_keeps_its_generation(repo):
     (repo.d / "original.bin").write_bytes(b"\0old")

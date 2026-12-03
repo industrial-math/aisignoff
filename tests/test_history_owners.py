@@ -113,10 +113,9 @@ def test_an_undeclared_revert_is_reported(repo, capsys):
     assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 0  # a note, never a failure (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{git(repo, "rev-parse", "HEAD")}"\nAI-Generation = "G3"\n'
-                'Assisted-by = "Model A"\nHuman-Review = "H1"\nReviewed-by = "Jane"\nAI-Review = "A1"\n'
-                'AI-Reviewed-by = "Model A"\n')
+                'Assisted-by = "Model A"\nHuman-Review = "H1"\nReviewed-by = "Jane"\nAI-Review = "A0"\n')
     r, project = result(repo)
-    assert by_line(r)[2].declaration.short() == "G3 H1 A1" and project.history_warnings == []
+    assert by_line(r)[2].declaration.short() == "G3 H1 A0" and project.history_warnings == []
 
 
 def test_report_json_says_where_each_level_comes_from(repo, capsys):

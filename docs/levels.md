@@ -49,7 +49,7 @@ The terms:
 
 - **Context-free:** the reviewer gets the content and the task, not the generating conversation and not the author's conclusions. A subagent with a fresh context counts. A second model that reviews inside the generating conversation, with its context, doesn't: that is A0.
 - **Different model:** a model that is not named in `Assisted-by`. Another model of the same vendor counts (Fable reviewing Opus); another version of the same model doesn't. For G0 content, every model is a different one.
-- **Capable:** what the `[[review]]` rules of the repository's [gate](gate.md) require of the reviewer for the path, by the tiers of its ranking (0.28.0). The rules that `aisignoff init` writes require tier 2 for A2 and A3, and at least the tier of the model that wrote the content (`tier-diff = 0`); a repository and its organisation set their own. The check before the merge enforces them; `lint` of what has landed doesn't judge capability. Without a ranking, [Model tiers](#model-tiers) is the guideline.
+- **Capable:** what the `[[review]]` rules of the repository's [gate](gate.md) require of the reviewer for the path, by the tiers of its ranking. The rules that `aisignoff init` writes require tier 2 for A2 and A3, and at least the tier of the model that wrote the content (`tier-diff = 0`); a repository and its organisation set their own. The check before the merge enforces them; `lint` of what has landed doesn't judge capability. Without a ranking, [Model tiers](#model-tiers) is the guideline.
 
 ### The record of a review
 
@@ -114,7 +114,7 @@ Reports show a fourth axis next to the three that are declared: what the last in
 
 The findings are a state of the code, not of the pull request:
 
-- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A review goes into a record file of the review folder; a `[[commits]]` entry can't record one (0.27.0). In file-level declarations, an annotation can give them with `AI-Review-Findings`.
+- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A review goes into a record file of the review folder; a `[[commits]]` entry can't record one. In file-level declarations, an annotation can give them with `AI-Review-Findings`.
 - **A change without a review changes nothing else.** Lines it doesn't touch keep the findings of the last review that covered them, just as they keep their human and AI review levels.
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean. Only the next review can set F0: one that attests the commit with the finding and the fix together sets all their lines ([Fixing a finding](history.md#the-review-folder)).
 - **The newest review counts,** not the highest level: an attestation recorded after the commit replaces the commit's findings for the lines it covers. Newest means recorded last ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit, recorded after a review of the current file, replaces that review's findings on the lines its content had; a line changed since keeps them. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
@@ -167,7 +167,7 @@ min-ai = "A1"      # and a new AI session checked the change
 - `min-human` takes H0–H3, `min-ai` takes A0–A3, for the files of the path.
 - The rule of each file's path applies to its lines, and the rule for `**` to the pull request's description as a whole ([What the gate checks](gate.md#what-the-gate-checks-and-when)).
 
-The check before the merge fails a change below them; `lint` of what has landed doesn't (0.28.0). `SIGNOFF.toml` no longer has minimum levels: a `[policy]` table there is a configuration error (0.29.0), see [Upgrading](migrating.md#to-029).
+The check before the merge fails a change below them; `lint` of what has landed doesn't. `SIGNOFF.toml` has no minimum levels.
 
 ## TODO: left for a person
 

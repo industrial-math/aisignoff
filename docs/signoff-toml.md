@@ -2,7 +2,7 @@
 
 `SIGNOFF.toml` sits in the repository root. It is the file a person signs off: the rules, the annotations, a person's reviews and the corrections of a commit. AI reviews go into the [review folder](history.md#the-review-folder) instead ([Who writes what](#who-writes-what)). Every key below is optional except `version`. An invalid level, a malformed table, a file that isn't UTF-8 or can't be read, and an unknown key anywhere are configuration errors (exit code `2`). Every key changes what the file means, so an unknown one is never ignored: it is a typo, or a key of a newer aisignoff, for which the repository sets `requires-aisignoff`.
 
-A pull request that removes an unknown key from the default branch's `SIGNOFF.toml` fails the [check before the merge](ci.md#checking-the-pull-request-description), which reads the default branch's rules: a maintainer merges it past the check, after looking at it closely. (Before raising a workflow's pin to 0.22 or later, a key that only warned so far can still be removed in an ordinary pull request.)
+A pull request that removes an unknown key from the default branch's `SIGNOFF.toml` fails the [check before the merge](ci.md#checking-the-pull-request-description), which reads the default branch's rules: a maintainer merges it past the check, after looking at it closely. A key that an earlier release had and that is gone is named as removed ("'recheck' was removed in aisignoff 0.30: delete it"), and a `version` of an earlier format says that this release no longer reads it; [Upgrading](migrating.md) says what to do.
 
 ```toml
 version = 4
@@ -43,12 +43,12 @@ Reviewed-by = "Jane Doe"
 |---|---|---|
 | Written by | a person, or a workflow a person approves (`attest -H`, `correct`, `annotate`) | AI reviewers (`attest -a`) |
 | Holds | everything below | `[[attestations]]` with an AI review (A1–A3) and its findings, nothing else |
-| Never holds | | a generation, a human review, `Reviewed-by`, a `[[commits]]` entry |
+| Never holds | an AI review of A1–A3 or its findings | a generation, a human review, `Reviewed-by`, a `[[commits]]` entry |
 | Grows | as fast as a person signs off | add-only, one file per review |
 
 - **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
-- **AI reviews go only into the review folder** (0.27.0), and count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The later review of the same lines gives their findings, whatever content each saw: each covers only the lines its content had ([The later review counts](history.md#the-review-folder)).
-- **An AI review a change adds to `SIGNOFF.toml`** (an `[[attestations]]` entry that gives `AI-Review`, or a `[[commits]]` entry that gives A1–A3) fails the check before the merge; `attest --signoff` and `correct -a A1` refuse one. A `[[commits]]` entry may correct an AI review to A0. AI reviews that `SIGNOFF.toml` has from before 0.27.0 are read as they are, and count before every record file.
+- **AI reviews go only into the review folder**, and count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The later review of the same lines gives their findings, whatever content each saw: each covers only the lines its content had ([The later review counts](history.md#the-review-folder)).
+- **`SIGNOFF.toml` records a person's review only.** An `[[attestations]]` entry there that gives `AI-Review`, `AI-Reviewed-by` or `AI-Review-Findings` is a configuration error, and so is a `[[commits]]` entry that gives A1–A3 or `AI-Review-Findings`; `attest` and `correct` refuse to write one. A `[[commits]]` entry may correct an AI review to A0.
 - **Make it hold on GitHub:** give `SIGNOFF.toml` a code owner and require their review, so that a change to it needs a person's approval. aisignoff can't tell who edited a file.
 
 ```text
@@ -60,7 +60,7 @@ Reviewed-by = "Jane Doe"
 
 | Key | Value |
 |---|---|
-| `version` | `4`, required. A higher version is of a newer aisignoff, and a configuration error that says so. `3` is no longer read since 0.28: convert it with aisignoff 0.27.0, see [Upgrading](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6). Versions 1 and 2 are no longer read |
+| `version` | `4`, required. A higher version is of a newer aisignoff, and a configuration error that says so. An earlier one (`1` to `3`) is a configuration error too: see [Upgrading](migrating.md) |
 | `requires-aisignoff` | the oldest aisignoff that understands this file, such as `"0.22"` or `"1.2.3"`: an older one stops with a configuration error that names this release, instead of an unknown key. Set it when the file uses a key that a release added |
 | `exclude` | a glob or list of globs: files that need no declaration |
 
@@ -74,21 +74,15 @@ Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insens
 | `Human-Review` | `H0`–`H3` or `"TODO"` |
 | `AI-Review` | `A0`–`A3` or `"TODO"` |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | a string or a list of strings |
-| `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: what an AI review of A1, A2 or A3 found, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review`, and only read for A1 to A3 |
+| `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: what an AI review of A1, A2 or A3 found, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review`, and only read for A1 to A3; never in `SIGNOFF.toml`'s `[[commits]]` and `[[attestations]]` |
 
 What a complete declaration needs is on [Levels and rules](levels.md#what-a-valid-declaration-needs).
-
-## `[policy]`
-
-*Removed (0.29.0), deprecated since 0.28.0.* A `[policy]` table is a configuration error (exit code `2`) that points to the gate. Minimum levels belong to the [gate](gate.md), as `[[review]]` rules by path with `min-human` and `min-ai`: move them there and delete the table ([Upgrading](migrating.md#to-029)).
 
 ## `[review]`
 
 | Key | Value |
 |---|---|
 | `dir` | the review folder, a folder inside the project (not its root, and not a symbolic link), relative to the project root: `"reviews"` by default, `""` for none. Its files need no declaration, a change may only add files to it, and the `.toml` files directly in it are record files (those of its subfolders are evidence, never read). A pull request can't change it, like `exclude` ([Who writes what](#who-writes-what)). See [The review folder](history.md#the-review-folder) |
-
-1.0.0rc8 had `[review]` with `recheck`, the severity from which a finding failed `lint`. Findings are now recorded and block nothing ([Findings](levels.md#findings-f0-to-f3)), so `recheck` is no longer read: `lint` warns until it is removed.
 
 ## `[[annotations]]`
 
@@ -108,7 +102,6 @@ Line-level declarations from git, described in [Declaring lines](history.md).
 |---|---|---|
 | `enabled` | `true` once the table is there | `true` or `false` |
 | `default-branch` | `origin`'s default branch, else the one GitHub Actions names, else `main` or `master` | the branch whose commits own the lines; one that isn't here is a configuration error |
-| `merge-method` | none | no longer needed (0.29.0): merge and squash commits are read alike. `"merge"` or `"squash"` is accepted with a note asking to remove it; `"rebase"` is a configuration error, since landing pull requests by rebase is no longer supported |
 | `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
 | `require-trailers-since` | none | a commit of the default branch: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
@@ -121,7 +114,7 @@ Declares or corrects the declaration of one commit, axis by axis. See [Correctin
 | Key | Value |
 |---|---|
 | `commit` | a commit hash, at least 4 hex digits, required |
-| declaration keys | at least one level; a name only next to its level |
+| declaration keys | at least one level; a name only next to its level. `AI-Review` only as `A0`: an AI review of A1–A3, and `AI-Review-Findings`, go into a record file of the review folder |
 
 [`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.
 
@@ -136,13 +129,10 @@ Raises the reviews of one file, as of the content that was checked, or of the li
 | `blob` | the full git blob hash of the checked content: the entry covers the whole file as it was then. Give `blob` or `commit` |
 | `commit` | a commit of the default branch (at least 7 hex digits; `attest` writes the full hash): the entry covers the lines it landed and that are still there ([The lines of one commit](history.md#the-lines-of-one-commit)) |
 | `path` | the path of one file (no glob): required with `blob`; optional with `commit`, which without it covers the commit's lines in every file |
-| `Human-Review`, `AI-Review` and their names | at least one review level; a name only next to its level. An `AI-Generation` here doesn't count |
-| `AI-Review-Findings` | with `AI-Review` A1, A2 or A3: what that review found, for every line the entry covers (`aisignoff attest --findings`) |
+| `Human-Review`, `Reviewed-by` | in `SIGNOFF.toml`: a person's review, the only review an entry there gives |
+| `AI-Review`, `AI-Reviewed-by` | in a record file of the review folder: an AI review of A1, A2 or A3 |
+| `AI-Review-Findings` | in a record file, with `AI-Review`: what that review found, for every line the entry covers (`aisignoff attest --findings`) |
 
-The same tables make up the record files of the [review folder](history.md#the-review-folder), where they give only `AI-Review` (A1–A3), `AI-Reviewed-by` and `AI-Review-Findings`.
+The same tables make up the record files of the [review folder](history.md#the-review-folder), where they give only `AI-Review` (A1–A3), `AI-Reviewed-by` and `AI-Review-Findings`. An `AI-Generation` or `Assisted-by` in an `[[attestations]]` entry is a configuration error: correct the generation of a commit with a `[[commits]]` entry.
 
 An entry whose file was deleted, or whose lines have all changed since, covers no line any more. That is no error: `lint` notes it, and [`aisignoff gc`](commands.md#gc) deletes it.
-
-## SIGNOFF.snapshot.json
-
-Written by `aisignoff freeze` up to 0.16. Since 0.17 it is no longer read, and `lint` fails while it is there: move what it says into `SIGNOFF.toml` with [`unfreeze.py`](migrating.md#to-017-no-snapshots) and delete it.

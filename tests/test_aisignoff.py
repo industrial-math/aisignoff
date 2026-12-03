@@ -106,9 +106,10 @@ def test_config_errors(tmp_path):
         'version = 4\nannotations = [1]\n': "annotations",
         'version = 4\n[[annotations]]\npath = []\n': "must not be empty",
         'version = 4\n[[annotations]]\npath = "**"\nHuman-Review = "H0"\nhuman-review = "H1"\n': "more than once",
-        'version = 4\n[policy]\nG7 = { human = "H1" }\n': r"\[policy\] was removed in aisignoff 0.29",
-        'version = 2\n': "aisignoff==1.0.0rc1 migrate",
-        'version = 1\n': "aisignoff==1.0.0rc1 migrate",
+        'version = 4\n[policy]\nG7 = { human = "H1" }\n': "'policy' was removed in aisignoff 0.29",
+        'version = 4\n[history]\nmerge-method = "merge"\n': "'merge-method' was removed in aisignoff 0.29",
+        'version = 3\n': "an earlier format",
+        'version = 1\n': "an earlier format",
     }
     for text, message in bad.items():
         (tmp_path / "SIGNOFF.toml").write_text(text)
@@ -148,8 +149,8 @@ def test_the_findings_line_of_a_review():
 
 def test_the_review_table_of_rc8_is_no_longer_read(tmp_path):
     (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[review]\nrecheck = "minor"\n')
-    config = load(tmp_path)
-    assert "'recheck' is no longer used" in config.warnings[0]
+    with pytest.raises(ConfigError, match="'recheck' was removed in aisignoff 0.30"):
+        load(tmp_path)
     (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[review]\nlater = 1\n')
     with pytest.raises(ConfigError, match=r"\[review\]: unknown key\(s\) later"):
         load(tmp_path)
@@ -174,18 +175,17 @@ def test_findings_levels():
     assert "AI-Review-Findings" not in Declaration.from_mapping(base, "t").as_dict()
 
 
-def test_findings_in_signoff_toml(tmp_path):
+def test_no_ai_review_in_signoff_toml(tmp_path):
+    # 0.30: AI reviews and their findings go only into record files of the review folder
     entry = '[[attestations]]\npath = "a.py"\nblob = "{}"\nAI-Review = "A2"\nAI-Reviewed-by = ["N"]\n'.format("0" * 40)
-    (tmp_path / "SIGNOFF.toml").write_text('version = 4\n' + entry + 'AI-Review-Findings = "Minor"\n')
-    assert load(tmp_path).attestations[0].values["AI-Review-Findings"] == "minor"
-    for bad, match in (('AI-Review-Findings = "high"\n', "invalid AI-Review-Findings"),):
-        (tmp_path / "SIGNOFF.toml").write_text('version = 4\n' + entry + bad)
-        with pytest.raises(ConfigError, match=match):
-            load(tmp_path)
-    (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[[commits]]\ncommit = "abcd"\nHuman-Review = "H1"\n'
-                                           'Reviewed-by = ["J"]\nAI-Review-Findings = "none"\n')
-    with pytest.raises(ConfigError, match="AI-Review-Findings without AI-Review"):
+    (tmp_path / "SIGNOFF.toml").write_text('version = 4\n' + entry + 'AI-Review-Findings = "minor"\n')
+    with pytest.raises(ConfigError, match="an AI review goes into a record file of the review folder"):
         load(tmp_path)
+    for extra in ('AI-Review = "A1"\nAI-Reviewed-by = ["M"]\n', 'AI-Review-Findings = "none"\n'):
+        (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[[commits]]\ncommit = "abcd"\nHuman-Review = "H1"\n'
+                                               'Reviewed-by = ["J"]\n' + extra)
+        with pytest.raises(ConfigError):
+            load(tmp_path)
 
 def test_unknown_settings_are_errors(tmp_path):
     # every key changes what the file means: a typo, or a key of a newer aisignoff, stops instead of being ignored
@@ -466,18 +466,6 @@ def test_annotate_todo_human_adds_reviewed_by_todo(tmp_path):
 
 
 # ------------------------------------------------------------------ AIDECL.toml (name before aisignoff)
-def test_old_filename_is_refused(tmp_path, capsys):
-    write(tmp_path, "AIDECL.toml", HEAD + '[[annotations]]\npath = "**"\n' + TOML_G0)
-    write(tmp_path, "a.py")
-    with pytest.raises(ConfigError, match="no longer read.*aisignoff==1.0.0rc1 migrate"):
-        load(tmp_path)
-    assert main(["--root", str(tmp_path), "lint"]) == 2
-    assert "AIDECL.toml" in capsys.readouterr().err
-    assert main(["--root", str(tmp_path), "init"]) == 2
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"), *ARGS_G0]) == 2
-    assert not (tmp_path / "SIGNOFF.toml").exists()
-
-
 def test_migrate_is_gone(tmp_path):
     with pytest.raises(SystemExit):
         main(["--root", str(tmp_path), "migrate"])
@@ -500,7 +488,7 @@ def test_init_turns_on_history(tmp_path):
     # the defaults a workflow sets up a repository with: everything left TODO for a person
     assert main(["--root", str(tmp_path), "init", "-g", "TODO", "-H", "TODO", "-a", "TODO", "--history"]) == 0
     config = load(tmp_path)
-    assert config.history.enabled and not config.warnings
+    assert config.history.enabled
     assert tuple(config.annotations[0].values["Reviewed-by"]) == ("TODO",)
     assert "[review]" not in (tmp_path / "SIGNOFF.toml").read_text()
     # without it, [history] stays off

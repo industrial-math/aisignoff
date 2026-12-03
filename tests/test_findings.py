@@ -156,14 +156,6 @@ def test_diff_lists_the_findings_of_an_attestation(landed, capsys, monkeypatch):
     assert json.loads(capsys.readouterr().out)["attested"][0]["findings"] == "major"
 
 
-def test_a_commits_entry_corrects_the_findings(landed):
-    sha = git(landed, "rev-parse", "HEAD")
-    text = (landed / "SIGNOFF.toml").read_text()
-    write(landed, "SIGNOFF.toml", text + f'\n[[commits]]\ncommit = "{sha[:12]}"\nAI-Review = "A2"\n'
-                                         'AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/r.md"]\nAI-Review-Findings = "critical"\n')
-    assert findings(landed)[2:5] == ["F3"] * 3
-
-
 def test_a_misspelt_findings_line_leaves_the_lines_unreviewed(repo, capsys):
     write(repo, "reviews/r.md", "# review\n")
     edit_lines(repo, [1])

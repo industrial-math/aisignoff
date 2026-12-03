@@ -3,17 +3,17 @@
 # then run "pre-commit install".
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.29.2   # a release tag, the same version as in your workflows ([history] needs v0.6.0 or later)
+    rev: v0.30.0   # a release tag, the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 
-  # Or install aisignoff from PyPI (also works for v0.4.2 and earlier, which have no hook):
+  # Or install aisignoff from PyPI:
   # - repo: local
   #   hooks:
   #     - id: aisignoff-lint
   #       name: aisignoff lint
   #       entry: aisignoff lint
   #       language: python
-  #       additional_dependencies: ["aisignoff==0.29.2"]
+  #       additional_dependencies: ["aisignoff==0.30.0"]
   #       pass_filenames: false
   #       always_run: true

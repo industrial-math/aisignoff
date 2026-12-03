@@ -164,10 +164,6 @@ def cmd_init(args) -> int:
     target = root / FILENAME
     if target.exists():
         raise UsageError(f"{target} already exists")
-    try:
-        config_path(root)  # refuses next to an AIDECL.toml that was never converted
-    except ConfigError as e:
-        raise UsageError(str(e))
     lines = [
         "# AI declarations for this repository: generation (G0-G3), human review (H0-H3)",
         "# and AI review (A0-A3).",
@@ -376,7 +372,7 @@ def _pr(args) -> _PullRequest:
 
 def _load_base_rules(project: Project, args) -> None:
     """SIGNOFF.toml of the branch the change goes into (--base), and which of its protected settings the change
-    alters (pullrequest.base_rules): that is refused unless --allow-policy-change lets the change alter them."""
+    alters (pullrequest.base_rules): that is refused unless --allow-protected-change lets the change alter them."""
     from .pullrequest import base_rules
     try:
         _pr(args).rules = base_rules(project.root, args.base, project.config)
@@ -402,8 +398,8 @@ def _history_results(project: Project, args):
         except DiffError as e:
             raise UsageError(str(e))
         _pr(args).merge_base = base
-    elif getattr(args, "allow_policy_change", False):
-        raise UsageError("--allow-policy-change needs --base")
+    elif getattr(args, "allow_protected_change", False):
+        raise UsageError("--allow-protected-change needs --base")
     project.landed = args.landed
     try:
         return project.results(declared=declared, base=base)
@@ -606,13 +602,13 @@ def _pull_request(project: Project, args) -> dict | None:
             # its entries give lines back to the commits before them, as [history] steers resolution
             ignore = f"edits the entries of {rules.ignore_revs}"
             what = f"{what} and {ignore}" if what else ignore
-        if what and getattr(args, "allow_policy_change", False):
+        if what and getattr(args, "allow_protected_change", False):
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
-            out["notes"].append(f"the change {what} (allowed by --allow-policy-change)")
+            out["notes"].append(f"the change {what} (allowed by --allow-protected-change)")
         elif what:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
-                            "or let the check pass it with --allow-policy-change")
+                            "or let the check pass it with --allow-protected-change")
     out["problems"] = problems
     return out
 
@@ -703,7 +699,7 @@ def cmd_lint(args) -> int:
     _print_errors(results, args.max_files)
     for index in unused:
         print(f"{'✗' if args.strict else '!'} {project.config.path.name} annotation [{index}] matches no file")
-    for warning in project.config.warnings + project.history_warnings:
+    for warning in project.history_warnings:
         print(f"{'✗' if args.strict else '!'} {printable(warning)}")
 
     for note in project.config.notes + project.history_notes + pr_notes:
@@ -725,8 +721,7 @@ def cmd_lint(args) -> int:
         lines = sum(p.lines for r in results for p in r.parts or ())
         bad_lines = sum(p.lines for r in results for p in r.parts or () if p.errors and not p.advisory)
         print(f"{lines - bad_lines} of {lines} lines have a valid declaration (line by line, from git history).")
-    failed = bad > 0 or bool(project.history_problems) or bool(pr_problems) or (args.strict and (unused or project.history_warnings
-                                                                                    or project.config.warnings))
+    failed = bad > 0 or bool(project.history_problems) or bool(pr_problems) or (args.strict and (unused or project.history_warnings))
     if failed:
         print(f"See {SPEC_URL}")
     else:
@@ -1079,13 +1074,11 @@ def cmd_attest(args) -> int:
     if not args.paths and not args.commit:
         raise UsageError("give the files to attest, or --commit")
     target_file = None
-    if args.signoff and args.to:
-        raise UsageError(f"give --to (a record file of the review folder) or --signoff ({FILENAME}), not both")
-    if AIR in values and (args.signoff or HUM in values):
+    if AIR in values and HUM in values:
         raise UsageError(f"an AI review goes into a record file of the review folder, never into {FILENAME} (0.27.0): "
                          f"attest the person's review (-H) and the AI review (-a, with --to or a new record file) "
                          "in two calls")
-    if HUM not in values and not args.to and not args.signoff:
+    if HUM not in values and not args.to:
         # an AI review goes into a new file in the review folder, never SIGNOFF.toml
         if not project.config.review_dir:
             raise UsageError('an AI review is recorded in the review folder, and [review] dir is "": record it in '
@@ -1192,6 +1185,9 @@ def cmd_correct(args) -> int:
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
         raise UsageError(f"{args.commit} is not a commit")
+    if project.config.history.enabled and sha not in (_git_out(root, "rev-list", "--first-parent", "HEAD") or "").split():
+        raise UsageError(f"{args.commit} isn't a commit of the first-parent history of HEAD (a commit inside a pull "
+                         "request), which declares nothing: correct the merge or squash commit that landed it")
     values = _values(args)
     if not any(k in values for k in (GEN, HUM, AIR)):
         raise UsageError("give at least one level to correct (-g, -H or -a)")
@@ -1516,7 +1512,7 @@ def _main(argv: list[str] | None = None) -> int:
                    "attestations that can't count, entries of the blame ignore file that declare levels")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
     _add_history_options(p)
-    p.add_argument("--allow-policy-change", action="store_true", help="with --base: let the change alter the "
+    p.add_argument("--allow-protected-change", action="store_true", help="with --base: let the change alter the "
                    "protected settings of SIGNOFF.toml (exclude, [history], [review] dir) or the blame ignore file, "
                    "for example for maintainers")
     p.set_defaults(func=cmd_lint)
@@ -1552,13 +1548,11 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--to", metavar="FILE", help="for an AI review (-a only): the new record file in the review folder, "
                    "such as reviews/pull12.toml (default: <date>-<commit or file>.toml); a person's review (-H) goes "
                    "into SIGNOFF.toml")
-    p.add_argument("--signoff", action="store_true", help="write into SIGNOFF.toml, the file a person signs off: "
-                   "a person's review (-H) goes there anyway; an AI review never does, it goes into the review folder")
     p.set_defaults(func=cmd_attest)
 
     p = sub.add_parser("correct", help=f"correct the declaration of a commit: a [[commits]] entry in {FILENAME} ([history])")
     p.add_argument("commit", metavar="REV", help="the commit that landed the lines (a pull request's merge or squash "
-                   "commit), or for -g only a commit inside it")
+                   "commit, or a commit made on the default branch directly)")
     _add_values(p, required=False)
     p.set_defaults(func=cmd_correct)
 

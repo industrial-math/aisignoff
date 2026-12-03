@@ -459,6 +459,6 @@ def test_a_branch_commit_says_generation_and_the_merge_the_reviews(repo):
     assert by_line[4].declaration.short() == "G3 H1 A2" and by_line[4].errors == []
     assert by_line[4].kinds == ("commit", "commit", "commit")
     assert by_line[9].declaration.short() == "G3 H1 A2"
-    assert any("inside a pull request, which declares nothing" in w for w in result(repo)[1].history_warnings)
+    assert any("which declares nothing" in p for p in result(repo)[1].history_problems)  # 0.30: an error
 
 

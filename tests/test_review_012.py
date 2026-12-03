@@ -255,12 +255,10 @@ def test_an_attestation_records_reviews_only(repo, capsys):
     assert code == 2 and "[[commits]]" in out
     assert run(repo, capsys, "attest", str(repo / "solver.py"))[0] == 2
     blob = git(repo, "hash-object", "solver.py")
-    with open(repo / "SIGNOFF.toml", "a") as f:  # an entry of an earlier version
+    with open(repo / "SIGNOFF.toml", "a") as f:  # an entry of an earlier version: 0.30 refuses it
         f.write(f'\n[[attestations]]\npath = "solver.py"\nblob = "{blob}"\nAI-Generation = "G0"\n'
                 'Human-Review = "H3"\nReviewed-by = "Rita"\n')
-    r, project = result(repo)
-    assert by_line(r)[2].declaration.short() == "G3 H3 A1"  # the review counts, the generation doesn't
-    assert any("AI-Generation doesn't count" in w for w in project.history_warnings)
+    assert run(repo, capsys, "lint")[0] == 2
 
 
 def test_undeclared_commits_that_look_like_pull_requests_are_reported(repo, capsys):

@@ -1,6 +1,6 @@
 # Compatibility
 
-aisignoff is at 0.29.2. While the format still changes, it stays below 1.0: a 0.x release may change what this page lists, with a **Breaking** note in the [changelog](changelog.md), so pin an exact version in a workflow or a pre-commit hook. From 1.0.0 on, it follows [semantic versioning](https://semver.org), and this page lists what that covers. The exact terms are in the draft of the [1.0 contract](contract.md).
+aisignoff is at 0.30.0. While the format still changes, it stays below 1.0: a 0.x release may change what this page lists, with a **Breaking** note in the [changelog](changelog.md), so pin an exact version in a workflow or a pre-commit hook. From 1.0.0 on, it follows [semantic versioning](https://semver.org), and this page lists what that covers. The exact terms are in the draft of the [1.0 contract](contract.md).
 
 ## What 1.x will keep stable
 
@@ -25,8 +25,6 @@ From 1.0, a minor or patch release (1.1, 1.0.1, …) won't break any of these; b
 
 ## Versions
 
-aisignoff went from 0.14 to release candidates for 1.0 (1.0.0rc1 to 1.0.0rc10) and then back to 0.x with 0.15.0, since the format was still changing almost every release. The order of the releases is 0.14, 1.0.0rc1 to 1.0.0rc10, 0.15.0: 0.15.0 has everything the release candidates have. The release candidates are yanked on PyPI, so `pip install aisignoff` and `pip install --pre aisignoff` choose 0.15.0 or later, and an exact pin such as `aisignoff==1.0.0rc10` still installs. These docs name the release candidate that brought a change, as the changelog does; "1.0.0rc6 or later" includes 0.15.0. To change over, pin `0.15.0` where you pinned a release candidate: a version range such as `>=1.0.0rc6` doesn't include it.
+The release candidates `1.0.0rc1` to `1.0.0rc10` came between 0.14 and 0.15.0 and are yanked on PyPI: `pip install aisignoff` chooses the newest 0.x release, and 0.15.0 and later have everything they had. If a workflow still pins a release candidate, pin an exact 0.x release instead. A range such as `>=1.0.0rc6` doesn't include any 0.x release, and will pull in 1.0.0 as soon as it is published.
 
-## Older versions
-
-1.0.0rc6 changed the AI review scale (`SIGNOFF.toml` version 4); files of version 3 were read and taken over to it until 0.27, and are no longer read since 0.28: convert one with aisignoff 0.27.0 ([Upgrading](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6)). Versions before 0.12 changed formats freely. Declarations from versions 1 and 2 of the level scale, and `AIDECL.toml`, are no longer read; convert them once with 1.0.0rc1 ([Upgrading](migrating.md#from-aidecl-or-format-version-1-or-2)). The [changelog](changelog.md) lists what changed in each release.
+`SIGNOFF.toml` of an earlier format (`version` 1 to 3) is no longer read: [Upgrading](migrating.md) links the documentation of the last release that converts it. The [changelog](changelog.md) lists what changed in each release.

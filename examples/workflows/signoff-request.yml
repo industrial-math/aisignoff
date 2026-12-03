@@ -10,8 +10,8 @@
 #     "Responsible person: @<requester>", for the requester to review, tick and merge
 #   - runs again when the issue is edited and updates the pull request
 #
-# The description declares the change to SIGNOFF.toml: "aisignoff lint --declare-from" (aisignoff >=
-# 1.0.0rc3) fails until the requester has ticked their review, which is the human signoff.
+# The description declares the change to SIGNOFF.toml: "aisignoff lint --declare-from" fails until the
+# requester has ticked their review, which is the human signoff.
 #
 # It runs as github-actions[bot]. Pull requests opened with GITHUB_TOKEN start no workflows, so
 # DISPATCH_WORKFLOWS starts your lint workflow on the branch (it needs "workflow_dispatch:"), so its check
@@ -24,8 +24,8 @@
 # event file and passed to aisignoff as separate arguments. No code of the repository runs.
 #
 # An assistant that reads such a request from a conversation (with the Claude API) is maintained in the
-# industrial-math/agent repository (scripts/signoff/); aisignoff no longer ships it (0.28.3). The script below
-# still reads the variables it sets (SIGNOFF_REQUEST, SIGNOFF_REQUESTER, SIGNOFF_ASSISTANT).
+# industrial-math/agent repository (scripts/signoff/). The script below reads the variables it sets
+# (SIGNOFF_REQUEST, SIGNOFF_REQUESTER, SIGNOFF_ASSISTANT).
 name: aisignoff signoff request
 
 on:
@@ -42,7 +42,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.29.2"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.30.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   request:
@@ -119,8 +119,7 @@ jobs:
           F_HUMAN = "How did a human check it?"
           F_RESPONSIBLE = "Responsible person"
           F_AI = "Did an AI review it?"
-          F_AI_BY = "Which model reviewed it, and how?"
-          F_FINDINGS = "What did the AI review find?"
+          # not a field of the form: an answer that gives it anyway (the assistant's) is refused below
           FINDINGS_FOR = ("A1", "A2", "A3")   # the AI review levels that record their findings
           F_NOTES = "Notes for the reviewer"
           F_CONFIRM = "Confirmation"
@@ -210,8 +209,7 @@ jobs:
               reject([f'Choose what should be recorded under "{F_KIND}".'])
           paths = [p.strip("`") for p in lines_of(F_PATHS)]
           gen, human, ai = level(F_GEN, "G"), level(F_HUMAN, "H"), level(F_AI, "A")
-          models, ai_by = lines_of(F_MODELS), lines_of(F_AI_BY)
-          findings = (re.match(r"^(none|trivial|minor|major|critical)\b", value(F_FINDINGS)) or [None, ""])[1]
+          models = lines_of(F_MODELS)
           responsible = value(F_RESPONSIBLE).strip()
           commit = value(F_COMMIT).strip().strip("`")
           if not re.search(r"^- \[[xX]\] ", fields.get(F_CONFIRM, ""), re.M):
@@ -230,8 +228,8 @@ jobs:
               if not human:
                   problems.append("Give the human review that you did.")
           if ai in FINDINGS_FOR:
-              # aisignoff >= 0.27: an AI review is recorded by its reviewer in a record file of the review folder,
-              # in a pull request of its own, never in SIGNOFF.toml (also not as an annotation's level)
+              # an AI review is recorded by its reviewer in a record file of the review folder, in a pull request of
+              # its own, never in SIGNOFF.toml (also not as an annotation's level)
               problems.append(f"An AI review of {ai} is recorded by the reviewer in the review folder, not with this "
                               "form: run `aisignoff guide --role review`. Here the AI review is A0.")
           if kind == "annotate" and not (gen and human and ai):
@@ -251,12 +249,6 @@ jobs:
               problems.append(f'"{F_RESPONSIBLE}" goes with a human check level; choose one, or leave the name empty.')
           if models and not gen:
               problems.append("The AI models go with an AI generation level.")
-          if ai_by and not ai:
-              problems.append("The reviewing model goes with an AI review level.")
-          if ai in FINDINGS_FOR and not findings:
-              problems.append(f'An AI review of {ai} records what it found: choose it under "{F_FINDINGS}".')
-          if findings and ai not in FINDINGS_FOR:
-              problems.append(f'"{F_FINDINGS}" goes with an AI review of {", ".join(FINDINGS_FOR)}; leave it empty.')
           if problems:
               reject(problems)
 
@@ -271,8 +263,6 @@ jobs:
           options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human), ("--ai", ai)) if v]
           options += [f"--assisted-by={m}" for m in models]
           options += [f"--reviewed-by={responsible}"] if human else []
-          options += [f"--ai-reviewed-by={m}" for m in ai_by]
-          options += [f"--findings={findings}"] if findings else []
 
           if kind in ("annotate", "attest"):
               # the requester signs it off: it goes into SIGNOFF.toml
@@ -283,8 +273,7 @@ jobs:
               toml = lambda s: json.dumps(s, ensure_ascii=False)   # a JSON string is a valid TOML basic string
               entry = ["", "[[commits]]", f"commit = {toml(commit.lower())}"]
               for key, v in (("AI-Generation", gen), ("Assisted-by", models), ("Human-Review", human),
-                             ("Reviewed-by", [responsible] if human else []), ("AI-Review", ai), ("AI-Reviewed-by", ai_by),
-                             ("AI-Review-Findings", findings)):
+                             ("Reviewed-by", [responsible] if human else []), ("AI-Review", ai)):
                   if v:
                       entry.append(f"{key} = " + (toml(v) if isinstance(v, str) else "[" + ", ".join(map(toml, v)) + "]"))
               text = config.read_text(encoding="utf-8")

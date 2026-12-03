@@ -92,10 +92,10 @@ def repo(tmp_path):
     return Repo(d)
 
 
-def attest_commit(r, sha, findings, report, to=None, signoff=False):
+def attest_commit(r, sha, findings, report, to=None):
     args = ["attest", "--commit", sha, "-a", "A2", "--findings", findings, "--ai-reviewed-by",
             f"GPT Sol (OpenAI), {report}"]
-    code, out = r.cli(*args, *(["--to", to] if to else []), *(["--signoff"] if signoff else []))
+    code, out = r.cli(*args, *(["--to", to] if to else []))
     assert code == 0, out
 
 
@@ -152,9 +152,6 @@ def test_a_re_review_in_a_new_record_file_clears_a_finding(repo):
     y = repo.commit("fix b\n\n" + DECL)
     repo.write("reviews/two.md", ["fixed"])
     repo.commit("report 2")
-    code, out = repo.cli("attest", "--commit", x, "-a", "A2", "--findings", "none", "--ai-reviewed-by",
-                         "GPT Sol (OpenAI), reviews/two.md", "--signoff")
-    assert code == 2 and "never into SIGNOFF.toml" in out
     for n, c in enumerate((x, y)):
         attest_commit(repo, c, "none", "reviews/two.md", to=f"reviews/two-{n}.toml")
     assert repo.findings("a.py") == {1: "none", 2: "none", 3: "none"}  # not landed yet: the newest
@@ -194,7 +191,7 @@ def test_a_pull_request_cant_move_the_review_folder(repo, tmp_path):
     repo.g("checkout", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "Merge preview", "rewrite")
     code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "dev", "--base", "HEAD^1",
-                         "--allow-policy-change")
+                         "--allow-protected-change")
     repo.g("checkout", "-q", "main")
     assert code == 1 and "the change modifies reviews/old-review.md" in out, out
 
@@ -283,7 +280,7 @@ def test_an_ai_review_a_change_adds_to_signoff_toml_gives_findings_and_report(re
     repo.commit("signoff\n\n" + DECL)
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("signoff", DECL, tmp_path)
-    assert code == 1, out  # 0.27.0: an AI review goes into a record file, not SIGNOFF.toml
+    assert code == 2, out  # 0.30: an AI review in SIGNOFF.toml is a configuration error
     assert "SIGNOFF.toml [[attestations]] entry 1: an AI review goes into a record file of the review folder" in out
     # a [[commits]] entry that gives an AI review too
     repo.g("checkout", "-q", "-b", "correct", "main")
@@ -292,11 +289,11 @@ def test_an_ai_review_a_change_adds_to_signoff_toml_gives_findings_and_report(re
     repo.commit("correct\n\n" + DECL)
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("correct", DECL, tmp_path)
-    assert code == 1 and "SIGNOFF.toml [[commits]] entry 1: an AI review of A1-A3 goes into a record file" in out, out
-    # landed as it is (committed to the default branch directly): read as it is
+    assert code == 2 and "SIGNOFF.toml [[commits]] entry 1: a correction may set the AI review to A0" in out, out
+    # landed (committed to the default branch directly): 0.30 no longer reads it either
     (repo.d / "SIGNOFF.toml").write_text(HIST + entry)
     repo.commit("an old review\n\n" + DECL)
-    assert repo.problems() == []
+    assert repo.cli("lint")[0] == 2
 
 
 # ------------------------------------------------------------------ gc and excluded files

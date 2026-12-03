@@ -100,7 +100,7 @@ def test_a_pull_request_cant_change_the_blame_ignore_file(repo, tmp_path, capsys
     text = ("AI-Generation: G0\nHuman-Review: H2\nReviewed-by: jane\nAI-Review: A0\n")
     code, out = pr(repo, tmp_path, text, capsys)
     assert code == 1 and "edits the entries of .git-blame-ignore-revs" in out
-    code, out = pr(repo, tmp_path, text, capsys, "--allow-policy-change")
+    code, out = pr(repo, tmp_path, text, capsys, "--allow-protected-change")
     assert code == 0 and "edits the entries of .git-blame-ignore-revs (allowed" in out
     # a comment changes no entry
     git(repo, "checkout", "-q", "main")

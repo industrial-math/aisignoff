@@ -1,11 +1,11 @@
 # The 1.0 contract
 
 !!! warning "Draft"
-    This is the draft of what aisignoff 1.0.0 will promise. It is not in force yet: aisignoff is still at 0.x, and 0.x releases may still break any of it ([Compatibility](compatibility.md)). The items marked **Before 1.0** were not true of 0.20.1 and must be done, or taken out of this page, before 1.0.0 is released; those marked with a release, such as *(0.21.0)*, are done in it. The decisions are listed [at the end](#decisions).
+    This is the draft of what aisignoff 1.0.0 will promise. It is not in force yet: aisignoff is still at 0.x, and 0.x releases may still break any of it ([Compatibility](compatibility.md)). The decisions are listed [at the end](#decisions).
 
 This page says exactly what every 1.x release keeps: what a repository, a workflow or a script can rely on when it raises its pin from 1.x to a later 1.y. [Compatibility](compatibility.md) is the short version for readers; where the two differ, this page counts.
 
-**The record and the gate.** This page freezes the record: `lint` of what has landed, with its fixed keys and hard rules, and the results that depend only on history. The [gate](gate.md), the check before the merge with the rules a repository and its organisation configure (the ranking of models, the rules by path), is covered here only as far as its commands and options go, and its file format by its `version`: its rules may be extended in any release, since they never apply to what has landed *(0.28.0)*.
+**The record and the gate.** This page freezes the record: `lint` of what has landed, with its fixed keys and hard rules, and the results that depend only on history. The [gate](gate.md), the check before the merge with the rules a repository and its organisation configure (the ranking of models, the rules by path), is covered here only as far as its commands and options go, and its file format by its `version`: its rules may be extended in any release, since they never apply to what has landed.
 
 The words **must**, **must not**, **may** and **will** are used as in [RFC 2119](https://www.rfc-editor.org/rfc/rfc2119): "aisignoff will" is a promise of every 1.x release, "a repository must" is a condition for that promise.
 
@@ -28,10 +28,10 @@ A result is the levels, names and findings of each file and line, the problems `
     - the commits, trees and blobs of the repository, and which commit the default branch is at ([`default-branch`](signoff-toml.md#history));
     - the options of the command, and the environment variables of [section 8](#8-environment);
     - the description given with `--declare-from`.
-2. **Not inputs.** It doesn't depend on the user's or the system's git configuration, on `git replace` refs, on `.gitattributes` diff drivers, text conversion or filters, on the blame cache, on the time, the locale, the number of processors, or the order in which the file system lists files. **Before 1.0** *(0.21.0, 0.23.0)*: aisignoff pins `diff.indentHeuristic` and `diff.interHunkContext`, runs `git blame` with `--no-textconv`, sets `GIT_NO_REPLACE_OBJECTS=1` and leaves `GIT_DIFF_OPTS` out of git's environment. In 0.20.1 each of the three can change the levels of lines. *(0.26.0)* It also pins `diff.renameLimit` and `i18n.logOutputEncoding`, clears a `blame.ignoreRevsFile` of the user's configuration, and turns grafts off; its output is UTF-8 whatever the locale, with a name or message in another encoding written as an escape. Content that isn't committed yet is read as git would store it, so through the clean filters git applies; a commit's content isn't. *(0.27.0)* git runs without the user's and the system's configuration (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, and none from the environment): only the repository's own configuration counts, which the pinned settings override. The user's `safe.directory` is passed on.
-3. **git.** aisignoff needs git 2.34 or later (Ubuntu 22.04's) to read history, and it reads history only through git ([D5](#decisions)). Wherever it reads history (with `[history]`: `lint`, `report`, `badge`, `gc`; and `diff`), it checks git's version first and stops with exit code `2` below it. Commands that don't read history, such as file-level `lint` or `attest`, run with any git. **Before 1.0** *(0.21.0)*: 0.20.1 silently read some history wrong on git 2.23–2.30.
+2. **Not inputs.** It doesn't depend on the user's or the system's git configuration, on `git replace` refs, on `.gitattributes` diff drivers, text conversion or filters, on the blame cache, on the time, the locale, the number of processors, or the order in which the file system lists files. git runs without the user's and the system's configuration (`GIT_CONFIG_GLOBAL`, `GIT_CONFIG_NOSYSTEM`, and none from the environment), so only the repository's own configuration counts; aisignoff pins `diff.indentHeuristic`, `diff.interHunkContext`, `diff.renameLimit` and `i18n.logOutputEncoding` over it, clears `blame.ignoreRevsFile`, turns grafts off, runs `git blame` with `--no-textconv`, sets `GIT_NO_REPLACE_OBJECTS=1` and leaves `GIT_DIFF_OPTS` out of git's environment. The user's `safe.directory` is passed on. Its output is UTF-8 whatever the locale, with a name or message in another encoding written as an escape. Content that isn't committed yet is read as git would store it, so through the clean filters git applies; a commit's content isn't.
+3. **git.** aisignoff needs git 2.34 or later (Ubuntu 22.04's) to read history, and it reads history only through git ([D5](#decisions)). Wherever it reads history (with `[history]`: `lint`, `report`, `badge`, `gc`; and `diff`), it checks git's version first and stops with exit code `2` below it. Commands that don't read history, such as file-level `lint` or `attest`, run with any git.
 4. **Same input, same result.** Two runs with the same inputs and the same git version give the same result, whatever the machine. The cache changes only how long a run takes.
-5. **git versions.** git's line diff can change between git releases, and then so can the owner of a line next to an edit. A change of git version is not a change of aisignoff; pin git in CI if that matters to you (a container image does). **Before 1.0** *(0.21.0)*: the cache key includes the git version, so a CI cache written by another git isn't mixed in.
+5. **git versions.** git's line diff can change between git releases, and then so can the owner of a line next to an edit. A change of git version is not a change of aisignoff; pin git in CI if that matters to you (a container image does). The cache key includes the git version, so a CI cache written by another git isn't mixed in.
 
 ## 3. Fixes that change levels
 
@@ -55,15 +55,15 @@ The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](le
 | Findings key and values | `AI-Review-Findings`: `none`, `trivial`, `minor`, `major`, `critical` |
 | Findings levels (shown, never declared) | `F-`, `F0`–`F3` |
 
-These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels are cumulative. They are the only rules `lint` applies to declarations that have landed. Minimum levels are the gate's `[[review]]` rules, and never fail what has landed *(0.28.0)*. `SIGNOFF.toml` has none: a `[policy]` table is a configuration error *(0.29.0)*.
+These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels are cumulative. They are the only rules `lint` applies to declarations that have landed. Minimum levels are the gate's `[[review]]` rules, and never fail what has landed; `SIGNOFF.toml` has none.
 
-"A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history *(0.27.0)*. The [model tiers](levels.md#model-tiers) are guidance; a repository's [gate](gate.md) makes its own ranking binding before the merge. Neither is part of this contract. A name that carries a tuning in square brackets (`Claude Opus 6 (Anthropic) [effort=high]`) is one name to `lint`, as any other text.
+"A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history. The [model tiers](levels.md#model-tiers) are guidance; a repository's [gate](gate.md) makes its own ranking binding before the merge. Neither is part of this contract. A name that carries a tuning in square brackets (`Claude Opus 6 (Anthropic) [effort=high]`) is one name to `lint`, as any other text.
 
 ### 4.2 `SIGNOFF.toml`
 
-1. **Format.** 1.x reads and writes `version = 4`, as the [SIGNOFF.toml reference](signoff-toml.md) of 1.0.0 describes it. `version = 3` is no longer read *(0.28.0)*: a configuration error that says how to convert it. A file valid under 1.0 stays valid under every 1.x and means the same.
-2. **A newer file.** `version = 5` or higher is a configuration error (exit code `2`) that says the file needs a newer aisignoff. A new version of the format comes only with 2.0. **Before 1.0** *(0.21.0)*: 0.20.1 says "'version = 4' is required" instead.
-3. **Keys.** The keys of 1.0 are the keys of 1.x: they are integral to a declaration, so they don't change ([D2](#decisions)). Every key must be understood: a key that a release doesn't know is a configuration error (exit code `2`) that says it is a typo or a key of a newer aisignoff, wherever it is. Should a 1.x release add a key, it is one a repository opts into, and that repository sets `requires-aisignoff = "1.y"`, which every 1.x reads first and names instead of the unknown key. *(0.22.0)*
+1. **Format.** 1.x reads and writes `version = 4`, as the [SIGNOFF.toml reference](signoff-toml.md) of 1.0.0 describes it. An earlier version (`1` to `3`) is a configuration error (exit code `2`). A file valid under 1.0 stays valid under every 1.x and means the same.
+2. **A newer file.** `version = 5` or higher is a configuration error (exit code `2`) that says the file needs a newer aisignoff. A new version of the format comes only with 2.0.
+3. **Keys.** The keys of 1.0 are the keys of 1.x: they are integral to a declaration, so they don't change ([D2](#decisions)). Every key must be understood: a key that a release doesn't know is a configuration error (exit code `2`) that says it is a typo or a key of a newer aisignoff, wherever it is. Should a 1.x release add a key, it is one a repository opts into, and that repository sets `requires-aisignoff = "1.y"`, which every 1.x reads first and names instead of the unknown key.
 4. **Defaults.** The default of an existing key doesn't change in 1.x.
 5. **What aisignoff writes** (`init`, `annotate`, `attest`, `correct`, `gc`): the entries it writes and deletes mean what the commands' reference says. The layout, order and comments of the text it writes are not covered. `gc` deletes only entries that cover no line, and leaves the file as it is when it can't tell the entries apart.
 
@@ -96,14 +96,14 @@ A commit message, or a pull request description read as the message of its merge
 - **AI review:** the highest ticked A box, or `A0` when A boxes are there and none is ticked. `AI-Reviewed-by` is the text after the word `Model` on its own (not `Models`) and the next colon in that box (`Model:`, `Model and report:`). An A1 box without that text names the models of `Assisted-by`, as a new session; an A2 or A3 box without it names no reviewer.
 - Key lines and ticked level boxes in one message are an error until a `[[commits]]` entry settles it. Key lines next to level boxes of which none is ticked declare on their own.
 
-**Before 1.0** *(0.21.0)*: this grammar is written into [Declaring lines](history.md#the-exact-form), which then counts as normative for it; in 0.20.1 parts of it are only in the code.
+This grammar is also in [Declaring lines](history.md#the-exact-form), which counts as normative for it.
 
 ### 4.4 The review folder
 
 1. The review folder is `reviews/`, or `[review] dir`. Its files need no declaration.
-2. **Record files** are the `.toml` files directly in it that git doesn't ignore, holding `[[attestations]]` tables with `path`, `blob` or `commit`, `AI-Review` (`A1`–`A3`), `AI-Reviewed-by` and `AI-Review-Findings`, and nothing else ([4.2.3](#42-signofftoml) applies to new keys). Files in its subfolders are never read. Neither the folder nor a record file may be a symbolic link: that is a configuration error (exit code `2`), since a change outside the folder could rewrite it. *(0.26.0)*
+2. **Record files** are the `.toml` files directly in it that git doesn't ignore, holding `[[attestations]]` tables with `path`, `blob` or `commit`, `AI-Review` (`A1`–`A3`), `AI-Reviewed-by` and `AI-Review-Findings`, and nothing else ([4.2.3](#42-signofftoml) applies to new keys). Files in its subfolders are never read. Neither the folder nor a record file may be a symbolic link: that is a configuration error (exit code `2`), since a change outside the folder could rewrite it.
 3. **Add-only.** The check before the merge fails a change that modifies, deletes or renames a file in it, except deleting a record file that covers no line.
-4. **The only place for AI reviews.** An AI review of A1–A3 is recorded in a record file, never in `SIGNOFF.toml`: the check before the merge fails a change that adds one there (an `[[attestations]]` entry, or a `[[commits]]` entry that gives A1–A3), and `attest` and `correct` refuse to write one. Those that landed before 0.27.0 are read as they are *(0.27.0)*.
+4. **The only place for AI reviews.** An AI review of A1–A3 is recorded in a record file, never in `SIGNOFF.toml`: an `[[attestations]]` entry there that gives `AI-Review`, `AI-Reviewed-by` or `AI-Review-Findings`, and a `[[commits]]` entry that gives A1–A3 or `AI-Review-Findings`, are configuration errors (exit code `2`), and `attest` and `correct` refuse to write one. A `[[commits]]` entry may set `AI-Review` to A0. An `[[attestations]]` entry of `SIGNOFF.toml` records a person's review only.
 5. The name `attest` gives a new record file, `reviews/<date>-<commit or file>.toml`, is not covered: name it with `--to` if you rely on it.
 
 ## 5. How a line is resolved
@@ -111,17 +111,12 @@ A commit message, or a pull request description read as the message of its merge
 The rules that turn history into the levels of a line are stable. They are those of [Declaring lines](history.md), [Findings](levels.md#findings-f0-to-f3) and [Who writes what](signoff-toml.md#who-writes-what) as of 1.0.0, which are normative for this, in short:
 
 1. **One owner.** The owner of a line is the commit that `git blame --first-parent` gives it on the default branch, with `-w` when `ignore-whitespace` is on and skipping the commits of the ignore-revs file. The owner's message declares the line; a `[[commits]]` entry for the owner replaces the axes it gives.
-2. **Only the owner declares.** The commits inside a merge declare nothing, and neither does a `[[commits]]` entry for one of them; a branch commit that says a higher `AI-Generation` than the pull request's description is an error of the pull request, before the merge. So merge and squash give the same levels *(0.27.0)*.
+2. **Only the owner declares.** The commits inside a merge declare nothing; a `[[commits]]` entry for a commit that isn't on the default branch's first-parent history is an error of `lint`. A branch commit that says a higher `AI-Generation` than the pull request's description is an error of the pull request, before the merge. So merge and squash give the same levels.
 3. **Reviews.** Each review level is the higher of the owner's and that of an attestation whose checked content had the line; the names of the attestation on a tie. `TODO` is below every level.
 4. **Nothing declared.** An owner that declares nothing leaves its lines to the file-level declaration, or fails `lint` under `undeclared = "error"` or after `require-trailers-since`. An owner that declares some axes but not all is an error, unless an attestation gives the missing review.
-5. **Findings.** The newest AI review of A1–A3 that gave findings and covers a line sets its findings level. Reviews are ordered only by when they were recorded: by the commit of the default branch that recorded them (a record file moved in one commit from the review folder of that time, as when the folder moves, keeps its place: each one of the same name and content its own); those of the change under check come last. A review covers only the lines its content had, so a review of older content recorded later counts after an earlier one, on the lines that content had. The review the owner declares was recorded by the owner. AI reviews are recorded only in record files of the review folder; those that `SIGNOFF.toml` has from before 0.27.0 count before every record file, in their order in the file *(0.27.0)*. A line that a later commit changes is `F-` until a review covers it. *(0.29.0: before, where two reviews saw different content of the file, the review of the newer content counted.)*
-6. **Units.** A binary file (a NUL byte in the first 16,384 bytes of its content as git stores it), an empty file and a symlink are one unit, counted as one line, owned by the commit that last changed it. A text file's lines follow git's line diff also after a binary version of it: a line that was in the binary version keeps the levels of the commit that added it ([D6](#decisions)). *(0.22.0)*
+5. **Findings.** The newest AI review of A1–A3 that gave findings and covers a line sets its findings level. Reviews are ordered only by when they were recorded: by the commit of the default branch that recorded them (a record file moved in one commit from the review folder of that time, as when the folder moves, keeps its place: each one of the same name and content its own); those of the change under check come last. A review covers only the lines its content had, so a review of older content recorded later counts after an earlier one, on the lines that content had. The review the owner declares was recorded by the owner. AI reviews are recorded only in record files of the review folder. A line that a later commit changes is `F-` until a review covers it.
+6. **Units.** A binary file (a NUL byte in the first 16,384 bytes of its content as git stores it), an empty file and a symlink are one unit, counted as one line, owned by the commit that last changed it. A text file's lines follow git's line diff also after a binary version of it: a line that was in the binary version keeps the levels of the commit that added it ([D6](#decisions)).
 7. **Lines that haven't landed** are the diff against the newest commit of the default branch that `HEAD` contains, and fail nothing on their own.
-
-**Before 1.0:**
-
-- *(0.21.0)* These rules existed only in the code and become part of [Declaring lines](history.md): the binary probe; that binary units follow exact renames only; how reviews recorded in one commit are ordered (record files by path, then by position); what a line from an unknown commit takes.
-- *(0.22.0)* Rule 6 was inconsistent in 0.20.1: before a change landed, every line of a text file that replaced a binary one was the change's; after it landed, `git blame` gave the lines it found in the binary version to the commit that added that version. The check before the merge now follows git too.
 
 ## 6. Commands
 
@@ -141,8 +136,6 @@ The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, 
 
 `report`, `diff` and `badge` return `0` when they ran, whatever the declarations are; read `errors` in `--json`.
 
-**Before 1.0** *(0.21.0)*: in 0.20.1 an unexpected error (a `SIGNOFF.toml` that isn't UTF-8, a file that can't be written, `badge --out` naming a file) prints a traceback and exits with `1`, so a workflow can't tell it from a failed check; and a setting that names nothing makes `lint` exit with `1` and `report` and `badge` exit with `0` with wrong data.
-
 ### 6.3 `--json` output, format 1
 
 `report --json`, `report --tree --json` and `diff --json` write an object that starts with `"format": 1` and `"aisignoff"` (the version that wrote it). Format 1 is the keys listed under [JSON output](report.md#json-output) in 1.0.0, with the meaning given there.
@@ -151,11 +144,9 @@ The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, 
 - Removing or renaming a key, or changing its meaning, type or scale, raises `format`, and happens only in 2.0.
 - The text of `source`, of messages (`errors`, `problems`, `notes`, `note`), and of names that aisignoff writes itself (such as the A1 reviewer of a template without a model) is not covered.
 
-**Before 1.0** *(0.21.0)*: the list under JSON output is made to match what 0.20.1 writes: `runs` is a list of `[first, last]` pairs; `counts.*.files` in the tree is a number of files (fractions where a file has lines of several levels), not a share; `before` and `after` of `diff` are percentages (0 to 100); `attested` entries have `commit`, and `path` may be `null`; they have `findings` for A1 too.
-
 ### 6.4 Badges
 
-`badge` writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`, UTF-8, in the [shields.io endpoint](https://shields.io/badges/endpoint-badge) schema (`schemaVersion` 1, `label`, `message`, `color`). The file names and the schema are stable; the text of `label` and `message` and the colours are not. **Before 1.0** *(0.21.0)*: the command reference lists the fourth file, and the files are written as UTF-8 whatever the locale.
+`badge` writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`, UTF-8, in the [shields.io endpoint](https://shields.io/badges/endpoint-badge) schema (`schemaVersion` 1, `label`, `message`, `color`). The file names and the schema are stable; the text of `label` and `message` and the colours are not.
 
 ### 6.5 `guide`
 
@@ -180,7 +171,7 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 | `GH_TOKEN`, `GITHUB_TOKEN` | `pr-body`: the token for GitHub's API when `gh` isn't there | yes |
 | `AISIGNOFF_EFFORT`, `CLAUDE_EFFORT` | `pr-body --model`: the effort to fill in, without `--effort` | yes |
 
-**Platforms.** aisignoff 1.x supports Linux ([D4](#decisions)): its main use is in containers, such as GitHub Actions' runners. It supports the CPython versions that are not past their end of life when the release is made, from 3.11 on. A minor release may drop a Python version past its end of life. Other systems may work, but aren't tested. *(0.21.0)* CI tests every supported Python version, including 3.14, and the lowest supported git (a job in an Ubuntu 22.04 container).
+**Platforms.** aisignoff 1.x supports Linux ([D4](#decisions)): its main use is in containers, such as GitHub Actions' runners. It supports the CPython versions that are not past their end of life when the release is made, from 3.11 on. A minor release may drop a Python version past its end of life. Other systems may work, but aren't tested. CI tests every supported Python version and the lowest supported git (a job in an Ubuntu 22.04 container).
 
 ## 9. What a repository must do
 
@@ -202,7 +193,7 @@ These may change in any release, with an entry under **Changed**:
 - the example workflows and scripts in `examples/`, and the organisation's reusable workflows, which pin their own version;
 - the layout of the TOML that commands write, and the names of record files that `attest` chooses;
 - the guides' text and the model tiers;
-- *(0.28.0)* the gate's rules: the file `.github/aisignoff-gate.toml` and the organisation's `aisignoff/gate.toml` (their `version` says which format), what they can express, and how the check before the merge applies them;
+- the gate's rules: the file `.github/aisignoff-gate.toml` and the organisation's `aisignoff/gate.toml` (their `version` says which format), what they can express, and how the check before the merge applies them;
 
 The [known limitations](limitations.md) say what the line model can't express, and where aisignoff is best effort.
 

@@ -115,8 +115,8 @@ def test_exclude_and_history_are_protected(branch, tmp_path, capsys, change, wha
     code, out = lint(branch, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 1 and f"the change alters {what} in SIGNOFF.toml" in out
     # a maintainer's change may alter them, said out loud
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-policy-change", capsys=capsys)
-    assert f"the change alters {what} in SIGNOFF.toml (allowed by --allow-policy-change)" in out
+    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-protected-change", capsys=capsys)
+    assert f"the change alters {what} in SIGNOFF.toml (allowed by --allow-protected-change)" in out
 
 
 def test_a_first_signoff_toml_is_allowed(tmp_path, capsys):
@@ -189,8 +189,8 @@ def test_allowed_removal_of_signoff_toml_is_said(branch, tmp_path, capsys):
     commit(branch, "remove SIGNOFF.toml")
     code, out = lint(branch, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 1 and "the change removes SIGNOFF.toml" in out
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-policy-change", capsys=capsys)
-    assert code == 0 and "the change removes SIGNOFF.toml (allowed by --allow-policy-change)" in out
+    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-protected-change", capsys=capsys)
+    assert code == 0 and "the change removes SIGNOFF.toml (allowed by --allow-protected-change)" in out
 
 
 COMMIT_ENTRY = ('\n[[commits]]\ncommit = "{c}"\nAI-Generation = "G3"\nAssisted-by = ["Model A"]\n'
@@ -204,12 +204,12 @@ def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):
         "Reviewed-by: Jane")
     target = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "-q", "-b", "feature")
-    write(repo, "SIGNOFF.toml", (repo / "SIGNOFF.toml").read_text() + COMMIT_ENTRY.format(c=target[:7]))
-    commit(repo, "correct the policy commit")
+    bad = COMMIT_ENTRY.replace('Assisted-by = ["Model A"]\n', "").replace('"A1"', '"A0"')  # G3 without its model
+    write(repo, "SIGNOFF.toml", (repo / "SIGNOFF.toml").read_text() + bad.format(c=target[:7]))
+    commit(repo, "correct the commit")
     code, out = lint(repo, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 1, out
-    assert f"[[commits]] entry 1 ({target[:7]})" in out and "A1 needs AI-Reviewed-by" in out
-    # a correction can't record an AI review (0.27.0): one without it
+    assert f"[[commits]] entry 1 ({target[:7]})" in out and "Assisted-by" in out
     good = COMMIT_ENTRY.replace('"G3"', '"G2"').replace('"H0"', '"H1"').replace('"A1"', '"A0"')
     write(repo, "SIGNOFF.toml", BASE_TOML + good.format(c=target[:7]))
     commit(repo, "a valid correction")
@@ -253,11 +253,11 @@ def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch,
     # show the finding (F2) until a later review finds it fixed
     code, out = check(a2 + "\nAI-Review-Findings: major\n")
     assert code == 0, out
-    # [review] recheck of 1.0.0rc8 is no longer read: a warning, and no rule the change alters
+    # [review] recheck of 1.0.0rc8 was removed (0.30): a configuration error
     write(branch, "SIGNOFF.toml", BASE_TOML + '\n[review]\nrecheck = "critical"\n')
     commit(branch, "an old threshold")
     code, out = check(a2 + "\nAI-Review-Findings: major\n")
-    assert code == 0 and "'recheck' is no longer used" in out and "alters [review]" not in out
+    assert code == 2  # its message goes to stderr
     git(branch, "rm", "-q", "--cached", "SIGNOFF.toml")
     write(branch, "SIGNOFF.toml", BASE_TOML)
     git(branch, "add", "SIGNOFF.toml")

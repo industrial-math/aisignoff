@@ -247,7 +247,7 @@ def test_a_gate_without_models_checks_only_the_levels():
 def test_version_3_is_no_longer_read(tmp_path):
     from aisignoff.config import ConfigError, load
     (tmp_path / "SIGNOFF.toml").write_text("version = 3\n")
-    with pytest.raises(ConfigError, match="no longer read .*aisignoff 0.27.0"):
+    with pytest.raises(ConfigError, match="an earlier format"):
         load(tmp_path)
 
 
