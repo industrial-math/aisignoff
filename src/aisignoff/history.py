@@ -610,7 +610,6 @@ class Checked(NamedTuple):
     blob: str | None
     scope: str | None  # for an attestation of a commit: that commit
     seq: int  # the order of recording
-    recorded: str | None = None  # the commit of the default branch that recorded it
     at: int | None = None  # its ordinal in the order of recording
 
 
@@ -727,6 +726,8 @@ class History:
         self.head_files = self._tree("HEAD") if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
+        if self._declared_given:
+            self.base_config()  # the check before the merge stops on a default branch it can't read (exit code 2)
         self.corrections = self._load_corrections()
         self._check_branch_generations()
         self._check_entries()
@@ -1092,7 +1093,7 @@ class History:
 
     # ------------------------------------------------------------ attestations
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
-        """Per file: the Checked (until, commit, pieces, blob, scope, seq, recorded, at) of each attestation.
+        """Per file: the Checked (until, commit, pieces, blob, scope, seq, at) of each attestation.
         'until' is the ordinal of the last commit of the default branch at which the
         file still was the checked content (newest: it is the file as it is now). The commit is set
         instead when no commit of the default branch had that content, only a merged branch or the
@@ -1101,15 +1102,14 @@ class History:
         scope: for an attestation of a commit, the commit (its full hash): it covers the lines that
         commit landed on the default branch and that are still there, as they are now. Those without
         a path are listed under None: they cover the lines of every file.
-        recorded: the commit of the default branch that recorded it (None: it hasn't landed yet, or it has but
-        can't be told apart in SIGNOFF.toml). at: the ordinal the order of recording has for it (0 for such an
-        entry that has landed, one past the newest commit for one that hasn't).
+        at: the ordinal the order of recording has for it (0 for an entry of SIGNOFF.toml that has landed, whose
+        recording commit can't be told, one past the newest commit for one that hasn't landed).
         The order (seq) is the order they were recorded in: by the commit of the default branch that
         added the entry to SIGNOFF.toml or the record file to the review folder, whichever file it is
         in, those that haven't landed last. Of two reviews of the same content, the later one counts."""
         out: dict[str | None, list] = {}
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
-        for seq, (a, recorded, pending, at) in enumerate(entries):
+        for seq, (a, _recorded, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
             if a in self.config.review_attestations and pending:
                 # the evidence of a review (its findings, its report) is the gate's to check, when the record is
@@ -1122,11 +1122,7 @@ class History:
                 self.gone.append(a)
             elif got is not None:
                 path, t = got
-                if recorded is None and not pending:
-                    # landed, but the commit that recorded it can't be told (SIGNOFF.toml entries that
-                    # aren't [[attestations]] tables): it was recorded at the commit it reviews or later
-                    recorded = t.scope
-                t = t._replace(recorded=recorded, at=at)
+                t = t._replace(at=at)
                 self.attestation_keys.append((a, path, t))
                 if t.pieces:
                     out.setdefault(path, []).append(t)
@@ -1302,9 +1298,9 @@ class History:
         landed yet, the ordinal it is ordered by) of the entries of
         SIGNOFF.toml (OWN) and of the record files of the review folder (RECORDS), in the order they
         were recorded: by that commit, those that haven't landed last. On a tie (the same commit),
-        SIGNOFF.toml first, then the record files by path, each in the order of its entries. Neither
-        file counts before the other: a re-review recorded in SIGNOFF.toml (attest --signoff) replaces
-        the findings of an earlier one in the review folder, and the other way round."""
+        SIGNOFF.toml first, then the record files by path, each in the order of its entries. The AI reviews of
+        SIGNOFF.toml are from before 0.27.0, whose recording commit can't be told: they count before every record
+        file, and before the review of a line's owner."""
         late = self.newest
         by_ordinal = {n: sha for sha, n in self.order.items()}
         # the entries of SIGNOFF.toml (AI reviews there have landed before 0.27.0) count before the record files,
@@ -1340,8 +1336,11 @@ class History:
                 from .config import ConfigError, load_text
                 try:
                     self._base_config = load_text(text, self.config.path)
-                except ConfigError:
-                    pass
+                except ConfigError as e:
+                    if self._declared_given:
+                        # the check before the merge can't tell what has landed: stop, as with --base (exit code 2)
+                        raise HistoryError(f"{self.config.path.name} of the default branch can't be read with this "
+                                           f"version of aisignoff ({e}): correct it there first") from e
         return self._base_config
 
     def gate_rules(self):
@@ -1408,14 +1407,19 @@ class History:
         """Whether NAME was a record file (a .toml file directly in the review folder) before commit SHA, by the
         SIGNOFF.toml SHA's parent had: a file elsewhere (a draft) moved into the folder is recorded when it arrives."""
         if sha not in self._dirs_before:
-            from .config import REVIEW_DIR, ConfigError, load_text
+            import tomllib
+            from .config import REVIEW_DIR
             text = _git(self.root, "show", f"{sha}^:./{self.config.path.name if self.config.path else 'SIGNOFF.toml'}",
                         check=False)
+            # only [review] dir, read as written: a file of that time may hold what a later release refuses
+            # ([policy], merge-method = "rebase"), which doesn't change where its review folder was
             try:
-                self._dirs_before[sha] = (load_text(text, Path("SIGNOFF.toml")).review_dir if text is not None
-                                          else REVIEW_DIR)
-            except ConfigError:
-                self._dirs_before[sha] = None
+                review = tomllib.loads(text).get("review", {}) if text is not None else {}
+                folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
+            except tomllib.TOMLDecodeError:
+                folder = None
+            self._dirs_before[sha] = ("/".join(p for p in folder.split("/") if p not in ("", ".")) or None
+                                      if isinstance(folder, str) else None)
         folder = self._dirs_before[sha]
         return bool(folder) and name.startswith(folder + "/") and "/" not in name[len(folder) + 1:]
 
@@ -1683,19 +1687,20 @@ class History:
             return ("landed", None, None)
         return ("landed", sha, None)
 
-    _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
-    _EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
 
     def _base_units(self, top: Path) -> set[str]:
         """The binary and empty files and the symlinks of the default branch (names from the top of the repository):
         a symlink by its mode, an empty file by its blob, a binary one as git's numstat marks it ("-")."""
+        from .diff import EMPTY_BLOBS, SYMLINK_MODE
         units = set()
         for row in (_git(top, "ls-tree", "-r", "-z", self.base, check=False) or "").split("\0"):
             meta, _, name = row.partition("\t")
             parts = meta.split()
-            if name and len(parts) == 3 and (parts[0] == "120000" or parts[2] == self._EMPTY_BLOB):
+            if name and len(parts) == 3 and (parts[0] == SYMLINK_MODE or parts[2] in EMPTY_BLOBS):
                 units.add(name)
-        stat = _git(top, "diff", "--numstat", "-z", "--no-renames", self._EMPTY_TREE, self.base, check=False) or ""
+        # the empty tree in the repository's hash (SHA-1 or SHA-256), not written
+        empty = (_git(top, "hash-object", "-t", "tree", "--stdin", check=False, stdin=b"") or "").strip()
+        stat = _git(top, "diff", "--numstat", "-z", "--no-renames", empty, self.base, check=False) or "" if empty else ""
         for row in stat.split("\0"):
             added, _, rest = row.partition("\t")
             deleted, _, name = rest.partition("\t")
@@ -1950,7 +1955,9 @@ class History:
             # all its lines: a commit of its branch that says a higher generation is an error of the change
             who = "the declaration of this change"
             required = "required for a pull request into the default branch"
-            return self._combine(self.declared, attested, fb, required, who), False
+            # its AI review will be recorded by the commit that lands it: after every review that has landed
+            before = sum(1 for t in aged if t[0] < self.newest) if 2 in self.declared else 0
+            return self._combine(self.declared, attested, fb, required, who, before=before), False
         # nothing declares the change yet: what its commits say is shown, and fails nothing: their generation only, the
         # reviews are what the pull request will declare
         own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0}

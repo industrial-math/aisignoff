@@ -110,7 +110,7 @@ def _values(args) -> dict:
     findings = getattr(args, "findings", None)
     if findings:
         if values[AIR] not in FINDINGS_REVIEWS:
-            raise UsageError(f"--findings belongs to an independent AI review: give it with -a A1, A2 or A3")
+            raise UsageError("--findings belongs to an independent AI review: give it with -a A1, A2 or A3")
         values[FINDINGS] = findings_value(findings)
     return {k: v for k, v in values.items() if v}
 
@@ -1471,8 +1471,8 @@ def _add_history_options(p) -> None:
 
 def _add_landed(p) -> None:
     p.add_argument("--landed", action="store_true", help="[history]: HEAD is a commit of the default branch, or "
-                   "lands on it as it is (a merge queue's commit, a release branch): every commit must declare "
-                   "its lines as on the default branch")
+                   "lands on it as it is (a merge queue's commit, a release): HEAD's first-parent history counts as the "
+                   "default branch's")
 
 
 def _add_declare_from(p) -> None:
@@ -1513,7 +1513,7 @@ def _main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("lint", help="check that every file has a valid declaration")
     p.add_argument("--strict", action="store_true", help="also fail on warnings: annotations that match no file, "
-                   "reverts and merges that own lines without declaring them")
+                   "attestations that can't count, entries of the blame ignore file that declare levels")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
     _add_history_options(p)
     p.add_argument("--allow-policy-change", action="store_true", help="with --base: let the change alter the "
