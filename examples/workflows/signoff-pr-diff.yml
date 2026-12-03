@@ -1,6 +1,6 @@
 # Example workflow: show reviewers the declarations of just the lines a pull request changes.
 # Copy it to .github/workflows/ in your repository. Most useful with [history] in SIGNOFF.toml
-# (line-by-line declarations from git, aisignoff >= 0.6); without it, the changed lines take the
+# (line-by-line declarations from git); without it, the changed lines take the
 # file-level declarations.
 #
 #   - writes "aisignoff diff" to the job summary: the levels of the added and removed lines per
@@ -8,7 +8,7 @@
 #   - declares the pull request's lines from its description, read as aisignoff reads the merge
 #     or squash commit when the repository's default commit message is "Pull request title and
 #     description": "Key: value" lines (AI-Generation, Human-Review, AI-Review and the names), or
-#     the ticked checkboxes of the pull request template (aisignoff >= 0.12: --declare-from).
+#     the ticked checkboxes of the pull request template (--declare-from).
 #     A pull request into another branch than the default one declares nothing: its lines are
 #     declared by the pull request that lands them on the default branch.
 #
@@ -27,7 +27,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.29.2"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.30.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   diff:

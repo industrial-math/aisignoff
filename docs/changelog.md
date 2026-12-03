@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.30.0
+
+No more legacy: what earlier releases kept reading for old repositories is gone, with a clear error and a step in [Upgrading](migrating.md) for each.
+
+- **Breaking:** AI reviews (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`) in a `[[attestations]]` entry of `SIGNOFF.toml` are a configuration error: AI reviews are recorded only in record files of the review folder (since 0.27.0); those from before were read, and counted before every record file. `SIGNOFF.toml` attestations record a person's review only.
+- **Breaking:** a `[[commits]]` entry may set the AI review to A0 only; A1–A3 or `AI-Review-Findings` there are a configuration error. Record the review with `attest --commit` instead.
+- **Breaking:** keys of earlier releases are refused, named as removed: `[policy]` and `merge-method` (0.29), `[review] recheck` (0.30). An older `version` (1–3) has one message; the special ones for `AIDECL.toml` and `SIGNOFF.snapshot.json` are gone.
+- **Breaking:** `--allow-policy-change` is now `--allow-protected-change` (it lets a pull request alter `exclude`, `[history]`, `[review] dir` or the blame ignore file); `attest --signoff`, which did nothing since 0.27, is removed.
+- **Breaking:** a `[[commits]]` entry for a commit inside a pull request (not on the default branch's first-parent history) is an error instead of a warning, as such a commit declares nothing; `correct` refuses one. An `[[attestations]]` entry with `AI-Generation` or `Assisted-by` is a configuration error instead of being ignored.
+- Docs: Upgrading covers 0.29 and 0.30 (older releases link the docs of 0.29.2); the contract has no history notes left; the example signoff request workflow no longer reads the fields the form doesn't have.
+
 ## 0.29.2
 
 The fixes of an independent review of 0.29.1.
@@ -147,7 +158,7 @@ The fixes of the independent review of 0.28.0 ([reviews/2026-12-01-v0.28.0-sol.m
 
 ## 0.28.0
 
-The gate: the check before the merge gets rules of its own, which a repository and its organisation can change at any time without touching the check of history. See [The gate](gate.md) and [Upgrading](migrating.md#to-028-the-gate).
+The gate: the check before the merge gets rules of its own, which a repository and its organisation can change at any time without touching the check of history. See [The gate](gate.md) and [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-028-the-gate).
 
 - Added: the gate's rules, in `.github/aisignoff-gate.toml` (the default branch's) on top of the organisation's default `aisignoff/gate.toml` in its `.github` repository. A **ranking** gives each model environment (name, vendor, version, effort) one tier: the digits of a version that are given are fixed, the others open, and the most specific entry counts; efforts not listed may not be used. **Rules by path**, the last match counting: `[[develop]]` sets the tier the models of `Assisted-by` need, `[[review]]` the tier a reviewer needs (`min-tier`, and `tier-diff` over the writer's highest tier) and minimum levels (`min-human`, `min-ai`). Both files together need a rule for `**` of each kind; without any `[[model]]`, only the minimum levels are checked. Checked before the merge only: the description, the lines a change adds, the record files a review adds.
 - Added: `[[review]]` takes `min-tier` and `tier-diff` by review level (`{ A1 = 0, A2 = 2, A3 = 2 }`), and "a capable model" of A2 and A3 is what these rules require: the rules `init` writes require tier 2 for A2 and A3. No tiers are built into aisignoff; the levels page no longer defines capable by fixed tiers.
@@ -161,7 +172,7 @@ The gate: the check before the merge gets rules of its own, which a repository a
 
 ## 0.27.0
 
-Restrictions before 1.0, from the design review of 0.26.1 ([reports/2026-12-01-known-limitations.md](https://github.com/industrial-math/aisignoff/blob/main/reports/2026-12-01-known-limitations.md)): rules that kept producing edge cases are made smaller, and what they can't do is documented. See [Upgrading](migrating.md#to-027-only-the-landing-commit-declares-ai-reviews-only-in-the-review-folder). It also has the fixes of the independent review of the whole codebase that followed ([reviews/2026-12-01-v0.27.0-astra.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.27.0-astra.md)), which were made before it was published; the findings that the [Known limitations](limitations.md) describe are documented there instead. This is the version for the trial before 1.0.
+Restrictions before 1.0, from the design review of 0.26.1 ([reports/2026-12-01-known-limitations.md](https://github.com/industrial-math/aisignoff/blob/main/reports/2026-12-01-known-limitations.md)): rules that kept producing edge cases are made smaller, and what they can't do is documented. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-027-only-the-landing-commit-declares-ai-reviews-only-in-the-review-folder). It also has the fixes of the independent review of the whole codebase that followed ([reviews/2026-12-01-v0.27.0-astra.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-01-v0.27.0-astra.md)), which were made before it was published; the findings that the [Known limitations](limitations.md) describe are documented there instead. This is the version for the trial before 1.0.
 
 - **Levels:** only the commit that lands a pull request (its merge or squash commit) declares its lines. A commit inside a merge no longer raises the generation of the lines it wrote, and a `[[commits]]` entry for such a commit counts for nothing, with a warning. Merge and squash now give the same levels. Before the merge, a branch commit that says a higher `AI-Generation` than the description is an error of the pull request.
 - **Levels:** AI reviews go only into record files of the review folder. A pull request that adds an AI review to `SIGNOFF.toml` (an `[[attestations]]` entry, or a `[[commits]]` entry with A1–A3) fails the check before the merge, and `attest --signoff -a`, `attest -H … -a …` and `correct -a A1`–`A3` are refused (`correct -a A0` takes a wrong review off). AI reviews that `SIGNOFF.toml` has already count before every record file, in their order in the file. Their order no longer comes from `git blame` of `SIGNOFF.toml`, so reformatting it can't change which review counts.
@@ -335,7 +346,7 @@ The fixes of the independent review of 0.19.0: the order of reviews after a reve
 
 ## 0.19.0
 
-The fixes of the independent review of 0.18.0 ([reviews/2026-11-21-v0.18.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-v0.18.md)): the order of reviews, the protection of the review folder and the checks of the records. See [Upgrading](migrating.md#to-019-the-order-of-reviews).
+The fixes of the independent review of 0.18.0 ([reviews/2026-11-21-v0.18.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-11-21-v0.18.md)): the order of reviews, the protection of the review folder and the checks of the records. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-019-the-order-of-reviews).
 
 - **Breaking:** AI reviews count in the order they were recorded, wherever they are: by the commit of the default branch that added the record file, or that added the entry to `SIGNOFF.toml`. Before, every entry of `SIGNOFF.toml` counted before every record file, so a re-review recorded with `attest --signoff` (the signoff request and `@signoff` workflows) could never clear a finding of the review folder. Levels of existing lines can change where both files review the same lines.
 - **Breaking:** a review of a commit (`attest --commit`) no longer counts as the newest review. It saw the file as it was when it was recorded, so a review of the whole file recorded later counts after it. Before, an earlier commit review replaced the findings of a later whole-file review as soon as any other line of the file changed, so a critical finding could disappear.
@@ -351,7 +362,7 @@ The fixes of the independent review of 0.18.0 ([reviews/2026-11-21-v0.18.md](htt
 
 ## 0.18.0
 
-Who writes what: `SIGNOFF.toml` is the file a person signs off, and the review folder holds the AI reviews. Agents no longer add to `SIGNOFF.toml`, and records that cover no line any more can be deleted. See [Who writes what](signoff-toml.md#who-writes-what) and [Upgrading](migrating.md#to-018-who-writes-what).
+Who writes what: `SIGNOFF.toml` is the file a person signs off, and the review folder holds the AI reviews. Agents no longer add to `SIGNOFF.toml`, and records that cover no line any more can be deleted. See [Who writes what](signoff-toml.md#who-writes-what) and [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-018-who-writes-what).
 
 - **Breaking:** `attest -a` without `-H` writes a new record file in the review folder (`reviews/<date>-<commit or file>.toml`, or the one `--to` names) instead of appending to `SIGNOFF.toml`. `--signoff` appends it to `SIGNOFF.toml`, for a person who records it there; the signoff request and `@signoff` assistant examples pass it.
 - New `aisignoff correct REV`: appends a `[[commits]]` entry to `SIGNOFF.toml`.
@@ -361,7 +372,7 @@ Who writes what: `SIGNOFF.toml` is the file a person signs off, and the review f
 
 ## 0.17.0
 
-Every line is worked out from the whole history again, and a cache makes that fast: `aisignoff freeze` and its snapshot are gone. See [Upgrading](migrating.md#to-017-no-snapshots).
+Every line is worked out from the whole history again, and a cache makes that fast: `aisignoff freeze` and its snapshot are gone. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-017-no-snapshots).
 
 - **Breaking:** `aisignoff freeze` and `SIGNOFF.snapshot.json` are removed. A snapshot kept the finished levels of every line, not the commit each line came from, so a review recorded after it missed the lines it was about: an attestation of a commit didn't reach them, and a whole-file review recorded before the freeze was applied again on top of it, which could replace newer findings (a major finding could show as F0 after a freeze). `lint` fails while a `SIGNOFF.snapshot.json` is there; [`unfreeze.py`](https://github.com/industrial-math/aisignoff/blob/main/examples/unfreeze.py) moves what it says into `SIGNOFF.toml` as `[[commits]]` entries and deletes it.
 - New **blame cache** in `.git/aisignoff`: what `git blame` found at a commit of the default branch, so that the next run only blames the commits since. It holds facts about the history only, never levels, and gives the same results as a run without it; `AISIGNOFF_NO_CACHE=1` turns it off. On Django's history (1.1M lines), `lint` takes 7 s instead of 8 minutes, and 17 s after 300 new commits. Keep it in CI with `actions/cache`: see [The blame cache](cache.md).
@@ -394,7 +405,7 @@ Back to 0.x: the format still changes almost every release, and 1.0 is kept for 
 
 Fixes from an independent review of 1.0.0rc9, and A1 gives its findings.
 
-- **Breaking:** A1 gives its findings too, so that a context-free check by the same model is a reference for what a different model finds at A2 and A3. Before the merge, a description that declares A1 needs the line `AI-Review-Findings:` (but no report), `attest -a A1` needs `--findings`, and an A1 review sets the findings level of the lines it covered like A2 and A3. A landed A1 commit without the line leaves its lines at F-. The signoff request form and the `@signoff` assistant need the findings for A1 too. See [Upgrading](migrating.md#a1-gives-its-findings).
+- **Breaking:** A1 gives its findings too, so that a context-free check by the same model is a reference for what a different model finds at A2 and A3. Before the merge, a description that declares A1 needs the line `AI-Review-Findings:` (but no report), `attest -a A1` needs `--findings`, and an A1 review sets the findings level of the lines it covered like A2 and A3. A landed A1 commit without the line leaves its lines at F-. The signoff request form and the `@signoff` assistant need the findings for A1 too. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#a1-gives-its-findings).
 - Fixed: where two reviews cover a line, the findings (and the reviewer, on a tie of levels) came from the attestation written last in `SIGNOFF.toml`. An older review recorded later with `attest --at` replaced the findings of a newer review, so a major finding could disappear. Now the review of the newer content counts.
 - The example workflows `signoff-request.yml` and `signoff-assistant.yml` and the issue form ask for the findings of an A1, A2 or A3 review and pass them on (`--findings`, or `AI-Review-Findings` in a `[[commits]]` entry). With 1.0.0rc9 they could no longer attest A2 or A3.
 - `diff` lists the findings of an attestation of A1, A2 or A3 (`A2, findings: major`; `findings` in `--json`).
@@ -403,7 +414,7 @@ Fixes from an independent review of 1.0.0rc9, and A1 gives its findings.
 
 ## 1.0.0rc9
 
-A review's findings are recorded, not a threshold: the reviewer only reviews and changes nothing, and reports show what the last independent review of each line found as a fourth axis, in place of the review gap. See [Upgrading](migrating.md#to-the-findings-axis).
+A review's findings are recorded, not a threshold: the reviewer only reviews and changes nothing, and reports show what the last independent review of each line found as a fourth axis, in place of the review gap. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-the-findings-axis).
 
 - New **findings axis** in `report` (summary, `--tree`, `--json`, `--html`), `diff` and `badge`: `F0`–`F3` for the highest finding that the last independent AI review (A2 or A3) of a line left open (`none` and `trivial` are F0, `minor` F1, `major` F2, `critical` F3), and `F-` where no such review has covered the line since it last changed. A review sets the lines it covered: the commit that lands a reviewed change, an attestation of A2 or A3 for its whole file, a `[[commits]]` entry with `AI-Review-Findings`. A change without a review leaves the other lines as they were, and the lines it touches go back to `F-`, so a fix is unreviewed until the next review. See [Findings](levels.md#findings-f0-to-f3).
 - The HTML report's **Review gap** axis is replaced by **Findings**, and its header shows two flags: the share of lines without independent AI review (`F-`) and the share with an open major or critical finding (`F2`, `F3`). The gap followed from generation and human review anyway.
@@ -416,7 +427,7 @@ A review's findings are recorded, not a threshold: the reviewer only reviews and
 
 ## 1.0.0rc8
 
-Fixes from two independent reviews of 1.0.0rc7, mostly in the record of an A2 or A3 review. See [Upgrading](migrating.md#to-100rc8).
+Fixes from two independent reviews of 1.0.0rc7, mostly in the record of an A2 or A3 review. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-100rc8).
 
 - **Breaking:** in the check before the merge, the report that `AI-Reviewed-by` names must be a file that the pull request adds or modifies, inside the repository, or a link. Before, any file that existed passed: an earlier review's report, `README.md`, or a path outside the repository. A report path may contain spaces, and A2 or A3 that names a report but no model before it fails.
 - A severe `AI-Review-Findings:` in a landed commit no longer needs a `[[commits]]` entry to clear it: a later change that modifies one of that commit's files and declares a new review of A2 or A3, with a lower finding, clears it, and so does an attestation for the lines it covers. The error says so.
@@ -434,7 +445,7 @@ Fixes from two independent reviews of 1.0.0rc7, mostly in the record of an A2 or
 
 ## 1.0.0rc7
 
-aisignoff now takes everything it knows from `SIGNOFF.toml` and from git (commit messages, pull request descriptions, blame), and never from the content of a file. That ends two things: the report check of 1.0.0rc6, which read the findings out of review reports, and inline tags. See [Upgrading](migrating.md#to-100rc7-no-declarations-in-files).
+aisignoff now takes everything it knows from `SIGNOFF.toml` and from git (commit messages, pull request descriptions, blame), and never from the content of a file. That ends two things: the report check of 1.0.0rc6, which read the findings out of review reports, and inline tags. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-100rc7-no-declarations-in-files).
 
 - A ticked human review box above an unticked one is no longer an error in the check before the merge (it was since 1.0.0rc6): the highest ticked box counts, as for the other axes.
 - **Breaking:** inline tags (a declaration in a header comment of the file) are no longer read, and `annotate --inline` is gone. Move them into `SIGNOFF.toml` with `examples/inline-tags-to-toml.py`, run with 1.0.0rc6, before you upgrade. The source `inline` no longer appears in reports.
@@ -449,7 +460,7 @@ aisignoff now takes everything it knows from `SIGNOFF.toml` and from git (commit
 
 ## 1.0.0rc6
 
-The AI review scale changes, so that both review scales are cumulative and the AI review counts only review that is independent of the session that wrote the content ([Levels and rules](levels.md), with definitions for code and for research and writing). Existing repositories keep working and keep their levels: [Upgrading](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).
+The AI review scale changes, so that both review scales are cumulative and the AI review counts only review that is independent of the session that wrote the content ([Levels and rules](levels.md), with definitions for code and for research and writing). Existing repositories keep working and keep their levels: [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).
 
 - **Breaking:** the AI review levels mean something else. **A0** is no independent AI review (the self-check of the generating session is part of generating), **A1** a context-free check by a new session, **A2** that check by a different, capable model, with one committed review report, **A3** a validation by a different, capable model with new evidence, committed with the report. Before, A1 was the self-check, A2 the new session and A3 an extensive review by a different model.
 - **Breaking:** `SIGNOFF.toml` is `version = 4`. A file with `version = 3` is still read, as the scale before: its levels, and those of inline tags, commit messages, pull request descriptions and snapshots of earlier rules, are taken over (A1 to A0 without a reviewer, A2 to A1), and `lint` adds a note. `annotate` and `attest` refuse until the file is converted, with the new `examples/convert-to-version-4.py`. Snapshots are written under rules 2.
@@ -488,7 +499,7 @@ The AI review scale changes, so that both review scales are cumulative and the A
 
 Removes what was kept for repositories from before version 3 of the format, so 1.0 reads only the current one. Allowed in a release candidate by the [compatibility](compatibility.md) promise, which starts with 1.0.0.
 
-- **Breaking:** `aisignoff migrate` is gone. Convert old repositories once with `uvx aisignoff==1.0.0rc1 migrate` before upgrading ([Upgrading](migrating.md#from-aidecl-or-format-version-1-or-2)).
+- **Breaking:** `aisignoff migrate` is gone. Convert old repositories once with `uvx aisignoff==1.0.0rc1 migrate` before upgrading ([Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#from-aidecl-or-format-version-1-or-2)).
 - **Breaking:** `AIDECL.toml` is no longer read in place of `SIGNOFF.toml`. While one exists, every command stops with an error that says how to convert it.
 - **Breaking:** inline tags of format version 1 (`AI-Verification`, `Tested-by`, `Verified-by`) are no longer recognised, so a file tagged only with them has no inline declaration.
 - `SIGNOFF.toml` of versions 1 and 2 and the old level `A-` get the plain errors for an unsupported version and an invalid level, pointing to 1.0.0rc1 instead of `migrate`.
@@ -497,7 +508,7 @@ Removes what was kept for repositories from before version 3 of the format, so 1
 
 The first release candidate for 1.0. It fixes what the 1.0 readiness review found; 1.0.0 is meant to follow from the same code once it has run unchanged for a while.
 
-- A snapshot records the `"rules"` it was written under: a number raised only by a release that changes the levels some line gets. A snapshot of other rules, such as one written by 0.11 to 0.13, is accepted as it is on the default branch (`freeze --check` notes it, instead of failing), and fails as a change. Archives compare with full commit hashes, so 0.13's short ones pass. Land a snapshot of an older version before raising the version CI pins ([Migrating](migrating.md#from-011-or-earlier-with-history)).
+- A snapshot records the `"rules"` it was written under: a number raised only by a release that changes the levels some line gets. A snapshot of other rules, such as one written by 0.11 to 0.13, is accepted as it is on the default branch (`freeze --check` notes it, instead of failing), and fails as a change. Archives compare with full commit hashes, so 0.13's short ones pass. Land a snapshot of an older version before raising the version CI pins ([Migrating](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#from-011-or-earlier-with-history)).
 - **Breaking:** an unknown top-level or `[history]` key in `SIGNOFF.toml` is a warning instead of an error, so a setting of a later 1.x doesn't stop an older install (`lint --strict` fails on it).
 - **Breaking:** `lint` fails in a shallow clone when `[history]` is enabled, instead of falling back to the file-level declarations: a checkout without `fetch-depth: 0` would pass without the line-by-line check.
 - In CI, the default branch is also found by the name GitHub Actions' event gives. When none is found, `lint --declare-from`, `--base` and `--landed` fail instead of checking nothing.
@@ -511,7 +522,7 @@ The first release candidate for 1.0. It fixes what the 1.0 readiness review foun
 
 ## 0.14.0
 
-- A second snapshot no longer fails `lint` when a line moved, or came back as it was, between the two. `lint` now checks a changed `SIGNOFF.snapshot.json` by [working it out again](cache.md#snapshots-up-to-016) at its commit, in a temporary worktree, instead of comparing it with the snapshot before it. This catches any hand edit, including names, new lines and the archive.
+- A second snapshot no longer fails `lint` when a line moved, or came back as it was, between the two. `lint` now checks a changed `SIGNOFF.snapshot.json` by [working it out again](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/cache.md#snapshots-up-to-016) at its commit, in a temporary worktree, instead of comparing it with the snapshot before it. This catches any hand edit, including names, new lines and the archive.
 - New `aisignoff freeze --check` runs that check on its own.
 - New `aisignoff freeze --reset FILE...` works files out from history again instead of keeping their frozen levels: to correct a frozen generation with a `[[commits]]` entry, or to apply a changed annotation. It replaces removing a file's entry from the snapshot by hand, which `lint` now rejects.
 - The `[[commits]]` and `[[attestations]]` entries that `freeze --prune` archived count wherever levels are worked out from history: files the snapshot doesn't have (also ones included later), files worked out again, and files whose blob doesn't match.
@@ -529,14 +540,14 @@ The first release candidate for 1.0. It fixes what the 1.0 readiness review foun
 ## 0.13.0
 
 - **Breaking:** an attestation records reviews only. `attest -g` is gone, and an `AI-Generation` in an existing `[[attestations]]` entry no longer counts (`lint` warns). Correct the generation of a commit with a `[[commits]]` entry.
-- New `aisignoff freeze --prune` moves the `[[commits]]` and `[[attestations]]` entries of `SIGNOFF.toml` into an `archive` in `SIGNOFF.snapshot.json`: [the snapshot has their levels](cache.md#snapshots-up-to-016), so `SIGNOFF.toml` starts afresh after each freeze.
+- New `aisignoff freeze --prune` moves the `[[commits]]` and `[[attestations]]` entries of `SIGNOFF.toml` into an `archive` in `SIGNOFF.snapshot.json`: [the snapshot has their levels](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/cache.md#snapshots-up-to-016), so `SIGNOFF.toml` starts afresh after each freeze.
 - `lint` fails when a snapshot changes lines that the snapshot before it already had, other than raising a review that an attestation gives. This catches a snapshot edited by hand.
 - `lint` warns about commits that look like pull requests ("Merge pull request #12 …", "… (#12)") and declare nothing, in one line (`--strict` fails).
 
 ## 0.12.0
 
-- **Breaking:** [one owner per line](history.md#one-owner-per-line). The commit that lands a line on the default branch (a direct commit, a squash commit, or a pull request's merge commit) declares it. Commits and pull requests inside it no longer declare reviews. A commit inside a merge can still say a higher `AI-Generation` for its lines; a lower one, such as G0 in a pull request declared G3, needs a `[[commits]]` entry, since it takes the AI review requirement off the lines. This replaces "generation from the most specific declaration, reviews from the highest" of 0.10, the warnings about raised reviews, and the special handling of pull requests merged into each other. See [Upgrading](migrating.md#from-011-or-earlier-with-history) to keep the levels of existing code.
-- New [`aisignoff freeze`](cache.md#snapshots-up-to-016) writes `SIGNOFF.snapshot.json`, the levels of every line as of a commit of the default branch. Lines that don't change keep them, whatever later versions or settings would work out, and history is only read from that commit on.
+- **Breaking:** [one owner per line](history.md#one-owner-per-line). The commit that lands a line on the default branch (a direct commit, a squash commit, or a pull request's merge commit) declares it. Commits and pull requests inside it no longer declare reviews. A commit inside a merge can still say a higher `AI-Generation` for its lines; a lower one, such as G0 in a pull request declared G3, needs a `[[commits]]` entry, since it takes the AI review requirement off the lines. This replaces "generation from the most specific declaration, reviews from the highest" of 0.10, the warnings about raised reviews, and the special handling of pull requests merged into each other. See [Upgrading](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/migrating.md#from-011-or-earlier-with-history) to keep the levels of existing code.
+- New [`aisignoff freeze`](https://github.com/industrial-math/aisignoff/blob/v0.29.2/docs/cache.md#snapshots-up-to-016) writes `SIGNOFF.snapshot.json`, the levels of every line as of a commit of the default branch. Lines that don't change keep them, whatever later versions or settings would work out, and history is only read from that commit on.
 - **Breaking:** lines that aren't on the default branch yet (a feature branch, a pull request's merge preview, uncommitted changes) are the diff against it, and fail nothing on their own. Without a declaration for the change they show the generation their commits say, and their reviews as undeclared. The merge preview is no longer recognised by its subject and `GITHUB_EVENT_NAME`. New setting `default-branch` in `[history]`.
 - New `lint --declare-from FILE`, `report --declare-from FILE` and `diff --declare-from FILE` read a pull request description as its merge or squash commit's message will be read; `lint` then checks that it is complete. `diff` accepts `TODO` levels. A declaration for a pull request into another branch than the default one isn't applied. [`signoff-pr-diff.yml`](ci.md#example-workflows) no longer imports aisignoff's Python modules.
 - **Breaking:** a pull request template with no generation or human review box ticked, and a level line left empty (`Human-Review:`), are a `TODO` that `lint` reports, instead of silently taking the file-level declaration.

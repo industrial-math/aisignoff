@@ -49,9 +49,6 @@ Without `[history]`, the annotation is the file's declaration. With it, by defau
 
 With `precedence = "override"` on the annotation, the annotation alone counts: such files are never resolved line by line, which suits vendored or generated code.
 
-!!! note "Inline tags"
-    Up to 1.0.0rc6, a file could also declare itself in a header comment (`# AI-Generation: G2`). These tags are no longer read: [move them into `SIGNOFF.toml`](migrating.md#to-100rc7-no-declarations-in-files).
-
 ## What aisignoff reads
 
 Declarations come from two places only: `SIGNOFF.toml` and git, that is commit messages, the pull request description passed to [`lint --declare-from`](ci.md#checking-the-pull-request-description), diffs and blame. Nothing in the content of a file can declare, raise or lower anything.
@@ -62,7 +59,4 @@ The files themselves are opened for three things, none of which reads a declarat
 
 - **In a git repository:** tracked files plus untracked files that aren't ignored, so `.gitignore` is respected. If git can't be run there, aisignoff stops rather than ignoring `.gitignore`.
 - **Outside git:** every file below the root.
-- **Never:** `SIGNOFF.toml` itself, a `SIGNOFF.snapshot.json` left from 0.16 or earlier, and anything that matches `exclude`.
-
-!!! tip
-    Exclude the folder of committed AI reviews (`reviews/` by convention): the reviews need no declaration themselves.
+- **Never:** `SIGNOFF.toml` itself, the files of the [review folder](history.md#the-review-folder), and anything that matches `exclude`.

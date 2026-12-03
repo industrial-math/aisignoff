@@ -20,7 +20,7 @@ on:
   push:
     branches: [main]
   pull_request:
-  merge_group:   # with a merge queue: checks the commit that will land (aisignoff >= 0.12)
+  merge_group:   # with a merge queue: checks the commit that will land
   workflow_dispatch:
 
 permissions:
@@ -30,7 +30,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.29.2"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.30.0"   # pin a release, so a new version can't break your CI unannounced
   WEIGHT: files                # or "lines": weight each file by its number of lines
 
 jobs:
@@ -56,7 +56,7 @@ jobs:
             aisignoff report --tree --markdown --depth 3 || true
           } >> "$GITHUB_STEP_SUMMARY"
           # outside the work tree, or lint would count the report as an undeclared file; with the text
-          # of each file, and in a pull request the lines it changes (aisignoff >= 0.7): since the
+          # of each file, and in a pull request the lines it changes: since the
           # first parent of the merge preview, the base branch as this run merged it
           SINCE=""
           if [ "${{ github.event_name }}" = pull_request ]; then SINCE=HEAD^1; fi

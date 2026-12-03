@@ -154,27 +154,26 @@ def test_an_ai_review_isnt_recorded_with_the_form(checkout):
 
 
 @pytest.mark.parametrize("answers, message", [
-    (dict(kind="Raise the review", paths="results/", ai="A2: x", ai_by="GPT Sol (OpenAI), https://example.org/r"),
-     'choose it under "What did the AI review find?"'),
-    (dict(kind="Raise the review", paths="results/", ai="A0: x", findings="none: x"),
-     '"What did the AI review find?" goes with an AI review of A1, A2, A3'),
     (dict(kind="Declare files", paths="results/", gen="G0: x", human="H1: x", ai="A0: x", responsible="J",
           confirm=False), 'Tick the box under "Confirmation"'),
     (dict(kind="Declare files", paths="--root=/", gen="G0: x", human="H1: x", ai="A0: x", responsible="J"),
      "`--root=/` isn't a path"),
     (dict(kind="Declare files", paths="results/", gen="G0: x", human="H0: x", ai="A0: x", responsible="J"),
-     "`aisignoff annotate` refused the request"),   # below the policy the test adds
+     "`aisignoff annotate` refused the request"),   # below the gate's minimum the test adds
     (dict(kind="Raise the review", paths="results/", gen="G1: x"), "An attestation records a review only"),
     (dict(kind="Correct the declaration of a commit", commit="deadbeef", gen="G0: x"),
      "There is no commit `deadbeef`"),
 ])
 def test_refused_requests_say_why(checkout, answers, message):
-    if "H0" in answers.get("human", ""):   # a policy on the default branch that the request falls below
+    if "H0" in answers.get("human", ""):   # a minimum of the gate on the default branch that the request falls below
         git(checkout / "work", "config", "user.name", "t")
         git(checkout / "work", "config", "user.email", "t@x")
-        path = checkout / "work/SIGNOFF.toml"
-        path.write_text(path.read_text() + '\n[policy]\n"*" = { human = "H1" }\n')
-        git(checkout / "work", "commit", "-qam", "policy")
+        gate = checkout / "work/.github/aisignoff-gate.toml"
+        gate.parent.mkdir(exist_ok=True)
+        gate.write_text('version = 1\ninherit = false\n[[develop]]\npath = "**"\nmin-tier = 0\n[[review]]\npath = "**"\n'
+                        'min-tier = 0\nmin-human = "H1"\n')
+        git(checkout / "work", "add", "-A")
+        git(checkout / "work", "commit", "-qm", "gate")
         git(checkout / "work", "push", "-q", "origin", "HEAD:main")
         git(checkout / "work", "fetch", "-q")
     r, api = request(checkout, form(**answers))

@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.29.2"
+      - run: pip install "aisignoff==0.30.0"
       - run: aisignoff lint
       - if: ${{ !cancelled() && github.event_name == 'push' }}   # only the default branch's runs save it
         uses: actions/cache/save@v6
@@ -70,12 +70,12 @@ on:
 - `--author` names who the human review of a ticked template is by: the pull request's author. For a pull request opened by a bot (a login ending in `[bot]`), the description must name a human on a line `Responsible person: @login`, and that person is the reviewer; a bot can't be.
 - `--base` is the branch the pull request goes into. `HEAD^1` is the first parent of GitHub's merge preview, the base branch as this run merged it. A pull request into another branch than the default one declares nothing, so its description isn't applied or checked.
 
-With `--declare-from`, `lint` checks the pull request as a whole, before it is merged (aisignoff 1.0.0rc3 and later, so 0.15.0 too):
+With `--declare-from`, `lint` checks the pull request as a whole, before it is merged:
 
 - **The description must be complete on its own:** all three levels, the names they need (the models for G1–G3, the reviewing model for A1–A3, the responsible person), the [built-in rules](levels.md#what-a-valid-declaration-needs) and the [gate's rules](gate.md). A review of A1, A2 or A3 gives its highest finding, and A2 and A3 also their report, a link or a file that the pull request adds ([Severity](levels.md#severity)); any severity passes, since a finding is recorded, not a threshold. This holds also for a pull request with no lines to declare, such as one that changes only `SIGNOFF.toml`, which aisignoff never declares itself. The one exception is a review: a pull request that only adds files to the [review folder](history.md#the-review-folder) needs no declaration.
 - **The review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares.
 - **The base branch sets the rules.** The gate's rules are read from the branch the pull request goes into, as it is now, not from the pull request ([The gate](gate.md#the-rules-file)).
-- **A pull request can't change the protected settings.** A change to `exclude`, `[history]` or `[review] dir` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`version` decides the scale the AI review levels are read on, and `[review] dir` which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move. A change to version 4 that leaves an entry's level as it was written fails also for a maintainer: [convert the file](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-protected-change` for pull requests it trusts (for example by their author's permission); `lint` then notes what the change alters. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
+- **A pull request can't change the protected settings.** A change to `exclude`, `[history]` or `[review] dir` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`[review] dir` decides which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move.) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-protected-change` for pull requests it trusts (for example by their author's permission); `lint` then notes what the change alters. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
 - **Records are add-only, and annotations are checked by what they declare.** A pull request can't remove a `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml` that still covers lines, or move one (`aisignoff gc` removes the ones that cover none); correct an entry with a new one. The entries of the base branch are matched in their order: an entry that a change copies or moves is a new one, checked as such. When a pull request adds, edits, deletes or reorders annotations, every file that `SIGNOFF.toml` then declares differently is checked with the gate's rules for its path, as if the change had written its new annotation. A `[[commits]]` correction is judged by the gate on the axes it sets only: the commit's other levels and writers are history.
 - **Without `SIGNOFF.toml`,** only the description is checked, so the same workflow can check pull requests in repositories that declare no files.
 
@@ -89,7 +89,7 @@ Pass the description through an environment variable as above, never by insertin
 
 Pull requests land as a merge or squash commit, which declares their lines ([table](history.md#merge-or-squash)). For that, on GitHub, set *Settings → General → Pull Requests* → the default commit message for merge and squash commits to **Pull request title and description**. Without it, the description never reaches git, and the lines take the file-level declaration (or fail with `undeclared = "error"`).
 
-Merge and squash commits are read alike, so `SIGNOFF.toml` needs no setting for this: `merge-method = "merge"` or `"squash"` in `[history]` is only noted, and can be removed. Landing pull requests by rebase is no longer supported (0.29.0): `merge-method = "rebase"` is a configuration error.
+Merge and squash commits are read alike, so `SIGNOFF.toml` needs no setting for this. Don't land pull requests by rebase: the description would declare nothing.
 
 ## Merge queues
 
@@ -99,7 +99,7 @@ On other systems, pass `--landed` to `lint` (and to `report` and `badge`) in the
 
 ## Releases
 
-`--landed` takes `HEAD`'s first-parent history as the default branch's: use it for a release built from the default branch (`report --landed` for a release's report). There is no release-branch mode any more (0.29.0): on a release or maintenance branch of its own, a merge that brings the branch up to date with the default branch owns the lines it brings in, and needs declaring like any commit.
+`--landed` takes `HEAD`'s first-parent history as the default branch's: use it for a release built from the default branch (`report --landed` for a release's report). On a release or maintenance branch of its own, a merge that brings the branch up to date with the default branch owns the lines it brings in, and needs declaring like any commit.
 
 ## Example workflows
 
@@ -141,7 +141,7 @@ Someone with write access opens an issue with the form **Signoff: declare or att
 | Raise the review of files | [`aisignoff attest`](commands.md#attest) (needs `[history]`) | paths and the human review |
 | Correct a commit | a [`[[commits]]`](signoff-toml.md#commits) entry (needs `[history]`) | the commit, the levels to correct (an AI review only to A0) |
 
-An AI review isn't recorded with the form: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). The form refuses one since aisignoff 0.27.
+An AI review isn't recorded with the form: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). The form has no field for one.
 
 The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [minimum levels](levels.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
 
@@ -150,7 +150,7 @@ The pull request description comes from the repository's PR template (else the o
 !!! note "Pull requests that change only SIGNOFF.toml"
     aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare, but its description still declares the change: [`lint --declare-from`](#checking-the-pull-request-description) requires it to be complete, so the check stays red until the requester has ticked their review. That is the human signoff the workflow leaves to them.
 
-Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows (GitHub's rule against loops), apart from `workflow_dispatch`. That's why the workflow starts your lint workflow on the branch, so its check shows on the pull request. It passes the pull request's number as the input `pull-request`, and the example lint workflow then checks the description, which fails until the requester has ticked their review (since aisignoff 0.27; a lint workflow without that input is started without it). When the requester edits the description, the description check of the lint workflow's `pull_request` run (enable it, with `edited` among its types) checks it again.
+Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows (GitHub's rule against loops), apart from `workflow_dispatch`. That's why the workflow starts your lint workflow on the branch, so its check shows on the pull request. It passes the pull request's number as the input `pull-request`, and the example lint workflow then checks the description, which fails until the requester has ticked their review (a lint workflow without that input is started without it). When the requester edits the description, the description check of the lint workflow's `pull_request` run (enable it, with `edited` among its types) checks it again.
 
 ### Your own bot account
 
@@ -163,14 +163,14 @@ The workflow then gets a token with [`actions/create-github-app-token`](https://
 
 ### An assistant for requests in plain words
 
-An assistant that turns a request in plain words ("I wrote results/convergence/ with Claude Opus, and reran it") into the form's answers, with the Claude API, is maintained in the [industrial-math/agent](https://github.com/industrial-math/agent) repository (`scripts/signoff/`). aisignoff shipped it as an example workflow up to 0.28.2.
+An assistant that turns a request in plain words ("I wrote results/convergence/ with Claude Opus, and reran it") into the form's answers, with the Claude API, is maintained in the [industrial-math/agent](https://github.com/industrial-math/agent) repository (`scripts/signoff/`).
 
 ## pre-commit
 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.29.2   # the same version as in your workflows
+    rev: v0.30.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
