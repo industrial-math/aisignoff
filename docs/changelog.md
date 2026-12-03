@@ -2,6 +2,16 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.29.2
+
+The fixes of an independent review of 0.29.1.
+
+- **Levels:** a review folder moved while `SIGNOFF.toml` still had a table that 0.29 refuses (`[policy]`, `merge-method = "rebase"`) lost the order of its reviews: the moved record files counted as recorded by the move, so an older review could clear a newer critical finding. Where the review folder was is read from `[review] dir` alone.
+- Fixed: before the merge, the AI review of the pull request's description counted before the reviews that have landed, after the merge after them; it counts after them before the merge too, as the contract says.
+- Fixed: the check before the merge went on when the default branch's `SIGNOFF.toml` can't be read with this version (a `[policy]` that wasn't removed there first), and took its entries for the change's. It stops with exit code `2`, as [Upgrading](migrating.md) says.
+- Fixed: in a SHA-256 repository, the one pass over the history found only the symlinks among the binary and empty files and symlinks; the others took two git calls each again.
+- Docs: the help of `lint --strict` and `--landed`, and [Known limitations](limitations.md) on the AI reviews that `SIGNOFF.toml` has from before 0.27.0, which count before the review a line's owner declares.
+
 ## 0.29.1
 
 Faster without the cache, and a smaller cache, after measuring what the cache saves.
