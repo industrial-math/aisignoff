@@ -31,7 +31,7 @@ The rules come from two files:
     path = "**"
     min-tier = 0              # the reviewer's tier at least
     tier-diff = 0             # the reviewer's tier at least the writer's highest + tier-diff
-    min-human = "H1"          # optional minimum levels (the former [policy] of SIGNOFF.toml)
+    min-human = "H1"          # optional minimum levels
     min-ai = "A1"
 
 A model is named in Assisted-by and AI-Reviewed-by as the ranking names it, with its version, the vendor in
@@ -279,13 +279,13 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     return out
 
 
-def judge(d: Declaration, policy, rules: Gate | None, path: str | None = None, scope: str = "all",
+def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: str = "all",
           axes: frozenset[int] | set[int] | None = None) -> list[str]:
-    """A new declaration as the check before the merge judges it: the hard rules and the [policy] (comparing model
+    """A new declaration as the check before the merge judges it: the hard rules (comparing model
     names by their words only without a ranking), then the gate's rules (check). The one place for both, for the
     description, a correction and each line, so that they can't drift apart."""
     from .model import validate
-    out = validate(d, policy, gate=True, words=rules is None or not rules.models)
+    out = validate(d, gate=True, words=rules is None or not rules.models)
     if rules is not None:
         out += [e for e in check(rules, path, d, scope, axes) if e not in out]
     return out

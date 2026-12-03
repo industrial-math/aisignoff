@@ -27,24 +27,12 @@ def test_guide_unknown_role():
 
 def test_guide_prints_repository_settings(tmp_path, capsys):
     (tmp_path / "SIGNOFF.toml").write_text(
-        'version = 4\nexclude = ["reviews/**"]\n[history]\nenabled = true\nmerge-method = "squash"\n'
-        '[policy]\n"*" = { human = "H1" }\nG3 = { human = "H2", ai = "A1" }\n', encoding="utf-8")
+        'version = 4\nexclude = ["reviews/**"]\n[history]\nenabled = true\n', encoding="utf-8")
     assert main(["--root", str(tmp_path), "guide", "--role", "dev"]) == 0
     out = capsys.readouterr().out
     assert out.startswith("# aisignoff guide for the developing agent")
-    assert "land as a squash: **the pull request description declares the change**" in out
-    assert "every level: at least H1; G3: at least H2, A1" in out
+    assert "merge or squash commit: **the pull request description declares the change**" in out
     assert "`reviews/**`" in out
-
-
-def test_guide_rebase_and_no_history(tmp_path, capsys):
-    (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[history]\nenabled = true\nmerge-method = "rebase"\n',
-                                           encoding="utf-8")
-    main(["--root", str(tmp_path), "guide", "--role", "review"])
-    assert "every commit message declares its own lines" in capsys.readouterr().out
-    (tmp_path / "SIGNOFF.toml").write_text("version = 4\n", encoding="utf-8")
-    main(["--root", str(tmp_path), "guide", "--role", "review"])
-    assert "No `[history]`" in capsys.readouterr().out
 
 
 def test_guide_without_or_with_broken_signoff_toml(tmp_path, capsys):

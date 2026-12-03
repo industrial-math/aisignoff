@@ -114,15 +114,6 @@ def test_a_pull_requests_report_shows_no_review_its_commits_claim(repo, capsys):
     assert run(repo, capsys, "report", "--base", "HEAD^1")[0] == 2
 
 
-def test_commits_that_land_as_they_are_keep_their_reviews_in_the_report(repo):
-    setting(repo, 'merge-method = "rebase"')
-    commit(repo, "config", D("G0", "H2", "A0"))
-    git(repo, "checkout", "-q", "-b", "pr")
-    edit_lines(repo, [2])
-    commit(repo, "agent", D("G3", "H1", "A1"))
-    assert by_line(result(repo)[0])[2].declaration.short() == "G3 H1 A1"
-
-
 # ------------------------------------------------------------------ M4
 def test_a_revert_through_a_pull_request_is_reported(repo, capsys):
     edit_lines(repo, [2])
@@ -138,7 +129,8 @@ def test_a_revert_through_a_pull_request_is_reported(repo, capsys):
     merge(repo, "revert-12-feat", 'Merge pull request #13 from o/revert-12-feat\n\nRevert "Merge pull request #12"')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G0 H2 A0"
-    assert len(project.history_notes) == 1 and "reverts" in project.history_notes[0]
+    # 0.29: what is inside the merge isn't read; the merge itself is a pull request that declares nothing
+    assert len(project.history_notes) == 1 and "declare" in project.history_notes[0]
     assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 0  # a note, never a failure (0.28.0)
     git(repo, "reset", "-q", "--hard", bad)
     edit_lines(repo, [2])
@@ -147,21 +139,6 @@ def test_a_revert_through_a_pull_request_is_reported(repo, capsys):
     assert len(project.history_notes) == 1 and "reverts o/r#12" in project.history_notes[0]
     git(repo, "commit", "-q", "--amend", "-m", 'Revert "a change to revert" (#13)\n\nReverts o/r#12\n\n' + G3)
     assert result(repo)[1].history_warnings == []  # declared: nothing to report
-
-
-def test_a_pull_that_brings_in_squash_commits_is_reported(repo):
-    origin = repo / ".." / f"{repo.name}-origin"
-    git(repo.parent, "clone", "-q", str(repo), str(origin))
-    git(origin, "config", "user.email", "o@x")
-    git(origin, "config", "user.name", "O")
-    edit_lines(origin, [2])
-    commit(origin, "A pull request (#5)", D("G3", "H2", "A2"))  # squash merged there
-    edit_lines(repo, [9], text="direct")
-    commit(repo, "direct", D("G0", "H3", "A0"))
-    git(repo, "pull", "-q", "--no-rebase", "--no-edit", str(origin), "main")
-    r, project = result(repo)
-    assert by_line(r)[2].declaration.short() == "G0 H2 A0"
-    assert len(project.history_notes) == 1 and "1 commit(s) inside it that declare" in project.history_notes[0]
 
 
 # ------------------------------------------------------------------ rule 3

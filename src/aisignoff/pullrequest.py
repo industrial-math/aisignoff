@@ -79,7 +79,7 @@ def _revs(text: str | None) -> set[str]:
 
 def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     """The rules of the base branch BASE, and which protected settings HEAD's SIGNOFF.toml changes:
-    [policy], exclude, [history], [review] dir (which decides which files need no declaration and
+    exclude, [history], [review] dir (which decides which files need no declaration and
     which are add-only), and the entries of .git-blame-ignore-revs (or [history] ignore-revs-file), which
     give lines back to other commits. A repository's first SIGNOFF.toml changes nothing."""
     text = _show(root, base, FILENAME)
@@ -87,8 +87,6 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
         return BaseRules(None)
     config = load_text(text, Path(f"{FILENAME} on {base}"))
     changed = []
-    if config.policy.rules != head.policy.rules:
-        changed.append("[policy]")
     if set(config.exclude) != set(head.exclude):
         changed.append("exclude")
     if config.history != head.history:
@@ -232,12 +230,12 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
                        "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
 
 
-def description_problems(pieces: dict, policy, gate=None) -> list[str]:
+def description_problems(pieces: dict, gate=None) -> list[str]:
     """What is missing from a pull request description, checked on its own: every axis with the names
-    its level needs, the built-in rules and the policy, whether or not the change has lines to declare."""
+    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare."""
     from .history import combine
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
     from .gate import judge
-    return judge(d, policy, gate)
+    return judge(d, gate)

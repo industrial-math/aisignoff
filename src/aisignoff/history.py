@@ -7,14 +7,10 @@ Each line has one owner, and the owner declares it:
    commit of a pull request. Its message declares the levels with "Key: value" lines
    (AI-Generation, Human-Review, ...) or the ticked checkboxes of a pull request template; a
    [[commits]] entry corrects it. Commits and pull requests inside it declare nothing.
-2. One exception, for generation only: inside a merge commit that declares its lines, the
-   commit that wrote a line can say a higher AI-Generation for it (an agent's commit in a pull
-   request declared G1). A lower one (a hand-written commit in an AI-written pull request)
-   takes a [[commits]] entry for that commit.
-3. A review is the higher of the owner's level (or the file level's, where that declares the
+2. A review is the higher of the owner's level (or the file level's, where that declares the
    line) and an [[attestations]] entry of the file whose content (a git blob) already contained
    the line.
-4. An owner that declares nothing leaves its lines to the file-level declaration (the annotations of
+3. An owner that declares nothing leaves its lines to the file-level declaration (the annotations of
    SIGNOFF.toml), or fails lint with undeclared = "error". One that declares some
    axes but not all, or leaves the template unfilled, is an error.
 
@@ -612,7 +608,6 @@ class Checked(NamedTuple):
     commit: str | None  # the commit that wrote that content elsewhere (a merged branch, the change)
     pieces: dict  # axis -> Piece
     blob: str | None
-    age: float | None  # how new the checked content is (_content_age)
     scope: str | None  # for an attestation of a commit: that commit
     seq: int  # the order of recording
     recorded: str | None = None  # the commit of the default branch that recorded it
@@ -680,12 +675,11 @@ class History:
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
-        the default branch, or will be one as it is (a merge queue's commit, a release branch).
+        the default branch, or will be one as it is (a merge queue's commit, a release).
         cache: the BlameCache to read the origins of earlier runs from and record this run's in."""
         check_git()
         self.root = Path(root)
         self.config = config
-        self.policy = config.policy
         self.problems: list[str] = []
         self.notes: list[str] = []  # for the reader, never a failure
         self._warnings: list[str] = []
@@ -697,7 +691,6 @@ class History:
         self._both: dict[str, str] = {}  # commits with trailers and checkboxes: the problem
         self._reverts: dict[str, str] = {}  # commit -> the commit its message says it reverts
         self._ancestor: dict[tuple[str, str], bool] = {}
-        self._side_cache: dict[str, tuple[bool, int, str | None]] = {}
         self._noted: set[str] = set()
         self._silent: list[str] = []  # commits that look like pull requests, own lines and declare nothing
         self._renames: list[tuple[str | None, str, str]] | None = None  # see _rename_rows
@@ -714,9 +707,6 @@ class History:
         self.declared = declared
         self.landed = landed
         self._declared_given, self._base_given = declared is not None, base is not None
-        # landed, on a branch of its own (a release branch): its first-parent commits since the
-        # default branch land its lines; what it has of the default branch is resolved as there
-        self.release = False
         self.default_tip: str | None = None  # see _find_base
         self._gate = False  # see gate_rules: not read yet
         self._gate_lock = threading.Lock()
@@ -733,14 +723,6 @@ class History:
         self.pending: set[str] = set()
         if self.head and self.head != self.base:
             self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}", check=False) or "").split())
-        # with release: the first-parent commits of HEAD since the default branch, oldest = 1
-        self.branch_order: dict[str, int] = {}
-        if self.release and self.pending:
-            chain = (_git(self.root, "rev-list", "--first-parent", self.head, f"^{self.base}", check=False) or "").split()
-            self.branch_order = {sha: len(chain) - i for i, sha in enumerate(chain)}
-        head_parents = (_git(self.root, "rev-parse", f"{self.head}^@", check=False) or "").split() if self.head else []
-        # HEAD merges the change into the default branch: the merge preview of a pull request's CI run
-        self.preview = self.head in self.pending and len(head_parents) == 2 and head_parents[0] == self.base
         self.head_files = self._tree("HEAD") if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
@@ -754,8 +736,6 @@ class History:
         self.gone: list = []  # attestations of files deleted since: they cover no line
         self.attestation_keys: list[tuple] = []  # (attestation, the file it is listed under, its Checked)
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
-        self._ages: dict[tuple, float] = {}  # see _scoped_age
-        self._by_ordinal: dict[int, str] | None = None  # see _owner_review_age
 
         self._blob_logs: dict[str, str] = {}  # see _blob_until
         self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
@@ -777,13 +757,8 @@ class History:
         # a pull request's run must know what has landed; so must --landed
         needed = bool(name) or self.landed or self._declared_given or self._base_given
         if self.landed:
-            tip = self._branch_tip(names, report=needed)
-            chain = set((_git(self.root, "rev-list", "--first-parent", self.head, check=False) or "").split())
-            if tip is None or tip in chain or self.is_ancestor(self.head, tip):
-                # a merge queue's commit (on top of the default branch, as it lands), or one of its commits
-                return self.head
-            self.release = True  # a branch of its own, which may have merged the default branch
-            return tip
+            # HEAD lands as it is (a merge queue's commit, a release): its first-parent history is the default branch's
+            return self.head
         return self._branch_tip(names, report=needed)
 
     def _branch_tip(self, names: list[str], report: bool = False) -> str | None:
@@ -918,8 +893,8 @@ class History:
     def _check_branch_generations(self) -> None:
         """Before the merge, the description declares every line of the change: a commit of its branch that says
         a higher AI-Generation is an error of the change, whatever lines it left (a commit that only deletes
-        lines too). Commits that land as they are (rebase) declare themselves."""
-        if self.declared is None or 0 not in self.declared or self.config.history.merge_method == "rebase":
+        lines too)."""
+        if self.declared is None or 0 not in self.declared:
             return
         top = self.declared[0].level
         for sha in sorted(self.pending):
@@ -946,7 +921,7 @@ class History:
                 continue
             source = f"{entry.filename} [[commits]] {short(sha)}"
             pieces = pieces_from_values(entry.values, source, "commit")
-            if sha not in self.order and (sha not in self.pending or self.config.history.merge_method != "rebase"):
+            if sha not in self.order:
                 self._warnings.append(f"{where}: {entry.commit} is a commit inside a pull request, which declares "
                                       "nothing: only the commit that landed it on the default branch (its merge or "
                                       "squash commit) declares its lines, so correct that one")
@@ -955,7 +930,7 @@ class History:
 
     def _check_entries(self) -> None:
         """Each [[commits]] entry of SIGNOFF.toml must be a valid declaration of its commit (the
-        commit's message, corrected by the entry), under the built-in rules and the policy, also when
+        commit's message, corrected by the entry), under the built-in rules (and the gate's, for a new one), also when
         the commit owns no line that is checked: a correction that breaks the rules isn't recorded
         quietly. An entry that leaves an axis undeclared is checked on the axes it has."""
         late = self.newest
@@ -976,7 +951,7 @@ class History:
             # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**", only
             # on the axes it gives (the rest is the commit's message, history the gate doesn't judge)
             axes = set(pieces_from_values(entry.values, "the correction", "commit"))
-            errors = [e for e in (judge(d, self.policy, self.gate_rules(), axes=axes) if new else validate(d, self.policy))
+            errors = [e for e in (judge(d, self.gate_rules(), axes=axes) if new else validate(d))
                       if not e.startswith("missing ")]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
@@ -1038,60 +1013,6 @@ class History:
         pieces.update(self.corrections.get(sha, {}))
         return pieces
 
-    def _side(self, merge: str) -> tuple[bool, int, str | None, list[tuple[str, str]]]:
-        """Of the commits a merge commit brought in: whether one that isn't a merge says
-        AI-Generation; how many of them look like they landed lines somewhere before (merges
-        that declare something and commits that declare all three axes: pull requests that
-        landed elsewhere first, as after a git pull); what one of them reverts, if any; and
-        (commit, AI-Generation) of the merges among them that say one."""
-        if merge not in self._side_cache:
-            parents = self.parents.get(merge, [])
-            declared, reverts, merges = 0, None, []
-            if len(parents) > 1:
-                for sha in self._brought_in(merge, parents[0]):
-                    pieces = self.commit_pieces(sha)
-                    reverts = reverts or self._reverts.get(sha)
-                    if len(self.parents[sha]) > 1:
-                        declared += bool(pieces)
-                        if 0 in pieces and pieces[0].level:
-                            merges.append((sha, pieces[0].level))
-                    else:
-                        declared += len(pieces) == len(AXES)
-            self._side_cache[merge] = (declared, reverts, merges)
-        return self._side_cache[merge]
-
-    def _brought_in(self, merge: str, first: str) -> list[str]:
-        """The commits a merge commit brought in (git log MERGE ^FIRST-PARENT, newest first), with
-        their messages read. Which they are never changes, so the blame cache keeps the list; the
-        messages of every listed commit are then read at once, the first time one is needed."""
-        cache = self.cache
-        shas = cache.side(merge) if cache is not None else None
-        if shas is None:
-            out = _git(self.root, "log", f"--format={self.FORMAT}", merge, f"^{first}", check=False) or ""
-            shas = []
-            for record in _records(out):
-                if record[0] == merge:
-                    continue
-                if record[0] not in self._trailers:
-                    self._remember(*record)
-                shas.append(record[0])
-            if cache is not None:
-                cache.record_side(merge, shas)
-            return shas
-        if any(sha not in self._trailers for sha in shas):
-            with cache.lock:
-                wanted = [sha for sha in dict.fromkeys(cache.all_sides()) if sha not in self._trailers]
-                if wanted:
-                    out = _git(self.root, "log", "--no-walk=unsorted", "--stdin", f"--format={self.FORMAT}", check=False,
-                               stdin="".join(f"{sha}\n" for sha in wanted).encode()) or ""
-                    for record in _records(out):
-                        if record[0] not in self._trailers:
-                            self._remember(*record)
-            if any(sha not in self._trailers for sha in shas):  # not all of them could be read: as without the cache
-                cache.forget_side(merge)
-                return self._brought_in(merge, first)
-        return shas
-
     def is_ancestor(self, a: str, b: str) -> bool:
         if (a, b) not in self._ancestor:
             try:
@@ -1107,32 +1028,15 @@ class History:
         if sha in self._noted:
             return
         self._noted.add(sha)
-        owner = self.commit_pieces(sha) if declares else {}
-        if 0 in owner and len(self.parents.get(sha, [])) > 1:
-            # a pull request merged into this one said more AI than this one's description does
-            higher = [(m, level) for m, level in self._side(sha)[2]
-                      if _level_value(level) > _level_value(owner[0].level)]
-            if higher:
-                m, level = max(higher, key=lambda t: _level_value(t[1]))
-                self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} declares {owner[0].level}, but {self.describe(m)} "
-                                      f"inside it declares {level}: the lines of both take {owner[0].level}. Declare "
-                                      "the highest generation of what lands in the pull request's description, or "
-                                      f'correct it with [[commits]] commit = "{sha[:12]}"'))
         if declares or required:
             return
-        merge = len(self.parents.get(sha, [])) > 1
-        reverts = self._reverts.get(sha) or (self._side(sha)[1] if merge else None)
+        reverts = self._reverts.get(sha)  # by its own message: what is inside a merge declares nothing
         if reverts:
             self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} reverts {reverts} and declares nothing: the "
                                   "lines it restored take the file-level declaration. Declare it with the levels of "
                                   f'what it restored: [[commits]] commit = "{sha[:12]}"'))
         elif PULL_REQUEST.search(self.subjects.get(sha, "")):
             self._silent.append(sha)
-        elif merge and self._side(sha)[0]:
-            self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} is a merge that declares nothing, with {self._side(sha)[0]} "
-                                  "commit(s) inside it that declare their levels (pull requests that a git pull "
-                                  "brought in?): what is inside doesn't count, so its lines take the file-level "
-                                  f'declaration. Declare it with [[commits]] commit = "{sha[:12]}"'))
 
     def warnings(self) -> list[str]:
         """What lint shows without failing (lint --strict fails on them): facts about the configuration, never a
@@ -1174,8 +1078,8 @@ class History:
 
     # ------------------------------------------------------------ attestations
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
-        """Per file: (until, commit, pieces, blob, age, scope, seq, recorded, at) of each attestation (age: see
-        _content_age). 'until' is the ordinal of the last commit of the default branch at which the
+        """Per file: the Checked (until, commit, pieces, blob, scope, seq, recorded, at) of each attestation.
+        'until' is the ordinal of the last commit of the default branch at which the
         file still was the checked content (newest: it is the file as it is now). The commit is set
         instead when no commit of the default branch had that content, only a merged branch or the
         change that hasn't landed (a pull request whose file the default branch changed meanwhile):
@@ -1208,10 +1112,6 @@ class History:
                     # landed, but the commit that recorded it can't be told (SIGNOFF.toml entries that
                     # aren't [[attestations]] tables): it was recorded at the commit it reviews or later
                     recorded = t.scope
-                if t.scope is None and recorded is not None and path is not None:
-                    # a review of the whole file: how new its content was when the review was recorded
-                    t = t._replace(age=self._content_age(*self._blob_until(set(self._names_since(path)), path, t.blob,
-                                                                            at=self.order.get(recorded))))
                 t = t._replace(recorded=recorded, at=at)
                 self.attestation_keys.append((a, path, t))
                 if t.pieces:
@@ -1256,7 +1156,7 @@ class History:
         if pieces.pop(0, None) is not None:
             warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
                             "count; correct the generation of a commit with a [[commits]] entry")
-        return path, Checked(until, commit, pieces, a.blob, self._content_age(until, commit), None, seq)
+        return path, Checked(until, commit, pieces, a.blob, None, seq)
 
     def _scoped(self, a, where: str, seq: int, problems: list, warnings: list):
         """An attestation of a commit: of the lines it landed on the default branch, in one file or all."""
@@ -1278,8 +1178,7 @@ class History:
         if pieces.pop(0, None) is not None:
             warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
                             "count; correct the generation of a commit with a [[commits]] entry")
-        # how new the content it saw is depends on the file and on when it was recorded: see _scoped_age
-        return path, Checked(None, None, pieces, None, None, sha, seq)
+        return path, Checked(None, None, pieces, None, sha, seq)
 
     def _existed(self, path: str) -> bool:
         """Whether a file of this path was ever in the history of HEAD: an attestation of it then
@@ -1288,15 +1187,9 @@ class History:
 
     # ------------------------------------------------------------ records that cover no line any more
     def _touched(self) -> set[str]:
-        """The commits that own or wrote a line of the files resolved so far."""
-        out = set()
-        for origins in self.origins.values():
-            for o in origins:
-                if o[0] in ("landed", "released"):
-                    out.update(x for x in o[1:3] if x)
-                elif o[0] == "pending" and o[1]:
-                    out.add(o[1])
-        return out
+        """The commits that own a line of the files resolved so far: only the owner's declaration counts for a line
+        (a commit inside a merged pull request declares nothing), so a correction of another commit covers none."""
+        return {o[1] for origins in self.origins.values() for o in origins if o[1]}
 
     def _covers_any(self, key: str | None, t: tuple) -> bool:
         files = self.origins.values() if key is None else [self.origins.get(key, ())]
@@ -1437,16 +1330,6 @@ class History:
                     pass
         return self._base_config
 
-    def _scoped_age(self, attestation: tuple, path: str) -> float:
-        """How new the content of PATH was that an attestation of a commit saw: the content the file
-        had at the commit that recorded the review, aged like the content of an attestation of the
-        file (_content_age) as of that commit: until that version of the file was replaced, even if
-        the same content returned later (an edit reverted). A review of a commit and a review of the
-        whole file that saw the same
-        content then count in the order they were recorded, and a whole-file review of newer content
-        counts after the review of the commit."""
-        return self._age_at(attestation.recorded, path)
-
     def gate_rules(self):
         """The gate's rules for the change under check (gate.load), read once, when a line needs them."""
         with self._gate_lock:
@@ -1459,43 +1342,6 @@ class History:
                 except GateError as e:
                     raise HistoryError(str(e)) from e
             return self._gate
-
-    def _owner_review_age(self, sha: str, path: str) -> tuple[float, int]:
-        """When the review that the owner SHA declares was recorded, as the attestations are ordered
-        (how new the content it saw was, the ordinal of the commit that recorded it): by the commit
-        itself, or by the commit that added the [[commits]] entry that gives its AI-Review."""
-        late = self.newest
-        at = self.order.get(sha)  # an AI review of a [[commits]] entry (only those that have landed) is the commit's
-        if at is None:
-            return float(self.newest), late
-        if self._by_ordinal is None:
-            self._by_ordinal = {n: s for s, n in self.order.items()}
-        return self._age_at(self._by_ordinal[at], path), at
-
-    def _age_at(self, recorded: str | None, path: str) -> float:
-        """How new the content of PATH was at the commit RECORDED of the default branch (see
-        _scoped_age); None: content no commit of the default branch has yet."""
-        key = (recorded, path)
-        if key in self._ages:
-            return self._ages[key]
-        age = float(self.newest)
-        if recorded is not None:
-            names = self._names_since(path)
-            blob = None
-            for name in reversed(names):
-                blob = _git(self.root, "rev-parse", "--verify", "--quiet", f"{recorded}:./{name}", check=False)
-                if blob:
-                    blob = blob.strip()
-                    break
-            if blob:
-                # the file as it was when the review was recorded, not a later return to the same content
-                until, commit = self._blob_until(set(names), path, blob, at=self.order.get(recorded))
-                if until is not None:
-                    age = self._content_age(until, commit)
-            else:
-                age = float(self.order.get(recorded, self.newest))
-        self._ages[key] = age
-        return age
 
     def _review_order(self, entries: list) -> dict[str, int]:
         """The ordinal of the commit of the default branch that added each record file of the review
@@ -1559,18 +1405,6 @@ class History:
         folder = self._dirs_before[sha]
         return bool(folder) and name.startswith(folder + "/") and "/" not in name[len(folder) + 1:]
 
-    def _content_age(self, until: int, commit: str | None) -> float:
-        """How new the checked content of an attestation is, for ordering the reviews of a line:
-        the ordinal of the last commit of the default branch that had it; content of a merged branch
-        just before the commit that merged it, and of the change that hasn't landed just before the
-        current file. A review of older content is the older review, whenever it was recorded."""
-        if commit is None:
-            return float(until)
-        out = _git(self.root, "rev-list", "--first-parent", "--ancestry-path", f"{commit}..{self.base}",
-                   check=False) if self.base else None
-        merged = [self.order[s] for s in (out or "").split() if s in self.order]
-        return min(merged) - 0.5 if merged else len(self.order) + 0.5
-
     def _content_since_renamed_away(self, path: str, blob: str) -> bool:
         """Whether PATH had the content BLOB in a commit of HEAD's first-parent history at or after the last one that
         renamed a file away from PATH: then the content is the one of the file that has the name now (a review of the
@@ -1622,20 +1456,16 @@ class History:
                     names.append(new)
         return names
 
-    def _blob_until(self, names: set[str], path: str, blob: str, at: int | None = None) -> tuple[int | None, str | None]:
+    def _blob_until(self, names: set[str], path: str, blob: str) -> tuple[int | None, str | None]:
         """Where the checked content was the attested file's content, under any of its names. The
         same content in another file doesn't count, so a copy can't extend an attestation to lines
         added since. The current file counts as newest (an attestation written before its commit):
         then every line is the checked content. On the default branch: the ordinal of the last
         commit that still had it. Only elsewhere (a merged branch, or the change that hasn't
-        landed): the commit that wrote it there.
-        at: the ordinal of a commit of the default branch (the one that recorded a review): the file
-        as it was there, if it had that content then or before; the same content again later (an edit
-        reverted) is a later version of the file. Its last commit is newest only if the content
-        stayed until now."""
+        landed): the commit that wrote it there."""
         current = hash_file(self.root, path)
         is_current = current == blob
-        if is_current and at is None:
+        if is_current:
             return self.newest, None
         if not self.order:
             return (self.newest if is_current else None), None
@@ -1646,15 +1476,6 @@ class History:
                        check=False) or ""
             self._blob_logs[blob] = out
         wrote, removed = self._find_blob(out, names, blob)
-        if at is not None:
-            # a rename writes the content under the new name where it removes it under the old one
-            gone = [r for r in removed if r not in wrote]
-            started = [self.order[s] for s in wrote if self.order.get(s, at + 1) <= at]
-            if started:
-                later = [self.order[r] for r in gone if self.order.get(r, 0) > max(started)]
-                return (min(later) - 1 if later else self.newest if is_current else len(self.order)), None
-        if is_current:
-            return self.newest, None
         for sha in wrote:
             if sha in self.order:
                 later = [self.order[r] for r in removed if self.order.get(r, 0) > self.order[sha]]
@@ -1678,14 +1499,11 @@ class History:
     def _covers(self, attestation, origin) -> bool:
         """Whether the content an attestation checked had a line."""
         if attestation.scope is not None:  # an attestation of a commit: the lines it landed, as they are
-            return origin[0] in ("landed", "released") and origin[1] == attestation.scope
+            return origin[0] == "landed" and origin[1] == attestation.scope
         until, commit = attestation.until, attestation.commit
         if until == self.newest:
             return True
         kind = origin[0]
-        if kind == "released":
-            writer = origin[2] or origin[1]
-            return bool(commit and self.is_ancestor(writer, commit))
         if kind == "landed":
             owner, writer = origin[1], origin[2] or origin[1]
             if owner is None:  # older than anything we can see
@@ -1821,11 +1639,6 @@ class History:
             if self.pending and not _git(self.root, "status", "--porcelain", "--", path, check=False):
                 writer = (_git(self.root, "log", "-1", "--format=%H", "HEAD", f"^{self.base}", "--", path,
                                check=False) or "").strip() or None
-                if self.release:
-                    owner = (_git(self.root, "log", "-1", "--first-parent", "--format=%H", "HEAD", f"^{self.base}",
-                                  "--", path, check=False) or "").strip()
-                    if owner in self.branch_order:
-                        return ("released", owner, writer if writer != owner else None)
             return ("pending", writer)
         # the last commit that changed its content, following renames: a commit that only moved it
         # (R100) leaves it to the one before, as blame does for the lines of a text file. One
@@ -1953,17 +1766,9 @@ class History:
 
     def _pending_origins(self, path: str, lines: int, out: list) -> list[tuple]:
         """The origins of the lines (None in out) that aren't on the default branch: ("pending",
-        the commit of the change that wrote it), or on a release branch (landed) ("released",
-        the first-parent commit of the branch that landed it there, the one that wrote it)."""
+        the commit of the change that wrote it)."""
         writers = self._writers(path, lines)
-        owners = [None] * lines
-        if self.release and self.pending and path in self.head_files:
-            rows = self._blame(None, path, True, self.base)
-            if len(rows) == lines:
-                owners = [sha if not stopped and sha in self.branch_order else None for sha, _, stopped, _ in rows]
-        return [o if o is not None else
-                ("released", owners[n], writers[n] if writers[n] != owners[n] else None) if owners[n] else
-                ("pending", writers[n]) for n, o in enumerate(out)]
+        return [o if o is not None else ("pending", writers[n]) for n, o in enumerate(out)]
 
     # ------------------------------------------------------------ resolution
     def resolve_lines(self, path: str, fallback: Declaration) -> list[Part]:
@@ -2000,12 +1805,11 @@ class History:
                 pieces, advisory, gate, reviews = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = judge(d, self.policy, rules, path) if gate == "all" else \
-                    validate(d, None, words=rules is None or not rules.models)
+                errors = judge(d, rules, path) if gate == "all" else validate(d, words=rules is None or not rules.models)
                 for review in reviews if gate == "review" else ():
                     # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
                     new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)
-                    errors += [e for e in judge(new, None, rules, path, "review") if e not in errors]
+                    errors += [e for e in judge(new, rules, path, "review") if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not
@@ -2023,26 +1827,22 @@ class History:
 
     def _line_pieces(self, origin: tuple, attestations: list, fb: dict[int, Piece], path: str = "") -> tuple[tuple, bool]:
         """One piece per axis for the lines of one origin, and whether they are advisory."""
-        # oldest checked content first: the later of two reviews is the review of the newer content
-        # (an attestation of a commit: the content of the file when the review was recorded)
-        # (content age, the ordinal it was recorded at as the recording order has it: 0 for an entry that has
-        # landed but can't be told apart in SIGNOFF.toml, one past the newest for one that hasn't, seq, pieces)
-        aged = sorted(((a.age if a.age is not None else self._scoped_age(a, path),
-                        a.at, a.seq, a.pieces)
-                       for a in attestations if self._covers(a, origin)), key=lambda t: t[:3])
-        attested = [t[3] for t in aged]
+        # in the order they were recorded (the ordinal of the commit that recorded each: 0 for an entry of SIGNOFF.toml
+        # that has landed but can't be told apart, one past the newest for one that hasn't), the later one counts
+        aged = sorted(((a.at, a.seq, a.pieces) for a in attestations if self._covers(a, origin)), key=lambda t: t[:2])
+        attested = [t[2] for t in aged]
         kind = origin[0]
-        if kind in ("landed", "released"):
+        if kind == "landed":
             sha = origin[1]
             if sha is None:
                 return self._combine({}, attested, fb, None, ""), False
             owner = self.commit_pieces(sha)
             before = 0
             if 2 in owner and aged:
-                # for findings, the owner's review counts among the attestations by how new the content it
-                # saw was and when it was recorded, like theirs: a later review of the line counts after it
-                at = self._owner_review_age(sha, path)
-                before = sum(1 for t in aged if t[:2] < at)
+                # for findings, the owner's review was recorded by the owner: the reviews recorded before it count
+                # before it, the later ones after it
+                at = self.order.get(sha, self.newest)
+                before = sum(1 for t in aged if t[0] < at)
             required = None
             if self.config.history.undeclared == "error":
                 required = 'required by [history] undeclared = "error"'
@@ -2058,26 +1858,16 @@ class History:
             return self._combine(owner, attested, fb, required, who, advice=advice, before=before), False
         # a line that isn't on the default branch yet
         writer = origin[1]
-        method = self.config.history.merge_method
         own = self.commit_pieces(writer) if writer and len(self.parents.get(writer, [])) <= 1 else {}
-        if self.declared is not None and method != "rebase":
+        if self.declared is not None:
             # the pull request's description will be the message of the commit that lands it, and declares
             # all its lines: a commit of its branch that says a higher generation is an error of the change
             who = "the declaration of this change"
             required = "required for a pull request into the default branch"
             return self._combine(self.declared, attested, fb, required, who), False
-        if method == "rebase" and (self.declared is not None or self.preview):
-            # each commit lands as it is, without the description
-            required = None
-            if writer and (self.config.history.undeclared == "error" or self.since is not None):
-                required = "required by [history] " + ('undeclared = "error"' if self.since is None
-                                                       else "require-trailers-since")
-            who = self.describe(writer) if writer else "this change"
-            return self._combine(own, attested, fb, required, who), False
-        # nothing declares the change yet: what its commits say is shown, and fails nothing. Unless
-        # the commits land as they are (rebase), that is their generation only: the reviews are
-        # what the pull request will declare
-        own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0 or method == "rebase"}
+        # nothing declares the change yet: what its commits say is shown, and fails nothing: their generation only, the
+        # reviews are what the pull request will declare
+        own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0}
         return self._combine(own, attested, fb, None, self.describe(writer) if writer else "this change",
                              waiting=True), True  # waiting for its pull request: shown, failing nothing (5.7)
 

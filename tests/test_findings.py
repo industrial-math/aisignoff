@@ -123,8 +123,9 @@ def test_attest_needs_the_findings_of_an_independent_review(repo, capsys, monkey
     assert "-a A1, A2 or A3" in capsys.readouterr().err
 
 
-def test_an_older_review_recorded_later_doesnt_replace_a_newer_one(landed, capsys, monkeypatch):
-    # the review of the newest content counts, however late an older review is recorded with --at
+def test_a_review_recorded_later_counts_on_the_lines_it_saw(landed, capsys, monkeypatch):
+    # 0.29: reviews count in the order they were recorded, also one of older content recorded later with --at; it
+    # covers only the lines that content had, so a line changed since keeps the newer review
     monkeypatch.chdir(landed)
     old = git(landed, "rev-parse", "HEAD")
     edit_lines(landed, [7], "later")
@@ -134,9 +135,7 @@ def test_an_older_review_recorded_later_doesnt_replace_a_newer_one(landed, capsy
     commit(landed, "attest the current file", UNREVIEWED.replace("G3\nAssisted-by: Claude Opus (Anthropic)", "G0"))
     assert findings(landed) == ["F2"] * 10
     assert main([*args, "--at", old, "--findings", "none", "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/old.md"]) == 0
-    assert findings(landed) == ["F2"] * 10
-    r = next(r for r in Project(landed).results() if r.path == "solver.py")
-    assert {p.declaration.get("AI-Reviewed-by")[0] for p in r.parts} == {"GPT Sol (OpenAI), reviews/new.md"}
+    assert findings(landed) == ["F0"] * 6 + ["F2"] + ["F0"] * 3
 
 
 def test_init_refuses_findings_without_levels(tmp_path, capsys):

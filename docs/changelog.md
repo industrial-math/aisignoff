@@ -2,6 +2,18 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.29.0
+
+The core features only: features with few users that needed constant fixes are gone, so that what stays is robust. See [Upgrading](migrating.md) for what to change.
+
+- **Breaking:** `[policy]` in `SIGNOFF.toml` (deprecated since 0.28) is removed: it is a configuration error that points to the gate's `[[review]]` `min-human` and `min-ai`. `--allow-policy-change` keeps its name and lets a pull request alter the protected settings (`exclude`, `[history]`, `[review] dir`) and the blame ignore file.
+- **Breaking:** `merge-method = "rebase"` is no longer supported (a configuration error): the merge or squash commit that lands a pull request declares its lines. Merge and squash commits were always read alike, so `merge-method = "merge"` or `"squash"` decides nothing; it is accepted with a note asking to remove it.
+- **Breaking, levels:** AI reviews of a line count only in the order they were recorded; "the review of newer content wins" is gone. A review of older content recorded later (`attest --at`) counts after an earlier one, on the lines its content had: a line changed since keeps the other review.
+- **Breaking:** release-branch mode is removed: `--landed` always takes `HEAD`'s first-parent history as the default branch's. On a release branch, a merge that syncs the default branch owns what it brings in.
+- `gc` counts only the commit that owns a line: a `[[commits]]` entry for a commit inside a merged pull request covers no line, as such a commit declares nothing.
+- The notes about what merges brought in are gone (a `git pull` merge with commits inside that declare levels, a pull request merged into another that declared a higher generation); a revert is noted by the reverting commit's own message. The levels are the same; one git call less per merge that owns lines, and the cache no longer stores what merges brought in (cache format 4).
+- `badge --commits` reads the values of the policies before (`AI-Review: A-`, `AI-Verification: V0`–`V3`) as `lint` does: they are no levels, so that axis is unknown.
+
 ## 0.28.9
 
 A simplification of the core, without new behaviour: code that no longer had a use is gone, and each rule that two or three parts of aisignoff applied in their own way (and that had started to drift apart) is written once. The code is about as long as before, since the shared parts are documented where they are.

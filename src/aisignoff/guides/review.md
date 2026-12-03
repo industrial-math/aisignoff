@@ -115,8 +115,8 @@ Your findings become the findings level of the lines your review covers:
 
 Lines no independent review has covered since they last changed are **F-**. A finding blocks
 nothing: the lines show it until a later review finds it fixed, and lines changed after your
-review go back to F-. The newest review counts, not the highest: the record file added last,
-unless an earlier one saw newer content of the file. AI reviews go only into record files, never
+review go back to F-. The newest review counts, not the highest: the record file added last
+(on the lines its content had). AI reviews go only into record files, never
 into `SIGNOFF.toml`.
 
 Report template: https://github.com/industrial-math/aisignoff/blob/main/examples/review-report.md

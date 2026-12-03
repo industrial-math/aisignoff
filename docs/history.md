@@ -128,7 +128,7 @@ Two more rules keep a template to the [definitions](levels.md):
 
 Use one form per message. A message with both "Key: value" lines and ticked level boxes is an error until a `[[commits]]` entry for that commit settles it; meanwhile both count, the lines winning where they overlap.
 
-### Merge, squash or rebase
+### Merge or squash
 
 How a pull request lands decides which commit owns its lines:
 
@@ -136,19 +136,13 @@ How a pull request lands decides which commit owns its lines:
 |---|---|
 | **Merge commit** | the merge commit, so the description. The branch's commits declare nothing |
 | **Squash** | the squash commit, so the description. The branch's commits are gone |
-| **Rebase** | each commit on its own, without the description. A commit that declares nothing falls back to the file level |
 | **Direct commit** | that commit |
 
-Merge and squash give the same levels, and a repository may use both. Tell aisignoff if pull requests land by rebase, so that checks before the merge show what will land:
+Merge and squash give the same levels, and a repository may use both. In the check before the merge, a commit of the branch that says a higher `AI-Generation` than the description is an error of the pull request: the description declares the highest generation of everything that lands.
 
-```toml
-[history]
-merge-method = "merge"   # the default; or "squash", or "rebase"
-```
+Pull requests land as a merge or squash commit. Landing them by rebase, each commit declaring itself and the description ignored, is no longer supported (0.29.0): `merge-method = "rebase"` in `[history]` is a configuration error. `merge-method = "merge"` or `"squash"` decides nothing any more; `lint` notes it, so that you can remove it.
 
-With `rebase`, the description is ignored and each commit must declare itself. In the check before the merge (with `merge` or `squash`), a commit of the branch that says a higher `AI-Generation` than the description is an error of the pull request: the description declares the highest generation of everything that lands. *`merge-method = "rebase"` is not covered by the 1.0 promise ([Known limitations](limitations.md)).*
-
-**Stacked pull requests.** When B is merged into A and A into the default branch, A's commit owns all the lines, B's included, and B's description is never read. `lint` warns when B's merge commit declares a higher `AI-Generation` than A's description does: declare the highest generation of everything that lands in A's description. When B is retargeted and lands on the default branch itself, it owns the lines its merge brings in.
+**Stacked pull requests.** When B is merged into A and A into the default branch, A's commit owns all the lines, B's included, and B's description is never read: declare the highest generation of everything that lands in A's description. When B is retargeted and lands on the default branch itself, it owns the lines its merge brings in.
 
 ## The exact form
 
@@ -192,8 +186,9 @@ undeclared = "error"
 Even with the default, `lint` notes where an undeclared owner is probably a mistake. These notes read the words of history, so they never fail, not even `lint --strict` (0.28.0):
 
 - **Commits that look like pull requests**, by a subject like "Merge pull request #12 …" or one ending in "(#12)", listed in one note.
-- **Reverts**: a commit whose message says "This reverts commit …" or "Reverts owner/repo#12", or whose subject starts with `Revert "`, and merges with one inside. A revert owns the lines it restores, so declare it with the levels of what it restores.
-- **`git pull` merges** on the default branch, which own everything they brought in: a merge that declares nothing with declared commits inside it. Avoid them with `pull.rebase`, or declare the merge with `[[commits]]`.
+- **Reverts**: a commit whose own message says "This reverts commit …" or "Reverts owner/repo#12", or whose subject starts with `Revert "`. A revert owns the lines it restores, so declare it with the levels of what it restores. A merge counts as a revert only by its own message, such as a description that says "Reverts owner/repo#12"; a revert inside it isn't read, so such a merge gets the note about commits that look like pull requests.
+
+What a merge brought in is not read for these notes (0.29.0): a merge that declares nothing owns its lines, whatever the commits inside it declare (as after a `git pull` on the default branch), and gets no note of its own. Avoid such merges with `pull.rebase`, or declare one with `[[commits]]`.
 
 ## Partial declarations
 
@@ -243,7 +238,7 @@ Reviewed-by = "Jane Doe"
 - **It covers the lines that content had.** Lines changed afterwards fall back to their own commit, so an attestation never covers code written after the review and can stay in the file. A review is the highest of the attestation's, the owner's and, for lines whose owner declares nothing, the file-level declaration's: an attestation never lowers a review.
 - **It follows the content.** The blob survives a squash merge and a rename (`git mv`). The same content in another file, such as a copy, isn't covered.
 - **It checks itself.** An attestation whose content never landed on the branch is reported by `lint`. One whose path was renamed away and is taken again by another file (or the same one, renamed back, since edited) counts for no line, with a warning, unless its content was at that path after the rename (a review of the file that has the name now): which file was checked can't be told from the path otherwise. Attest the file again; `aisignoff gc` deletes the old entry.
-- **`--at REV`** attests the files as they were at an earlier commit, such as the commit a committed review covered. Such a review is as old as the content it checked, however late it is recorded: where two reviews cover a line, the findings (and the reviewer, on a tie of levels) come from the review of the newer content.
+- **`--at REV`** attests the files as they were at an earlier commit, such as the commit a committed review covered. It covers the lines that content had, and counts as recorded when it lands, like any review: where two reviews cover a line, the findings (and the reviewer, on a tie of levels) come from the one recorded later ([The later review counts](#the-review-folder)). A line changed since that commit keeps the other review.
 - Attestations count only with `[history]`, and not for files under `precedence = "override"`, which `attest` refuses.
 
 ### The lines of one commit
@@ -283,7 +278,7 @@ aisignoff attest --commit 6686c01 -a A2 --findings minor \
 - **An AI review only.** An attestation there gives `AI-Review` (A1, A2 or A3), `AI-Reviewed-by` and `AI-Review-Findings`, nothing else; a person's review and the corrections of a commit go into `SIGNOFF.toml`. `lint` checks each entry like the description of a reviewed pull request: A1–A3 give their findings, and A2 and A3 name their report, a link or a file of the repository. In the check before the merge, that file is one the change adds or modifies: an earlier review's report isn't this one's.
 - **Add-only.** The folder keeps every review as it was recorded. In the [check before the merge](ci.md#checking-the-pull-request-description), a change that modifies, deletes or renames a file in it fails; `attest` writes a new file and refuses one that exists. A later review, such as the one of a fix, goes into a new file. The one exception: a change may delete a record file that covers no line any more ([below](#records-that-cover-no-line)).
 - **A review pull request declares nothing.** A pull request that only adds files to the review folder has no lines to declare, so its description needs no declaration; `lint` says it reads it as a review. One that changes anything else is an ordinary change and declares itself, and it can't add a record file: that would raise its own lines without a review the check can see. A change's own AI review goes into its description.
-- **The later review counts.** AI reviews count in the order they were recorded: a record file by the commit of the default branch that added it, or, when it was moved from the review folder of that time in one commit (a move of the folder), by the commit that added it there; those of the change under check, which the default branch doesn't have under their name, last. AI reviews go only into record files (0.27.0); the ones that `SIGNOFF.toml` has from before count before every record file. Where two reviews saw different content of the file, the review of the newer content counts (see `--at` above). A review of a commit (`--commit`) saw the file as it was when the review was recorded, so a review of the whole file recorded later counts after it, and the other way round. A version of the file is as new as when it was replaced: if an edit is reverted, a review recorded before the edit still saw the older version, so a review recorded during the edit counts after it on the lines both cover. The review that a line's owner declares is ordered in the same way: by the content of the file at that commit, recorded by that commit. So a commit that reverts to content an earlier attestation reviewed counts after it.
+- **The later review counts.** AI reviews count only in the order they were recorded: a record file by the commit of the default branch that added it, or, when it was moved from the review folder of that time in one commit (a move of the folder), by the commit that added it there; those of the change under check, which the default branch doesn't have under their name, last. AI reviews go only into record files (0.27.0); the ones that `SIGNOFF.toml` has from before count before every record file. Each review covers only the lines its content had, so a review of older content recorded later (`--at` above) counts after an earlier one, but only on the lines that content had: a line changed since keeps the other review. The review that a line's owner declares counts as recorded by the owner. *(0.29.0: before, where two reviews saw different content of the file, the review of the newer content counted.)*
 
 **Fixing a finding.** The author fixes it in a change of their own; the lines the fix touches go back to F-, the others keep the finding. The next review then attests both commits, the one with the finding and the fix, in one file, and sets the findings of all their lines:
 
@@ -309,17 +304,17 @@ Every entry of `SIGNOFF.toml` and of the review folder is about lines, and lines
 
 - **It is no error.** An attestation of a file that was deleted is not a mistake, and the review folder is add-only, so `lint` only notes how many records cover no line. An entry that names a file or commit that was never in the history is still an error.
 - **`aisignoff gc` deletes them**: the entries of `SIGNOFF.toml`, and the record files of the review folder whose entries all cover no line. The levels stay as they were, and git history keeps every record, so `report` on an older commit still sees them.
-- **What counts as covering:** an attestation of a file covers the lines of the checked content that are still there, an attestation of a commit the lines that commit still owns, and a `[[commits]]` entry its commit if that owns or wrote a line of a declared file. A record of a file under `exclude`, or of a commit that changed one that is still there, always stays: excluded files aren't resolved, so `gc` can't tell, and the record keeps its levels for when the exclusion is lifted.
+- **What counts as covering:** an attestation of a file covers the lines of the checked content that are still there, an attestation of a commit the lines that commit still owns, and a `[[commits]]` entry its commit if that owns a line of a declared file (the commit `git blame --first-parent` finds). An entry for a commit inside a merged pull request covers no line, since only the landing commit declares (0.29.0). A record of a file under `exclude`, or of a commit that changed one that is still there, always stays: excluded files aren't resolved, so `gc` can't tell, and the record keeps its levels for when the exclusion is lifted.
 - **A deleted record doesn't come back.** A line that comes back later, such as by a revert, belongs to the commit that brought it back. The one way back is a new entry of `.git-blame-ignore-revs`, which gives lines to the commits before it; only a maintainer can change that file, so run `gc` after such a change, not before.
 
 ## Lines that haven't landed yet
 
 On a feature branch, in the merge preview that a pull request's CI run checks out, or with uncommitted changes, some lines aren't on the default branch yet. They are the diff against the newest commit of the default branch that `HEAD` contains, as GitHub shows a pull request.
 
-- **Without a declaration for the change,** a line whose commit says an `AI-Generation` shows that generation, with its reviews undeclared until the pull request declares them; a line whose commit says nothing shows the file-level declaration. Nothing about them fails `lint`; `lint` and `report` say how many aren't fully declared yet. (With `merge-method = "rebase"`, the commits land as they are and are checked as such.)
+- **Without a declaration for the change,** a line whose commit says an `AI-Generation` shows that generation, with its reviews undeclared until the pull request declares them; a line whose commit says nothing shows the file-level declaration. Nothing about them fails `lint`; `lint` and `report` say how many aren't fully declared yet.
 - **With one,** they resolve as they will land. `--declare-from FILE` on `lint`, `report` and `diff` reads the pull request description exactly as the merge or squash commit's message will be read, and `lint` then requires it to be complete. That is the [check before the merge](ci.md#checking-the-pull-request-description).
 - **A pull request into another branch** than the default one declares nothing: the pull request that lands its lines on the default branch does. `lint --base` and `diff` recognise it and say so.
-- **`--landed`** says that `HEAD` is a commit of the default branch, or lands on it exactly as it is: a [merge queue's commit](ci.md#merge-queues) (recognised by itself on GitHub Actions) or a [release branch](ci.md#release-branches).
+- **`--landed`** says that `HEAD` is a commit of the default branch, or lands on it exactly as it is: its first-parent history is taken as the default branch's. That is a [merge queue's commit](ci.md#merge-queues) (recognised by itself on GitHub Actions), or a release built from the default branch. There is no release-branch mode any more (0.29.0): on a branch of its own, a merge that syncs from the default branch owns the lines it brings in and needs declaring like any commit.
 
 aisignoff finds the default branch as `origin`'s default branch, else the one GitHub Actions' event names, else `main` or `master`. Set `default-branch = "develop"` in `[history]` if it's called otherwise and you run CI elsewhere; a `default-branch` that names no branch here is a configuration error (exit code `2`). When that branch is checked out, all of `HEAD` counts as landed; otherwise `origin/<name>` is used, or the local branch if it's ahead. With none found, every commit counts as landed; `lint --declare-from`, `--base` and `--landed` then fail, since there is nothing to check the change against. CI needs the whole history: check out with `fetch-depth: 0`. In a shallow clone, every command that works out lines (`lint`, `report`, `diff`, `badge`, `gc`) stops with exit code `2` when `[history]` is enabled, and so does `badge --commits`, which counts the history.
 

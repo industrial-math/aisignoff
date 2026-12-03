@@ -27,24 +27,6 @@ def test_a_correction_of_an_old_commit_counts_at_once(repo, capsys):
     assert lint(repo, capsys)[0] == 0
 
 
-def test_landed_on_a_release_branch_resolves_mains_lines_as_on_main(repo, capsys):
-    git(repo, "checkout", "-q", "-b", "release/1.x")
-    git(repo, "checkout", "-q", "main")
-    edit_lines(repo, [2])
-    commit(repo, "AI change (#3)", G3)
-    git(repo, "checkout", "-q", "release/1.x")
-    edit_lines(repo, [9], text="fix")
-    commit(repo, "backport", HAND)
-    git(repo, "merge", "-q", "--no-ff", "main", "-m", "sync with main")  # declares nothing
-    project = Project(repo)
-    project.landed = True
-    lines = by_line(next(r for r in project.results() if r.path == "solver.py"))
-    assert lines[2].declaration.short() == "G3 H1 A1"  # PR #3's, not the sync merge's
-    assert lines[9].declaration.short() == "G0 H2 A0"
-    assert lines[1].declaration.short() == "G0 H2 A0"
-    assert lint(repo, capsys, "--landed", "--strict")[0] == 0
-
-
 def test_a_partial_commits_entry_on_an_undeclared_commit_says_how_to_raise_a_review(repo, capsys):
     edit_lines(repo, [2])
     sha = commit(repo, "undeclared")
@@ -131,19 +113,4 @@ def test_a_declared_commit_in_the_ignore_revs_file_is_a_warning(repo, capsys):
     commit(repo, "ignore it", HAND)
     code, out = lint(repo, capsys, "--strict")
     assert code == 1 and ".git-blame-ignore-revs lists commit" in out and "declares levels" in out
-
-
-def test_a_pull_request_merged_into_one_that_says_less_ai_is_a_note(repo, capsys):
-    git(repo, "checkout", "-q", "-b", "a")
-    edit_lines(repo, [2], text="a")
-    commit(repo, "a")
-    git(repo, "checkout", "-q", "-b", "b")
-    edit_lines(repo, [3], text="b")
-    commit(repo, "b")
-    git(repo, "checkout", "-q", "a")
-    git(repo, "merge", "-q", "--no-ff", "b", "-m", "Merge pull request #2 (b into a)\n\n" + D("G3", "H1", "A1"))
-    merge(repo, "a", "Merge pull request #1\n\n" + D("G1", "H2", "A1"))
-    code, out = lint(repo, capsys, "--strict")
-    assert code == 0 and "declares G1, but" in out and "declares G3" in out  # a note, never a failure (0.28.0)
-
 

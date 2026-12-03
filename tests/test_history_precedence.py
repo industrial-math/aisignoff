@@ -182,7 +182,7 @@ def test_a_git_pull_merge_on_main_owns_what_it_brought_in(repo, capsys):
     lines = by_line(r)
     # the pull's merge commit landed the pull request's line on this main, and declares nothing
     assert lines[2].declaration.short() == "G0 H2 A0" and lines[9].declaration.short() == "G0 H3 A0"
-    assert len(project.history_notes) == 1 and "commit(s) inside it that declare their levels" in project.history_notes[0]
+    # 0.29: what the merge brought in isn't read, not even for a note
     capsys.readouterr()
     assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 0  # a note (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
@@ -216,9 +216,7 @@ def test_attestation_from_a_pull_request_survives_a_change_on_main(repo):
 def preview(repo, method, declare=True):
     """The merge preview that a pull request's CI run checks out: a merge of the pull request
     into the default branch that isn't on it."""
-    text = (repo / "SIGNOFF.toml").read_text().replace("enabled = true", f'enabled = true\nmerge-method = "{method}"')
-    (repo / "SIGNOFF.toml").write_text(text)
-    commit(repo, "config", D("G0", "H2", "A0"))
+    # merge and squash land alike (0.29: no merge-method): METHOD only names the case
     base = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "-q", "-b", "pr")
     edit_lines(repo, [2])
@@ -242,11 +240,6 @@ def test_preview_of_a_merge(repo):
 
 def test_preview_of_a_squash_ignores_the_branch_commits(repo):
     assert preview(repo, "squash")[0] == ["G3 H2 A2", "G3 H2 A2"]
-
-
-def test_preview_of_a_rebase_ignores_the_description(repo):
-    levels, r = preview(repo, "rebase")
-    assert levels == ["G3 TODO A1", "G0 -- --"] and len(r.errors) > 1  # each commit lands as it is
 
 
 def test_preview_without_the_description_fails_nothing(repo, capsys):
@@ -366,22 +359,6 @@ def test_a_message_cannot_forge_another_commits_record(repo):
            D("G0", "H2", "A0"))
     lines = by_line(result(repo)[0])
     assert lines[2].declaration.short() == "G0 H2 A0" and lines[2].kinds == ("file", "file", "file")
-
-
-def test_a_rebase_preview_is_not_exempt(repo):
-    first = git(repo, "rev-parse", "HEAD")
-    text = (repo / "SIGNOFF.toml").read_text().replace(
-        "enabled = true", f'enabled = true\nmerge-method = "rebase"\nrequire-trailers-since = "{first}"')
-    (repo / "SIGNOFF.toml").write_text(text)
-    commit(repo, "config", D("G0", "H2", "A0"))
-    git(repo, "checkout", "-q", "-b", "pr")
-    edit_lines(repo, [3])
-    commit(repo, "forgot the declaration")
-    assert by_line(result(repo)[0])[3].errors == []  # on the branch itself, nothing is about to land
-    git(repo, "checkout", "-q", "--detach", "main")
-    git(repo, "merge", "-q", "--no-ff", "pr", "-m", "preview")
-    line = by_line(result(repo)[0])[3]
-    assert any("forgot the declaration" in e and "require-trailers-since" in e for e in line.errors)
 
 
 def test_attestation_of_a_path_renamed_away_and_recreated(repo):

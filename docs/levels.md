@@ -97,7 +97,6 @@ What `lint` checks:
 - **A record file** in the review folder is checked the same way, for each entry: its findings, and for A2 and A3 a report, a link or a file the change that adds the record adds or modifies (once it has landed: a file that exists). So is an AI review that a change adds to `SIGNOFF.toml`, with a report that exists or a link. A change that adds a record file and changes anything outside the review folder fails: its own AI review goes into its description.
 - **Any severity passes.** An invalid value (`AI-Review-Findings: high`) fails, in a pull request description and in a landed commit's message.
 - A landed commit with a line that looks like the findings line but isn't (`AI-Review-Finding:`) gets a note (no failure, also not of `lint --strict`): its lines stay at F-.
-- With `merge-method = "rebase"`, the description lands nowhere and isn't checked, and commit messages need neither the line nor the report.
 
 aisignoff doesn't read the findings themselves: whether one was rated correctly, and whether it really lies outside the change, stays with the people who declare it.
 
@@ -118,7 +117,7 @@ The findings are a state of the code, not of the pull request:
 - **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A review goes into a record file of the review folder; a `[[commits]]` entry can't record one (0.27.0). In file-level declarations, an annotation can give them with `AI-Review-Findings`.
 - **A change without a review changes nothing else.** Lines it doesn't touch keep the findings of the last review that covered them, just as they keep their human and AI review levels.
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean. Only the next review can set F0: one that attests the commit with the finding and the fix together sets all their lines ([Fixing a finding](history.md#the-review-folder)).
-- **The newest review counts,** not the highest level: an attestation after the commit replaces the commit's findings for the lines it covers. Newest means of the newest content: an attestation `--at` an older commit, recorded after a review of the current file, doesn't replace that review's findings. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
+- **The newest review counts,** not the highest level: an attestation recorded after the commit replaces the commit's findings for the lines it covers. Newest means recorded last ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit, recorded after a review of the current file, replaces that review's findings on the lines its content had; a line changed since keeps them. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
 
@@ -155,19 +154,20 @@ No level of generation requires an AI review by itself. A repository that wants 
 
 ## Minimum levels
 
-A repository requires more with the `[[review]]` rules of its [gate](gate.md), by path: `min-human` and `min-ai`, checked before the merge. The `[policy]` table in `SIGNOFF.toml` below is deprecated (0.28.0): it is still read, and checked before the merge only.
+A repository requires more with the `[[review]]` rules of its [gate](gate.md), by path: `min-human` and `min-ai`.
 
 ```toml
-[policy]
-"*" = { human = "H1" }               # every file
-G3  = { human = "H2", ai = "A1" }    # AI-autonomous content needs more
+# .github/aisignoff-gate.toml
+[[review]]
+path = "src/**"
+min-human = "H1"   # a person ran the tests or reproduced the key results
+min-ai = "A1"      # and a new AI session checked the change
 ```
 
-- `"*"` is the default for every generation level; `G0`–`G3` override it key by key.
-- `human` takes H0–H3, `ai` takes A0–A3, and both mean the same for every generation level.
-- The `"*"` minimum also applies to a declaration whose generation is missing or `TODO`.
+- `min-human` takes H0–H3, `min-ai` takes A0–A3, for the files of the path.
+- The rule of each file's path applies to its lines, and the rule for `**` to the pull request's description as a whole ([What the gate checks](gate.md#what-the-gate-checks-and-when)).
 
-The check before the merge fails a change below the policy; `lint` of what has landed doesn't (0.28.0).
+The check before the merge fails a change below them; `lint` of what has landed doesn't (0.28.0). `SIGNOFF.toml` no longer has minimum levels: a `[policy]` table there is a configuration error (0.29.0), see [Upgrading](migrating.md#to-029).
 
 ## TODO: left for a person
 
@@ -182,4 +182,4 @@ aisignoff annotate src/solver.py -g G3 -H TODO -a A0 \
 
 ## How reports count an axis
 
-[Reports](report.md) and badges count each axis on its own. An axis is *undeclared* when its level is missing, `TODO` or invalid, or when an error is about that axis (a missing name, a level below the policy). An error about one axis leaves the other two as declared.
+[Reports](report.md) and badges count each axis on its own. An axis is *undeclared* when its level is missing, `TODO` or invalid, or when an error is about that axis (such as a missing name). An error about one axis leaves the other two as declared.

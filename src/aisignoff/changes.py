@@ -9,23 +9,16 @@ level that isn't one ("g3"), is unknown. Whether a reviewer is a self-check or t
 is judged before the merge, never here."""
 from __future__ import annotations
 
-import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import History, HistoryError, _git, default_tip, combine, _prose_lines, _records, check_git, parse_landed, pieces_from_values, short
+from .history import History, HistoryError, _git, default_tip, combine, _records, check_git, parse_landed, pieces_from_values, short
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes, validate
 
 UNKNOWN = "unknown"
 
-# The first version of the policy declared "AI-Verification: V0-V3" instead of human and AI review. Commit
-# messages can't be rewritten, so those commits keep counting, mapped conservatively: what V0-V3 can't tell
-# is unknown.
-_VERIFICATION = re.compile(r"^AI-Verification:[ \t]*(V[0-3])[ \t]*$", re.I)
-_V_HUMAN = {"V0": "H2", "V3": "H2"}
-_V_AI = {"V1": "A2", "V2": "A2", "V3": "A2"}
 
 
 @dataclass
@@ -37,7 +30,6 @@ class Changes:
     human: Counter = field(default_factory=Counter)
     ai: Counter = field(default_factory=Counter)
     boxes: int = 0  # declared with the ticked boxes of the pull request template
-    legacy: int = 0  # declared with the V0-V3 trailers of the first policy
     corrected: int = 0  # with a [[commits]] entry of SIGNOFF.toml
     conflicting: int = 0  # an axis with conflicting levels, counted as unknown
     incomplete: int = 0  # an axis that breaks a hard rule (H1 without Reviewed-by, ...), counted as unknown
@@ -49,15 +41,7 @@ class Changes:
 
     @property
     def trailers(self) -> int:
-        return self.declared - self.boxes - self.legacy
-
-
-def _verification(body: str) -> str | None:
-    for line in _prose_lines(body):
-        m = _VERIFICATION.match(line)
-        if m:
-            return m.group(1).upper()
-    return None
+        return self.declared - self.boxes
 
 
 def _level(piece, levels: dict) -> str:
@@ -131,10 +115,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         if both:
             out.problems.append(both)
         human, ai = pieces.get(1), pieces.get(2)
-        if ai is not None and str(ai.level).upper() == "A-":  # "none" on the second policy's scale
-            h, a = _level(human, HUMAN), "A0"
-        else:
-            h, a = _level(human, HUMAN), _level(ai, AI)
+        h, a = _level(human, HUMAN), _level(ai, AI)
         # conflicting levels for one axis in one message: that axis is unknown
         conflicts = {x for p in pieces.values() if p is not None for x in p.problems}
         bad = {k for x in conflicts for k in error_axes(x)}
@@ -144,21 +125,15 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             g, h, a = (UNKNOWN if key in bad else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
         # the hard rules, as lint reads history: an axis whose names are missing or wrong is unknown (H3 without the
         # responsible human, G2 without Assisted-by, a name left TODO); a missing axis or a TODO level is unknown
-        # already (commits of the policies before, "AI-Review: A-" and the V0-V3 trailers, are counted as they
-        # were meant)
-        legacy = ai is not None and str(ai.level).upper() == "A-"
-        hard = [] if legacy else [e for e in validate(combine([pieces.get(i) for i in range(3)]))
-                                  if not e.startswith("missing ")]
+        # already, and so are the values of the policies before ("AI-Review: A-", "AI-Verification: V0-V3"), as
+        # lint reads them
+        hard = [e for e in validate(combine([pieces.get(i) for i in range(3)])) if not e.startswith("missing ")]
         broken = {k for e in hard for k in error_axes(e)} - bad
         if broken:
             out.incomplete += 1
             g, h, a = (UNKNOWN if key in broken else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
         if "pull request checkboxes" in pieces[0].source:
             out.boxes += 1
-        elif human is None and ai is None and (v := _verification(body)):
-            out.legacy += 1
-            h = _V_HUMAN.get(v, UNKNOWN)
-            a = _V_AI.get(v) or ("A0" if v == "V0" and g == "G0" else UNKNOWN)
         out.generation[g] += 1
         out.human[h] += 1
         out.ai[a] += 1
@@ -169,8 +144,6 @@ def summary_markdown(changes: Changes) -> str:
     """The job summary: how many commits are declared, and how."""
     lines = [f"### AI declarations\n\n{changes.declared} of {changes.commits} commits on the default branch are declared"]
     notes = [f"{changes.boxes} from the ticked questions of merged pull requests"] if changes.boxes else []
-    if changes.legacy:
-        notes.append(f"{changes.legacy} with the old V0-V3 trailers, mapped conservatively")
     if changes.trailers:
         notes.append(f"{changes.trailers} with \"Key: value\" lines")
     lines[0] += f" ({'; '.join(notes)}).\n" if notes else ".\n"

@@ -193,16 +193,6 @@ def test_diff_doesnt_count_a_whitespace_only_change_as_added(repo):
 
 
 # ------------------------------------------------------------------ finding 7: messages
-@pytest.mark.parametrize("text", [
-    'version = 4\n[policy]\nG9 = { human = "H1" }\n',
-    'version = 4\n[policy]\n"*" = { humans = "H1" }\n',
-])
-def test_unknown_keys_in_the_policy_say_what_they_may_be(tmp_path, text):
-    (tmp_path / "SIGNOFF.toml").write_text(text)
-    with pytest.raises(ConfigError, match="a typo, or a key of a newer aisignoff"):
-        load(tmp_path)
-
-
 def test_unknown_keys_in_a_record_file_say_what_they_may_be(tmp_path):
     (tmp_path / "SIGNOFF.toml").write_text("version = 4\n")
     (tmp_path / "reviews").mkdir()

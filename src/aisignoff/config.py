@@ -5,10 +5,6 @@ Format::
     version = 4
     exclude = ["docs/build/**"]          # optional: files that need no declaration
 
-    [policy]                             # optional: minimum review levels per generation level
-    "*" = { human = "H1" }
-    G3  = { human = "H2", ai = "A2" }
-
     [[annotations]]
     path = "**"                          # one pattern or a list of patterns
     precedence = "closest"               # optional: "closest" (default) or "override"
@@ -22,7 +18,6 @@ Format::
     default-branch = "main"              # optional: the branch whose commits own the lines
     undeclared = "baseline"              # optional: "error" if every commit there must declare its lines
     require-trailers-since = "1a2b3c4"   # optional: commits after this one must declare their lines
-    merge-method = "merge"               # optional: how pull requests land (merge, squash, rebase)
 
     [[commits]]                          # corrects or adds the declaration of a commit
     commit = "1a2b3c4"
@@ -62,7 +57,7 @@ from pathlib import Path
 from . import __version__
 from .globbing import compile_glob, matches
 from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, TODO, Declaration,
-                    Policy, canonical_key, findings_value, valid_findings, parse_policy)
+                    canonical_key, findings_value, valid_findings)
 
 FILENAME = "SIGNOFF.toml"
 # Converted by 'aisignoff migrate' up to 1.0.0rc1, and no longer read: say so instead of treating
@@ -78,7 +73,6 @@ REVIEW_KEYS = ("dir", "recheck")
 PRECEDENCES = ("closest", "override")
 HISTORY_KEYS = ("enabled", "require-trailers-since", "ignore-revs-file", "merge-method", "ignore-whitespace",
                 "default-branch", "undeclared")
-MERGE_METHODS = ("merge", "squash", "rebase")
 UNDECLARED = ("baseline", "error")
 _HEX = set("0123456789abcdef")
 
@@ -109,7 +103,6 @@ class HistorySettings:
     enabled: bool = False
     require_trailers_since: str | None = None
     ignore_revs_file: str | None = None  # default: .git-blame-ignore-revs if it exists
-    merge_method: str = "merge"  # how pull requests land: what a pull request's CI run previews
     ignore_whitespace: bool = True  # git blame -w
     default_branch: str | None = None  # default: origin's default branch, else main or master
     undeclared: str = "baseline"  # lines of a commit that declares nothing: the file-level declaration, or an error
@@ -144,7 +137,6 @@ class Config:
     path: Path | None
     annotations: list[Annotation] = field(default_factory=list)
     exclude: tuple[str, ...] = ()
-    policy: Policy = field(default_factory=Policy)
     history: HistorySettings = field(default_factory=HistorySettings)
     commits: list[CommitEntry] = field(default_factory=list)
     attestations: list[Attestation] = field(default_factory=list)
@@ -325,7 +317,7 @@ def load_text(text: str, path: Path) -> Config:
 
 
 REQUIRES = "requires-aisignoff"
-TOP_KEYS = ("version", REQUIRES, "exclude", "policy", "annotations", "history", "commits", "attestations", "review")
+TOP_KEYS = ("version", REQUIRES, "exclude", "annotations", "history", "commits", "attestations", "review")
 NEWER = "a typo, or a key of a newer aisignoff than this one"
 
 
@@ -374,14 +366,15 @@ def parse(data: dict, path: Path) -> Config:
         raise ConfigError(f"{name}: 'version = {VERSION}' is required")
     warnings = []
     _check_required_version(data.get(REQUIRES), name)  # first: a newer key is then explained by it
+    if "policy" in data:
+        # deprecated in 0.28, removed in 0.29: the gate's rules replace it, checked before the merge as it was
+        raise ConfigError(f"{name}: [policy] was removed in aisignoff 0.29. Move its minimums to the gate's rules, "
+                          "[[review]] min-human and min-ai in .github/aisignoff-gate.toml (see 'The gate' in the "
+                          "documentation), and delete the table")
     _refuse_unknown(set(data) - set(TOP_KEYS), name)
     exclude = _str_list(data.get("exclude", []), f"{name}: 'exclude'")
     for p in exclude:
         compile_glob(p)
-    try:
-        policy = parse_policy(data.get("policy"), where=f"{name} [policy]")
-    except ValueError as e:
-        raise ConfigError(str(e)) from e
 
     annotations = []
     raw = data.get("annotations", [])
@@ -399,7 +392,7 @@ def parse(data: dict, path: Path) -> Config:
             raise ConfigError(f"{where}: precedence must be 'closest' or 'override'")
         values = _parse_values(table, ("path", "precedence"), where)
         annotations.append(Annotation(index=i, paths=paths, precedence=precedence, values=values, filename=name))
-    history = _parse_history(data.get("history"), name)
+    history, history_notes = _parse_history(data.get("history"), name)
     review = data.get("review", {})
     if not isinstance(review, dict):
         raise ConfigError(f"{name}: use a [review] table")
@@ -421,12 +414,8 @@ def parse(data: dict, path: Path) -> Config:
     _refuse_unknown(set(review) - set(REVIEW_KEYS), f"{name} [review]")
     commits = _commits(data, name)
     attestations = _attestations(data, name)
-    notes = []
-    if policy.rules:
-        notes.append(f"{name} [policy] is deprecated (aisignoff 0.28): it is checked before the merge only. Move its "
-                     "minimums to the gate's rules, [[review]] min-human and min-ai in .github/aisignoff-gate.toml "
-                     "(see 'The gate' in the documentation)")
-    return Config(path=path, annotations=annotations, exclude=exclude, policy=policy, history=history,
+    notes = list(history_notes)
+    return Config(path=path, annotations=annotations, exclude=exclude, history=history,
                   commits=commits, attestations=attestations, warnings=warnings, notes=notes,
                   review_dir=review_dir)
 
@@ -518,9 +507,9 @@ def _check_axes(values: dict, where: str) -> None:
         raise ConfigError(f"{where}: {FINDINGS} without {AIR}")
 
 
-def _parse_history(table, name: str) -> HistorySettings:
+def _parse_history(table, name: str) -> tuple[HistorySettings, list[str]]:
     if table is None:
-        return HistorySettings()
+        return HistorySettings(), []
     where = f"{name} [history]"
     if not isinstance(table, dict):
         raise ConfigError(f"{where} must be a table")
@@ -536,9 +525,17 @@ def _parse_history(table, name: str) -> HistorySettings:
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
         # its lines are read and named in messages: only a file of the project, never one elsewhere on the machine
         raise ConfigError(f"{where}: 'ignore-revs-file' must be a relative path inside the project (no '..')")
-    method = table.get("merge-method", "merge")
-    if method not in MERGE_METHODS:
-        raise ConfigError(f"{where}: 'merge-method' must be one of {', '.join(MERGE_METHODS)}")
+    notes = []
+    method = table.get("merge-method")
+    if method == "rebase":
+        raise ConfigError(f"{where}: 'merge-method' = \"rebase\" is no longer supported (aisignoff 0.29): the "
+                          "commit that lands a pull request (its merge or squash commit) declares its lines")
+    if method is not None:
+        if method not in ("merge", "squash"):
+            raise ConfigError(f"{where}: 'merge-method' must be \"merge\" or \"squash\"")
+        # a merge and a squash commit land a pull request alike: the setting decides nothing any more
+        notes.append(f"{where}: 'merge-method' is no longer needed (aisignoff 0.29): merge and squash commits are "
+                     "read alike; remove it")
     whitespace = table.get("ignore-whitespace", True)
     if not isinstance(whitespace, bool):
         raise ConfigError(f"{where}: 'ignore-whitespace' must be true or false")
@@ -549,5 +546,5 @@ def _parse_history(table, name: str) -> HistorySettings:
     if undeclared not in UNDECLARED:
         raise ConfigError(f"{where}: 'undeclared' must be one of {', '.join(UNDECLARED)}")
     return HistorySettings(enabled=enabled, require_trailers_since=since, ignore_revs_file=revs,
-                           merge_method=method, ignore_whitespace=whitespace, default_branch=branch,
-                           undeclared=undeclared)
+                           ignore_whitespace=whitespace, default_branch=branch,
+                           undeclared=undeclared), notes

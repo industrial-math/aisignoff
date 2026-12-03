@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.28.9"
+      - run: pip install "aisignoff==0.29.0"
       - run: aisignoff lint
 ```
 
@@ -39,7 +39,7 @@ Then require the check in the branch protection of the default branch, so no und
 
 With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, a shallow checkout is enough. The `actions/cache` step keeps the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without it, each run blames the whole history.
 
-`lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts, `git pull` merges and commits that look like pull requests are notes, which never fail.
+`lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
 
 ## Checking the pull request description
 
@@ -67,10 +67,10 @@ on:
 
 With `--declare-from`, `lint` checks the pull request as a whole, before it is merged (aisignoff 1.0.0rc3 and later, so 0.15.0 too):
 
-- **The description must be complete on its own:** all three levels, the names they need (the models for G1–G3, the reviewing model for A1–A3, the responsible person), the [built-in rules](levels.md#what-a-valid-declaration-needs) and the policy. A review of A1, A2 or A3 gives its highest finding, and A2 and A3 also their report, a link or a file that the pull request adds ([Severity](levels.md#severity)); any severity passes, since a finding is recorded, not a threshold. This holds also for a pull request with no lines to declare, such as one that changes only `SIGNOFF.toml`, which aisignoff never declares itself. The one exception is a review: a pull request that only adds files to the [review folder](history.md#the-review-folder) needs no declaration.
-- **The review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares. (With `merge-method = "rebase"`, the description lands nowhere and isn't checked.)
-- **The base branch sets the rules.** With `--base`, the `[policy]` of the base branch's `SIGNOFF.toml` applies to the merged result, not the pull request's own.
-- **A pull request can't change them.** A change to `[policy]`, `exclude`, `[history]`, `[review] dir` or `version` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`version` decides the scale the AI review levels are read on, and `[review] dir` which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move. A change to version 4 that leaves an entry's level as it was written fails also for a maintainer: [convert the file](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-policy-change` for pull requests it trusts (for example by their author's permission). Even then the pull request itself is checked under the base branch's `[policy]`, and `lint` says that it changes the rules: a change can't lower the bar for itself, and the new rules apply to the pull requests after it. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
+- **The description must be complete on its own:** all three levels, the names they need (the models for G1–G3, the reviewing model for A1–A3, the responsible person), the [built-in rules](levels.md#what-a-valid-declaration-needs) and the [gate's rules](gate.md). A review of A1, A2 or A3 gives its highest finding, and A2 and A3 also their report, a link or a file that the pull request adds ([Severity](levels.md#severity)); any severity passes, since a finding is recorded, not a threshold. This holds also for a pull request with no lines to declare, such as one that changes only `SIGNOFF.toml`, which aisignoff never declares itself. The one exception is a review: a pull request that only adds files to the [review folder](history.md#the-review-folder) needs no declaration.
+- **The review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares.
+- **The base branch sets the rules.** The gate's rules are read from the branch the pull request goes into, as it is now, not from the pull request ([The gate](gate.md#the-rules-file)).
+- **A pull request can't change the protected settings.** A change to `exclude`, `[history]` or `[review] dir` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`version` decides the scale the AI review levels are read on, and `[review] dir` which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move. A change to version 4 that leaves an entry's level as it was written fails also for a maintainer: [convert the file](migrating.md#to-signofftoml-version-4-the-ai-review-scale-of-100rc6).) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-policy-change` for pull requests it trusts (for example by their author's permission); `lint` then notes what the change alters. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
 - **Records are add-only, and annotations are checked by what they declare.** A pull request can't remove a `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml` that still covers lines, or move one (`aisignoff gc` removes the ones that cover none); correct an entry with a new one. The entries of the base branch are matched in their order: an entry that a change copies or moves is a new one, checked as such. When a pull request adds, edits, deletes or reorders annotations, every file that `SIGNOFF.toml` then declares differently is checked with the gate's rules for its path, as if the change had written its new annotation. A `[[commits]]` correction is judged by the gate on the axes it sets only: the commit's other levels and writers are history.
 - **Without `SIGNOFF.toml`,** only the description is checked, so the same workflow can check pull requests in repositories that declare no files.
 
@@ -80,14 +80,11 @@ These rules are for the check before the merge. How landed commits are read hasn
 
 Pass the description through an environment variable as above, never by inserting `${{ … }}` into the script, which would let a description run shell commands.
 
-## Merge, squash or rebase
+## Merge or squash
 
-How pull requests land decides which commit declares their lines ([table](history.md#merge-squash-or-rebase)). Two settings have to match:
+Pull requests land as a merge or squash commit, which declares their lines ([table](history.md#merge-or-squash)). For that, on GitHub, set *Settings → General → Pull Requests* → the default commit message for merge and squash commits to **Pull request title and description**. Without it, the description never reaches git, and the lines take the file-level declaration (or fail with `undeclared = "error"`).
 
-- **On GitHub:** for merge and squash commits, *Settings → General → Pull Requests* → default commit message **Pull request title and description**. Without it, the description never reaches git, and the lines take the file-level declaration (or fail with `undeclared = "error"`).
-- **In `SIGNOFF.toml`:** `merge-method = "merge"` (default), `"squash"` or `"rebase"` in `[history]`, so that checks before the merge show what will land.
-
-With `rebase`, each commit lands as it is and must declare itself: the description check doesn't apply, and a pull request's merge preview is checked like the default branch.
+Merge and squash commits are read alike, so `SIGNOFF.toml` needs no setting for this: `merge-method = "merge"` or `"squash"` in `[history]` is only noted, and can be removed. Landing pull requests by rebase is no longer supported (0.29.0): `merge-method = "rebase"` is a configuration error.
 
 ## Merge queues
 
@@ -95,9 +92,9 @@ Add `merge_group:` to the workflow's triggers. A merge queue checks out the merg
 
 On other systems, pass `--landed` to `lint` (and to `report` and `badge`) in the queue's run.
 
-## Release branches
+## Releases
 
-Commits on a release or maintenance branch aren't on the default branch, so they never count as landed and fail nothing by default. Run `aisignoff lint --landed` (and `report --landed` for a release's report) on such a branch to hold it to the same rules: its own first-parent commits own their lines, and lines that came from the default branch, such as through a merge that brings the branch up to date, keep the levels they have there.
+`--landed` takes `HEAD`'s first-parent history as the default branch's: use it for a release built from the default branch (`report --landed` for a release's report). There is no release-branch mode any more (0.29.0): on a release or maintenance branch of its own, a merge that brings the branch up to date with the default branch owns the lines it brings in, and needs declaring like any commit.
 
 ## Example workflows
 
@@ -141,7 +138,7 @@ Someone with write access opens an issue with the form **Signoff: declare or att
 
 An AI review isn't recorded with the form: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). The form refuses one since aisignoff 0.27.
 
-The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [policy](levels.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
+The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [minimum levels](levels.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
 
 The pull request description comes from the repository's PR template (else the organisation's default from its `.github` repository, else "Key: value" lines): the change as a diff and `Closes #<n>` under the first heading, **G0** ticked, since the workflow is a deterministic tool, and `Responsible person: @<requester>`. The requester reviews *Files changed*, ticks their own review of the change and merges. That description declares the change to `SIGNOFF.toml`, not the files the change declares, which the form's answers do.
 
@@ -168,7 +165,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.28.9   # the same version as in your workflows
+    rev: v0.29.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

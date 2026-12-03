@@ -18,7 +18,7 @@ from . import __version__, guide
 from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
-                    GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, TODO, UNREVIEWED, Declaration, Policy, counted_findings, counted_level,
+                    GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, TODO, UNREVIEWED, Declaration, counted_findings, counted_level,
                     counted_short, findings_value, printable, validate)
 from .project import Project, ProjectError, weighted_parts
 
@@ -115,16 +115,8 @@ def _values(args) -> dict:
     return {k: v for k, v in values.items() if v}
 
 
-def _policy(root: Path) -> Policy:
-    try:
-        config = load(root)
-    except ConfigError as e:
-        raise UsageError(str(e))
-    return config.policy
-
-
-def _check_complete(values: dict, policy: Policy) -> None:
-    problems = validate(Declaration.from_mapping(values, source="command line"), policy, allow_todo=True, gate=True)
+def _check_complete(values: dict) -> None:
+    problems = validate(Declaration.from_mapping(values, source="command line"), allow_todo=True, gate=True)
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
 
@@ -187,11 +179,6 @@ def cmd_init(args) -> int:
         '# exclude = ["docs/build/**"]   # files that need no declaration (the review folder,',
         "# reviews/, needs none by itself)",
         "",
-        "# Minimum review levels (optional).",
-        "# [policy]",
-        '# "*" = { human = "H1" }',
-        '# G3  = { human = "H2", ai = "A1" }',
-        "",
         "# A commit or pull request that declares A1-A3 says the highest severity its review found in",
         '# the change, in a line "AI-Review-Findings: minor" (none, trivial, minor, major, critical).',
         "# The reviewer only reviews; the finding is recorded, blocks nothing, and reports show it as",
@@ -207,7 +194,6 @@ def cmd_init(args) -> int:
             "enabled = true",
             '# undeclared = "error"                 # every commit on the default branch must declare its lines',
             '# require-trailers-since = "<commit>"  # ... from this commit on',
-            '# merge-method = "merge"               # how pull requests land: merge, squash or rebase',
             "",
         ]
     given = [args.generation, args.human, args.ai]
@@ -215,7 +201,7 @@ def cmd_init(args) -> int:
         if not all(given):
             raise UsageError("give --generation, --human and --ai together, or none of them")
         values = _values(args)
-        _check_complete(values, Policy())
+        _check_complete(values)
         lines += ["# Default for everything", "[[annotations]]", 'path = "**"']
         lines += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
     else:
@@ -389,16 +375,13 @@ def _pr(args) -> _PullRequest:
 
 
 def _load_base_rules(project: Project, args) -> None:
-    """The rules of the branch the change goes into (--base): its [policy] applies to the
-    change, which can't lower them itself, not even with --allow-policy-change, which lets it change
-    them for the pull requests after it."""
+    """SIGNOFF.toml of the branch the change goes into (--base), and which of its protected settings the change
+    alters (pullrequest.base_rules): that is refused unless --allow-policy-change lets the change alter them."""
     from .pullrequest import base_rules
     try:
         _pr(args).rules = base_rules(project.root, args.base, project.config)
     except ConfigError as e:
         raise UsageError(str(e))
-    if _pr(args).rules.config is not None:
-        project.config.policy = _pr(args).rules.config.policy
 
 
 def _history_results(project: Project, args):
@@ -599,14 +582,14 @@ def _pull_request(project: Project, args) -> dict | None:
                                 "level, so its description needs no declaration")
     else:
         problems += [f"the pull request description: {p}" for p in pr.problems]
-    if not review_only and not (project.history_used and project.config.history.merge_method == "rebase"):
+    if not review_only:
         from .gate import load as load_gate
         # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
         gate_base = (getattr(args, "base", None) or (project.history.default_tip if project.history else None)
                      or base)
         gate_rules = load_gate(project.root, gate_base)
         problems += [f"the pull request description: {p}"
-                     for p in description_problems(pr.pieces, project.config.policy, gate_rules)
+                     for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]
         problems += [f"the pull request description: {p}" for p in
                      review_problems(project.root, pr.pieces.get(2), pr.findings,
@@ -625,8 +608,7 @@ def _pull_request(project: Project, args) -> dict | None:
             what = f"{what} and {ignore}" if what else ignore
         if what and getattr(args, "allow_policy_change", False):
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
-            out["notes"].append(f"the change {what} (allowed by --allow-policy-change); this pull request is "
-                                f"still checked under the base branch's [policy] ({args.base}); the new rules apply once it has landed")
+            out["notes"].append(f"the change {what} (allowed by --allow-policy-change)")
         elif what:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
@@ -1042,7 +1024,7 @@ def cmd_annotate(args) -> int:
     if not root.is_dir():
         raise UsageError(f"project root {root} is not a directory")
     values = _values(args)
-    _check_complete(values, _policy(root))
+    _check_complete(values)
 
     patterns = [_pattern(root, a) for a in args.paths]
     gate_problems = _gate_command_problems(root, Declaration.from_mapping(values, "command line"), patterns)
@@ -1232,7 +1214,7 @@ def cmd_correct(args) -> int:
         if _git_out(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}") == sha:
             pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
     pieces.update(pieces_from_values(values, "the correction", "commit"))
-    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), project.config.policy, gate=True)
+    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), gate=True)
               if not e.startswith("missing ")]
     corrected = combine([pieces.get(i) for i in range(3)])
     # the gate judges what the correction sets: the commit's other axes are history
@@ -1534,9 +1516,9 @@ def _main(argv: list[str] | None = None) -> int:
                    "reverts and merges that own lines without declaring them")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
     _add_history_options(p)
-    p.add_argument("--allow-policy-change", action="store_true", help="with --base: let the change alter [policy], "
-                   "exclude or [history] of SIGNOFF.toml (for example for maintainers); the change itself is "
-                   "still checked under the base branch's [policy]")
+    p.add_argument("--allow-policy-change", action="store_true", help="with --base: let the change alter the "
+                   "protected settings of SIGNOFF.toml (exclude, [history], [review] dir) or the blame ignore file, "
+                   "for example for maintainers")
     p.set_defaults(func=cmd_lint)
 
     p = sub.add_parser("report", help="summary of the declarations")

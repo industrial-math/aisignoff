@@ -41,7 +41,7 @@ aisignoff annotate results/ -g G2 -H H1 -a A1 \
     --reviewed-by "Jane Doe"
 ```
 
-Each call appends one annotation for all the paths it's given. It refuses an incomplete declaration or one below the [policy](levels.md#minimum-levels), and leaves `SIGNOFF.toml` unchanged if the result wouldn't be valid. Existing files are matched exactly (even with `*` in their name), a folder becomes `folder/**`, and anything else is a glob, which must be quoted and is read relative to the current directory. Paths outside the project are refused.
+Each call appends one annotation for all the paths it's given. It refuses an incomplete declaration or one below the gate's [minimum levels](levels.md#minimum-levels), and leaves `SIGNOFF.toml` unchanged if the result wouldn't be valid. Existing files are matched exactly (even with `*` in their name), a folder becomes `folder/**`, and anything else is a glob, which must be quoted and is read relative to the current directory. Paths outside the project are refused.
 
 ## Which one wins
 

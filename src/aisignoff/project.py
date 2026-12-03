@@ -149,13 +149,13 @@ class Project:
         fallback = {f: resolve(self.root, self.config, f) for f in files}
         history = self._history(declared, base, quiet)
         if history is None:
-            return [FileResult(f, d, validate(d, self.config.policy)) for f, d in fallback.items()]
+            return [FileResult(f, d, validate(d)) for f, d in fallback.items()]
 
         def one(f: str) -> FileResult:
             annotation = self.config.match(f)
             if annotation is not None and annotation.precedence == "override":
                 d = fallback[f]
-                return FileResult(f, d, validate(d, self.config.policy))
+                return FileResult(f, d, validate(d))
             return _history_result(f, history.resolve_lines(f, fallback[f]))
 
         with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2))) as pool:

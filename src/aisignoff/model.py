@@ -1,4 +1,4 @@
-"""The G/H/A declaration scheme: levels, keys, policy and completeness rules."""
+"""The G/H/A declaration scheme: levels, keys and completeness rules."""
 from __future__ import annotations
 
 import re
@@ -130,44 +130,7 @@ def worst_findings(values: list[str]) -> str:
     return max(filled, key=lambda v: rank.get(findings_value(v), len(rank) + 1))
 
 
-# ------------------------------------------------------------------ policy
-@dataclass(frozen=True)
-class Policy:
-    """Minimum review levels, per generation level ("*" = default for all)."""
-
-    rules: dict = field(default_factory=dict)  # {"*"|"G0".."G3": {"human": "H1", "ai": "A2"}}
-
-    def minimum(self, generation: str | None) -> tuple[str | None, str | None]:
-        merged = dict(self.rules.get("*", {}))
-        if generation:
-            merged.update(self.rules.get(generation, {}))
-        return merged.get("human"), merged.get("ai")
-
-
 UNKNOWN_HINT = "a typo, or a key of a newer aisignoff"  # as config.NEWER, without the version
-
-
-def parse_policy(data, where: str = "policy") -> Policy:
-    """Validate a [policy] table; raises ValueError with a readable message."""
-    if data is None:
-        return Policy()
-    if not isinstance(data, dict):
-        raise ValueError(f"{where} must be a table")
-    rules = {}
-    for gen, req in data.items():
-        if gen != "*" and gen not in GENERATION:
-            raise ValueError(f"{where}: unknown key '{gen}' ({UNKNOWN_HINT}; use \"*\", G0, G1, G2 or G3)")
-        if not isinstance(req, dict):
-            raise ValueError(f"{where}.{gen} must be a table like {{ human = \"H1\", ai = \"A2\" }}")
-        unknown = set(req) - {"human", "ai"}
-        if unknown:
-            raise ValueError(f"{where}.{gen}: unknown key(s) {', '.join(sorted(unknown))} ({UNKNOWN_HINT}; use human, ai)")
-        if "human" in req and (not isinstance(req["human"], str) or req["human"] not in HUMAN):
-            raise ValueError(f"{where}.{gen}.human must be one of {', '.join(HUMAN)}")
-        if "ai" in req and (not isinstance(req["ai"], str) or req["ai"] not in AI):
-            raise ValueError(f"{where}.{gen}.ai must be one of {', '.join(AI)}")
-        rules[gen] = dict(req)
-    return Policy(rules)
 
 
 # ------------------------------------------------------------------ declarations
@@ -223,8 +186,7 @@ class Declaration:
         return " ".join(v or "--" for v in (self.generation, self.human, self.ai))
 
 
-def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = False, gate: bool = False,
-             words: bool = True) -> list[str]:
+def validate(d: Declaration, allow_todo: bool = False, gate: bool = False, words: bool = True) -> list[str]:
     """Return the rule violations of a declaration (empty list = valid).
 
     With allow_todo, TODO placeholders are not reported themselves (used by 'annotate', so an
@@ -237,8 +199,7 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
     didn't write the content. They recognise common ways of naming models and sessions, not all of them,
     so a declaration that has landed is never judged by them again: a release that recognises more never
     makes lint fail on history it accepted. words=False leaves out the comparison of model names by their
-    words, where the gate's ranking names the models (gate.check). The minimums of a [policy] (deprecated)
-    are checked at the gate only too.
+    words, where the gate's ranking names the models (gate.check).
     """
     if d.source == "none":
         return ["no declaration (not matched by SIGNOFF.toml)"]
@@ -281,16 +242,6 @@ def validate(d: Declaration, policy: Policy | None = None, allow_todo: bool = Fa
         errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
                       "a new session of a model that wrote it is A1")
 
-    # The minimum for every generation level ("*") doesn't depend on the generation: it is also
-    # checked when that is missing or still TODO.
-    known = g in GENERATION
-    if gate and (known or g is None or g == TODO) and (h is None or h in HUMAN or h == TODO) and (a is None or a in AI or a == TODO):
-        min_h, min_a = (policy or Policy()).minimum(g if known else None)
-        what = g if known else "every generation level"
-        if min_h and h in HUMAN and not at_least(h, min_h):
-            errors.append(f"{what} requires at least {min_h} by policy (declared {h})")
-        if min_a and a in AI and not at_least(a, min_a):
-            errors.append(f"{what} requires at least {min_a} by policy (declared {a})")
     return errors
 
 

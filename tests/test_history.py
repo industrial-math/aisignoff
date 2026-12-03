@@ -159,20 +159,6 @@ def test_merge_commit_declares_the_branch_and_its_commits_override(repo):
     assert by_line[2].declaration.short() == "G0 H2 A0"
 
 
-def test_rebased_commits_declare_themselves(repo):
-    git(repo, "checkout", "-q", "-b", "feature")
-    edit_lines(repo, [3])
-    commit(repo, "declared", G3)
-    edit_lines(repo, [4])
-    commit(repo, "not declared")
-    git(repo, "checkout", "-q", "main")
-    git(repo, "merge", "-q", "--ff-only", "feature")  # what a rebase merge leaves on main: the commits, no merge
-    r, _ = result(repo)
-    by_line = {n: p for p in r.parts for a, b in p.runs for n in range(a, b + 1)}
-    assert by_line[3].declaration.short() == "G3 H1 A1"
-    assert by_line[4].declaration.short() == "G0 H2 A0"  # the file-level fallback
-
-
 def test_require_trailers_since(repo):
     first = git(repo, "rev-parse", "HEAD")
     text = (repo / "SIGNOFF.toml").read_text().replace("enabled = true", f'enabled = true\nrequire-trailers-since = "{first}"')

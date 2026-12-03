@@ -54,11 +54,8 @@ def repository_notes(root: Path) -> list[str]:
                 "or pass `--root`."]
     h = config.history
     out = ["## This repository", ""]
-    if h.enabled and h.merge_method == "rebase":
-        out.append("- `[history]` is on and pull requests are rebased: **every commit message declares its own "
-                   "lines**; the pull request description lands nowhere.")
-    elif h.enabled:
-        out.append(f"- `[history]` is on and pull requests land as a {h.merge_method}: **the pull request "
+    if h.enabled:
+        out.append("- `[history]` is on, and pull requests land as a merge or squash commit: **the pull request "
                    "description declares the change**. A commit pushed to the default branch directly declares "
                    "itself.")
         if h.undeclared == "error" or h.require_trailers_since:
@@ -66,15 +63,6 @@ def repository_notes(root: Path) -> list[str]:
                        "(`undeclared = \"error\"` or `require-trailers-since`).")
     else:
         out.append("- No `[history]`: declarations are per file, in the `[[annotations]]` of `SIGNOFF.toml`.")
-    if config.policy.rules:
-        rules = []
-        for gen in ("*", "G0", "G1", "G2", "G3"):
-            req = config.policy.rules.get(gen)
-            if req:
-                parts = ", ".join(req[k] for k in ("human", "ai") if k in req)
-                rules.append(f"{'every level' if gen == '*' else gen}: at least {parts}")
-        out.append(f"- Minimum review levels (`[policy]`, deprecated): {'; '.join(rules)}. The check before the "
-                   "merge fails below them.")
     if config.review_dir:
         out.append(f"- The review folder is `{config.review_dir}/`: it holds the AI reviews, needs no declaration, and "
                    f"a change may only add files to it. `{FILENAME}` is the file a person signs off.")
