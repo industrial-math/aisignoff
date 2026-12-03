@@ -279,6 +279,18 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     return out
 
 
+def judge(d: Declaration, policy, rules: Gate | None, path: str | None = None, scope: str = "all",
+          axes: frozenset[int] | set[int] | None = None) -> list[str]:
+    """A new declaration as the check before the merge judges it: the hard rules and the [policy] (comparing model
+    names by their words only without a ranking), then the gate's rules (check). The one place for both, for the
+    description, a correction and each line, so that they can't drift apart."""
+    from .model import validate
+    out = validate(d, policy, gate=True, words=rules is None or not rules.models)
+    if rules is not None:
+        out += [e for e in check(rules, path, d, scope, axes) if e not in out]
+    return out
+
+
 # ---------------------------------------------------------------- reading the files
 def parse(text: str, source: str) -> tuple[Gate, bool]:
     """A gate file: (its rules, whether it inherits the organisation's default)."""

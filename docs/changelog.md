@@ -2,6 +2,14 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.9
+
+A simplification of the core, without new behaviour: code that no longer had a use is gone, and each rule that two or three parts of aisignoff applied in their own way (and that had started to drift apart) is written once. The code is about as long as before, since the shared parts are documented where they are.
+
+- One rule decides whether a record covers no line, for `gc`, for a record file a change deletes and for an entry of `SIGNOFF.toml` a change removes; one lookup finds the default branch, for `lint` and `badge --commits` (which now also follows origin's default branch and GitHub's event, as `lint` does); one reader for git's lists of changes; one check of a new declaration (the hard rules, then the gate), for the description, a correction and each line; one reading of the "AI-Review-Findings:" line before the merge and in history.
+- `badge --commits` no longer counts an AI review that names no reviewer separately in its summary: like every other value that breaks a hard rule, it is counted as unknown on its axis.
+- Removed: code for git older than 2.34 (which aisignoff refuses), the special case for the merge preview in the check of the branch's generations (its message declares nothing), and fields and helpers that nothing used.
+
 ## 0.28.8
 
 The fixes of the review of 0.28.7 against the draft 1.0 contract by GPT Sol 6.2 ([reviews/2026-12-03-v0.28.7-contract-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-03-v0.28.7-contract-sol.md)).
