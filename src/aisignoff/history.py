@@ -32,9 +32,10 @@ import re
 import subprocess
 import threading
 from dataclasses import dataclass, replace
+from typing import NamedTuple
 from pathlib import Path
 
-from .gate import check as gate_check
+from .gate import judge
 from .globbing import matches
 from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, TODO, Declaration,
                     canonical_key, error_axes, findings_problems, findings_value,
@@ -536,6 +537,17 @@ def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece],
     return parse_message(body, author if problems else who, source)
 
 
+def with_findings(pieces: dict[int, Piece], body: str) -> tuple[dict[int, Piece], str | None]:
+    """The pieces of a message with the findings of its AI review of A1-A3 from its "AI-Review-Findings:" line, where
+    that is valid, and the line's value as written (None without one): the one reading of the findings, before the
+    merge and in history. An invalid value is the caller's to report."""
+    value = findings_line(body)
+    ai = pieces.get(2)
+    if ai is not None and ai.level in FINDINGS_REVIEWS and valid_findings(value):
+        pieces = {**pieces, 2: replace(ai, findings=findings_value(value))}
+    return pieces, value
+
+
 def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
     """The declaration in a commit message body or a pull request description: its "Key: value"
     lines, or the ticked checkboxes of a pull request template. One or the other: with both, both
@@ -592,6 +604,19 @@ def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | N
             k += 1 + count
         records.append((sha.strip(), changes))
     return records
+
+
+class Checked(NamedTuple):
+    """What one attestation checked, as _load_attestations reads it (see there)."""
+    until: int | None  # the ordinal of the last commit of the default branch with the checked content
+    commit: str | None  # the commit that wrote that content elsewhere (a merged branch, the change)
+    pieces: dict  # axis -> Piece
+    blob: str | None
+    age: float | None  # how new the checked content is (_content_age)
+    scope: str | None  # for an attestation of a commit: that commit
+    seq: int  # the order of recording
+    recorded: str | None = None  # the commit of the default branch that recorded it
+    at: int | None = None  # its ordinal in the order of recording
 
 
 def entry_identity(e) -> tuple:
@@ -727,7 +752,7 @@ class History:
         self.cache = cache.open(self) if cache is not None and self.base else None
         self.converted = self._converted()  # before the files are resolved, which runs in threads
         self.gone: list = []  # attestations of files deleted since: they cover no line
-        self.attestation_keys: list[tuple] = []  # (attestation, the file it is listed under, its tuple)
+        self.attestation_keys: list[tuple] = []  # (attestation, the file it is listed under, its Checked)
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
         self._ages: dict[tuple, float] = {}  # see _scoped_age
         self._by_ordinal: dict[int, str] | None = None  # see _owner_review_age
@@ -854,15 +879,13 @@ class History:
         self.subjects[sha] = subject.strip()
         self.parents[sha] = parents.split()
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        self._trailers[sha], both = parse_landed(body, author, self.describe(sha))
+        pieces, both = parse_landed(body, author, self.describe(sha))
+        # the findings of the review travel with the AI review: they become the findings level of the lines this commit
+        # lands (a commit without them leaves its lines at F-)
+        self._trailers[sha], value = with_findings(pieces, body)
         ai = self._trailers[sha].get(2)
-        if ai is not None and ai.level in FINDINGS_REVIEWS:
-            # the findings of the review travel with the AI review: they become the findings level of
-            # the lines this commit lands (a commit without them leaves its lines at F-)
-            value = findings_line(body)
-            if value and valid_findings(value):
-                self._trailers[sha][2] = replace(ai, findings=findings_value(value))
-            elif value:
+        if ai is not None and ai.level in FINDINGS_REVIEWS and ai.findings is None:
+            if value:
                 self._trailers[sha][2] = replace(ai, problems=ai.problems + tuple(
                     f"{self.describe(sha)}: {w}" for w in findings_problems(ai.level, value)))
             elif value is None and sha in self.order:
@@ -950,14 +973,11 @@ class History:
             d = combine([self.commit_pieces(sha).get(i) for i in range(3)])
             # an entry that the change under check adds is a new declaration: checked as at the gate
             new = at >= late
-            rules = self.gate_rules() if new else None
-            errors = [e for e in validate(d, self.policy, gate=new, words=rules is None or not rules.models)
+            # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**", only
+            # on the axes it gives (the rest is the commit's message, history the gate doesn't judge)
+            axes = set(pieces_from_values(entry.values, "the correction", "commit"))
+            errors = [e for e in (judge(d, self.policy, self.gate_rules(), axes=axes) if new else validate(d, self.policy))
                       if not e.startswith("missing ")]
-            if rules is not None:
-                # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**"
-                # only on the axes it gives: the rest is the commit's message, history the gate doesn't judge
-                axes = set(pieces_from_values(entry.values, "the correction", "commit"))
-                errors += [e for e in gate_check(rules, None, d, axes=axes) if e not in errors]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
 
@@ -1153,7 +1173,7 @@ class History:
         return out
 
     # ------------------------------------------------------------ attestations
-    def _load_attestations(self) -> dict[str | None, list[tuple]]:
+    def _load_attestations(self) -> dict[str | None, list[Checked]]:
         """Per file: (until, commit, pieces, blob, age, scope, seq, recorded, at) of each attestation (age: see
         _content_age). 'until' is the ordinal of the last commit of the default branch at which the
         file still was the checked content (newest: it is the file as it is now). The commit is set
@@ -1187,15 +1207,15 @@ class History:
                 if recorded is None and not pending:
                     # landed, but the commit that recorded it can't be told (SIGNOFF.toml entries that
                     # aren't [[attestations]] tables): it was recorded at the commit it reviews or later
-                    recorded = t[5]
-                if t[5] is None and recorded is not None and path is not None:
+                    recorded = t.scope
+                if t.scope is None and recorded is not None and path is not None:
                     # a review of the whole file: how new its content was when the review was recorded
-                    t = t[:4] + (self._content_age(*self._blob_until(set(self._names_since(path)), path, t[3],
-                                                                      at=self.order.get(recorded))),) + t[5:]
-                got = (path, t + (recorded, at))
-                self.attestation_keys.append((a, got[0], got[1]))
-                if got[1][2]:
-                    out.setdefault(got[0], []).append(got[1])
+                    t = t._replace(age=self._content_age(*self._blob_until(set(self._names_since(path)), path, t.blob,
+                                                                            at=self.order.get(recorded))))
+                t = t._replace(recorded=recorded, at=at)
+                self.attestation_keys.append((a, path, t))
+                if t.pieces:
+                    out.setdefault(path, []).append(t)
         return out
 
     def _attestation(self, a, where: str, seq: int, problems: list, warnings: list):
@@ -1236,7 +1256,7 @@ class History:
         if pieces.pop(0, None) is not None:
             warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
                             "count; correct the generation of a commit with a [[commits]] entry")
-        return path, (until, commit, pieces, a.blob, self._content_age(until, commit), None, seq)
+        return path, Checked(until, commit, pieces, a.blob, self._content_age(until, commit), None, seq)
 
     def _scoped(self, a, where: str, seq: int, problems: list, warnings: list):
         """An attestation of a commit: of the lines it landed on the default branch, in one file or all."""
@@ -1259,7 +1279,7 @@ class History:
             warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
                             "count; correct the generation of a commit with a [[commits]] entry")
         # how new the content it saw is depends on the file and on when it was recorded: see _scoped_age
-        return path, (None, None, pieces, None, None, sha, seq)
+        return path, Checked(None, None, pieces, None, None, sha, seq)
 
     def _existed(self, path: str) -> bool:
         """Whether a file of this path was ever in the history of HEAD: an attestation of it then
@@ -1303,7 +1323,7 @@ class History:
     def _record_covers(self, key: str | None, t: tuple) -> bool:
         """Whether a loaded attestation (the file it is listed under, its tuple) covers a line, or may cover one of
         an excluded file."""
-        return self._covers_any(key, t) or self._may_cover_excluded(key, t[5])
+        return self._covers_any(key, t) or self._may_cover_excluded(key, t.scope)
 
     def _commit_covers(self, sha: str, touched: set[str]) -> bool:
         """Whether the commit of a [[commits]] entry owns or wrote a line (TOUCHED: _touched()), or may own one of
@@ -1425,7 +1445,7 @@ class History:
         whole file that saw the same
         content then count in the order they were recorded, and a whole-file review of newer content
         counts after the review of the commit."""
-        return self._age_at(attestation[7], path)
+        return self._age_at(attestation.recorded, path)
 
     def gate_rules(self):
         """The gate's rules for the change under check (gate.load), read once, when a line needs them."""
@@ -1657,9 +1677,9 @@ class History:
 
     def _covers(self, attestation, origin) -> bool:
         """Whether the content an attestation checked had a line."""
-        if attestation[5] is not None:  # an attestation of a commit: the lines it landed, as they are
-            return origin[0] in ("landed", "released") and origin[1] == attestation[5]
-        until, commit = attestation[0], attestation[1]
+        if attestation.scope is not None:  # an attestation of a commit: the lines it landed, as they are
+            return origin[0] in ("landed", "released") and origin[1] == attestation.scope
+        until, commit = attestation.until, attestation.commit
         if until == self.newest:
             return True
         kind = origin[0]
@@ -1676,7 +1696,7 @@ class History:
             # dropped a line that the default branch kept)
             line = origin[3] if len(origin) > 3 else None
             return (self.is_ancestor(writer, commit) and line is not None
-                    and (writer, line) in self._lines_of(commit, attestation[3]))
+                    and (writer, line) in self._lines_of(commit, attestation.blob))
         writer = origin[1]
         return bool(commit and writer and self.is_ancestor(writer, commit))
 
@@ -1863,13 +1883,13 @@ class History:
             name, rev = moved, f"{sha}^"
         return sha
 
-    def _of_file(self, path: str) -> list[tuple]:
+    def _of_file(self, path: str) -> list[Checked]:
         """The attestations of a file, in the order they were recorded: its own, and the attestations
         of commits that name no file."""
         own, every = self.attestations.get(path, []), self.attestations.get(None, [])
         if not every:
             return own
-        return sorted(own + every, key=lambda a: a[6])
+        return sorted(own + every, key=lambda a: a.seq)
 
     def _stored(self, path: str) -> bytes:
         """A file's content as git stores it, which blame and diff read: the work tree's bytes, except for
@@ -1915,7 +1935,7 @@ class History:
         if old is None:  # a new file: every line is the change's
             return self._pending_origins(path, lines, [None] * lines)
         attestations = self._of_file(path)
-        base = self._base_origins(old, any(a[1] for a in attestations))
+        base = self._base_origins(old, any(a.commit for a in attestations))
         new, gone = set(added), set(removed)
         out: list[tuple | None] = []
         at = 1  # the line of the default branch's file that the next unchanged line is
@@ -1959,14 +1979,14 @@ class History:
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
         late = self.newest
         # the AI reviews that the change under check adds (record files that haven't landed)
-        fresh = [a for a in attestations if a[8] >= late and 2 in a[2]]
+        fresh = [a for a in attestations if a.at >= late and 2 in a.pieces]
         for origin in origins:
             if origin not in memo:
                 pieces, advisory = self._line_pieces(origin, attestations, fb, path)
                 # new declarations are checked as at the gate. "all": the line is new; "review": only reviews of it
                 # are new (record files of landed lines), each checked on its own, whether or not it gives the line's
                 # highest level; the rest of the line's declaration is history, which the gate doesn't judge
-                reviews = tuple(a[2][2] for a in fresh if self._covers(a, origin))
+                reviews = tuple(a.pieces[2] for a in fresh if self._covers(a, origin))
                 gate = "all" if origin[0] == "pending" else "review" if reviews else False
                 memo[origin] = (pieces, advisory, gate, reviews)
             keys.append(memo[origin])
@@ -1980,16 +2000,12 @@ class History:
                 pieces, advisory, gate, reviews = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                words = rules is None or not rules.models
-                errors = validate(d, self.policy if gate == "all" else None, gate=gate == "all", words=words)
-                if rules is not None and gate == "all":
-                    errors += gate_check(rules, path, d, gate)
+                errors = judge(d, self.policy, rules, path) if gate == "all" else \
+                    validate(d, None, words=rules is None or not rules.models)
                 for review in reviews if gate == "review" else ():
                     # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
                     new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)
-                    errors += [e for e in validate(new, None, gate=True, words=words) if e not in errors]
-                    if rules is not None:
-                        errors += [e for e in gate_check(rules, path, new, "review") if e not in errors]
+                    errors += [e for e in judge(new, None, rules, path, "review") if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not
@@ -2011,8 +2027,8 @@ class History:
         # (an attestation of a commit: the content of the file when the review was recorded)
         # (content age, the ordinal it was recorded at as the recording order has it: 0 for an entry that has
         # landed but can't be told apart in SIGNOFF.toml, one past the newest for one that hasn't, seq, pieces)
-        aged = sorted(((a[4] if a[4] is not None else self._scoped_age(a, path),
-                        a[8], a[6], a[2])
+        aged = sorted(((a.age if a.age is not None else self._scoped_age(a, path),
+                        a.at, a.seq, a.pieces)
                        for a in attestations if self._covers(a, origin)), key=lambda t: t[:3])
         attested = [t[3] for t in aged]
         kind = origin[0]

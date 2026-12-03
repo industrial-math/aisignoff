@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.28.8"
+      - run: pip install "aisignoff==0.28.9"
       - run: aisignoff lint
 ```
 
@@ -168,7 +168,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.28.8   # the same version as in your workflows
+    rev: v0.28.9   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

@@ -30,7 +30,7 @@ A CI run starts from a fresh checkout, so it has no cache unless the workflow ke
           path: .git/aisignoff
           key: aisignoff-${{ github.sha }}
           restore-keys: aisignoff-
-      - run: pip install "aisignoff==0.28.8"
+      - run: pip install "aisignoff==0.28.9"
       - run: aisignoff lint
 ```
 

@@ -19,7 +19,7 @@ from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
                     GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, TODO, UNREVIEWED, Declaration, Policy, counted_findings, counted_level,
-                    counted_short, findings_value, printable, valid_findings, validate)
+                    counted_short, findings_value, printable, validate)
 from .project import Project, ProjectError, weighted_parts
 
 SPEC_URL = ("https://github.com/industrial-math/.github/blob/main/.github/"
@@ -350,7 +350,7 @@ def _declared(args):
         return Declaration.from_mapping(values, "declared for this change") if values else None
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    from .history import findings_line, parse_message
+    from .history import parse_message, with_findings
     try:
         text = sys.stdin.read() if args.declare_from == "-" else Path(args.declare_from).read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as e:
@@ -361,13 +361,31 @@ def _declared(args):
     # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
     # and becomes the findings level of the lines the change lands
     pieces, both = parse_message(text, name, "the pull request description")
-    args.pr_findings = findings_line(text)
+    pr = _pr(args)
+    pieces, pr.findings = with_findings(pieces, text)
     pieces = {i: dataclasses.replace(p, kind="declared", problems=p.problems + ((both,) if both else ()))
               for i, p in pieces.items()}
-    if 2 in pieces and pieces[2].level in FINDINGS_REVIEWS and valid_findings(args.pr_findings):
-        pieces[2] = dataclasses.replace(pieces[2], findings=findings_value(args.pr_findings))
-    args.pr_pieces, args.pr_problems, args.pr_notes = pieces, problems, notes
+    pr.pieces, pr.problems, pr.notes, pr.read = pieces, problems, notes, True
     return pieces
+
+
+@dataclasses.dataclass
+class _PullRequest:
+    """What lint and report --declare-from read of a pull request, kept for the steps after: its description
+    (_declared), the base branch's rules (_load_base_rules) and the merge base (_history_results)."""
+    read: bool = False  # the description has been read
+    pieces: dict = dataclasses.field(default_factory=dict)  # axis -> Piece
+    problems: list = dataclasses.field(default_factory=list)
+    notes: list = dataclasses.field(default_factory=list)
+    findings: str | None = None  # its "AI-Review-Findings:" line as written
+    rules: object = None  # pullrequest.BaseRules of --base
+    merge_base: str | None = None
+
+
+def _pr(args) -> _PullRequest:
+    if getattr(args, "pr", None) is None:
+        args.pr = _PullRequest()
+    return args.pr
 
 
 def _load_base_rules(project: Project, args) -> None:
@@ -376,11 +394,11 @@ def _load_base_rules(project: Project, args) -> None:
     them for the pull requests after it."""
     from .pullrequest import base_rules
     try:
-        args.pr_rules = base_rules(project.root, args.base, project.config)
+        _pr(args).rules = base_rules(project.root, args.base, project.config)
     except ConfigError as e:
         raise UsageError(str(e))
-    if args.pr_rules.config is not None:
-        project.config.policy = args.pr_rules.config.policy
+    if _pr(args).rules.config is not None:
+        project.config.policy = _pr(args).rules.config.policy
 
 
 def _history_results(project: Project, args):
@@ -400,7 +418,7 @@ def _history_results(project: Project, args):
             base = merge_base(project.root, args.base)
         except DiffError as e:
             raise UsageError(str(e))
-        args.pr_merge_base = base
+        _pr(args).merge_base = base
     elif getattr(args, "allow_policy_change", False):
         raise UsageError("--allow-policy-change needs --base")
     project.landed = args.landed
@@ -543,15 +561,16 @@ def _pull_request(project: Project, args) -> dict | None:
         return None
     from .history import combine
     from .pullrequest import description_problems, review_folder_changes, review_problems
-    if not hasattr(args, "pr_pieces"):
+    pr = _pr(args)
+    if not pr.read:
         _declared(args)
-    rules = getattr(args, "pr_rules", None)
-    declaration = combine([args.pr_pieces.get(i) for i in range(3)])
-    out = {"applies": True, "declaration": declaration, "problems": [], "notes": list(args.pr_notes)}
+    rules = pr.rules
+    declaration = combine([pr.pieces.get(i) for i in range(3)])
+    out = {"applies": True, "declaration": declaration, "problems": [], "notes": list(pr.notes)}
     if project.history is not None and project.history.declared is None:
         out["applies"] = False  # it doesn't go into the default branch: the pull request that lands it there declares it
         return out
-    base = getattr(args, "pr_merge_base", None) or (project.history.base if project.history else None)
+    base = pr.merge_base or (project.history.base if project.history else None)
     base_dir = rules.config.review_dir if rules is not None and rules.config is not None else None
     folder = review_folder_changes(project.root, base, project.config.review_dir,
                                    _dead_record_file(project, base), base_dir)
@@ -579,7 +598,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"({project.config.review_dir}/) that cover no line (aisignoff gc): it changes no "
                                 "level, so its description needs no declaration")
     else:
-        problems += [f"the pull request description: {p}" for p in args.pr_problems]
+        problems += [f"the pull request description: {p}" for p in pr.problems]
     if not review_only and not (project.history_used and project.config.history.merge_method == "rebase"):
         from .gate import load as load_gate
         # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
@@ -587,10 +606,10 @@ def _pull_request(project: Project, args) -> dict | None:
                      or base)
         gate_rules = load_gate(project.root, gate_base)
         problems += [f"the pull request description: {p}"
-                     for p in description_problems(args.pr_pieces, project.config.policy, gate_rules)
+                     for p in description_problems(pr.pieces, project.config.policy, gate_rules)
                      if p not in problems]
         problems += [f"the pull request description: {p}" for p in
-                     review_problems(project.root, args.pr_pieces.get(2), args.pr_findings,
+                     review_problems(project.root, pr.pieces.get(2), pr.findings,
                                      _change_files(project, base))]
         if gate_rules is not None:
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base) if p not in problems]
@@ -665,7 +684,7 @@ def _description_only(project: Project, args) -> int:
     if args.base:
         from .diff import DiffError, merge_base
         try:
-            args.pr_merge_base = merge_base(project.root, args.base)
+            _pr(args).merge_base = merge_base(project.root, args.base)
         except DiffError as e:
             raise UsageError(str(e))
         _load_base_rules(project, args)
@@ -791,7 +810,7 @@ def cmd_report(args) -> int:
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
             out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
-                                   "AI-Review-Findings": getattr(args, "pr_findings", None), "errors": pr["problems"]}
+                                   "AI-Review-Findings": _pr(args).findings, "errors": pr["problems"]}
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
     if args.files:
