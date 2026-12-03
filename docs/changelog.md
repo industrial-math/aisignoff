@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.30.1
+
+The fixes of two independent reviews of 0.30.0.
+
+- **Records:** a change could delete a review record (or remove an attestation of `SIGNOFF.toml`) of content a merged branch had, although it still covered lines: the check worked out which lines that content had without the commits that wrote them, and took the record for one that covers none. It works them out as when the record is loaded.
+- Fixed: an attestation of content that only a pull request's own commits had (attested before a squash merge) became a `lint` error on the default branch that no pull request and no `gc` could clear. It counts for no line, with a warning, and `gc` deletes it.
+- **Pull request check:** `lint --declare-from` (and `report --declare-from`) without `--base` skipped the check of the protected settings and of the records a change removes; `--base` defaults to the default branch.
+- Fixed: a `[[commits]]` correction was judged by the word checks also on the axes it doesn't set (the commit's landed AI review); `gc` deleted the records of files under `precedence = "override"`, which count again when the annotation goes; a repository's `log.showRoot = false` changed the levels of what the first commit added.
+- **Breaking (small):** the `commit` of a `[[commits]]` entry needs at least 7 hex digits, as for attestations: a shorter one becomes ambiguous as the history grows.
+- Docs and examples: the `[[commits]]` step of "To 0.30" works as written; the example lint workflow checks the pull request's description, also when it is edited; an empty findings line is `null` in `report --json`; the snippets pass `GH_TOKEN`; smaller fixes of messages and the signoff request example.
+
 ## 0.30.0
 
 No more legacy: what earlier releases kept reading for old repositories is gone, with a clear error and a step in [Upgrading](migrating.md) for each.

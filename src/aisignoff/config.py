@@ -417,8 +417,9 @@ def _commits(data: dict, name: str) -> list[CommitEntry]:
     for i, table in enumerate(_tables(data, "commits", name), start=1):
         where = f"{name} [[commits]] entry {i}"
         commit = table.get("commit")
-        if not isinstance(commit, str) or not _is_hex(commit, 4):
-            raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 4 hex digits)")
+        if not isinstance(commit, str) or not _is_hex(commit, 7):
+            # 7 digits at least, as for attestations: a shorter one becomes ambiguous as the history grows
+            raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
         values = _parse_values(table, ("commit",), where)
         _check_axes(values, where)
         if values.get(AIR) in FINDINGS_REVIEWS or FINDINGS in values:

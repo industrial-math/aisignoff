@@ -99,15 +99,15 @@ def test_an_attestation_before_its_commit_covers_the_working_tree(repo):
     assert shares(r) == {"G0 H2 A2": 10}
 
 
-def test_an_attestation_of_content_that_never_landed_is_a_problem(repo, capsys):
+def test_an_attestation_of_content_that_never_landed_counts_for_no_line(repo, capsys):
     edit_lines(repo, [1])
     main(["--root", str(repo), "attest", str(repo / "solver.py"), "-H", "H3", "--reviewed-by", "P"])
     edit_lines(repo, [2])  # changed again after attesting, before committing
     commit(repo, "changed after review", G3)
     _, project = result(repo)
-    assert any("neither in the history" in p for p in project.history_problems)
-    assert main(["--root", str(repo), "lint"]) == 1
-    assert "run 'aisignoff attest' again" in capsys.readouterr().out
+    # 0.30.1: it counts for no line, with a warning (an error could never be cleared, records are add-only)
+    assert any("neither in the history" in w and "counts for no line" in w for w in project.history_warnings)
+    assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 1
 
 
 def test_attest_at_an_earlier_commit(repo):
@@ -224,7 +224,8 @@ def test_config_validation(tmp_path):
     bad = {
         '[history]\nenabled = "yes"\n': "'enabled' must be true or false",
         '[[commits]]\ncommit = "xyz"\nHuman-Review = "H1"\n': "commit hash",
-        '[[commits]]\ncommit = "abcd"\nReviewed-by = "J"\n': "declare at least one level",
+        '[[commits]]\ncommit = "abcd123"\nReviewed-by = "J"\n': "declare at least one level",
+        '[[commits]]\ncommit = "abcd"\nHuman-Review = "H1"\n': "at least 7 hex digits",
         '[[attestations]]\npath = "a/*.py"\nblob = "' + "a" * 40 + '"\nHuman-Review = "H1"\n': "no glob",
         '[[attestations]]\npath = "a.py"\nblob = "abc"\nHuman-Review = "H1"\n': "full git blob hash",
         '[[attestations]]\npath = "a.py"\nblob = "' + "a" * 40 + '"\nHuman-Review = "H9"\n': "invalid Human-Review",

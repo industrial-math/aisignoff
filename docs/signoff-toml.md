@@ -113,7 +113,7 @@ Declares or corrects the declaration of one commit, axis by axis. See [Correctin
 
 | Key | Value |
 |---|---|
-| `commit` | a commit hash, at least 4 hex digits, required |
+| `commit` | a commit hash, at least 7 hex digits, required |
 | declaration keys | at least one level; a name only next to its level. `AI-Review` only as `A0`: an AI review of A1–A3, and `AI-Review-Findings`, go into a record file of the review folder |
 
 [`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.

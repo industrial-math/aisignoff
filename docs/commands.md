@@ -53,7 +53,7 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 |---|---|
 | `--declare-from FILE` | declare the change that hasn't landed from its pull request description (`-`: standard input), read as its merge or squash commit's message will be. `lint` then requires it to be complete |
 | `--author NAME` | with `--declare-from`: who the human review of a ticked template is by |
-| `--base REV` | with `--declare-from`: the branch the pull request goes into. If that isn't the default branch, the description declares nothing |
+| `--base REV` | with `--declare-from`: the branch the pull request goes into (default: the default branch). If that isn't the default branch, the description declares nothing |
 | `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
 | `--allow-protected-change` | `lint` only, with `--base`: let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`), or remove it, or change the entries of the blame ignore file; `lint` notes what it alters |
 
