@@ -742,6 +742,8 @@ class History:
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
         self._dirs_before: dict[str, str | None] = {}  # see _was_record
         self._lines_memo: dict[tuple[str, str], set] = {}  # see _lines_of
+        self._units: dict[str, str] | None = None  # see _unit_owners
+        self._units_lock = threading.Lock()
         self._top = Path((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n") or self.root)
         self.attestations = self._load_attestations()
 
@@ -1643,26 +1645,79 @@ class History:
         # the last commit that changed its content, following renames: a commit that only moved it
         # (R100) leaves it to the one before, as blame does for the lines of a text file. One
         # 'git log -1' per name, which stops at the first commit, instead of --follow over the whole history.
-        cached = self.cache.unit(self.prefix + old, self._touched_since) if self.cache is not None else None
-        sha = cached if cached is not None else self._last_content_change(old)
-        if cached is None and self.cache is not None:
-            self.cache.record_unit(self.prefix + old, sha)
+        sha = self._unit_owners().get(self.prefix + old)
+        if sha is None:  # a unit here that isn't one on the default branch (a text file there): on its own
+            sha = self._last_content_change(old)
         if sha not in self.order:
             return ("landed", None, None)
         return ("landed", sha, None)
 
-    def _touched_since(self, start: str) -> set[str] | None:
-        """The paths (from the top of the repository) that a first-parent commit after start changed,
-        or added or deleted under a rename; None if git can't say."""
-        # -z: the names as they are, which the cache's keys are (quoted, a name with a non-ASCII
-        # character or a newline would miss its key, and the cache keep a stale commit)
-        out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--no-renames", "--name-only",
-                   "-z", "--format=", f"{start}..{self.base}", check=False)
-        if out is None:
-            return None
-        # with an empty --format, the output is the names alone, each ended by a NUL: no byte of a
-        # name is framing (a name may start with a newline)
-        return {name for name in out.split("\0") if name}
+    _EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+    _EMPTY_BLOB = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391"
+
+    def _base_units(self, top: Path) -> set[str]:
+        """The binary and empty files and the symlinks of the default branch (names from the top of the repository):
+        a symlink by its mode, an empty file by its blob, a binary one as git's numstat marks it ("-")."""
+        units = set()
+        for row in (_git(top, "ls-tree", "-r", "-z", self.base, check=False) or "").split("\0"):
+            meta, _, name = row.partition("\t")
+            parts = meta.split()
+            if name and len(parts) == 3 and (parts[0] == "120000" or parts[2] == self._EMPTY_BLOB):
+                units.add(name)
+        stat = _git(top, "diff", "--numstat", "-z", "--no-renames", self._EMPTY_TREE, self.base, check=False) or ""
+        for row in stat.split("\0"):
+            added, _, rest = row.partition("\t")
+            deleted, _, name = rest.partition("\t")
+            if added == "-" and deleted == "-" and name:
+                units.add(name)
+        return units
+
+    def _unit_owners(self) -> dict[str, str]:
+        """The commit that last changed the content of each unit of the default branch (names from the top of the
+        repository; "" for none there), as _last_content_change finds it for one, but for all of them in one pass over
+        the first-parent history, newest first, which stops when every unit has its commit: a rename (R100) or a
+        change of the mode only passes the unit on to the commit before. Read once."""
+        with self._units_lock:
+            if self._units is not None:
+                return self._units
+            owners: dict[str, str] = {}
+            wanted = {name: name for name in self._base_units(self._top)} if self.base else {}
+            if wanted:  # its name in the commits read so far -> its name now
+                proc = subprocess.Popen([*GIT, "-C", str(self._top), "log", "--first-parent",
+                                         "--diff-merges=first-parent", "-M", "--raw", "-z", "--no-abbrev",
+                                         "--format=%x1e%H", self.base],
+                                        env=git_env(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                pending = b""
+                try:
+                    for chunk in iter(lambda: proc.stdout.read(1 << 16), b""):
+                        # split as bytes, decode whole commits: a name's character may straddle two chunks
+                        done, _, pending = (pending + chunk).rpartition(b"\x1e")
+                        if done:
+                            self._pass_units(done.decode("utf-8", "surrogateescape"), wanted, owners)
+                        if not wanted:
+                            break
+                    else:
+                        self._pass_units(pending.decode("utf-8", "surrogateescape"), wanted, owners)
+                finally:
+                    proc.kill()
+                    proc.wait()
+            owners.update({name: "" for name in wanted.values()})  # no commit of the default branch wrote it
+            self._units = owners
+            return owners
+
+    @staticmethod
+    def _pass_units(text: str, wanted: dict[str, str], owners: dict[str, str]) -> None:
+        for sha, changes in log_changes("\x1e" + text):
+            for status, old, new, paths in changes:
+                if not paths or paths[-1] not in wanted:
+                    continue
+                name = wanted.pop(paths[-1])
+                if status == "R100" and len(paths) == 2:
+                    wanted[paths[0]] = name  # only moved: the content is the one before
+                elif status == "M" and old == new:
+                    wanted[paths[-1]] = name  # only its mode changed (the executable bit)
+                else:
+                    owners[name] = sha
 
     def _last_content_change(self, old: str) -> str:
         """The first-parent commit that last changed a file's content, under this name or one it had before. Names
