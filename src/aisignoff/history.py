@@ -694,6 +694,7 @@ class History:
         self._noted: set[str] = set()
         self._silent: list[str] = []  # commits that look like pull requests, own lines and declare nothing
         self._renames: list[tuple[str | None, str, str]] | None = None  # see _rename_rows
+        self._resolved: dict[str, str | None] = {}  # see _resolve
         self.head = self._resolve("HEAD")
         if self.head is None:
             # no commit yet (an unborn branch), or a HEAD whose commit git can't read: the latter must not
@@ -738,10 +739,12 @@ class History:
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
 
         self._blob_logs: dict[str, str] = {}  # see _blob_until
+        self._blob_history: tuple[set[str], str] | None = None  # see _attested_history
         self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
         self._dirs_before: dict[str, str | None] = {}  # see _was_record
         self._lines_memo: dict[tuple[str, str], set] = {}  # see _lines_of
+        self._hashes: dict[str, str | None] = {}  # see _hash
         self._units: dict[str, str] | None = None  # see _unit_owners
         self._units_lock = threading.Lock()
         self._top = Path((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n") or self.root)
@@ -889,8 +892,17 @@ class History:
         return f"commit {short(sha)}" + (f" ({subject})" if subject else "")
 
     def _resolve(self, rev: str) -> str | None:
-        out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
-        return out.strip() if out else None
+        """The commit REV names, None if none; asked once per run (refs don't move while it runs)."""
+        if rev not in self._resolved:
+            out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
+            self._resolved[rev] = out.strip() if out else None
+        return self._resolved[rev]
+
+    def _hash(self, path: str) -> str | None:
+        """hash_file, once per file and run."""
+        if path not in self._hashes:
+            self._hashes[path] = hash_file(self.root, path)
+        return self._hashes[path]
 
     def _check_branch_generations(self) -> None:
         """Before the merge, the description declares every line of the change: a commit of its branch that says
@@ -1130,7 +1142,7 @@ class History:
         path = names[-1]
         moves = [(old, new) for old, new in self.renames() if a.path in (old, new)]
         away = [new for old, new in moves if old == a.path]
-        if present(self.root, a.path) and away and hash_file(self.root, a.path) != a.blob \
+        if present(self.root, a.path) and away and self._hash(a.path) != a.blob \
                 and not self._content_since_renamed_away(a.path, a.blob):
             # the name was given up once, and another file (or this one, renamed back) has it since: which of them
             # was checked can't be told from the path, and the content alone would credit the other one. It counts
@@ -1458,6 +1470,24 @@ class History:
                     names.append(new)
         return names
 
+    def _attested_history(self) -> tuple[set[str], str]:
+        """The first-parent history of every name the files attested by content had ('git log --raw' limited to those
+        names), read once: where each checked content was, for all attestations, instead of one 'git log
+        --find-object' per content. The names it covers, and the log."""
+        if self._blob_history is None:
+            names: set[str] = set()
+            for a in self.config.attestations + self.config.review_attestations:
+                if getattr(a, "blob", None) and a.path:
+                    names.update(self._names_since(a.path))
+            out = []
+            ordered = sorted(names)  # none: no log (git would read every path)
+            for start in range(0, len(ordered), 500):  # the names go on the command line
+                out.append(_git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--no-abbrev", "--raw",
+                                "--no-renames", "--relative", "-z", "--format=%x1e%H", self.base, "--",
+                                *ordered[start:start + 500], check=False) or "")
+            self._blob_history = (names, "".join(out))
+        return self._blob_history
+
     def _blob_until(self, names: set[str], path: str, blob: str) -> tuple[int | None, str | None]:
         """Where the checked content was the attested file's content, under any of its names. The
         same content in another file doesn't count, so a copy can't extend an attestation to lines
@@ -1465,14 +1495,15 @@ class History:
         then every line is the checked content. On the default branch: the ordinal of the last
         commit that still had it. Only elsewhere (a merged branch, or the change that hasn't
         landed): the commit that wrote it there."""
-        current = hash_file(self.root, path)
+        current = self._hash(path)
         is_current = current == blob
         if is_current:
             return self.newest, None
         if not self.order:
             return (self.newest if is_current else None), None
         log = ["log", "--no-abbrev", "--raw", "--no-renames", "--relative", "-z", "--format=%x1e%H", f"--find-object={blob}"]
-        out = self._blob_logs.get(blob)
+        indexed, history = self._attested_history()
+        out = history if names <= indexed else self._blob_logs.get(blob)
         if out is None:
             out = _git(self.root, log[0], "--first-parent", "--diff-merges=first-parent", *log[1:], self.base,
                        check=False) or ""
