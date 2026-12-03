@@ -279,7 +279,7 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
     if r.returncode != 0:
         return None
     top = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-prefix"], capture_output=True, text=True,
-                         env=git_env())
+                         encoding="utf-8", errors="surrogateescape", env=git_env())
     prefix = top.stdout.rstrip("\n") if top.returncode == 0 else ""  # a folder's name may start with a space
     names = r.stdout.decode("utf-8", "surrogateescape").split("\0")
     return {n[len(prefix):] for n in names if n and n.startswith(prefix)}

@@ -2,6 +2,19 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.28.8
+
+The fixes of the review of 0.28.7 against the draft 1.0 contract by GPT Sol 6.2 ([reviews/2026-12-03-v0.28.7-contract-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-03-v0.28.7-contract-sol.md)).
+
+- **Levels:** moving the review folder kept the place of only one of two record files with the same content (0.28.7): the other one counted as recorded by the move, so an older review could become the newest one and clear a critical finding. Each moved record file keeps its own place, the one of the same file name first.
+- **Levels:** a whole-file review of content found on a merged branch covered every line written before that content, also a line the branch had dropped and the merge kept, so a clean review cleared that line's finding. It covers the lines that content has.
+- **Pull request check:** a merge of the change's own at the tip of its branch, with the default branch as its first parent, was taken for the CI run's merge preview and skipped, so a G0 description passed for a G3 merge. Only a merge checked with `--base HEAD^1`, or GitHub's merge preview, is skipped.
+- **Levels:** an AI review box with a word that starts with "Model" (`Models supported: example`) took the text after it for the reviewer. Only the word `Model` on its own names one; the contract and the exact form say so.
+- Fixed: with the blame cache, a repository in a folder whose name isn't ASCII (`café/`) failed under the C locale (exit code `3`): git's output is read as UTF-8, not in the locale's encoding, also for the project prefix and the repository's top.
+- Added: `report --json` and `report --tree --json` have `problems`, what `lint` reports about the repository rather than a file (a record that names a commit that doesn't exist), so that a consumer of the JSON sees what makes `lint` fail.
+- Fixed: `badge --commits` accepted a `require-trailers-since` that names a commit outside the default branch, which `lint` refuses (exit code `2`).
+- Docs: the exact form said that a landed commit by a bot without "Responsible person" is an error, the contract that its author is taken as written, which `lint` does. The exact form says so too. The contract says how a moved record file keeps its place.
+
 ## 0.28.7
 
 The fixes of the review of the whole codebase at 0.28.6 by GPT Sol 6.2 ([reviews/2026-12-03-v0.28.6-sol.md](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-03-v0.28.6-sol.md)).

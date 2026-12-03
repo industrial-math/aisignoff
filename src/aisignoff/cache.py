@@ -35,14 +35,18 @@ def enabled() -> bool:
 
 def _folder(root: Path) -> Path | None:
     """.git/aisignoff of the repository (the common one of all its worktrees)."""
+    from .history import git_env
     try:
+        # bytes, decoded as the file system names them: a folder name that isn't ASCII ("café") must not depend on
+        # the locale (under LC_ALL=C, text=True would fail), and the same git environment as the history readers
         out = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                             capture_output=True, text=True)
-    except FileNotFoundError:
+                             capture_output=True, env=git_env())
+    except (FileNotFoundError, OSError):
         return None
-    if out.returncode != 0 or not out.stdout.strip():
+    folder = os.fsdecode(out.stdout).rstrip("\n") if out.returncode == 0 else ""
+    if not folder:
         return None
-    return Path(out.stdout.strip()) / "aisignoff"
+    return Path(folder) / "aisignoff"
 
 
 def _encode(rows: list[Row], shas: dict[str, int], names: dict[str, int]) -> list[list[int]]:

@@ -4,7 +4,7 @@ requires-python = ">=3.11"
 
 [[package]]
 name = "aisignoff"
-version = "0.28.7"
+version = "0.28.8"
 source = { editable = "." }
 
 [package.dev-dependencies]
