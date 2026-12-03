@@ -182,7 +182,7 @@ def test_a_git_pull_merge_on_main_owns_what_it_brought_in(repo, capsys):
     lines = by_line(r)
     # the pull's merge commit landed the pull request's line on this main, and declares nothing
     assert lines[2].declaration.short() == "G0 H2 A0" and lines[9].declaration.short() == "G0 H3 A0"
-    assert len(project.history_notes) == 1 and "commit(s) inside it that declare their levels" in project.history_notes[0]
+    # 0.29: what the merge brought in isn't read, not even for a note
     capsys.readouterr()
     assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 0  # a note (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:

@@ -7,14 +7,10 @@ Each line has one owner, and the owner declares it:
    commit of a pull request. Its message declares the levels with "Key: value" lines
    (AI-Generation, Human-Review, ...) or the ticked checkboxes of a pull request template; a
    [[commits]] entry corrects it. Commits and pull requests inside it declare nothing.
-2. One exception, for generation only: inside a merge commit that declares its lines, the
-   commit that wrote a line can say a higher AI-Generation for it (an agent's commit in a pull
-   request declared G1). A lower one (a hand-written commit in an AI-written pull request)
-   takes a [[commits]] entry for that commit.
-3. A review is the higher of the owner's level (or the file level's, where that declares the
+2. A review is the higher of the owner's level (or the file level's, where that declares the
    line) and an [[attestations]] entry of the file whose content (a git blob) already contained
    the line.
-4. An owner that declares nothing leaves its lines to the file-level declaration (the annotations of
+3. An owner that declares nothing leaves its lines to the file-level declaration (the annotations of
    SIGNOFF.toml), or fails lint with undeclared = "error". One that declares some
    axes but not all, or leaves the template unfilled, is an error.
 
@@ -696,7 +692,6 @@ class History:
         self._both: dict[str, str] = {}  # commits with trailers and checkboxes: the problem
         self._reverts: dict[str, str] = {}  # commit -> the commit its message says it reverts
         self._ancestor: dict[tuple[str, str], bool] = {}
-        self._side_cache: dict[str, tuple[bool, int, str | None]] = {}
         self._noted: set[str] = set()
         self._silent: list[str] = []  # commits that look like pull requests, own lines and declare nothing
         self._renames: list[tuple[str | None, str, str]] | None = None  # see _rename_rows
@@ -1034,60 +1029,6 @@ class History:
         pieces.update(self.corrections.get(sha, {}))
         return pieces
 
-    def _side(self, merge: str) -> tuple[bool, int, str | None, list[tuple[str, str]]]:
-        """Of the commits a merge commit brought in: whether one that isn't a merge says
-        AI-Generation; how many of them look like they landed lines somewhere before (merges
-        that declare something and commits that declare all three axes: pull requests that
-        landed elsewhere first, as after a git pull); what one of them reverts, if any; and
-        (commit, AI-Generation) of the merges among them that say one."""
-        if merge not in self._side_cache:
-            parents = self.parents.get(merge, [])
-            declared, reverts, merges = 0, None, []
-            if len(parents) > 1:
-                for sha in self._brought_in(merge, parents[0]):
-                    pieces = self.commit_pieces(sha)
-                    reverts = reverts or self._reverts.get(sha)
-                    if len(self.parents[sha]) > 1:
-                        declared += bool(pieces)
-                        if 0 in pieces and pieces[0].level:
-                            merges.append((sha, pieces[0].level))
-                    else:
-                        declared += len(pieces) == len(AXES)
-            self._side_cache[merge] = (declared, reverts, merges)
-        return self._side_cache[merge]
-
-    def _brought_in(self, merge: str, first: str) -> list[str]:
-        """The commits a merge commit brought in (git log MERGE ^FIRST-PARENT, newest first), with
-        their messages read. Which they are never changes, so the blame cache keeps the list; the
-        messages of every listed commit are then read at once, the first time one is needed."""
-        cache = self.cache
-        shas = cache.side(merge) if cache is not None else None
-        if shas is None:
-            out = _git(self.root, "log", f"--format={self.FORMAT}", merge, f"^{first}", check=False) or ""
-            shas = []
-            for record in _records(out):
-                if record[0] == merge:
-                    continue
-                if record[0] not in self._trailers:
-                    self._remember(*record)
-                shas.append(record[0])
-            if cache is not None:
-                cache.record_side(merge, shas)
-            return shas
-        if any(sha not in self._trailers for sha in shas):
-            with cache.lock:
-                wanted = [sha for sha in dict.fromkeys(cache.all_sides()) if sha not in self._trailers]
-                if wanted:
-                    out = _git(self.root, "log", "--no-walk=unsorted", "--stdin", f"--format={self.FORMAT}", check=False,
-                               stdin="".join(f"{sha}\n" for sha in wanted).encode()) or ""
-                    for record in _records(out):
-                        if record[0] not in self._trailers:
-                            self._remember(*record)
-            if any(sha not in self._trailers for sha in shas):  # not all of them could be read: as without the cache
-                cache.forget_side(merge)
-                return self._brought_in(merge, first)
-        return shas
-
     def is_ancestor(self, a: str, b: str) -> bool:
         if (a, b) not in self._ancestor:
             try:
@@ -1103,32 +1044,15 @@ class History:
         if sha in self._noted:
             return
         self._noted.add(sha)
-        owner = self.commit_pieces(sha) if declares else {}
-        if 0 in owner and len(self.parents.get(sha, [])) > 1:
-            # a pull request merged into this one said more AI than this one's description does
-            higher = [(m, level) for m, level in self._side(sha)[2]
-                      if _level_value(level) > _level_value(owner[0].level)]
-            if higher:
-                m, level = max(higher, key=lambda t: _level_value(t[1]))
-                self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} declares {owner[0].level}, but {self.describe(m)} "
-                                      f"inside it declares {level}: the lines of both take {owner[0].level}. Declare "
-                                      "the highest generation of what lands in the pull request's description, or "
-                                      f'correct it with [[commits]] commit = "{sha[:12]}"'))
         if declares or required:
             return
-        merge = len(self.parents.get(sha, [])) > 1
-        reverts = self._reverts.get(sha) or (self._side(sha)[1] if merge else None)
+        reverts = self._reverts.get(sha)  # by its own message: what is inside a merge declares nothing
         if reverts:
             self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} reverts {reverts} and declares nothing: the "
                                   "lines it restored take the file-level declaration. Declare it with the levels of "
                                   f'what it restored: [[commits]] commit = "{sha[:12]}"'))
         elif PULL_REQUEST.search(self.subjects.get(sha, "")):
             self._silent.append(sha)
-        elif merge and self._side(sha)[0]:
-            self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} is a merge that declares nothing, with {self._side(sha)[0]} "
-                                  "commit(s) inside it that declare their levels (pull requests that a git pull "
-                                  "brought in?): what is inside doesn't count, so its lines take the file-level "
-                                  f'declaration. Declare it with [[commits]] commit = "{sha[:12]}"'))
 
     def warnings(self) -> list[str]:
         """What lint shows without failing (lint --strict fails on them): facts about the configuration, never a
