@@ -62,7 +62,7 @@ def test_trailers_and_boxes_both_count_until_a_correction_settles_it(repo):
     assert line.declaration.short() == "G3 H2 A1"  # boxes give G3 and A1, the trailer H2
     assert any("both as trailers and as ticked checkboxes" in e for e in line.errors)
     with open(repo / "SIGNOFF.toml", "a") as f:
-        f.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Review = "A1"\nAI-Reviewed-by = "M"\n')
+        f.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Review = "A0"\n')  # 0.30: a correction sets A0 at most
     r, _ = result(repo)
     assert not any("both" in e for e in r.errors)
 
@@ -93,7 +93,7 @@ def test_the_merge_commit_owns_its_lines_and_declares_them(repo):
     lines = by_line(r)
     # nor can a [[commits]] entry for it: it counts for nothing, with a warning
     assert lines[4].declaration.short() == "G2 H2 A2" and lines[4].kinds[0] == "commit"
-    assert r.errors == [] and any("which declares nothing" in w for w in project.history_warnings)
+    assert r.errors == [] and any("which declares nothing" in p for p in project.history_problems)  # 0.30: an error
     merge_sha = git(repo, "rev-parse", "HEAD")
     with open(repo / "SIGNOFF.toml", "a") as f:  # a correction of the merge reaches all its lines
         f.write(f'\n[[commits]]\ncommit = "{merge_sha}"\nHuman-Review = "H3"\nReviewed-by = "Rita"\n')
@@ -187,9 +187,9 @@ def test_a_git_pull_merge_on_main_owns_what_it_brought_in(repo, capsys):
     assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 0  # a note (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{git(repo, "rev-parse", "HEAD")}"\nAI-Generation = "G3"\n'
-                'Assisted-by = "M"\nHuman-Review = "H2"\nReviewed-by = "Jane"\nAI-Review = "A2"\nAI-Reviewed-by = "M"\n')
+                'Assisted-by = "M"\nHuman-Review = "H2"\nReviewed-by = "Jane"\nAI-Review = "A0"\n')
     r, project = result(repo)
-    assert by_line(r)[2].declaration.short() == "G3 H2 A2" and project.history_warnings == []
+    assert by_line(r)[2].declaration.short() == "G3 H2 A0" and project.history_warnings == []
 
 
 def test_attestation_from_a_pull_request_survives_a_change_on_main(repo):
@@ -310,7 +310,7 @@ def test_a_review_claimed_inside_a_pull_request_doesnt_count(repo, capsys):
         f.write(f'\n[[commits]]\ncommit = "{sha[:7]}"\nHuman-Review = "H3"\nReviewed-by = "Jane Doe"\n')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G3 H0 A1"
-    assert len(project.history_warnings) == 1 and "inside a pull request" in project.history_warnings[0]
+    assert sum("inside a pull request" in p for p in project.history_problems) == 1  # 0.30: an error
     git(repo, "reset", "-q", "--hard", "HEAD~1")  # a pull request that leaves an axis to its commits: missing
     merge(repo, "contrib", "Merge contrib\n\nAI-Generation: G3\nAssisted-by: M\nAI-Review: A1\nAI-Reviewed-by: M")
     assert any("declares levels, but no Human-Review" in e for e in by_line(result(repo)[0])[2].errors)
@@ -453,8 +453,11 @@ def test_an_attestation_never_lowers_a_review_of_the_file_level(repo):
     commit(repo, "undeclared")
     blob = git(repo, "hash-object", "solver.py")
     with open(repo / "SIGNOFF.toml", "a") as f:
-        f.write(f'\n[[attestations]]\npath = "solver.py"\nblob = "{blob}"\nHuman-Review = "H1"\nReviewed-by = "Low"\n'
-                'AI-Review = "A2"\nAI-Reviewed-by = "N"\n')
+        f.write(f'\n[[attestations]]\npath = "solver.py"\nblob = "{blob}"\nHuman-Review = "H1"\nReviewed-by = "Low"\n')
+    (repo / "reviews").mkdir(exist_ok=True)  # 0.30: an AI review goes only into a record file
+    (repo / "reviews" / "r.md").write_text("report\n")
+    (repo / "reviews" / "r.toml").write_text(f'[[attestations]]\npath = "solver.py"\nblob = "{blob}"\nAI-Review = "A2"\n'
+                                             'AI-Reviewed-by = "N, reviews/r.md"\nAI-Review-Findings = "none"\n')
     line = by_line(result(repo)[0])[2]
     assert line.declaration.short() == "G0 H2 A2" and line.kinds == ("file", "file", "attestation")
     assert line.declaration.reviewed_by == ("Jane",) and line.errors == []

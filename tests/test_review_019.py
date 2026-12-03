@@ -14,9 +14,9 @@ def repo(tmp_path):
     return Repo(d)
 
 
-def a1(r, args, findings, to=None, signoff=False):
+def a1(r, args, findings, to=None):
     code, out = r.cli("attest", *args, "-a", "A1", "--findings", findings, "--ai-reviewed-by", "GPT Sol (OpenAI)",
-                      *(["--to", to] if to else []), *(["--signoff"] if signoff else []))
+                      *(["--to", to] if to else []))
     assert code == 0, out
 
 
@@ -96,55 +96,6 @@ AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/old.md"]
 @pytest.fixture(params=['[[ "attestations" ]]', "[['attestations']]  # quoted", "[[attestations]]"])
 def header(request):
     return request.param
-
-
-def test_a_quoted_attestations_header_is_an_entry_that_has_landed(repo, header):
-    repo.write("a.py", ["one", "two"])
-    repo.write("reviews/old.md", ["an old report"])
-    repo.commit("add a.py\n\n" + DECL)
-    (repo.d / "SIGNOFF.toml").write_text(HIST + LEGACY.format(header=header, blob=repo.g("hash-object", "a.py")))
-    repo.commit("an old review, from before findings\n\n" + DECL)
-    assert repo.problems() == []
-    code, out = repo.cli("lint")
-    assert code == 0, out
-
-
-def test_a_quoted_header_keeps_the_order_of_reviews(repo, header):
-    repo.write("a.py", ["one", "two"])
-    repo.write("reviews/old.md", ["an old report"])
-    x = repo.commit("add a.py\n\n" + DECL)
-    (repo.d / "SIGNOFF.toml").write_text(HIST + LEGACY.format(header=header, blob=repo.g("hash-object", "a.py")))
-    repo.commit("an old review\n\n" + DECL)
-    a1(repo, ["--commit", x], "major", to="reviews/1.toml")
-    repo.commit("review 1")
-    assert set(repo.findings("a.py").values()) == {"major"}
-    # an old AI review of SIGNOFF.toml, whatever its header, counts before every record file (0.27.0)
-    a1(repo, ["--commit", x], "none", to="reviews/2.toml")
-    repo.commit("re-review")
-    assert set(repo.findings("a.py").values()) == {"none"}
-
-
-def test_entries_that_arent_tables_are_landed_if_the_default_branch_has_them(repo, tmp_path):
-    """An inline array can't be split into entries by line: an entry the default branch's
-    SIGNOFF.toml has too has landed and is read as it is; one the change adds is checked."""
-    repo.write("a.py", ["one", "two"])
-    repo.write("reviews/old.md", ["an old report"])
-    repo.commit("add a.py\n\n" + DECL)
-    blob = repo.g("hash-object", "a.py")
-    old = (f'{{path = "a.py", blob = "{blob}", AI-Review = "A2", '
-           'AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/old.md"]}')
-    (repo.d / "SIGNOFF.toml").write_text(HIST.replace("[history]", f"attestations = [{old}]\n\n[history]"))
-    repo.commit("an old review\n\n" + DECL)
-    assert repo.problems() == []
-    repo.g("checkout", "-q", "-b", "inline", "main")
-    new = (f'{{path = "a.py", blob = "{blob}", AI-Review = "A2", '
-           'AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/new.md"]}')
-    (repo.d / "SIGNOFF.toml").write_text(HIST.replace("[history]", f"attestations = [{old}, {new}]\n\n[history]"))
-    repo.commit("a new review\n\n" + DECL)
-    repo.g("checkout", "-q", "main")
-    code, out = repo.pr_check("inline", DECL, tmp_path)
-    assert code == 1, out
-    assert "entry 2: an AI review goes into a record file" in out and "entry 1:" not in out, out
 
 
 # ------------------------------------------------------------------ finding 3: gc and exclusions

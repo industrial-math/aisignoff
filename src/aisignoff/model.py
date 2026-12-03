@@ -304,8 +304,8 @@ def _same_model(reviewer: str, assisted: tuple[str, ...]) -> bool:
 
 UNDECLARED = "undeclared"
 _AXIS_WORDS = (
-    (AIR, re.compile(rf"{AI_REVIEWED}|{AIR}|requires at least A\d")),
-    (HUM, re.compile(rf"(?<!AI-){REVIEWED}|{HUM}|requires at least H\d")),
+    (AIR, re.compile(rf"{AI_REVIEWED}|{AIR}")),
+    (HUM, re.compile(rf"(?<!AI-){REVIEWED}|{HUM}")),
     (GEN, re.compile(rf"{ASSISTED}|{GEN}|generation level")),
 )
 

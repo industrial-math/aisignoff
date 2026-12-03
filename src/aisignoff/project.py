@@ -11,8 +11,7 @@ from pathlib import Path
 from .config import FILENAME, Config, load
 from .model import Declaration, validate
 
-SNAPSHOT = "SIGNOFF.snapshot.json"  # written by 'aisignoff freeze' before 0.17; now only reported
-ALWAYS_SKIPPED = {FILENAME, SNAPSHOT}
+ALWAYS_SKIPPED = {FILENAME}
 
 
 class ProjectError(Exception):
@@ -205,12 +204,6 @@ class Project:
         self.history = history
         self.history_problems = history.problems
         self.history_notes = history.notes
-        if (self.root / SNAPSHOT).is_file():
-            self.history_problems.append(
-                f"{SNAPSHOT} is no longer read: aisignoff 0.17 works out every line from the whole history "
-                "(with a cache in .git/aisignoff for speed). Its levels and archived entries count no more, so "
-                "move what they declare into SIGNOFF.toml and delete the file; see "
-                "https://www.industrial-mathematics.org/aisignoff/migrating/")
         return history
 
     def unused_annotations(self, files: list[str]) -> list[int]:

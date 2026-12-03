@@ -131,14 +131,6 @@ def test_the_cache_of_a_project_below_the_top_follows_renames(nested, capsys):
 OLD_TEMPLATE = TEMPLATE.replace("**A1** A new AI session", "**A1** The AI that wrote the change checked its own work.")
 
 
-def test_a_leftover_snapshot_fails_lint(repo, capsys):
-    write(repo, "SIGNOFF.snapshot.json", '{"format": 1}\n')
-    commit(repo, "an old snapshot")
-    capsys.readouterr()
-    assert main(["--root", str(repo), "lint"]) == 1
-    assert "SIGNOFF.snapshot.json is no longer read" in capsys.readouterr().out
-
-
 @pytest.mark.parametrize("data", [b"", b"\x1f\x8b broken"])
 def test_decode_of_a_bad_entry_is_no_hit(data, tmp_path):
     f = tmp_path / "blame-x.json.gz"

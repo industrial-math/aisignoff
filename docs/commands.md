@@ -55,7 +55,7 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | `--author NAME` | with `--declare-from`: who the human review of a ticked template is by |
 | `--base REV` | with `--declare-from`: the branch the pull request goes into. If that isn't the default branch, the description declares nothing |
 | `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
-| `--allow-policy-change` | `lint` only, with `--base`: let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`), or remove it, or change the entries of the blame ignore file; `lint` notes what it alters |
+| `--allow-protected-change` | `lint` only, with `--base`: let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`), or remove it, or change the entries of the blame ignore file; `lint` notes what it alters |
 
 `lint --declare-from` also checks the description on its own, the gate's rules of the base branch apply, and a change to the protected settings fails: see [Checking the pull request description](ci.md#checking-the-pull-request-description).
 
@@ -82,7 +82,7 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). The lev
 ## lint
 
 ```bash
-aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--allow-policy-change]] | --landed]
+aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--allow-protected-change]] | --landed]
 ```
 
 Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the change falls below the gate's rules (minimum levels are checked before the merge only). It also fails on a commit message with an invalid `AI-Review-Findings:` line; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, record files of the review folder without their findings or report (and AI reviews a change adds to `SIGNOFF.toml` without them), `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), entries in `.git-blame-ignore-revs` that aren't commits, and a `SIGNOFF.snapshot.json` left from 0.16 or earlier. Lines that haven't landed fail nothing on their own.

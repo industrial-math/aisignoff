@@ -30,24 +30,6 @@ Human-Review = "H1"
 AI-Review = "A0"
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
-[[attestations]]
-path = "src/aisignoff/model.py"
-blob = "4648e82a6e86d3b5482ed9679b54a1f7e210ebd1"
-AI-Review = "A2"
-AI-Reviewed-by = ["GPT-6 (OpenAI), independent session without the generating conversation, reviews/2026-11-19-main.md"]
-
-[[attestations]]
-path = "src/aisignoff/config.py"
-blob = "2992ba11d7e2109aa7367011112b557f49c3f72f"
-AI-Review = "A2"
-AI-Reviewed-by = ["GPT-6 (OpenAI), independent session without the generating conversation, reviews/2026-11-19-main.md"]
-
-[[attestations]]
-path = "src/aisignoff/project.py"
-blob = "1f12c4fedbb5dcb6beb7534c68bbe5cc6fba0021"
-AI-Review = "A2"
-AI-Reviewed-by = ["GPT-6 (OpenAI), independent session without the generating conversation, reviews/2026-11-19-main.md"]
-
 [[commits]]   # from the archive of SIGNOFF.snapshot.json (aisignoff 0.16)
 commit = "d385147ffc92c069101605c7373f3b27d114745b"
 AI-Generation = "G3"
@@ -111,3 +93,42 @@ Human-Review = "H1"
 AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
+
+# The old template's ticked "A1 ... The AI that wrote the change checked its own work" was a self-check, which is
+# A0 on the scale of version 4 (aisignoff 0.30 migration).
+
+[[commits]]   # Make the AI review scale cumulative
+commit = "1fa005996882daffc4abb9f864ba7142bc4b958c"
+AI-Review = "A0"
+
+[[commits]]   # Rename aidecl to aisignoff
+commit = "4cba0586d43e6b543fa46fa937dfe5cc37d5ea36"
+AI-Review = "A0"
+
+[[commits]]   # Fix the findings of the 0.7.0 review (#12)
+commit = "721e1037db345983bf04bbd2f4716704611cf810"
+AI-Review = "A0"
+
+[[commits]]   # Rewrite the documentation from scratch (#25)
+commit = "7903307d652b2871b5537ac913fce22c81ad2e3c"
+AI-Review = "A0"
+
+[[commits]]   # Documentation site on GitHub Pages
+commit = "827b968d091feeab8fd9e3e3d2fbabb6fbf70e00"
+AI-Review = "A0"
+
+[[commits]]   # Prepare 1.0.0: versioned --json output
+commit = "dd9af948f126200b53463963165285cd5b19d75d"
+AI-Review = "A0"
+
+[[commits]]   # Add example workflows and a pre-commit hook
+commit = "e3eb864a6d0d12cee8f4e0631c6f21bb33c7e901"
+AI-Review = "A0"
+
+[[commits]]   # Merge commits declare the branch
+commit = "ee8699259593a841a89e7047c89b583c55d59cf5"
+AI-Review = "A0"
+
+[[commits]]   # Docs with Zensical
+commit = "f71330b7885c362dab162353d8f03670d028abce"
+AI-Review = "A0"

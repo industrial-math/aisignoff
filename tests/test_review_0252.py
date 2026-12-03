@@ -56,7 +56,7 @@ def test_a_commits_entry_cant_record_an_ai_review(repo, tmp_path):
                  'AI-Reviewed-by = "Claude Opus (Anthropic), new session"\nAI-Review-Findings = "major"\n')
     repo.commit("restate")
     code, out = repo.pr_check("restate", DECL, tmp_path)
-    assert code == 1 and "goes into a record file of the review folder" in out
+    assert code == 2 and "never record one of A1-A3" in out  # 0.30: a configuration error
 
 
 def test_a_revert_to_reviewed_content_counts_after_the_earlier_review(repo):
@@ -295,7 +295,7 @@ def test_correct_refuses_an_entry_lint_would_reject(repo):
 def test_attest_refuses_a0(repo):
     repo.write("a.txt", ["x"])
     repo.commit("a\n\n" + DECL)
-    code, out = repo.cli("attest", "a.txt", "-a", "A0", "--signoff")
+    code, out = repo.cli("attest", "a.txt", "-a", "A0")
     assert code == 2 and "A0 means no AI review" in out
 
 

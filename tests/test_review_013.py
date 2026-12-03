@@ -20,10 +20,10 @@ def test_a_correction_of_an_old_commit_counts_at_once(repo, capsys):
     assert levels(repo)[0] == "G0 H2 A0"
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{initial}"\nAI-Generation = "G1"\nHuman-Review = "H2"\n'
-                'AI-Review = "A1"\nAssisted-by = "Model A"\nReviewed-by = "Jane"\nAI-Reviewed-by = "Model A"\n')
+                'AI-Review = "A0"\nAssisted-by = "Model A"\nReviewed-by = "Jane"\n')
     commit(repo, "the first commit was AI-assisted after all", HAND)
     after = levels(repo)
-    assert after[0] == "G1 H2 A1" and after[1] == "G3 H1 A1"
+    assert after[0] == "G1 H2 A0" and after[1] == "G3 H1 A1"
     assert lint(repo, capsys)[0] == 0
 
 

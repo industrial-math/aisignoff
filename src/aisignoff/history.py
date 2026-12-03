@@ -937,9 +937,10 @@ class History:
             source = f"{entry.filename} [[commits]] {short(sha)}"
             pieces = pieces_from_values(entry.values, source, "commit")
             if sha not in self.order:
-                self._warnings.append(f"{where}: {entry.commit} is a commit inside a pull request, which declares "
-                                      "nothing: only the commit that landed it on the default branch (its merge or "
-                                      "squash commit) declares its lines, so correct that one")
+                # only the commit that landed a line declares it (0.27.0): an entry for another one would only seem to
+                self.problems.append(f"{where}: {entry.commit} isn't a commit of the default branch's first-parent "
+                                     "history (a commit inside a pull request), which declares nothing: correct the "
+                                     "merge or squash commit that landed it, and delete this entry")
             out.setdefault(sha, {}).update(pieces)
         return out
 
@@ -949,14 +950,8 @@ class History:
         the commit owns no line that is checked: a correction that breaks the rules isn't recorded
         quietly. An entry that leaves an axis undeclared is checked on the axes it has."""
         late = self.newest
-        landed = self._landed_entries("commits", late) if self.config.commits else []
+        landed = self._landed_entries(late) if self.config.commits else []
         for entry, at in zip(self.config.commits, landed):
-            ai = pieces_from_values(entry.values, entry.filename, "commit").get(2)
-            if at >= late and ai is not None and ai.level in FINDINGS_REVIEWS:
-                # an AI review goes into a record file of the review folder, never into a new [[commits]] entry (0.27.0)
-                self.problems.append(f"{entry.filename} [[commits]] entry {entry.index}: an AI review of A1-A3 goes "
-                                     "into a record file of the review folder ('aisignoff attest --commit ...'), not "
-                                     "into a [[commits]] entry, which may only correct it to A0")
             sha = self._resolve(entry.commit)
             if sha is None or sha not in self.corrections:
                 continue  # reported by _load_corrections
@@ -1115,8 +1110,6 @@ class History:
                 # the evidence of a review (its findings, its report) is the gate's to check, when the record is
                 # added: what has landed is read as it is, also when a report was moved or deleted since (0.28.0)
                 self._review_record(a, where, pending)
-            elif pending:
-                self._signoff_review(a, where)
             got = self._attestation(a, where, seq, self.problems, self._warnings)
             if got == "gone":
                 self.gone.append(a)
@@ -1163,9 +1156,6 @@ class History:
             warnings.append(f'{where}: {path} is declared by an annotation with precedence = "override", '
                             "so the attestation doesn't count; change the annotation instead")
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
-        if pieces.pop(0, None) is not None:
-            warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
-                            "count; correct the generation of a commit with a [[commits]] entry")
         return path, Checked(until, commit, pieces, a.blob, None, seq)
 
     def _scoped(self, a, where: str, seq: int, problems: list, warnings: list):
@@ -1185,9 +1175,6 @@ class History:
                 problems.append(f"{where}: {a.path} does not exist" + (f" (renamed to {path})" if path != a.path else ""))
                 return None
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
-        if pieces.pop(0, None) is not None:
-            warnings.append(f"{where}: an attestation records a review, so its AI-Generation doesn't "
-                            "count; correct the generation of a commit with a [[commits]] entry")
         return path, Checked(None, None, pieces, None, sha, seq)
 
     def _existed(self, path: str) -> bool:
@@ -1276,16 +1263,6 @@ class History:
         for p in review_problems(self.root, piece, a.values.get(FINDINGS), self._change_files() if pending else None):
             self.problems.append(f"{where}: {p}")
 
-    def _signoff_review(self, a, where: str) -> None:
-        """An AI review (A1-A3) that the change under check adds to SIGNOFF.toml is refused: AI reviews go
-        into record files of the review folder, whose order is that of the commits that added them (0.27.0).
-        Entries that have landed are read as they are, before every record file."""
-        piece = pieces_from_values(a.values, where, "attestation").get(2)
-        if piece is not None and piece.level in FINDINGS_REVIEWS:
-            self.problems.append(f"{where}: an AI review goes into a record file of the review folder, not into "
-                                 f"{self.config.path.name if self.config.path else 'SIGNOFF.toml'}: record it with "
-                                 "'aisignoff attest ... --to <review folder>/<name>.toml'")
-
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""
         if self._changed is False:
@@ -1298,30 +1275,26 @@ class History:
         landed yet, the ordinal it is ordered by) of the entries of
         SIGNOFF.toml (OWN) and of the record files of the review folder (RECORDS), in the order they
         were recorded: by that commit, those that haven't landed last. On a tie (the same commit),
-        SIGNOFF.toml first, then the record files by path, each in the order of its entries. The AI reviews of
-        SIGNOFF.toml are from before 0.27.0, whose recording commit can't be told: they count before every record
-        file, and before the review of a line's owner."""
+        SIGNOFF.toml first, then the record files by path, each in the order of its entries. The entries of
+        SIGNOFF.toml record a person's review only (0.30.0), whose level counts whenever it was recorded: they are
+        listed first."""
         late = self.newest
         by_ordinal = {n: sha for sha, n in self.order.items()}
-        # the entries of SIGNOFF.toml (AI reviews there have landed before 0.27.0) count before the record files,
-        # in their order in the file; those of the change under check are refused (_signoff_review)
-        own_at = self._landed_entries("attestations", late) if own else []
-        rows = [(own_at[i], 0, "", a.index, a) for i, a in enumerate(own)]
+        rows = [(0, 0, "", a.index, a) for a in own]
         added = self._review_order(records)
         rows += [(added.get(a.filename, late), 1, a.filename, a.index, a) for a in records]
         rows.sort(key=lambda r: r[:4])
         return [(r[4], by_ordinal.get(r[0]), r[0] == late, r[0]) for r in rows]
 
-    _TABLE = re.compile(r"^\s*\[")
     # an array of tables header, with the key bare, "quoted" or 'quoted', and spaces as TOML allows them
     _HEADER = r"^[ \t]*\[\[[ \t]*(?:{name}|\"{name}\"|'{name}')[ \t]*\]\][ \t]*(?:#.*)?$"
 
-    def _landed_entries(self, table: str, late: int) -> list[int]:
-        """For the entries of SIGNOFF.toml whose recording commit can't be told: 0 for each entry that
-        the default branch's SIGNOFF.toml has too (it has landed), else one past the newest commit."""
-        entries = self.config.attestations if table == "attestations" else self.config.commits
+    def _landed_entries(self, late: int) -> list[int]:
+        """For the [[commits]] entries of SIGNOFF.toml: 0 for each entry that the default branch's SIGNOFF.toml has
+        too (it has landed), else one past the newest commit (the change under check adds it)."""
+        entries = self.config.commits
         base = self.base_config()
-        landed = (base.attestations if table == "attestations" else base.commits) if base is not None else []
+        landed = base.commits if base is not None else []
         flags, _ = match_in_order(landed, entries)
         return [0 if f else late for f in flags]
 
