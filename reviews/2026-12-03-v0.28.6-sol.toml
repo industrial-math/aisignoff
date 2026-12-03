@@ -1,0 +1,8 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:
+# a later review goes into a new file.
+
+[[attestations]]
+commit = "d54d8d9d5390637976df5836e94d04a3b136a6eb"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-03-v0.28.6-sol.md"]
+AI-Review-Findings = "none"

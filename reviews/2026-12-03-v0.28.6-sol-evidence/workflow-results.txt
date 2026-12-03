@@ -1,0 +1,18 @@
+Example signoff request workflow [exit 0]
+Dispatch {'ref': 'signoff-request/issue-12', 'inputs': {'pull-request': '12'}}
+Stub response: HTTP 422, workflow declares no inputs
+Dispatch {'ref': 'signoff-request/issue-12'}
+Stub response: dispatch accepted
+Pull request: https://example.invalid/example/project/pull/12
+Badges workflow's declaration check on the generated branch
+$ uv run --locked aisignoff lint [exit 0]
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+Description-aware control on the same branch and body
+$ uv run --locked aisignoff lint --base origin/main --declare-from - --author 'github-actions[bot]' [exit 1]
+✗ the pull request description: Human-Review is still TODO (to be filled in by a person)
+
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions

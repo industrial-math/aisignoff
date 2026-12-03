@@ -1,0 +1,123 @@
+
+--- nested ---
+nested merge generation: AI-Generation: G3
+CI preview with G0 description
+$ uv run --locked aisignoff lint --base 'HEAD^1' --declare-from - [exit 0]
+2 of 2 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+CI preview with G3 description
+$ uv run --locked aisignoff lint --base 'HEAD^1' --declare-from - [exit 0]
+2 of 2 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+$ uv run --locked aisignoff lint --base main --declare-from - [exit 1]
+✗ AI-Generation: commit fbea453 (Directly declare a generated result) says G3, above the G0 of the pull request: declare the highest generation of the change in its description
+
+2 of 2 files have a valid declaration.
+2 of 2 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+$ uv run --locked aisignoff report --json [exit 0]
+feature.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+
+--- review_order ---
+$ uv run --locked aisignoff attest --commit 212211b63e4810eaa116cecfda48b1271f2467ab -a A1 --ai-reviewed-by 'Reviewer, new session' --findings critical --to reviews/draft.toml [exit 0]
+Attested the lines of 212211b in all its files at A1 in reviews/draft.toml
+$ uv run --locked aisignoff attest --commit 212211b63e4810eaa116cecfda48b1271f2467ab -a A1 --ai-reviewed-by 'Reviewer, new session' --findings none --to reviews/initial.toml [exit 0]
+Attested the lines of 212211b in all its files at A1 in reviews/initial.toml
+$ uv run --locked aisignoff report --json [exit 0]
+code.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F0", "errors": [], "parts": [{"runs": [[1, 2]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F0"}]}
+$ uv run --locked aisignoff attest --commit 212211b63e4810eaa116cecfda48b1271f2467ab -a A1 --ai-reviewed-by 'Reviewer, new session' --findings critical --to reviews/new.toml [exit 0]
+Attested the lines of 212211b in all its files at A1 in reviews/new.toml
+draft.toml and reviews/new.toml match byte for byte
+$ uv run --locked aisignoff lint --base main --declare-from - [exit 0]
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+2 of 2 files have a valid declaration.
+10 of 10 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+$ uv run --locked aisignoff report --json --declare-from - --base main [exit 0]
+code.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F3", "errors": [], "parts": [{"runs": [[1, 2]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F3"}]}
+$ uv run --locked aisignoff report --json [exit 0]
+code.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F0", "errors": [], "parts": [{"runs": [[1, 2]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F0"}]}
+
+--- readded_record ---
+$ uv run --locked aisignoff attest --commit 91c03627a5322f87c2a50ad22fa21ffe57d4bba2 src/code.txt -a A1 --findings none --ai-reviewed-by 'Reviewer 1 (Example)' --to reviews/code.toml [exit 0]
+Attested the lines of 91c0362 in 1 file(s) at A1 in reviews/code.toml
+$ uv run --locked aisignoff gc [exit 0]
+deleted reviews/code.toml
+Deleted 0 entries of SIGNOFF.toml and 1 record file(s). Their levels are unchanged; git history keeps them.
+$ uv run --locked aisignoff attest --commit 8d9b4a84347c9d8f957d9f6b32464a7139a44fab src/code.txt -a A2 --findings none --ai-reviewed-by 'Reviewer 1 (Example), new session, reviews/second-report.md' --to reviews/code.toml [exit 0]
+Attested the lines of 8d9b4a8 in 1 file(s) at A2 in reviews/code.toml
+$ uv run --locked aisignoff lint --base main --declare-from - [exit 0]
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+2 of 2 files have a valid declaration.
+15 of 15 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+$ uv run --locked aisignoff report --json --declare-from - --base main [exit 0]
+src/code.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A2", "Findings": "F0", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A2", "Findings": "F0"}]}
+$ uv run --locked aisignoff lint --base main --declare-from - [exit 1]
+✗ AI-Reviewed-by: the reviewer is tier 1, and the gate needs tier 2 for an A2 review of src/code.txt (min-tier 2, tier-diff 0 over the writer's tier; .github/aisignoff-gate.toml [[review]] 2): 1 file(s)
+    src/code.txt
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+1 of 2 files have a valid declaration.
+14 of 15 lines have a valid declaration (line by line, from git history).
+See https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions
+
+--- reuse ---
+$ uv run --locked aisignoff attest entry.txt -a A1 --ai-reviewed-by 'Reviewer, new session' --findings critical --to reviews/shim.toml [exit 0]
+Attested 1 file(s) at A1 in reviews/shim.toml
+$ uv run --locked aisignoff report --json [exit 0]
+entry.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F3", "errors": [], "parts": [{"runs": [[1, 2]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A1", "Findings": "F3"}]}
+$ uv run --locked aisignoff lint [exit 0]
+! reviews/shim.toml [[attestations]] entry 1: entry.txt was renamed to new-entry.txt, and another file has the name entry.txt since, so the attestation counts for no line; attest the file that was checked again
+! 1 record(s) cover no line any more: reviews/shim.toml. They change no level; 'aisignoff gc' deletes them (git history keeps them)
+
+2 of 2 files have a valid declaration.
+4 of 4 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+$ uv run --locked aisignoff report --json [exit 0]
+entry.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}, {"runs": [[2, 2]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+$ uv run --locked aisignoff gc --dry-run [exit 0]
+would delete reviews/shim.toml
+
+--- binary_boundary ---
+R100	original.bin	pkg/asset.bin
+R100	original.txt	pkg/asset.txt
+$ uv run --locked aisignoff report --json [exit 0]
+pkg/asset.bin {"AI-Generation": "G3", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G3", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+$ uv run --locked aisignoff report --json [exit 0]
+asset.bin {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+$ uv run --locked aisignoff report --json [exit 0]
+asset.txt {"AI-Generation": "G3", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G3", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+Enable the shared blame cache and run from pkg before rerunning from the root
+$ uv run --locked aisignoff report --json [exit 0]
+asset.bin {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+$ uv run --locked aisignoff report --json [exit 0]
+pkg/asset.bin {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+
+--- excluded ---
+$ uv run --locked aisignoff correct 21dc4052300fe19bb55d96ceb0172ee888e440cd -g G3 --assisted-by 'Writer 1 (Example)' [exit 0]
+Corrected 21dc405 (G3) in SIGNOFF.toml
+$ uv run --locked aisignoff gc --dry-run [exit 0]
+Every record covers a line. Nothing to delete.
+$ uv run --locked aisignoff lint --base main --declare-from - [exit 0]
+1 of 1 files have a valid declaration.
+1 of 1 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
+$ uv run --locked aisignoff report --json [exit 0]
+hidden/code.txt {"AI-Generation": "G3", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G3", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+$ uv run --locked aisignoff report --json [exit 0]
+hidden/code.txt {"AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-", "errors": [], "parts": [{"runs": [[1, 1]], "AI-Generation": "G0", "Human-Review": "H0", "AI-Review": "A0", "Findings": "F-"}]}
+
+--- path_review ---
+$ uv run --locked aisignoff attest docs/guide.txt -a A2 --ai-reviewed-by 'Reviewer 1 (Example), new session, reviews/report.md' --findings none --to reviews/docs.toml [exit 2]
+aisignoff attest: the gate's rules refuse it: AI-Reviewed-by: the reviewer is tier 1, and the gate needs tier 2 for an A2 review of this change (min-tier 2, tier-diff 0 over the writer's tier; .github/aisignoff-gate.toml [[review]] 1)
+$ uv run --locked aisignoff lint --base main --declare-from - [exit 0]
+! this change only adds files to the review folder (reviews/): it is a review, so its description needs no declaration; its record files record what it reviewed
+
+2 of 2 files have a valid declaration.
+16 of 16 lines have a valid declaration (line by line, from git history).
+All files are declared. ✓
