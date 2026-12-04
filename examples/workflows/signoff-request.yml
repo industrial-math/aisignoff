@@ -42,7 +42,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.30.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.30.1"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   request:
@@ -235,8 +235,8 @@ jobs:
           if kind == "annotate" and not (gen and human and ai):
               problems.append("Declaring files needs all three: the AI generation, the human check and the AI review.")
           if kind == "commit":
-              if not re.fullmatch(r"[0-9a-fA-F]{4,40}", commit):
-                  problems.append(f'Write the commit hash (at least 4 hex digits) under "{F_COMMIT}".')
+              if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
+                  problems.append(f'Write the commit hash (at least 7 hex digits) under "{F_COMMIT}".')
               elif run("git", "cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode:
                   problems.append(f"There is no commit `{commit}` in this repository.")
               if paths:
@@ -260,7 +260,9 @@ jobs:
               reject(["This repository has no SIGNOFF.toml yet. Create it once with `aisignoff init` "
                       "(see the aisignoff documentation), then edit this issue to run the bot again."])
 
-          options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human), ("--ai", ai)) if v]
+          # an attestation raises the human review only: its AI review is A0, which attest doesn't take
+          options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human),
+                                                   ("--ai", ai if kind != "attest" else None)) if v]
           options += [f"--assisted-by={m}" for m in models]
           options += [f"--reviewed-by={responsible}"] if human else []
 

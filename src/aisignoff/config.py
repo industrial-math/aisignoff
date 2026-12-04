@@ -400,8 +400,9 @@ def parse(data: dict, path: Path) -> Config:
             # SIGNOFF.toml records a person's review; AI reviews go into record files (0.27.0), and those from before
             # are no longer read (0.30.0)
             raise ConfigError(f"{where}: an AI review goes into a record file of the review folder, not into {name} "
-                              "(aisignoff 0.30): move the entry as it is into a new .toml file there, on the default "
-                              "branch directly, or delete it")
+                              "(aisignoff 0.30): move its path or commit, AI-Review, AI-Reviewed-by and "
+                              "AI-Review-Findings into a new .toml file there, on the default branch directly (a "
+                              "person's review, Human-Review and Reviewed-by, stays here), or delete it")
         if {GEN, ASSISTED} & set(a.values):
             raise ConfigError(f"{where}: an attestation records a review; correct the generation of a commit with a "
                               "[[commits]] entry")
@@ -416,8 +417,9 @@ def _commits(data: dict, name: str) -> list[CommitEntry]:
     for i, table in enumerate(_tables(data, "commits", name), start=1):
         where = f"{name} [[commits]] entry {i}"
         commit = table.get("commit")
-        if not isinstance(commit, str) or not _is_hex(commit, 4):
-            raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 4 hex digits)")
+        if not isinstance(commit, str) or not _is_hex(commit, 7):
+            # 7 digits at least, as for attestations: a shorter one becomes ambiguous as the history grows
+            raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
         values = _parse_values(table, ("commit",), where)
         _check_axes(values, where)
         if values.get(AIR) in FINDINGS_REVIEWS or FINDINGS in values:

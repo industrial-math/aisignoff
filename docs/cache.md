@@ -31,8 +31,10 @@ A CI run starts from a fresh checkout, so it has no cache unless the workflow ke
           path: .git/aisignoff
           key: aisignoff-${{ github.sha }}
           restore-keys: aisignoff-
-      - run: pip install "aisignoff==0.30.0"
+      - run: pip install "aisignoff==0.30.1"
       - run: aisignoff lint
+        env:
+          GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6
         with:

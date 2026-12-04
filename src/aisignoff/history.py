@@ -56,7 +56,7 @@ class HistoryError(Exception):
 # git with the settings that change what aisignoff reads pinned to git's defaults, so that a
 # personal or system config (another diff algorithm, other output formats; for an ignore-revs
 # file of one's own, see _blame) can't make one machine work out other levels than another
-GIT = ["git", "-c", "blame.markIgnoredLines=false",
+GIT = ["git", "-c", "blame.markIgnoredLines=false", "-c", "log.showRoot=true", "-c", "advice.graftFileDeprecated=false",
        "-c", "blame.markUnblamableLines=false", "-c", "diff.algorithm=myers", "-c", "diff.renames=true",
        "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false", "-c", "diff.relative=false",
        "-c", "diff.external=", "-c", "core.quotePath=true", "-c", "log.showSignature=false", "-c", "color.ui=false",
@@ -253,7 +253,7 @@ def unavailable_reason(root: Path) -> str | None:
     """Why history can't be used here (None if it can)."""
     inside = _git(root, "rev-parse", "--is-inside-work-tree", check=False)
     if inside is None or inside.strip() != "true":
-        return "not a git work tree"
+        return "directory outside a git work tree"
     if (_git(root, "rev-parse", "--is-shallow-repository", check=False) or "").strip() == "true":
         return "shallow clone (check out with fetch-depth: 0)"
     return None
@@ -1147,10 +1147,12 @@ class History:
             return None
         until, commit = self._blob_until(set(names), path, a.blob)
         if until is None:
-            problems.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) is neither in the "
-                            f"history of this file on this branch nor its current content; run 'aisignoff attest' "
-                            f"again")
-            return None
+            # not in the history of this branch any more (the commits of a squashed pull request) or never: it covers
+            # no line, with a warning, and 'aisignoff gc' may delete it; an error here could never be cleared
+            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) is neither in the history of "
+                            "this file on this branch nor its current content, so the attestation counts for no line "
+                            "(attest the file as it landed; 'aisignoff gc' deletes this one)")
+            return "gone"
         annotation = self.config.match(path)
         if annotation is not None and annotation.precedence == "override":
             warnings.append(f'{where}: {path} is declared by an annotation with precedence = "override", '
@@ -1226,26 +1228,41 @@ class History:
         be told dead); a correction of a commit that isn't in the history declares nothing."""
         if hasattr(entry, "blob"):
             got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [])
-            return got is None or (got != "gone" and self._record_covers(*got))
+            if got is None or got == "gone":
+                return got is None
+            path, t = got
+            if t.commit and path is not None:
+                # content of a merged branch: which lines it has takes the writer of each line, which the files were
+                # resolved without when no loaded attestation needed it
+                return (any(self._covers(t, o) for o in set(self.line_origins(path, writers=True)))
+                        or self._may_cover_excluded(path, t.scope))
+            return self._record_covers(path, t)
         sha = self._resolve(entry.commit)
         return sha is not None and self._commit_covers(sha, self._touched())
 
+    def _held(self, path: str) -> bool:
+        """Whether a file's lines aren't resolved from history now, but would be again: an excluded file, or one under
+        an annotation with precedence = "override". A record of it can't be told dead, and keeps its levels for when
+        that changes."""
+        if any(matches(p, path) for p in self.config.exclude):
+            return True
+        annotation = self.config.match(path)
+        return annotation is not None and annotation.precedence == "override"
+
     def _may_cover_excluded(self, key: str | None, sha: str | None) -> bool:
-        """Whether a record may cover lines of an excluded file, which is never resolved, so that
-        it can't be told dead: an attestation of an excluded file, or a record of a commit that
-        changed one that is still there, under the name it had then or the one it was renamed to
-        since. It keeps its levels for when the exclusion is lifted."""
+        """Whether a record may cover lines of a file that isn't resolved from history now (_held), so that it can't
+        be told dead: an attestation of such a file, or a record of a commit that changed one that is still there,
+        under the name it had then or the one it was renamed to since."""
         if key is not None:
-            return any(matches(p, key) for p in self.config.exclude)
-        if sha is None or not self.config.exclude:
+            return self._held(key)
+        if sha is None or not (self.config.exclude or any(a.precedence == "override" for a in self.config.annotations)):
             return False
         if sha not in self._excluded_touch:
             # --root: the files of the first commit, which has no parent to compare with
             names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id", "--name-only",
                          "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
             now = {self._names_since(n)[-1] for n in names.split("\0") if n}
-            self._excluded_touch[sha] = any(any(matches(p, n) for p in self.config.exclude) and present(self.root, n)
-                                            for n in now)
+            self._excluded_touch[sha] = any(self._held(n) and present(self.root, n) for n in now)
         return self._excluded_touch[sha]
 
     def is_dead(self, attestations: list, name: str) -> bool:
@@ -1799,7 +1816,7 @@ class History:
         return {fields[k] for k in range(0, len(fields) - 2, 3)  # path, attribute, value
                 if fields[k + 2] not in ("unspecified", "unset")}
 
-    def line_origins(self, path: str) -> list[tuple]:
+    def line_origins(self, path: str, writers: bool = False) -> list[tuple]:
         """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
         that isn't on the default branch."""
         if (self.root / path).is_symlink():  # one unit, as git sees it (never read what it points to)
@@ -1812,7 +1829,7 @@ class History:
         if old is None:  # a new file: every line is the change's
             return self._pending_origins(path, lines, [None] * lines)
         attestations = self._of_file(path)
-        base = self._base_origins(old, any(a.commit for a in attestations))
+        base = self._base_origins(old, writers or any(a.commit for a in attestations))
         new, gone = set(added), set(removed)
         out: list[tuple | None] = []
         at = 1  # the line of the default branch's file that the next unchanged line is

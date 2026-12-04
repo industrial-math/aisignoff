@@ -380,6 +380,17 @@ def _load_base_rules(project: Project, args) -> None:
         raise UsageError(str(e))
 
 
+def _default_base(project: Project, args) -> None:
+    """The check of a pull request is against the branch it goes into: without --base, the default branch as lint
+    finds it, so that the rules of that branch (its protected settings, the add-only records) are never skipped."""
+    if args.declare_from is None or args.base or getattr(args, "landed", False):
+        return
+    from .history import default_tip
+    tip = default_tip(project.root, project.config.history.default_branch)
+    if tip:
+        args.base = tip
+
+
 def _history_results(project: Project, args):
     """The results as lint and report see them: with the change that hasn't landed declared from
     --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed)."""
@@ -681,6 +692,7 @@ def _description_only(project: Project, args) -> int:
 
 def cmd_lint(args) -> int:
     project = _open(args.root)
+    _default_base(project, args)
     if args.declare_from is not None and project.config.path is None:
         return _description_only(project, args)
     results = _history_results(project, args)
@@ -740,6 +752,7 @@ def cmd_report(args) -> int:
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
     project = _open(args.root)
+    _default_base(project, args)
     results = _history_results(project, args)
     if (args.with_source or args.since) and not args.html:
         raise UsageError("--with-source and --since need --html")
@@ -787,7 +800,7 @@ def cmd_report(args) -> int:
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
             out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
-                                   "AI-Review-Findings": _pr(args).findings, "errors": pr["problems"]}
+                                   "AI-Review-Findings": _pr(args).findings or None, "errors": pr["problems"]}
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
     if args.files:

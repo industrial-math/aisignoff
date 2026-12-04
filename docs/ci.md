@@ -31,8 +31,10 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.30.0"
+      - run: pip install "aisignoff==0.30.1"
       - run: aisignoff lint
+        env:
+          GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
       - if: ${{ !cancelled() && github.event_name == 'push' }}   # only the default branch's runs save it
         uses: actions/cache/save@v6
         with:
@@ -107,7 +109,7 @@ Ready-to-copy files are in [`examples/`](https://github.com/industrial-math/aisi
 
 | File | What it does |
 |---|---|
-| [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the description check, commented out |
+| [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the check of the pull request's description, also when it is edited |
 | [`signoff-badges.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
 | [`signoff-pr-diff.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
 | [`signoff-pr-files.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |
@@ -170,7 +172,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.30.0   # the same version as in your workflows
+    rev: v0.30.1   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

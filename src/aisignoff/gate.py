@@ -284,8 +284,12 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
     """A new declaration as the check before the merge judges it: the hard rules (comparing model
     names by their words only without a ranking), then the gate's rules (check). The one place for both, for the
     description, a correction and each line, so that they can't drift apart."""
-    from .model import validate
+    from .model import LEVEL_KEYS, error_axes, validate
     out = validate(d, gate=True, words=rules is None or not rules.models)
+    if axes is not None:
+        # only what the declaration sets anew is judged (a correction): the commit's other axes are history
+        wanted = {LEVEL_KEYS[i] for i in axes}
+        out = [e for e in out if set(error_axes(e)) & wanted]  # an error that names no axis names all three
     if rules is not None:
         out += [e for e in check(rules, path, d, scope, axes) if e not in out]
     return out
