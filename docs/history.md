@@ -194,7 +194,7 @@ What a merge brought in is not read for these notes: a merge that declares nothi
 
 An owner either declares nothing or declares all three axes. When it gives some axes but not all, the missing ones are an error ("declares levels, but no AI-Review"), not the file-level declaration, unless an attestation gives that review. An unfilled template (`TODO`) is an error too.
 
-A `[[commits]]` entry corrects a commit axis by axis, so it can be partial when the commit's message declares the other axes. For a commit that declares nothing, the entry is the whole declaration and must give all three levels. To raise only a review of such lines, use an [attestation](#raising-a-review-attestations), which needs no declaration of the rest.
+A `[[commits]]` entry corrects a commit axis by axis, so it can be partial when the commit's message declares the other axes. It never gives an AI review: for a commit whose message gives none, its AI review is A0. So for a commit that declares nothing, the entry must give the generation and the human review, and the commit is A0. To raise only a review of such lines, use an [attestation](#raising-a-review-attestations), which needs no declaration of the rest.
 
 ## Correcting a commit
 
@@ -207,12 +207,12 @@ Human-Review = "H2"          # reviewed after the merge
 Reviewed-by = "Jane Doe"
 ```
 
-- An entry takes whole axes: at least one level, and a name only next to its level. It replaces those axes of the commit's message.
+- An entry takes whole axes of generation and human review: at least one level, and a name only next to its level. It replaces those axes of the commit's message.
 - It corrects the commit that **owns** the lines: for a pull request, its merge or squash commit. The same works for old commits without a declaration.
 - An entry for a commit that isn't on the default branch's first-parent history (a commit inside a pull request) is an error of `lint`, and `aisignoff correct` refuses such a commit: correct the merge or squash commit that landed it, and delete the entry. It covers no line, so a pull request may delete it.
 - An entry for a commit that isn't in the history of `HEAD` (rebased or squashed away) declares nothing, and `lint` says so.
 - An entry counts as soon as it lands, for every line its commit owns, however old.
-- An entry may correct a commit's `AI-Review` to A0, never record one of A1–A3: an AI review goes into a [record file](#the-review-folder) of the review folder. An entry that gives A1–A3 or `AI-Review-Findings` is a configuration error.
+- An entry never touches a commit's AI review: `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in `SIGNOFF.toml`, which never declares an AI review, not even A0. A commit whose message declared an AI review keeps it, and one whose message gave none is A0 with the entry. A newer AI review goes into a [record file](#the-review-folder) of the review folder, and counts after the commit's own; an AI review can't be lowered or its findings cleared.
 - A correction is a person's word, always in `SIGNOFF.toml`. An agent that finds a wrong declaration tells a person instead of correcting it.
 
 ## Raising a review: attestations
@@ -234,7 +234,7 @@ Human-Review = "H2"
 Reviewed-by = "Jane Doe"
 ```
 
-- **Reviews only.** An attestation gives `Human-Review`, `AI-Review` or both, never generation (correct generation with `[[commits]]`). `TODO` isn't allowed: it records a check that was done.
+- **Reviews only, one per entry.** An attestation gives `Human-Review` (in `SIGNOFF.toml`, `attest -H`) or `AI-Review` (in a record file, `attest -a`), never both and never generation (correct generation with `[[commits]]`). `TODO` isn't allowed: it records a check that was done.
 - **It covers the lines that content had.** Lines changed afterwards fall back to their own commit, so an attestation never covers code written after the review and can stay in the file. A review is the highest of the attestation's, the owner's and, for lines whose owner declares nothing, the file-level declaration's: an attestation never lowers a review.
 - **It follows the content.** The blob survives a merge and a rename (`git mv`); content that only a pull request's own commits had is gone from the history after a squash merge, so attest the file as it lands. An attestation whose content isn't in the history counts for no line, with a warning, and `gc` deletes it. The same content in another file, such as a copy, isn't covered.
 - **It checks itself.** An attestation whose content never landed on the branch is reported by `lint`. One whose path was renamed away and is taken again by another file (or the same one, renamed back, since edited) counts for no line, with a warning, unless its content was at that path after the rename (a review of the file that has the name now): which file was checked can't be told from the path otherwise. Attest the file again; `aisignoff gc` deletes the old entry.

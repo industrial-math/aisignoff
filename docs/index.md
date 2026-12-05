@@ -4,7 +4,7 @@
 
 ```bash
 pipx install aisignoff
-aisignoff init -g G0 -H H2 -a A0 --reviewed-by "Jane Doe"
+aisignoff init -g G0 -H H2 --reviewed-by "Jane Doe"
 aisignoff lint
 ```
 

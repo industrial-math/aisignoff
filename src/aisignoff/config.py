@@ -10,8 +10,7 @@ Format::
     precedence = "closest"               # optional: "closest" (default) or "override"
     AI-Generation = "G0"
     Human-Review = "H2"
-    AI-Review = "A0"
-    Reviewed-by = "Jane Doe"             # string or list of strings
+    Reviewed-by = "Jane Doe"             # string or list of strings; the AI review is A0 here, never declared
 
     [history]                            # optional: line-level declarations from git history
     enabled = true
@@ -56,7 +55,7 @@ from pathlib import Path
 
 from . import __version__
 from .globbing import compile_glob, matches
-from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, TODO, Declaration,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, TODO, Declaration,
                     canonical_key, findings_value, valid_findings)
 
 FILENAME = "SIGNOFF.toml"
@@ -361,6 +360,7 @@ def parse(data: dict, path: Path) -> Config:
     for p in exclude:
         compile_glob(p)
 
+    history = _parse_history(data.get("history"), name)
     annotations = []
     raw = data.get("annotations", [])
     if not isinstance(raw, list) or not all(isinstance(t, dict) for t in raw):
@@ -376,8 +376,12 @@ def parse(data: dict, path: Path) -> Config:
         if precedence not in PRECEDENCES:
             raise ConfigError(f"{where}: precedence must be 'closest' or 'override'")
         values = _parse_values(table, ("path", "precedence"), where)
+        if history.enabled:
+            # with [history], an AI review comes from a pull request's description (checked by the gate) or a record
+            # file: an annotation is the fallback for generation and human review, its AI review is A0
+            _no_ai_review(values, where, name)
+            values[AIR] = "A0"
         annotations.append(Annotation(index=i, paths=paths, precedence=precedence, values=values, filename=name))
-    history = _parse_history(data.get("history"), name)
     review = data.get("review", {})
     if not isinstance(review, dict):
         raise ConfigError(f"{name}: use a [review] table")
@@ -392,17 +396,16 @@ def parse(data: dict, path: Path) -> Config:
     # system and git name its files
     review_dir = "/".join(p for p in review_dir.split("/") if p not in ("", "."))
     _refuse_unknown(set(review) - set(REVIEW_KEYS), f"{name} [review]")
+    if not history.enabled:
+        # without [history], SIGNOFF.toml declares files, never commits or lines (static declarations)
+        for table in ("commits", "attestations"):
+            if table in data:
+                raise ConfigError(f"{name}: [[{table}]] needs [history] (line-level declarations from git history); "
+                                  "without it, files are declared by their [[annotations]] alone")
     commits = _commits(data, name)
-    attestations = _attestations(data, name)
+    attestations = _attestations(data, name, signoff=True)
     for a in attestations:
         where = f"{name} [[attestations]] entry {a.index}"
-        if {AIR, AI_REVIEWED, FINDINGS} & set(a.values):
-            # SIGNOFF.toml records a person's review; AI reviews go into record files (0.27.0), and those from before
-            # are no longer read (0.30.0)
-            raise ConfigError(f"{where}: an AI review goes into a record file of the review folder, not into {name} "
-                              "(aisignoff 0.30): move its path or commit, AI-Review, AI-Reviewed-by and "
-                              "AI-Review-Findings into a new .toml file there, on the default branch directly (a "
-                              "person's review, Human-Review and Reviewed-by, stays here), or delete it")
         if {GEN, ASSISTED} & set(a.values):
             raise ConfigError(f"{where}: an attestation records a review; correct the generation of a commit with a "
                               "[[commits]] entry")
@@ -421,18 +424,13 @@ def _commits(data: dict, name: str) -> list[CommitEntry]:
             # 7 digits at least, as for attestations: a shorter one becomes ambiguous as the history grows
             raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
         values = _parse_values(table, ("commit",), where)
+        _no_ai_review(values, where, name)
         _check_axes(values, where)
-        if values.get(AIR) in FINDINGS_REVIEWS or FINDINGS in values:
-            # a correction may set a commit's AI review to A0; an AI review is recorded in the review folder (0.27.0),
-            # and corrections from before that gave one are no longer read (0.30.0)
-            raise ConfigError(f"{where}: a correction may set the AI review to A0, never record one of A1-A3 or its "
-                              "findings (aisignoff 0.30): record the review in a file of the review folder "
-                              "('aisignoff attest --commit ...'), and keep the other axes here")
         out.append(CommitEntry(index=i, commit=commit.lower(), values=values, filename=name))
     return out
 
 
-def _attestations(data: dict, name: str) -> list[Attestation]:
+def _attestations(data: dict, name: str, signoff: bool = False) -> list[Attestation]:
     """The [[attestations]] tables of a file: each a file as of its checked content (path and
     blob), or the lines one commit landed (commit, and optionally the path of one file)."""
     out = []
@@ -451,6 +449,8 @@ def _attestations(data: dict, name: str) -> list[Attestation]:
         if commit is not None and (not isinstance(commit, str) or not _is_hex(commit, 7)):
             raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
         values = _parse_values(table, ("path", "blob", "commit"), where)
+        if signoff:
+            _no_ai_review(values, where, name)
         _check_axes(values, where)
         out.append(Attestation(index=i, path=apath, blob=blob.lower() if blob else None, values=values,
                                filename=name, commit=commit.lower() if commit else None))
@@ -493,6 +493,18 @@ def _parse_values(table: dict, skip: tuple, where: str) -> dict:
                 raise ConfigError(f"{where}: invalid {key} '{v}' (use {', '.join(LEVELS[key])})")
             values[key] = v
     return values
+
+
+def _no_ai_review(values: dict, where: str, name: str) -> None:
+    """With [history], SIGNOFF.toml is a person's file: it never declares an AI review, also not A0 (0.31.0). Its AI
+    axis is A0;
+    an AI review comes from a pull request's description (checked by the gate) or a record file of the review folder,
+    as a person's review never goes into a record file."""
+    given = [k for k in (AIR, AI_REVIEWED, FINDINGS) if k in values]
+    if given:
+        raise ConfigError(f"{where}: with [history], {name} never declares an AI review (aisignoff 0.31): delete "
+                          f"{', '.join(given)} (the AI review here is A0). An AI review is declared in a pull request's "
+                          "description or recorded in a file of the review folder ('aisignoff attest -a ...')")
 
 
 def _check_axes(values: dict, where: str) -> None:

@@ -32,16 +32,19 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 
 ## Level options
 
-`init`, `annotate`, `attest` and `diff` take a declaration as options:
+`init`, `annotate`, `correct`, `attest` and `diff` take a declaration as options:
 
-| Option | Value |
-|---|---|
-| `-g`, `--generation` | G0–G3 or TODO |
-| `-H`, `--human` | H0–H3 or TODO |
-| `-a`, `--ai` | A0–A3 or TODO |
-| `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable |
-| `--reviewed-by PERSON` | the responsible human; repeatable |
-| `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable |
+| Option | Value | Taken by |
+|---|---|---|
+| `-g`, `--generation` | G0–G3 or TODO | `init`, `annotate`, `correct`, `diff` |
+| `-H`, `--human` | H0–H3 or TODO | `init`, `annotate`, `correct`, `attest`, `diff` |
+| `-a`, `--ai` | A0–A3 or TODO | `attest`, `diff`; `annotate` without `[history]` |
+| `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
+| `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
+| `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
+| `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `annotate` without `[history]` |
+
+With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `annotate` takes `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
 
 `-H TODO` without `--reviewed-by` also writes `Reviewed-by` as `TODO`.
 
@@ -62,22 +65,22 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 ## init
 
 ```bash
-aisignoff init [-g G -H H -a A --reviewed-by … [--assisted-by …] [--ai-reviewed-by …]] [--history]
+aisignoff init [-g G -H H --reviewed-by … [--assisted-by …]] [--history]
 ```
 
-Creates a commented `SIGNOFF.toml`. With the three levels, it adds a default annotation for `**`; without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists.
+Creates a commented `SIGNOFF.toml`. With `-g` and `-H` (both or neither), it adds a default annotation for `**`, whose AI review is A0 (written as `AI-Review = "A0"` without `--history`); without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists.
 
 It also writes `.github/aisignoff-gate.toml`, the rules of the [gate](gate.md), with the `[[develop]]` and `[[review]]` rules for `**` that every gate needs, unless the file exists. It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
 
-A workflow can set up a repository with defaults that a person completes: `aisignoff init -g TODO -H TODO -a TODO --history` writes a `**` annotation with every level and `Reviewed-by` left `TODO`, which `lint` reports until they are filled in.
+A workflow can set up a repository with defaults that a person completes: `aisignoff init -g TODO -H TODO --history` writes a `**` annotation with its generation, human review and `Reviewed-by` left `TODO` (its AI review is A0), which `lint` reports until they are filled in.
 
 ## annotate
 
 ```bash
-aisignoff annotate PATHS -g G -H H -a A [names…] [--precedence closest|override]
+aisignoff annotate PATHS -g G -H H [names…] [-a A --ai-reviewed-by … --findings …] [--precedence closest|override]
 ```
 
-Appends one annotation for all `PATHS` (files, folders or quoted globs). The levels are required; the declaration must be complete and meet the [gate's](gate.md) minimum levels, with `TODO` allowed. See [Declaring files](files.md#annotations-in-signofftoml).
+Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` and `-H` are required. With `[history]`, the AI review of an annotation is A0 and is never written (`-a` is refused), and the declaration must meet the [gate's](gate.md) minimum levels. Without it, `-a` (with its names and findings) declares the AI review, A0 by default. The declaration must be complete, with `TODO` allowed. See [Declaring files](files.md#annotations-in-signofftoml).
 
 ## lint
 
@@ -85,7 +88,7 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). The lev
 aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--allow-protected-change]] | --landed]
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the change falls below the gate's rules (minimum levels are checked before the merge only). It also fails on a commit message with an invalid `AI-Review-Findings:` line; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files of the review folder without their findings or report, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
+Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only). It also fails on a commit message with an invalid `AI-Review-Findings:` line; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files of the review folder without their findings or report, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge. What the words of history suggest (reverts, commits that look like pull requests, a misspelt findings line) is a note, which `--strict` doesn't fail on.
 
@@ -129,15 +132,15 @@ aisignoff attest PATHS -a A --findings SEVERITY --ai-reviewed-by … [--at REV] 
 aisignoff attest [PATHS] --commit REV -a A --findings SEVERITY --ai-reviewed-by … [--to reviews/FILE.toml]
 ```
 
-Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give at least one review level with the names it needs. An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. Generation, `--assisted-by` and `TODO` are refused, and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](history.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. Counts only with `[history]`. See [Raising a review](history.md#raising-a-review-attestations).
+Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `TODO` and `-a A0` are refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](history.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. Needs `[history]`: without it, `attest` is refused (exit code `2`). See [Raising a review](history.md#raising-a-review-attestations).
 
 ## correct
 
 ```bash
-aisignoff correct REV [-g G] [-H H] [-a A0] [names…]
+aisignoff correct REV [-g G] [-H H] [names…]
 ```
 
-Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. `TODO` is refused, and so is an AI review of A1–A3, which goes into a record file of the review folder (`attest --commit`); `-a A0` takes a wrong AI review off. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing.
+Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. `TODO` is refused. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit that declared none is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
 
 ## gc
 

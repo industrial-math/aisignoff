@@ -74,15 +74,17 @@ def test_a_rule_tightened_after_the_fork_applies(repo, tmp_path):
 
 
 # ---------------------------------------------------------------- 4. files not resolved line by line
-def test_path_rules_apply_to_a_repository_without_history(repo, tmp_path):
-    repo.write("SIGNOFF.toml", [HIST.replace('[history]\nenabled = true\ndefault-branch = "main"\n', "")])
+def test_without_history_no_gate_applies(repo, tmp_path):
+    """0.31: without [history] the declarations are static: no gate checks what a change declares."""
+    static = HIST.replace('[history]\nenabled = true\ndefault-branch = "main"\n', "")
+    repo.write("SIGNOFF.toml", [static.replace('Reviewed-by = ["Dev"]', 'Reviewed-by = ["Dev"]\nAI-Review = "A0"')])
     repo.write(".github/aisignoff-gate.toml", [GATE + '\n[[develop]]\npath = "src/**"\nmin-tier = 4\n'])
     repo.commit("file level\n\n" + DECL)
     repo.g("switch", "-qc", "feature")
     repo.write("src/a.py", ["x"])
     repo.commit("change")
     code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
-    assert code == 1 and "src/a.py: Assisted-by:" in out and "below the tier 4" in out
+    assert code == 0 and "below the tier 4" not in out, out
 
 
 # ---------------------------------------------------------------- 5. what commands and pull requests write
@@ -91,7 +93,7 @@ def test_commands_and_pull_requests_refuse_unranked_models(repo, tmp_path, monke
     repo.write("a.py", ["x"])
     sha = repo.commit("the gate\n\n" + DECL)
     monkeypatch.chdir(repo.d)
-    code, out = repo.cli("annotate", "a.py", "-g", "G3", "-H", "H1", "-a", "A0", "--assisted-by", "Mystery 1",
+    code, out = repo.cli("annotate", "a.py", "-g", "G3", "-H", "H1", "--assisted-by", "Mystery 1",
                          "--reviewed-by", "Dev")
     assert code == 2 and "the gate's rules refuse it" in out
     code, out = repo.cli("correct", sha, "-g", "G2", "--assisted-by", "Mystery 1")
@@ -100,7 +102,7 @@ def test_commands_and_pull_requests_refuse_unranked_models(repo, tmp_path, monke
     assert code == 2 and "the gate's rules refuse it" in out
     repo.g("switch", "-qc", "feature")
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
-        fh.write('\n[[annotations]]\npath = "a.py"\nAI-Generation = "G3"\nHuman-Review = "H1"\nAI-Review = "A0"\n'
+        fh.write('\n[[annotations]]\npath = "a.py"\nAI-Generation = "G3"\nHuman-Review = "H1"\n'
                  'Assisted-by = ["Mystery 1"]\nReviewed-by = ["Dev"]\n')
     repo.commit("annotate by hand")
     code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
@@ -130,6 +132,6 @@ def test_an_invalid_path_is_a_configuration_error():
 def test_init_writes_nothing_when_the_gate_folder_cant_be_made(tmp_path):
     from aisignoff.cli import main
     (tmp_path / ".github").write_text("not a folder")
-    code = main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "-a", "A0", "--reviewed-by", "J",
+    code = main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "--reviewed-by", "J",
                  "--no-agents-md"])
     assert code == 2 and not (tmp_path / "SIGNOFF.toml").exists()

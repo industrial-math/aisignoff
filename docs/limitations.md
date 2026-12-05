@@ -14,6 +14,10 @@ The levels of a line are those of the commit that last changed it on the default
 - **Only the landing commit declares.** The merge or squash commit of a pull request declares all its lines. The commits on the branch declare nothing, so a pull request declares the highest generation of anything in it. Before the merge, the check fails a branch commit that says a higher `AI-Generation` than the description.
 - **git's line diff.** Another git version can give lines next to an edit to another commit. Pin git in CI if that matters (a container image does).
 
+## Static declarations are self-declared
+
+Without `[history]`, a file's levels are whatever its annotation says: nothing compares them with the commits that wrote the file, no gate checks them, and the review folder isn't read. The report, the badges and the HTML page say *self-declared*. Use `[history]` where the levels need to hold up.
+
 ## Reviews are declarations
 
 aisignoff can't verify who reviewed, or how. `AI-Reviewed-by` and `Reviewed-by` are declarations.
@@ -44,4 +48,4 @@ Other input is refused where aisignoff can detect it, and best effort otherwise.
 
 ## Commits with an old template
 
-A commit that landed with the pull request template of an earlier `SIGNOFF.toml` format is read with today's boxes: its A1 box ("its own work") reads as today's A1, and its A2 box ("new session") ticked without a model as an A2 that names no reviewer, which `lint` fails. Settle such a commit with a `[[commits]]` entry that sets `AI-Review = "A0"`, and record the review it meant, if any, with `aisignoff attest --commit`.
+A commit that landed with the pull request template of an earlier `SIGNOFF.toml` format is read with today's boxes: its A1 box ("its own work") reads as today's A1, and its A2 box ("new session") ticked without a model as an A2 that names no reviewer, which `lint` fails. With `[history]`, `SIGNOFF.toml` never declares an AI review (0.31), so a `[[commits]]` entry can't settle that axis: record an AI review of the commit in the review folder instead (`aisignoff attest --commit REV -a …`), which replaces an AI review that names no reviewer on the lines it covers. Up to 0.30, a `[[commits]]` entry with `AI-Review = "A0"` settled it; [Upgrading](migrating.md#to-031) says what removing it means.

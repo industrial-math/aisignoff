@@ -130,7 +130,7 @@ def binary_to_text(r):
 @pytest.mark.parametrize("toml", [
     HIST.replace("[history]\nenabled = true\ndefault-branch = \"main\"\n", ""),     # file-level declarations
     HIST + '\n[[annotations]]\npath = "data"\nprecedence = "override"\nAI-Generation = "G3"\nHuman-Review = "H1"\n'
-           'AI-Review = "A0"\nAssisted-by = ["Claude Opus 5.5 (Anthropic)"]\nReviewed-by = ["Dev"]\n',
+           'Assisted-by = ["Claude Opus 5.5 (Anthropic)"]\nReviewed-by = ["Dev"]\n',
 ])
 def test_diff_counts_a_binary_old_side_as_one_unit(tmp_path, monkeypatch, toml):
     monkeypatch.setenv("AISIGNOFF_NO_CACHE", "1")

@@ -51,8 +51,8 @@ def checkout(tmp_path):
     (src / "README.md").write_text("# x\n")
     (src / ".github").mkdir()
     (src / ".github/pull_request_template.md").write_text(TEMPLATE)
-    (src / "SIGNOFF.toml").write_text('version = 4\n\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\n'
-                                      'Human-Review = "H1"\nAI-Review = "A0"\nReviewed-by = "Jane Doe"\n')
+    (src / "SIGNOFF.toml").write_text('version = 4\n\n[history]\nenabled = true\n\n[[annotations]]\npath = "**"\n'
+                                      'AI-Generation = "G0"\nHuman-Review = "H1"\nReviewed-by = "Jane Doe"\n')
     git(tmp_path, "init", "-q", "-b", "main", str(src))
     git(src, "add", "-A")
     git(src, "-c", "user.name=t", "-c", "user.email=t@x", "commit", "-q", "-m", "start")
@@ -97,7 +97,7 @@ def test_declare_files_opens_a_pull_request_from_the_template(checkout):
     work = checkout / "work"
     assert git(work, "branch", "--show-current").strip() == "signoff-request/issue-7"
     toml = (work / "SIGNOFF.toml").read_text()
-    assert 'path = "results/**"' in toml and 'AI-Generation = "G2"' in toml and 'AI-Review = "A0"' in toml
+    assert 'path = "results/**"' in toml and 'AI-Generation = "G2"' in toml  and "AI-Review" not in toml
     assert "Co-authored-by: jane <1+jane@users.noreply.github.com>" in git(work, "log", "-1", "--format=%B")
     pr = api.split("----- POST /repos/org/repo/pulls\n", 1)[1].split("\n----- ", 1)[0]
     assert pr.startswith("Declare results/ (signoff request #7)")
@@ -137,20 +137,7 @@ def test_attest_and_correct_a_commit(checkout):
     assert f'[[commits]]\ncommit = "{commit}"\nAI-Generation = "G1"' in toml
     assert 'Reviewed-by = ["Jane \\"JD\\" Doe"]' in toml
 
-    assert 'AI-Review = "A0"' in toml
-
-
-def test_an_ai_review_isnt_recorded_with_the_form(checkout):
-    """0.27.0: an AI review is recorded by its reviewer in a record file of the review folder, never in
-    SIGNOFF.toml, so the form refuses one, for an attestation and for a commit correction alike."""
-    r, api = request(checkout, form(kind="Raise the review", paths="results/fit.csv", ai="A2: a different model",
-                                    ai_by="GPT Sol (OpenAI), https://example.org/review",
-                                    findings="major: wrong results or behaviour in some cases"))
-    assert r.returncode == 1 and "is recorded by the reviewer in the review folder" in api
-    commit = git(checkout / "work", "rev-parse", "--short", "origin/main").strip()
-    r, api = request(checkout, form(kind="Correct the declaration of a commit", commit=commit, ai="A2: x",
-                                    ai_by="GPT Sol (OpenAI), https://example.org/review", findings="none: nothing found"))
-    assert r.returncode == 1 and "is recorded by the reviewer in the review folder" in api
+    assert "AI-Review" not in toml
 
 
 @pytest.mark.parametrize("answers, message", [

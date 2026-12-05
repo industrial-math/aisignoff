@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.30.1"
+      - run: pip install "aisignoff==0.31.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -74,11 +74,12 @@ on:
 
 With `--declare-from`, `lint` checks the pull request as a whole, before it is merged:
 
-- **The description must be complete on its own:** all three levels, the names they need (the models for G1–G3, the reviewing model for A1–A3, the responsible person), the [built-in rules](levels.md#what-a-valid-declaration-needs) and the [gate's rules](gate.md). A review of A1, A2 or A3 gives its highest finding, and A2 and A3 also their report, a link or a file that the pull request adds ([Severity](levels.md#severity)); any severity passes, since a finding is recorded, not a threshold. This holds also for a pull request with no lines to declare, such as one that changes only `SIGNOFF.toml`, which aisignoff never declares itself. The one exception is a review: a pull request that only adds files to the [review folder](history.md#the-review-folder) needs no declaration.
-- **The review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares.
+- **The description must be complete on its own:** all three levels, the names they need (the models for G1–G3, the reviewing model for A1–A3, the responsible person), the [built-in rules](levels.md#what-a-valid-declaration-needs) and, with `[history]`, the [gate's rules](gate.md). A review of A1, A2 or A3 gives its highest finding, and A2 and A3 also their report, a link or a file that the pull request adds ([Severity](levels.md#severity)); any severity passes, since a finding is recorded, not a threshold. This holds also for a pull request with no lines to declare, such as one that changes only `SIGNOFF.toml`, which aisignoff never declares itself. The one exception is a review: a pull request that only adds files to the [review folder](history.md#the-review-folder) needs no declaration.
+- **With `[history]`, the review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares.
 - **The base branch sets the rules.** The gate's rules are read from the branch the pull request goes into, as it is now, not from the pull request ([The gate](gate.md#the-rules-file)).
 - **A pull request can't change the protected settings.** A change to `exclude`, `[history]` or `[review] dir` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`[review] dir` decides which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move.) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-protected-change` for pull requests it trusts (for example by their author's permission); `lint` then notes what the change alters. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
 - **Records are add-only, and annotations are checked by what they declare.** A pull request can't remove a `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml` that still covers lines, or move one (`aisignoff gc` removes the ones that cover none); correct an entry with a new one. The entries of the base branch are matched in their order: an entry that a change copies or moves is a new one, checked as such. When a pull request adds, edits, deletes or reorders annotations, every file that `SIGNOFF.toml` then declares differently is checked with the gate's rules for its path, as if the change had written its new annotation. A `[[commits]]` correction is judged by the gate on the axes it sets only: the commit's other levels and writers are history.
+- **Without `[history]`, there is no gate.** The declarations are [static](signoff-toml.md#two-modes): the description is checked against the built-in rules, and the protected settings stay protected, but no minimum levels or model tiers apply, and the review folder is only a folder whose files need no declaration.
 - **Without `SIGNOFF.toml`,** only the description is checked, so the same workflow can check pull requests in repositories that declare no files.
 
 `report --json` with the same options adds `pull_request`: the levels and names the description declares, whether it `applies` (not for a pull request into another branch) and its `errors`, for labels and the like.
@@ -139,11 +140,11 @@ Someone with write access opens an issue with the form **Signoff: declare or att
 
 | Choice | Written with | Fields |
 |---|---|---|
-| Declare files | [`aisignoff annotate`](commands.md#annotate) | paths, all three levels and their names (the AI review A0) |
+| Declare files | [`aisignoff annotate`](commands.md#annotate) | paths, the generation and human review and their names (the annotation's AI review is A0) |
 | Raise the review of files | [`aisignoff attest`](commands.md#attest) (needs `[history]`) | paths and the human review |
-| Correct a commit | a [`[[commits]]`](signoff-toml.md#commits) entry (needs `[history]`) | the commit, the levels to correct (an AI review only to A0) |
+| Correct a commit | a [`[[commits]]`](signoff-toml.md#commits) entry (needs `[history]`) | the commit, the generation or human review to correct (never its AI review) |
 
-An AI review isn't recorded with the form: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). The form has no field for one.
+An AI review isn't recorded with the form, which has no field for one. With `[history]`, `SIGNOFF.toml` never declares one: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). Without `[history]`, an annotation's AI review is written by hand or with `aisignoff annotate -a`.
 
 The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [minimum levels](levels.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
 
@@ -172,7 +173,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.30.1   # the same version as in your workflows
+    rev: v0.31.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

@@ -179,7 +179,7 @@ def test_no_ai_review_in_signoff_toml(tmp_path):
     # 0.30: AI reviews and their findings go only into record files of the review folder
     entry = '[[attestations]]\npath = "a.py"\nblob = "{}"\nAI-Review = "A2"\nAI-Reviewed-by = ["N"]\n'.format("0" * 40)
     (tmp_path / "SIGNOFF.toml").write_text('version = 4\n' + entry + 'AI-Review-Findings = "minor"\n')
-    with pytest.raises(ConfigError, match="an AI review goes into a record file of the review folder"):
+    with pytest.raises(ConfigError, match=r"\[\[attestations\]\] needs \[history\]"):  # 0.31: static mode
         load(tmp_path)
     for extra in ('AI-Review = "A1"\nAI-Reviewed-by = ["M"]\n', 'AI-Review-Findings = "none"\n'):
         (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[[commits]]\ncommit = "abcd"\nHuman-Review = "H1"\n'
@@ -404,7 +404,7 @@ def test_badge_labels(tmp_path):
     assert main(["--root", str(tmp_path), "badge", "--out", str(tmp_path / "b")]) == 0
     labels = [json.loads((tmp_path / "b" / f).read_text())["label"]
               for f in ("aisignoff-generation.json", "aisignoff-human-review.json", "aisignoff-ai-review.json")]
-    assert labels == ["AI generation", "human review", "AI review"]
+    assert labels == ["AI generation (self-declared)", "human review (self-declared)", "AI review (self-declared)"]  # static
 
 
 def test_todo_placeholder_in_toml(tmp_path, capsys):
@@ -486,7 +486,7 @@ def test_version_comes_from_pyproject():
 
 def test_init_turns_on_history(tmp_path):
     # the defaults a workflow sets up a repository with: everything left TODO for a person
-    assert main(["--root", str(tmp_path), "init", "-g", "TODO", "-H", "TODO", "-a", "TODO", "--history"]) == 0
+    assert main(["--root", str(tmp_path), "init", "-g", "TODO", "-H", "TODO", "--history"]) == 0  # 0.31: no -a
     config = load(tmp_path)
     assert config.history.enabled
     assert tuple(config.annotations[0].values["Reviewed-by"]) == ("TODO",)

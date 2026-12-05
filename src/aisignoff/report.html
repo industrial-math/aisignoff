@@ -715,7 +715,8 @@ function drawLines(n) {
 // ---------------------------------------------------------------- header, controls, navigation
 function drawHeader() {
   $("title").textContent = meta.title;
-  const m = [`aisignoff ${meta.version}`, `generated ${meta.generated}`];
+  const m = [`aisignoff ${meta.version}`, `generated ${meta.generated}`,
+             ...(meta.mode === "static" ? ["self-declared (no history): not checked against git history"] : [])];
   $("meta").replaceChildren(...(meta.commit ? [el("code", { text: meta.commit.slice(0, 7) }), " · "] : []), m.join(" · "));
   const stat = (v, label, cls = "") => el("div", { class: "stat " + cls }, el("b", { text: v }), el("span", { text: label }));
   $("stats").replaceChildren(

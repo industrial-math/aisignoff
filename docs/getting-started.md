@@ -13,17 +13,18 @@ aisignoff needs Python 3.11 or newer and git, and has no other dependencies. For
 In the repository root, set a default for everything. Here: written by a human, reviewed line by line, no AI review.
 
 ```bash
-aisignoff init -g G0 -H H2 -a A0 --reviewed-by "Jane Doe"
+aisignoff init -g G0 -H H2 --reviewed-by "Jane Doe"
 ```
 
 This creates a commented [`SIGNOFF.toml`](files.md) with one annotation for `**`. Then declare what is different, by file, folder or quoted glob. The last matching annotation wins:
 
 ```bash
-aisignoff annotate results/ -g G2 -H H1 -a A1 \
+aisignoff annotate results/ -g G2 -H H1 \
     --assisted-by "Claude Opus 5.5 (Anthropic)" \
-    --ai-reviewed-by "Claude Opus 5.5 (Anthropic), new session without the generating conversation" \
     --reviewed-by "Jane Doe"
 ```
+
+Without `[history]`, these annotations are the whole declaration: [static mode](signoff-toml.md#two-modes), self-declared and checked by nothing else, where an annotation also gives the AI review (`-a`, A0 by default). With `[history]` (step 3), git's history declares the lines, the annotations only declare what history can't, and `SIGNOFF.toml` never declares an AI review: one comes from the pull request that changes the lines, or a record file of the [review folder](history.md#the-review-folder).
 
 Check the result:
 

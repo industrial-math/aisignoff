@@ -264,7 +264,7 @@ def test_corrections_apply_with_an_ignore_revs_file(repo):
         f.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Generation = "G3"\nAssisted-by = "M"\n')
     write(repo, ".git-blame-ignore-revs", "\n")
     r, _ = result(repo)
-    assert shares(r) == {"G0 H2 A0": 9, "G3 -- --": 1}  # the correction leaves the reviews out: missing
+    assert shares(r) == {"G0 H2 A0": 9, "G3 -- A0": 1}  # the human review is missing; the AI review is A0 (0.31)
 
 
 # ------------------------------------------------------------------ shallow clones
@@ -290,7 +290,7 @@ def test_line_count_of_a_last_line_without_newline(tmp_path):
 def test_declare_leaves_override_files_alone(repo, capsys):
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write('\n[[annotations]]\npath = "vendor/**"\nprecedence = "override"\nAI-Generation = "G0"\n'
-                'Human-Review = "H0"\nAI-Review = "A0"\nReviewed-by = "V"\n')
+                'Human-Review = "H0"\nReviewed-by = "V"\n')
     commit(repo, "config", G3)
     base = git(repo, "rev-parse", "HEAD")
     write(repo, "vendor/lib.py", "a\n")

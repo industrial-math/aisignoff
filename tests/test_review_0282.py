@@ -50,7 +50,7 @@ def test_an_annotation_is_checked_by_the_files_it_covers(repo, tmp_path):
     repo.commit("base\n\n" + DECL)
     repo.g("switch", "-qc", "feature")
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
-        fh.write('\n[[annotations]]\npath = "docs/**"\nAI-Generation = "G0"\nHuman-Review = "H1"\nAI-Review = "A0"\n'
+        fh.write('\n[[annotations]]\npath = "docs/**"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
                  'Reviewed-by = ["Dev"]\n')
     repo.commit("annotate")
     code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
@@ -69,7 +69,7 @@ def test_a_network_error_with_404_in_the_host_isnt_a_missing_file(tmp_path, monk
 
 
 # ---------------------------------------------------------------- 4. without SIGNOFF.toml
-def test_without_signoff_toml_the_base_must_resolve_and_the_path_rules_apply(repo, tmp_path):
+def test_without_signoff_toml_the_base_must_resolve_and_no_gate_applies(repo, tmp_path):
     (repo.d / "SIGNOFF.toml").unlink()
     repo.write(".github/aisignoff-gate.toml", [GATE + '\n[[review]]\npath = "docs/**"\nmin-human = "H2"\n'])
     repo.commit("no signoff")
@@ -78,7 +78,7 @@ def test_without_signoff_toml_the_base_must_resolve_and_the_path_rules_apply(rep
     repo.commit("change")
     assert repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "no-such-branch")[0] == 2
     code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
-    assert code == 1 and "docs/a: the gate needs at least H2" in out
+    assert code == 0 and "the gate needs" not in out  # 0.31: without [history], no gate
 
 
 # ---------------------------------------------------------------- 5. a root-only rule isn't the description's
@@ -109,7 +109,7 @@ def test_a_binary_named_like_a_pattern_keeps_its_own_owner(repo):
 def test_diff_keeps_the_levels_of_an_override_file(repo, tmp_path):
     repo.write("SIGNOFF.toml", [HIST.replace('[history]\nenabled = true\ndefault-branch = "main"\n', "") +
                                 '\n[[annotations]]\npath = "a.py"\nprecedence = "override"\nAI-Generation = "G0"\n'
-                                'Human-Review = "H1"\nAI-Review = "A0"\nReviewed-by = ["Dev"]\n'])
+                                'Human-Review = "H1"\nReviewed-by = ["Dev"]\n'])
     repo.write("a.py", ["one"])
     repo.commit("base\n\n" + DECL)
     repo.g("switch", "-qc", "feature")

@@ -44,7 +44,7 @@ def lint(root, tmp_path, text, *more, capsys=None):
 
 def test_a_change_to_signoff_toml_alone_needs_a_description(branch, tmp_path, capsys):
     write(branch, "SIGNOFF.toml", BASE_TOML + '\n[[annotations]]\npath = "solver.py"\nAI-Generation = "G0"\n'
-          'Human-Review = "H3"\nAI-Review = "A0"\nReviewed-by = "Jane"\n')
+          'Human-Review = "H3"\nReviewed-by = "Jane"\n')
     commit(branch, "raise the review of solver.py")
     code, out = lint(branch, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
     assert code == 1 and "the pull request description: AI-Generation is still TODO" in out
@@ -146,7 +146,7 @@ def test_without_signoff_toml_only_the_description_is_checked(tmp_path, capsys):
     write(root, "Pkg.jl", "module Pkg\nend\n")
     commit(root, "change")
     code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
-    assert code == 0 and "files are checked by the gate's rules only" in out  # 0.28.3
+    assert code == 0 and "only the description is checked" in out  # 0.31: no [history], no gate
     code, out = lint(root, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
     assert code == 1 and "Human-Review is still TODO" in out
     assert main(["--root", str(root), "lint"]) == 1   # without --declare-from, files still need declarations
@@ -194,7 +194,7 @@ def test_allowed_removal_of_signoff_toml_is_said(branch, tmp_path, capsys):
 
 
 COMMIT_ENTRY = ('\n[[commits]]\ncommit = "{c}"\nAI-Generation = "G3"\nAssisted-by = ["Model A"]\n'
-                'Human-Review = "H0"\nReviewed-by = ["Jane"]\nAI-Review = "A1"\n')
+                'Human-Review = "H0"\nReviewed-by = ["Jane"]\n')
 
 
 def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):

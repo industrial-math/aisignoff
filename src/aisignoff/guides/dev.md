@@ -25,7 +25,7 @@ per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review
   review has happened, copy its result exactly as the reviewer gave it: the level (A1-A3), the
   `AI-Reviewed-by` text and the findings word. Never lower, guess or reword a finding.
 - **Review records for yourself:** no `aisignoff attest`, no `[[commits]]` entry and no annotation
-  that raises Human-Review or AI-Review.
+  that raises Human-Review. With `[history]`, `SIGNOFF.toml` never holds an AI review, not even A0.
 - **`SIGNOFF.toml`: never.** It is the file a person signs off: the rules, a person's reviews and
   the generations only a person can give. (Without `[history]`, `aisignoff annotate` with
   `-H TODO` is the one exception, see below.)
@@ -44,7 +44,7 @@ person responsible which commit it is and what you think it should say.
 |---|---|
 | `[history]` on, pull requests merged or squashed | the pull request description: the ticked boxes of its template, or "Key: value" lines. One form per description, never both |
 | `[history]` on, commits made on the default branch directly | every commit message, as "Key: value" lines |
-| no `[history]` | `SIGNOFF.toml`, with `aisignoff annotate PATH -g G3 -H TODO -a A0 --assisted-by "<model>"` for the files you added or changed |
+| no `[history]` | `SIGNOFF.toml`, with `aisignoff annotate PATH -g G3 -H TODO --assisted-by "<model>"` for the files you added or changed |
 
 "Key: value" lines, anywhere in the message body (not in a code block):
 

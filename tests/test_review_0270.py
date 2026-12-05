@@ -85,7 +85,7 @@ def test_a_personal_excludes_file_doesnt_hide_a_file(repo, tmp_path):
 def test_annotating_a_symlink_to_the_root_declares_only_the_symlink(repo, monkeypatch):
     monkeypatch.chdir(repo.d)
     os.symlink(".", repo.d / "back")
-    code, out = repo.cli("annotate", "back", "-g", "G3", "-H", "H1", "-a", "A0", "--assisted-by", "Claude Opus",
+    code, out = repo.cli("annotate", "back", "-g", "G3", "-H", "H1", "--assisted-by", "Claude Opus",
                          "--reviewed-by", "Lee")
     assert code == 0, out
     assert 'path = "back"' in (repo.d / "SIGNOFF.toml").read_text()
