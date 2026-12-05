@@ -62,7 +62,7 @@ def test_trailers_and_boxes_both_count_until_a_correction_settles_it(repo):
     assert line.declaration.short() == "G3 H2 A1"  # boxes give G3 and A1, the trailer H2
     assert any("both as trailers and as ticked checkboxes" in e for e in line.errors)
     with open(repo / "SIGNOFF.toml", "a") as f:
-        f.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Review = "A0"\n')  # 0.30: a correction sets A0 at most
+        f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Max"\n')
     r, _ = result(repo)
     assert not any("both" in e for e in r.errors)
 
@@ -187,7 +187,7 @@ def test_a_git_pull_merge_on_main_owns_what_it_brought_in(repo, capsys):
     assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 0  # a note (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{git(repo, "rev-parse", "HEAD")}"\nAI-Generation = "G3"\n'
-                'Assisted-by = "M"\nHuman-Review = "H2"\nReviewed-by = "Jane"\nAI-Review = "A0"\n')
+                'Assisted-by = "M"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G3 H2 A0" and project.history_warnings == []
 

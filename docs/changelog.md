@@ -2,6 +2,19 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.31.0
+
+Two modes that don't mix: **static** declarations, where `SIGNOFF.toml`'s annotations declare everything, and **history**, where git's history declares the lines and `SIGNOFF.toml` never declares an AI review. See [Two modes](signoff-toml.md#two-modes) and [Upgrading](migrating.md#to-031).
+
+- **Breaking (history):** with `[history]`, `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in every table of `SIGNOFF.toml`, also `AI-Review = "A0"`: it is a person's file, as a record file of the review folder never holds a person's review. Its AI axis is A0: an annotation's AI review is A0, a `[[commits]]` correction corrects generation and human review only (a commit it declares whose message gave no AI review is A0), and a person can neither set nor clear an AI finding there. An AI review comes only from a pull request's description or a record file of the review folder. Delete those lines, on the default branch directly.
+- **Breaking (history):** `annotate`, `init` and `correct` refuse `-a`, `--ai-reviewed-by` and `--findings`; `attest` no longer takes `-g` or `--assisted-by` (`attest -H` writes a person's review into `SIGNOFF.toml`, `attest -a` an AI review into a record file). The signoff request form and workflow lose their AI review field.
+- **Breaking (static):** without `[history]`, `[[commits]]` and `[[attestations]]` are a configuration error, and `attest` and `correct` are refused: they declare lines from history. The gate is off: the check of a pull request checks the description's built-in rules and the protected settings, not minimum levels or model tiers, and the review folder is no longer add-only. The same holds for a repository without `SIGNOFF.toml`.
+- Static annotations declare all three levels; `annotate` and `init` write `AI-Review = "A0"` unless given `-a` (with `--ai-reviewed-by` and `--findings`).
+- Static results say they are self-declared: `report` (text and Markdown) and the HTML page carry a note, `--json` output has `"mode": "static"` or `"history"`, and badge labels end in ` (self-declared)`. `lint` notes record files that count only with `[history]`.
+- An AI review recorded in the review folder replaces, on the lines it covers, a commit's own AI review that names no reviewer (an A2 box of an old template ticked without a model), which `lint` fails on and which `SIGNOFF.toml` can no longer correct.
+- The contract has a section on the two modes (4.5).
+- This repository's `SIGNOFF.toml` drops its `AI-Review = "A0"` lines and the corrections of the old template's self-check box: those commits' own A1 counts again until newer reviews are recorded.
+
 ## 0.30.1
 
 The fixes of two independent reviews of 0.30.0.

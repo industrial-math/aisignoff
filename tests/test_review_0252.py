@@ -56,7 +56,7 @@ def test_a_commits_entry_cant_record_an_ai_review(repo, tmp_path):
                  'AI-Reviewed-by = "Claude Opus (Anthropic), new session"\nAI-Review-Findings = "major"\n')
     repo.commit("restate")
     code, out = repo.pr_check("restate", DECL, tmp_path)
-    assert code == 2 and "never record one of A1-A3" in out  # 0.30: a configuration error
+    assert code == 2 and "never declares an AI review" in out  # 0.31: SIGNOFF.toml holds no AI review
 
 
 def test_a_revert_to_reviewed_content_counts_after_the_earlier_review(repo):
@@ -146,7 +146,7 @@ def test_key_lines_next_to_an_unticked_template_declare(repo, tmp_path):
 def test_annotate_with_a_name_in_another_encoding_leaves_signoff_toml_unchanged(repo):
     before = (repo.d / "SIGNOFF.toml").read_bytes()
     repo.write("a.py", ["x"])
-    code, _, err = run(repo, "annotate", "a.py", "-g", "G0", "-H", "H2", "-a", "A0", "--reviewed-by",
+    code, _, err = run(repo, "annotate", "a.py", "-g", "G0", "-H", "H2", "--reviewed-by",
                        os.fsdecode(b"J\xfcrgen"))
     assert code == 2 and "Traceback" not in err
     assert (repo.d / "SIGNOFF.toml").read_bytes() == before

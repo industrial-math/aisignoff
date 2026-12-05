@@ -21,7 +21,6 @@ default-branch = "main"
 path = "**"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["Dev"]
 '''
@@ -281,7 +280,7 @@ def test_an_ai_review_a_change_adds_to_signoff_toml_gives_findings_and_report(re
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("signoff", DECL, tmp_path)
     assert code == 2, out  # 0.30: an AI review in SIGNOFF.toml is a configuration error
-    assert "SIGNOFF.toml [[attestations]] entry 1: an AI review goes into a record file of the review folder" in out
+    assert "SIGNOFF.toml [[attestations]] entry 1: with [history], SIGNOFF.toml never declares an AI review" in out
     # a [[commits]] entry that gives an AI review too
     repo.g("checkout", "-q", "-b", "correct", "main")
     (repo.d / "SIGNOFF.toml").write_text(HIST + f'\n[[commits]]\ncommit = "{sha}"\nAI-Review = "A2"\n'
@@ -289,7 +288,7 @@ def test_an_ai_review_a_change_adds_to_signoff_toml_gives_findings_and_report(re
     repo.commit("correct\n\n" + DECL)
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("correct", DECL, tmp_path)
-    assert code == 2 and "SIGNOFF.toml [[commits]] entry 1: a correction may set the AI review to A0" in out, out
+    assert code == 2 and "SIGNOFF.toml [[commits]] entry 1: with [history], SIGNOFF.toml never declares an AI review" in out, out
     # landed (committed to the default branch directly): 0.30 no longer reads it either
     (repo.d / "SIGNOFF.toml").write_text(HIST + entry)
     repo.commit("an old review\n\n" + DECL)

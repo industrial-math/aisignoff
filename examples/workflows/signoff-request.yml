@@ -42,7 +42,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.30.1"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.31.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   request:
@@ -118,9 +118,7 @@ jobs:
           F_MODELS = "Which AI tools and models wrote parts of it?"
           F_HUMAN = "How did a human check it?"
           F_RESPONSIBLE = "Responsible person"
-          F_AI = "Did an AI review it?"
           # not a field of the form: an answer that gives it anyway (the assistant's) is refused below
-          FINDINGS_FOR = ("A1", "A2", "A3")   # the AI review levels that record their findings
           F_NOTES = "Notes for the reviewer"
           F_CONFIRM = "Confirmation"
           KINDS = {"Declare files": "annotate", "Raise the review": "attest", "Correct the declaration of a commit": "commit"}
@@ -208,7 +206,9 @@ jobs:
           if not kind:
               reject([f'Choose what should be recorded under "{F_KIND}".'])
           paths = [p.strip("`") for p in lines_of(F_PATHS)]
-          gen, human, ai = level(F_GEN, "G"), level(F_HUMAN, "H"), level(F_AI, "A")
+          # no AI review: SIGNOFF.toml never declares one (its AI review is A0); its reviewer records it in the review
+          # folder, in a pull request of its own
+          gen, human = level(F_GEN, "G"), level(F_HUMAN, "H")
           models = lines_of(F_MODELS)
           responsible = value(F_RESPONSIBLE).strip()
           commit = value(F_COMMIT).strip().strip("`")
@@ -227,13 +227,8 @@ jobs:
                                   "(correct a generation with \"Correct the declaration of a commit\").")
               if not human:
                   problems.append("Give the human review that you did.")
-          if ai in FINDINGS_FOR:
-              # an AI review is recorded by its reviewer in a record file of the review folder, in a pull request of
-              # its own, never in SIGNOFF.toml (also not as an annotation's level)
-              problems.append(f"An AI review of {ai} is recorded by the reviewer in the review folder, not with this "
-                              "form: run `aisignoff guide --role review`. Here the AI review is A0.")
-          if kind == "annotate" and not (gen and human and ai):
-              problems.append("Declaring files needs all three: the AI generation, the human check and the AI review.")
+          if kind == "annotate" and not (gen and human):
+              problems.append("Declaring files needs both: the AI generation and the human check.")
           if kind == "commit":
               if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
                   problems.append(f'Write the commit hash (at least 7 hex digits) under "{F_COMMIT}".')
@@ -241,7 +236,7 @@ jobs:
                   problems.append(f"There is no commit `{commit}` in this repository.")
               if paths:
                   problems.append(f'A commit correction takes no paths; leave "{F_PATHS}" empty.')
-              if not (gen or human or ai):
+              if not (gen or human):
                   problems.append("Give at least one level to correct.")
           if human and not responsible:
               problems.append(f'Name the "{F_RESPONSIBLE}" for the human check.')
@@ -260,9 +255,7 @@ jobs:
               reject(["This repository has no SIGNOFF.toml yet. Create it once with `aisignoff init` "
                       "(see the aisignoff documentation), then edit this issue to run the bot again."])
 
-          # an attestation raises the human review only: its AI review is A0, which attest doesn't take
-          options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human),
-                                                   ("--ai", ai if kind != "attest" else None)) if v]
+          options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human)) if v]
           options += [f"--assisted-by={m}" for m in models]
           options += [f"--reviewed-by={responsible}"] if human else []
 
@@ -275,7 +268,7 @@ jobs:
               toml = lambda s: json.dumps(s, ensure_ascii=False)   # a JSON string is a valid TOML basic string
               entry = ["", "[[commits]]", f"commit = {toml(commit.lower())}"]
               for key, v in (("AI-Generation", gen), ("Assisted-by", models), ("Human-Review", human),
-                             ("Reviewed-by", [responsible] if human else []), ("AI-Review", ai)):
+                             ("Reviewed-by", [responsible] if human else [])):
                   if v:
                       entry.append(f"{key} = " + (toml(v) if isinstance(v, str) else "[" + ", ".join(map(toml, v)) + "]"))
               text = config.read_text(encoding="utf-8")

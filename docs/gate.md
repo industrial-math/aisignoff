@@ -7,6 +7,8 @@ aisignoff has two layers, and keeping them apart is what keeps it stable:
 
 So a stricter or looser rule, a new model or a model that slips a tier applies to the next pull request, never to history. A line keeps the levels it was accepted with.
 
+The gate needs `[history]`: without it, the declarations are [static](signoff-toml.md#two-modes), the gate is off, and the check of a pull request checks the description's built-in rules only.
+
 ## The rules file
 
 The gate reads two files:
@@ -94,7 +96,7 @@ Rules have a `path`, a glob or a list of globs as in `SIGNOFF.toml`'s annotation
 
 - **`[[develop]]`**: every model of `Assisted-by` of the lines of the path (G1–G3) must reach `min-tier`.
 - **`[[review]]`**: an AI review of A1–A3 needs a reviewer of at least `min-tier`, and of at least the highest tier among the models that wrote the content plus `tier-diff`; for A2 and A3, one and the same reviewer must be both of that tier and another model than the writers. Both are a number, or a table by review level (`{ A1 = 0, A2 = 2, A3 = 2 }`, a level not given needs 0). This is what "a capable model" of A2 and A3 means for the path: aisignoff has no tiers of its own built in. An A2 or A3 also needs a reviewer that is another model of the ranking than the writers (another version of the same model doesn't count). `min-human` and `min-ai` are the minimum levels of the path.
-- **The pull request's description** as a whole is checked with the rules for `**`, and each line with the rule of its file. A file that isn't resolved line by line (without `[history]`, or under `precedence = "override"`) is checked with its path's rules against the description. An annotation that a pull request adds, edits, deletes or reorders is checked by the files it hands a new declaration (deleting one hands its files to another). A `[[commits]]` entry that a pull request adds is checked on the axes it sets: correcting a commit's human review doesn't judge its writers, which are history.
+- **The pull request's description** as a whole is checked with the rules for `**`, and each line with the rule of its file. A file under `precedence = "override"`, which isn't resolved line by line, is checked with its path's rules against the description. An annotation that a pull request adds, edits, deletes or reorders is checked by the files it hands a new declaration (deleting one hands its files to another). A `[[commits]]` entry that a pull request adds is checked on the axes it sets: correcting a commit's human review doesn't judge its writers, which are history.
 - **A review pull request** records reviews of lines that have landed: the gate judges only the review (the reviewer's name and tier). The writers and the human review of those lines are history; a writer that the ranking knows still sets the tier the reviewer needs.
 
 ## What the gate checks, and when

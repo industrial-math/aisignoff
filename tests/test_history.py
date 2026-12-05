@@ -13,7 +13,7 @@ from aisignoff.project import Project, ProjectError
 from test_aisignoff import write
 
 BASE_TOML = ('version = 4\n\n[history]\nenabled = true\n\n[[annotations]]\npath = "**"\n'
-             'AI-Generation = "G0"\nHuman-Review = "H2"\nAI-Review = "A0"\nReviewed-by = "Jane"\n')
+             'AI-Generation = "G0"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
 G3 = ("AI-Generation: G3\nHuman-Review: H1\nAI-Review: A1\nAssisted-by: Model A\n"
       "AI-Reviewed-by: Model A, new session\nReviewed-by: Jane\n")
 
@@ -184,7 +184,7 @@ def test_require_trailers_since(repo):
 def test_override_annotations_and_binary_files(repo):
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write('\n[[annotations]]\npath = "vendor/**"\nprecedence = "override"\nAI-Generation = "G0"\n'
-                'Human-Review = "H0"\nAI-Review = "A0"\nReviewed-by = "V"\n')
+                'Human-Review = "H0"\nReviewed-by = "V"\n')
     write(repo, "vendor/lib.py", "a\nb\n")
     (repo / "image.png").write_bytes(b"\x89PNG\x00\x01\x02")
     commit(repo, "vendor and image", G3)
@@ -231,7 +231,8 @@ def test_config_validation(tmp_path):
         '[[attestations]]\npath = "a.py"\nblob = "' + "a" * 40 + '"\nHuman-Review = "H9"\n': "invalid Human-Review",
     }
     for text, message in bad.items():
-        write(tmp_path, "SIGNOFF.toml", "version = 4\n" + text)
+        write(tmp_path, "SIGNOFF.toml", "version = 4\n" + text + ("" if "[history]" in text else
+                                                                   "\n[history]\nenabled = true\n"))
         with pytest.raises(ConfigError, match=message):
             load(tmp_path)
 

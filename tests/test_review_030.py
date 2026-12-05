@@ -58,7 +58,7 @@ def test_an_empty_findings_line_is_null_in_report_json(attested, tmp_path):
 
 
 # ---------------------------------------------------------------- the core review
-BASE = ('version = 4\n\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H0"\nAI-Review = "A0"\n'
+BASE = ('version = 4\n\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H0"\n'
         'Reviewed-by = "Jane Doe"\n\n[history]\nenabled = true\n')
 D0 = "AI-Generation: G0\nHuman-Review: H0\nAI-Review: A0\nReviewed-by: Jane Doe\n"
 
@@ -122,7 +122,7 @@ def test_gc_keeps_the_record_of_a_file_under_an_override(core):
     repo.commit("review of f.py\n\n" + D0)
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write('\n[[annotations]]\npath = "f.py"\nprecedence = "override"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
-                 'Reviewed-by = "Jane Doe"\nAI-Review = "A0"\n')
+                 'Reviewed-by = "Jane Doe"\n')
     repo.commit("f.py as a whole for now\n\n" + D0)
     code, out = repo.cli("gc")
     assert code == 0 and "Nothing to delete" in out

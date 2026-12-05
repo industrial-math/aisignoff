@@ -133,6 +133,8 @@ For the same change in the folder report: `aisignoff report --html report.html -
 
 `aisignoff badge` writes four [shields.io endpoint](https://shields.io/badges/endpoint-badge) files, one per axis, such as `G0 60% · G2 30% · G3 10%`: `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. The first three turn red and show an undeclared share while anything is missing a valid declaration; the findings badge turns orange with an open major finding and red with a critical one. `--weight lines` weights files by their lines, `--out DIR` sets the folder (default `badges`).
 
+Without `[history]`, each label ends in ` (self-declared)`: the levels are the annotations' ([Two modes](signoff-toml.md#two-modes)).
+
 Publish the files somewhere public, such as a `badges` branch (`signoff-badges.yml` does this), and link them from the README, ideally to the folder report:
 
 ```markdown
@@ -149,6 +151,8 @@ For a repository that declares its changes in pull requests but not its files, `
 ## JSON output
 
 `report --json`, `report --tree --json` and `diff --json` start with `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know.
+
+`report --json` and `report --tree --json` also have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files ([Two modes](signoff-toml.md#two-modes)): self-declared, checked against nothing.
 
 **`report --json`:** `files`, a list with one object per file:
 

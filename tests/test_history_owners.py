@@ -113,7 +113,7 @@ def test_an_undeclared_revert_is_reported(repo, capsys):
     assert lint(repo, capsys)[0] == 0 and lint(repo, capsys, "--strict")[0] == 0  # a note, never a failure (0.28.0)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{git(repo, "rev-parse", "HEAD")}"\nAI-Generation = "G3"\n'
-                'Assisted-by = "Model A"\nHuman-Review = "H1"\nReviewed-by = "Jane"\nAI-Review = "A0"\n')
+                'Assisted-by = "Model A"\nHuman-Review = "H1"\nReviewed-by = "Jane"\n')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G3 H1 A0" and project.history_warnings == []
 
@@ -186,7 +186,7 @@ def test_without_a_default_branch_everything_has_landed(tmp_path, capsys):
     git(tmp_path, "config", "user.email", "t@example.com")
     git(tmp_path, "config", "user.name", "T")
     write(tmp_path, "SIGNOFF.toml", 'version = 4\n\n[history]\nenabled = true\n\n[[annotations]]\npath = "**"\n'
-          'AI-Generation = "G0"\nHuman-Review = "H2"\nAI-Review = "A0"\nReviewed-by = "J"\n')
+          'AI-Generation = "G0"\nHuman-Review = "H2"\nReviewed-by = "J"\n')
     write(tmp_path, "a.py", "1\n")
     assert lint(tmp_path, capsys)[0] == 0  # no commit yet
     commit(tmp_path, "one", "AI-Generation: G3\nAssisted-by: M")

@@ -7,6 +7,7 @@ import pytest
 
 from aisignoff import visualize
 from aisignoff.cli import main
+from aisignoff.config import ConfigError
 from aisignoff.model import counted_findings
 from aisignoff.project import Project
 
@@ -119,7 +120,7 @@ def test_attest_needs_the_findings_of_an_independent_review(repo, capsys, monkey
     assert "give --findings" in capsys.readouterr().err
     assert main(["--root", str(repo), "attest", "solver.py", "-a", "A1", "--ai-reviewed-by", "Claude Opus, new session"]) == 2
     assert "an AI review of A1 records what it found: give --findings" in capsys.readouterr().err
-    assert main(["--root", str(repo), "attest", "solver.py", "-a", "A0", "--findings", "none"]) == 2
+    assert main(["--root", str(repo), "attest", "solver.py", "--findings", "none"]) == 2
     assert "-a A1, A2 or A3" in capsys.readouterr().err
 
 
@@ -136,12 +137,6 @@ def test_a_review_recorded_later_counts_on_the_lines_it_saw(landed, capsys, monk
     assert findings(landed) == ["F2"] * 10
     assert main([*args, "--at", old, "--findings", "none", "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/old.md"]) == 0
     assert findings(landed) == ["F0"] * 6 + ["F2"] + ["F0"] * 3
-
-
-def test_init_refuses_findings_without_levels(tmp_path, capsys):
-    assert main(["--root", str(tmp_path), "init", "--findings", "major"]) == 2
-    assert "--findings goes with the levels" in capsys.readouterr().err
-    assert not (tmp_path / "SIGNOFF.toml").exists()
 
 
 def test_diff_lists_the_findings_of_an_attestation(landed, capsys, monkeypatch):
@@ -197,5 +192,5 @@ def test_without_history_an_annotation_gives_the_findings(tmp_path):
                                     'Human-Review = "H1"\nReviewed-by = "J"\nAI-Review = "A2"\n'
                                     'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Findings = "minor"\n')
     write(tmp_path, "a.py", "x\n")
-    (r,) = Project(tmp_path).results()
+    (r,) = Project(tmp_path).results()  # static declarations (no [history]): the annotation declares all three
     assert counted_findings(r.declaration, r.errors) == "F1"

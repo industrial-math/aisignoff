@@ -20,7 +20,7 @@ def test_a_correction_of_an_old_commit_counts_at_once(repo, capsys):
     assert levels(repo)[0] == "G0 H2 A0"
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{initial}"\nAI-Generation = "G1"\nHuman-Review = "H2"\n'
-                'AI-Review = "A0"\nAssisted-by = "Model A"\nReviewed-by = "Jane"\n')
+                'Assisted-by = "Model A"\nReviewed-by = "Jane"\n')
     commit(repo, "the first commit was AI-assisted after all", HAND)
     after = levels(repo)
     assert after[0] == "G1 H2 A0" and after[1] == "G3 H1 A1"
@@ -58,7 +58,7 @@ def test_the_json_keys_of_format_1(repo, capsys):
     commit(repo, "AI change", G3)
     code, out = run(repo, capsys, "report", "--json")
     data = json.loads(out)
-    assert set(data) == {"format", "aisignoff", "files", "problems"} and data["format"] == 1
+    assert set(data) == {"format", "aisignoff", "mode", "files", "problems"} and data["format"] == 1
     f = next(f for f in data["files"] if f["path"] == "solver.py")
     levels = {"AI-Generation", "Human-Review", "AI-Review", "Assisted-by", "Reviewed-by", "AI-Reviewed-by", "source"}
     assert set(f) == levels | {"path", "Findings", "errors", "parts"}
@@ -77,7 +77,7 @@ def test_a_pull_requests_run_needs_the_default_branch(tmp_path, capsys, monkeypa
     git(tmp_path, "config", "user.email", "t@example.com")
     git(tmp_path, "config", "user.name", "T")
     (tmp_path / "SIGNOFF.toml").write_text('version = 4\n\n[history]\nenabled = true\n\n[[annotations]]\npath = "**"\n'
-                                           'AI-Generation = "G0"\nHuman-Review = "H2"\nAI-Review = "A0"\nReviewed-by = "J"\n')
+                                           'AI-Generation = "G0"\nHuman-Review = "H2"\nReviewed-by = "J"\n')
     (tmp_path / "a.py").write_text("1\n")
     commit(tmp_path, "one", HAND)
     git(tmp_path, "checkout", "-q", "-b", "pr")

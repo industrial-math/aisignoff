@@ -100,7 +100,7 @@ def test_correct_reads_a_commit_message_in_another_encoding(repo):
     sha = subprocess.run(["git", "-C", str(repo.d), "hash-object", "-t", "commit", "-w", "--stdin"], input=raw,
                          capture_output=True, check=True).stdout.decode().strip()
     repo.g("reset", "-q", "--hard", sha)
-    code, out = repo.cli("correct", sha, "-g", "G0", "-H", "H1", "--reviewed-by", "Dev", "-a", "A0")
+    code, out = repo.cli("correct", sha, "-g", "G0", "-H", "H1", "--reviewed-by", "Dev")
     assert code == 0 and "Traceback" not in out, out
 
 

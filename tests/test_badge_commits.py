@@ -117,12 +117,12 @@ def test_conflicting_levels_are_unknown_and_reported(tmp_path, capsys):
 
 
 def test_commits_entries_of_signoff_toml_correct_the_counts(tmp_path):
-    root = repo_with(tmp_path, "version = 4\n")
+    root = repo_with(tmp_path, "version = 4\n[history]\nenabled = true\n")
     sha = commit(root, "undeclared")
     write(root, "a.txt", "2\n")
     commit(root, "declared", "AI-Generation: G3\nAssisted-by: M (V)\nHuman-Review: TODO\nAI-Review: A0\n")
     with open(root / "SIGNOFF.toml", "a") as f:
-        f.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Generation = "G0"\nHuman-Review = "H2"\nAI-Review = "A0"\n'
+        f.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Generation = "G0"\nHuman-Review = "H2"\n'
                 'Reviewed-by = "R"\n')
     found = badges(root, tmp_path)
     assert found["ai-generation.json"] == "G0 50% · G3 50%"

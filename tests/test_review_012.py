@@ -197,7 +197,7 @@ def test_attest_refuses_a_file_declared_as_a_whole(repo, capsys):
     write(repo, "vendor/lib.py", "x\n")
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write('\n[[annotations]]\npath = "vendor/**"\nprecedence = "override"\nAI-Generation = "G0"\n'
-                'Human-Review = "H0"\nAI-Review = "A0"\nReviewed-by = "Jane"\n')
+                'Human-Review = "H0"\nReviewed-by = "Jane"\n')
     commit(repo, "vendored", D("G0", "H2", "A0"))
     code, out = run(repo, capsys, "attest", str(repo / "vendor/lib.py"), "-H", "H3", "--reviewed-by", "Rita")
     assert code == 2 and 'precedence = "override"' in out
@@ -251,8 +251,8 @@ def test_the_pull_request_diff_shows_a_todo_on_its_own_axis(repo, capsys):
 def test_an_attestation_records_reviews_only(repo, capsys):
     edit_lines(repo, [2])
     commit(repo, "AI change", G3)
-    code, out = run(repo, capsys, "attest", str(repo / "solver.py"), "-g", "G0", "-H", "H3", "--reviewed-by", "Rita")
-    assert code == 2 and "[[commits]]" in out
+    with pytest.raises(SystemExit):  # 0.31: attest takes no generation
+        run(repo, capsys, "attest", str(repo / "solver.py"), "-g", "G0", "-H", "H3", "--reviewed-by", "Rita")
     assert run(repo, capsys, "attest", str(repo / "solver.py"))[0] == 2
     blob = git(repo, "hash-object", "solver.py")
     with open(repo / "SIGNOFF.toml", "a") as f:  # an entry of an earlier version: 0.30 refuses it

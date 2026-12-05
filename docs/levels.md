@@ -114,7 +114,7 @@ Reports show a fourth axis next to the three that are declared: what the last in
 
 The findings are a state of the code, not of the pull request:
 
-- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A review goes into a record file of the review folder; a `[[commits]]` entry can't record one. In file-level declarations, an annotation can give them with `AI-Review-Findings`.
+- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A later review goes into a record file of the review folder. `SIGNOFF.toml` never records one, so a person can neither set nor clear a finding there: an annotation's AI review is A0, without findings.
 - **A change without a review changes nothing else.** Lines it doesn't touch keep the findings of the last review that covered them, just as they keep their human and AI review levels.
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean. Only the next review can set F0: one that attests the commit with the finding and the fix together sets all their lines ([Fixing a finding](history.md#the-review-folder)).
 - **The newest review counts,** not the highest level: an attestation recorded after the commit replaces the commit's findings for the lines it covers. Newest means recorded last ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit, recorded after a review of the current file, replaces that review's findings on the lines its content had; a line changed since keeps them. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
@@ -138,7 +138,7 @@ The rows pair each vendor's lineup by position, its most capable model first, no
 
 | Key | Needed |
 |---|---|
-| `AI-Generation`, `Human-Review`, `AI-Review` | always |
+| `AI-Generation`, `Human-Review`, `AI-Review` | always; in `SIGNOFF.toml`, `AI-Review` is never given and is A0 |
 | `Reviewed-by` | always (every level of human review has a responsible person) |
 | `Assisted-by` | for G1–G3; not allowed with G0 |
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
@@ -154,7 +154,7 @@ No level of generation requires an AI review by itself. A repository that wants 
 
 ## Minimum levels
 
-A repository requires more with the `[[review]]` rules of its [gate](gate.md), by path: `min-human` and `min-ai`.
+A repository requires more with the `[[review]]` rules of its [gate](gate.md), by path: `min-human` and `min-ai`. The gate, and so the minimum levels, need `[history]`.
 
 ```toml
 # .github/aisignoff-gate.toml
@@ -174,7 +174,7 @@ The check before the merge fails a change below them; `lint` of what has landed 
 Any level or name may be `TODO`. An AI agent that declares its own work can leave the human review to the person who will do it:
 
 ```bash
-aisignoff annotate src/solver.py -g G3 -H TODO -a A0 \
+aisignoff annotate src/solver.py -g G3 -H TODO \
     --assisted-by "Claude Opus 5.5 (Anthropic)"
 ```
 

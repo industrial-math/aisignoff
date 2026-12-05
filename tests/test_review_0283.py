@@ -16,11 +16,13 @@ GATE = RANKING + CATCH_ALL
 G0 = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Dev\nAI-Review: A0\n"
 NO_HISTORY = '''version = 4
 
+[history]
+enabled = true
+
 [[annotations]]
 path = "**"
 AI-Generation = "G0"
 Human-Review = "H1"
-AI-Review = "A0"
 Reviewed-by = ["Dev"]
 
 [[annotations]]
@@ -28,7 +30,6 @@ path = "src/**"
 AI-Generation = "G3"
 Assisted-by = ["Claude Opus 6 (Anthropic) [effort=high]"]
 Human-Review = "H2"
-AI-Review = "A0"
 Reviewed-by = ["Dev"]
 '''
 
@@ -89,7 +90,7 @@ def test_a_crlf_signoff_toml_keeps_its_line_ends(repo):
     (repo.d / "SIGNOFF.toml").write_bytes(HIST.replace("\n", "\r\n").encode())
     repo.write("a.txt", ["x"])
     repo.commit("crlf\n\n" + DECL)
-    code, out = repo.cli("annotate", "a.txt", "-g", "G0", "-H", "H1", "-a", "A0", "--reviewed-by", "Dev",
+    code, out = repo.cli("annotate", "a.txt", "-g", "G0", "-H", "H1", "--reviewed-by", "Dev",
                          "--precedence", "override")
     assert code == 0, out
     data = (repo.d / "SIGNOFF.toml").read_bytes()

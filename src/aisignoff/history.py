@@ -1021,6 +1021,11 @@ class History:
         if sha in self._both and sha not in self.corrections:
             pieces = {i: replace(p, problems=p.problems + (self._both[sha],)) for i, p in pieces.items()}
         pieces.update(self.corrections.get(sha, {}))
+        if sha in self.corrections and 2 not in pieces:
+            # a [[commits]] entry declares a commit whose message gave no AI review: SIGNOFF.toml never declares
+            # one, so its AI review is A0 (0.31.0)
+            pieces[2] = Piece("A0", (), f"{self.config.path.name if self.config.path else 'SIGNOFF.toml'} [[commits]] "
+                              f"{short(sha)} (A0)", "commit")
         return pieces
 
     def is_ancestor(self, a: str, b: str) -> bool:
@@ -1972,7 +1977,14 @@ class History:
                 if i in owner:
                     best = owner[i]
             else:
-                found = ([("owner", owner[i])] if i in owner else []) + given
+                mine = owner.get(i)
+                if i == 2 and given and mine is not None and mine.level in FINDINGS_REVIEWS \
+                        and not [n for n in mine.names if n != TODO]:
+                    # the owner's AI review names no reviewer (a template box ticked without a model): it breaks a
+                    # hard rule, and SIGNOFF.toml can't correct an AI review (0.31.0), so an AI review recorded for
+                    # the line replaces it
+                    mine = None
+                found = ([("owner", mine)] if mine is not None else []) + given
                 if given and not owner and not required and i in fb:
                     # the file level declares the line: an attestation raises its review, never lowers it
                     found = [("file", fb[i])] + found

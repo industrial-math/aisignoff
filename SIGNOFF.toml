@@ -12,7 +12,6 @@ enabled = true
 path = "**"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -20,21 +19,18 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 path = "src/aisignoff/highlight.min.js"
 AI-Generation = "G0"
 Human-Review = "H0"
-AI-Review = "A0"
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
 [[annotations]]
 path = "LICENSE"   # standard MIT text, added by Pascal
 AI-Generation = "G0"
 Human-Review = "H1"
-AI-Review = "A0"
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
 [[commits]]   # from the archive of SIGNOFF.snapshot.json (aisignoff 0.16)
 commit = "d385147ffc92c069101605c7373f3b27d114745b"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -42,7 +38,6 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "8a013cd488294babb3432f2cafbed5a7fcb085c5"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -50,7 +45,6 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "dbfc15ab19cb83e036cd1b172f244117b7db5982"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -58,7 +52,6 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "45ed9d79b03e08ff7c3119ac8dc45df31a5bd5bf"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -66,7 +59,6 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "49108c26c88b12d53c3b4ead547d8435054b6562"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -74,7 +66,6 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "12e832d27526b3449ff8c46c433cd83d66844ee0"
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -82,7 +73,6 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "1ce757d9cd161fed21ca314468a7fe12af90caa7"   # Merge pull request #1
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 
@@ -90,45 +80,5 @@ Reviewed-by = ["blhackslash <dev@blackslash.win>"]
 commit = "05ff57098f863affb0f6d1c3d886a315be2b5686"   # Merge pull request #2
 AI-Generation = "G3"
 Human-Review = "H1"
-AI-Review = "A0"
 Assisted-by = ["Claude Opus 5.5 (Anthropic)"]
 Reviewed-by = ["blhackslash <dev@blackslash.win>"]
-
-# The old template's ticked "A1 ... The AI that wrote the change checked its own work" was a self-check, which is
-# A0 on the scale of version 4 (aisignoff 0.30 migration).
-
-[[commits]]   # Make the AI review scale cumulative
-commit = "1fa005996882daffc4abb9f864ba7142bc4b958c"
-AI-Review = "A0"
-
-[[commits]]   # Rename aidecl to aisignoff
-commit = "4cba0586d43e6b543fa46fa937dfe5cc37d5ea36"
-AI-Review = "A0"
-
-[[commits]]   # Fix the findings of the 0.7.0 review (#12)
-commit = "721e1037db345983bf04bbd2f4716704611cf810"
-AI-Review = "A0"
-
-[[commits]]   # Rewrite the documentation from scratch (#25)
-commit = "7903307d652b2871b5537ac913fce22c81ad2e3c"
-AI-Review = "A0"
-
-[[commits]]   # Documentation site on GitHub Pages
-commit = "827b968d091feeab8fd9e3e3d2fbabb6fbf70e00"
-AI-Review = "A0"
-
-[[commits]]   # Prepare 1.0.0: versioned --json output
-commit = "dd9af948f126200b53463963165285cd5b19d75d"
-AI-Review = "A0"
-
-[[commits]]   # Add example workflows and a pre-commit hook
-commit = "e3eb864a6d0d12cee8f4e0631c6f21bb33c7e901"
-AI-Review = "A0"
-
-[[commits]]   # Merge commits declare the branch
-commit = "ee8699259593a841a89e7047c89b583c55d59cf5"
-AI-Review = "A0"
-
-[[commits]]   # Docs with Zensical
-commit = "f71330b7885c362dab162353d8f03670d028abce"
-AI-Review = "A0"

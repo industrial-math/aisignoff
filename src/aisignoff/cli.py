@@ -115,8 +115,25 @@ def _values(args) -> dict:
     return {k: v for k, v in values.items() if v}
 
 
-def _check_complete(values: dict) -> None:
-    problems = validate(Declaration.from_mapping(values, source="command line"), allow_todo=True, gate=True)
+def _dynamic(root: Path) -> bool:
+    """Whether the project works out its lines from git history ([history]): then SIGNOFF.toml never declares an AI
+    review, and the gate checks what a change declares. Without it, its declarations are static: the annotations
+    declare the files, all three levels, and nothing is checked against history."""
+    try:
+        return load(root).history.enabled
+    except ConfigError as e:
+        raise UsageError(str(e))
+
+
+def _check_complete(values: dict, dynamic: bool = True) -> None:
+    """A declaration a command writes into SIGNOFF.toml: with [history], its AI review is A0 without saying so (and
+    never given); without it, an annotation declares all three levels."""
+    if dynamic and {AIR, AI_REVIEWED, FINDINGS} & set(values):
+        raise UsageError(f"with [history], {FILENAME} never declares an AI review: leave out -a, --ai-reviewed-by and "
+                         "--findings (an AI review is declared in a pull request's description, or recorded with "
+                         "'aisignoff attest -a')")
+    problems = validate(Declaration.from_mapping({AIR: "A0", **values} if dynamic else values,
+                                                 source="command line"), allow_todo=True, gate=True)
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
 
@@ -192,12 +209,14 @@ def cmd_init(args) -> int:
             '# require-trailers-since = "<commit>"  # ... from this commit on',
             "",
         ]
-    given = [args.generation, args.human, args.ai]
-    if any(given):
+    given = [args.generation, args.human]
+    if any(given) or args.ai:
         if not all(given):
-            raise UsageError("give --generation, --human and --ai together, or none of them")
+            raise UsageError("give --generation and --human together, or neither")
         values = _values(args)
-        _check_complete(values)
+        if not args.history and AIR not in values:
+            values[AIR] = "A0"  # static: the annotation declares all three levels; no AI review unless -a says one
+        _check_complete(values, dynamic=args.history)
         lines += ["# Default for everything", "[[annotations]]", 'path = "**"']
         lines += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
     else:
@@ -213,7 +232,6 @@ def cmd_init(args) -> int:
             '# path = "**"',
             '# AI-Generation = "G0"',
             '# Human-Review = "H2"',
-            '# AI-Review = "A0"',
             '# Reviewed-by = "Jane Doe"',
         ]
     if not args.no_agents_md:
@@ -562,8 +580,12 @@ def _pull_request(project: Project, args) -> dict | None:
         return out
     base = pr.merge_base or (project.history.base if project.history else None)
     base_dir = rules.config.review_dir if rules is not None and rules.config is not None else None
-    folder = review_folder_changes(project.root, base, project.config.review_dir,
-                                   _dead_record_file(project, base), base_dir)
+    # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
+    # gate checks what the change declares (its description lands nowhere): only that the description is complete
+    dynamic = project.config.history.enabled
+    from .pullrequest import ReviewFolderChange
+    folder = (review_folder_changes(project.root, base, project.config.review_dir, _dead_record_file(project, base),
+                                    base_dir) if dynamic else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
     records = [p for p in folder.added if project.config.is_record_file(p)]
     if records and folder.outside:
@@ -594,13 +616,14 @@ def _pull_request(project: Project, args) -> dict | None:
         # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
         gate_base = (getattr(args, "base", None) or (project.history.default_tip if project.history else None)
                      or base)
-        gate_rules = load_gate(project.root, gate_base)
+        gate_rules = load_gate(project.root, gate_base) if dynamic else None
         problems += [f"the pull request description: {p}"
                      for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]
-        problems += [f"the pull request description: {p}" for p in
-                     review_problems(project.root, pr.pieces.get(2), pr.findings,
-                                     _change_files(project, base))]
+        if dynamic:
+            problems += [f"the pull request description: {p}" for p in
+                         review_problems(project.root, pr.pieces.get(2), pr.findings,
+                                         _change_files(project, base))]
         if gate_rules is not None:
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base) if p not in problems]
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
@@ -668,8 +691,8 @@ def _describe_entry(e) -> str:
 
 
 def _description_only(project: Project, args) -> int:
-    """lint --declare-from in a repository without SIGNOFF.toml: the description, and the gate's path rules for the
-    files the change touches (since the merge base with --base)."""
+    """lint --declare-from in a repository without SIGNOFF.toml: no [history], so nothing reads the description from
+    git and no gate applies: only that it is complete under the hard rules."""
     if args.base:
         from .diff import DiffError, merge_base
         try:
@@ -686,7 +709,7 @@ def _description_only(project: Project, args) -> int:
     if pr["problems"]:
         print(f"See {SPEC_URL}")
         return 1
-    print(f"The pull request's declaration is complete (no {FILENAME}: files are checked by the gate's rules only). ✓")
+    print(f"The pull request's declaration is complete (no {FILENAME}: only the description is checked). ✓")
     return 0
 
 
@@ -714,7 +737,11 @@ def cmd_lint(args) -> int:
     for warning in project.history_warnings:
         print(f"{'✗' if args.strict else '!'} {printable(warning)}")
 
-    for note in project.config.notes + project.history_notes + pr_notes:
+    static = []
+    if not project.history_used and project.config.review_attestations:
+        static.append(f"the record files of the review folder ({project.config.review_dir}/) count only with "
+                      "[history]: without it, the declarations are static, and a file's AI review is its annotation's")
+    for note in project.config.notes + project.history_notes + pr_notes + static:
         print(f"! {printable(note)}")
     waiting = _waiting(results)
     if waiting:
@@ -772,7 +799,7 @@ def cmd_report(args) -> int:
                 since = {"name": args.since, "commit": sha}
             html_tree = visualize.build_tree(project.root, results, source=args.with_source, changes=changes) \
                 if (args.with_source or changes is not None) else tree
-            meta = visualize.report_meta(project.root, title=args.title, since=since)
+            meta = {**visualize.report_meta(project.root, title=args.title, since=since), "mode": _mode(project)}
             target = Path(args.html)
             try:
                 target.parent.mkdir(parents=True, exist_ok=True)
@@ -783,19 +810,23 @@ def cmd_report(args) -> int:
         if not args.tree:
             return 0
         if args.json:
-            print(json.dumps({**_json_header(), **tree, "problems": _repository_problems(project)}, indent=2,
+            print(json.dumps({**_json_header(), "mode": _mode(project), **tree,
+                              "problems": _repository_problems(project)}, indent=2,
                              ensure_ascii=False))
         elif args.markdown:
             print(visualize.render_markdown(tree, args.weight, args.depth, args.files))
-            if _waiting(results):
-                print(f"\n_{_waiting(results)}_")
+            for note in [_waiting(results)] + ([STATIC_NOTE] if not project.history_used else []):
+                if note:
+                    print(f"\n_{note[0].upper() + note[1:]}._")
         else:
             print(visualize.render_text(tree, args.weight, args.depth, args.files))
-            if _waiting(results):
-                print(f"\nnote: {_waiting(results)}")
+            for note in [_waiting(results)] + ([STATIC_NOTE] if not project.history_used else []):
+                if note:
+                    print(f"\nnote: {note}")
         return 0
     if args.json:
-        out = {**_json_header(), "files": [_result_json(r) for r in results], "problems": _repository_problems(project)}
+        out = {**_json_header(), "mode": _mode(project), "files": [_result_json(r) for r in results],
+               "problems": _repository_problems(project)}
         pr = _pull_request(project, args)
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
@@ -826,7 +857,8 @@ def cmd_report(args) -> int:
         for _, _, w in weighted_parts(project.root, r, weight):
             units["all"] += w
     total = units["all"] or 1
-    print(f"{len(results)} files" + (f", {int(total)} lines, declared line by line" if weight == "lines" else "") + "\n")
+    print(f"{len(results)} files" + (f", {int(total)} lines, declared line by line" if weight == "lines" else
+                                      f"; {STATIC_NOTE}") + "\n")
     for key, _, title, levels, _, _ in AXIS_INFO:
         counts = Counter()
         for r in results:
@@ -858,6 +890,16 @@ JSON_FORMAT = 1
 
 def _json_header() -> dict:
     return {"format": JSON_FORMAT, "aisignoff": __version__}
+
+
+STATIC_NOTE = ("static declarations (no [history]): self-declared in SIGNOFF.toml, not checked against git history or "
+               "by the gate")
+
+
+def _mode(project: Project) -> str:
+    """"history": the lines are worked out from git history, and the gate checks what a change declares; "static":
+    the annotations of SIGNOFF.toml declare the files, as a person wrote them, checked by nothing else."""
+    return "history" if project.history_used else "static"
 
 
 def _result_json(r) -> dict:
@@ -1032,12 +1074,17 @@ def cmd_annotate(args) -> int:
     if not root.is_dir():
         raise UsageError(f"project root {root} is not a directory")
     values = _values(args)
-    _check_complete(values)
+    dynamic = _dynamic(root)
+    if not dynamic and AIR not in values:
+        values[AIR] = "A0"  # static: an annotation declares all three levels; no AI review unless -a says one
+    _check_complete(values, dynamic)
 
     patterns = [_pattern(root, a) for a in args.paths]
-    gate_problems = _gate_command_problems(root, Declaration.from_mapping(values, "command line"), patterns)
-    if gate_problems:
-        raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
+    if dynamic:  # without [history], no gate: the declarations are static
+        gate_problems = _gate_command_problems(root, Declaration.from_mapping({AIR: "A0", **values}, "command line"),
+                                               patterns)
+        if gate_problems:
+            raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
     target = _append_annotation(root, patterns, values, args.precedence)
     print(f"Added an annotation for {', '.join(patterns)} to {target}")
     return 0
@@ -1063,6 +1110,9 @@ def cmd_attest(args) -> int:
     root = project.root
     if _git_out(root, "rev-parse", "--is-inside-work-tree") != "true":
         raise UsageError("attestations need a git repository")
+    if not project.config.history.enabled:
+        raise UsageError(f"attestations need [history] in {FILENAME}: without it, the declarations are static, and a "
+                         "file's review is declared by its annotation ('aisignoff annotate')")
     values = _values(args)
     if GEN in values or ASSISTED in values:
         raise UsageError("an attestation records a review (-H, -a): the generation of a line is declared by "
@@ -1165,8 +1215,6 @@ def cmd_attest(args) -> int:
         what = " ".join(values[k] for k in given)
         scope = f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}")
-        if not project.config.history.enabled:
-            print("note: attestations count only with [history] enabled in SIGNOFF.toml")
         return 0
     for rel in chosen:
         if args.at:
@@ -1185,8 +1233,6 @@ def cmd_attest(args) -> int:
     what = " ".join(values[k] for k in given)
     print(f"Attested {len(chosen)} file(s) at {what}" + (f" as of {args.at}" if args.at else "")
           + f" in {_shown(root, target)}")
-    if not project.config.history.enabled:
-        print("note: attestations count only with [history] enabled in SIGNOFF.toml")
     return 0
 
 
@@ -1195,6 +1241,9 @@ def cmd_correct(args) -> int:
     """A [[commits]] entry in SIGNOFF.toml: a person's correction of a commit's declaration."""
     project = _open(args.root)
     root = project.root
+    if not project.config.history.enabled:
+        raise UsageError(f"corrections of commits need [history] in {FILENAME}: without it, the declarations are "
+                         "static, declared by the annotations ('aisignoff annotate')")
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
         raise UsageError(f"{args.commit} is not a commit")
@@ -1202,16 +1251,14 @@ def cmd_correct(args) -> int:
         raise UsageError(f"{args.commit} isn't a commit of the first-parent history of HEAD (a commit inside a pull "
                          "request), which declares nothing: correct the merge or squash commit that landed it")
     values = _values(args)
-    if not any(k in values for k in (GEN, HUM, AIR)):
-        raise UsageError("give at least one level to correct (-g, -H or -a)")
+    if not any(k in values for k in (GEN, HUM)):
+        raise UsageError("give at least one level to correct (-g or -H): an AI review is never corrected in "
+                         f"{FILENAME}, it is recorded in the review folder ('aisignoff attest --commit ... -a')")
     if any(v == TODO or (isinstance(v, list) and TODO in v) for v in values.values()):
         raise UsageError("a correction records what is known: TODO isn't allowed")
-    for level, names in ((GEN, ASSISTED), (HUM, REVIEWED), (AIR, AI_REVIEWED)):
+    for level, names in ((GEN, ASSISTED), (HUM, REVIEWED)):
         if names in values and level not in values:
             raise UsageError(f"{names} without {level}")
-    if values.get(AIR) in FINDINGS_REVIEWS:
-        raise UsageError("a correction may set a commit's AI review to A0, never record one of A1-A3: an AI review "
-                         "goes into a record file of the review folder ('aisignoff attest --commit ...')")
     # the commit's message, corrected by the entry, must be a valid declaration, as lint will check it
     from .history import combine, parse_landed, pieces_from_values
     from .model import validate
@@ -1233,7 +1280,7 @@ def cmd_correct(args) -> int:
         raise UsageError(f"the declaration of {sha[:7]} with this correction would be invalid: {'; '.join(errors)}")
     block = ["", "[[commits]]", f'commit = "{sha}"'] + [f"{k} = {_toml_value(v)}" for k, v in values.items()]
     target = _append_toml(root, block)
-    print(f"Corrected {sha[:7]} ({' '.join(values[k] for k in (GEN, HUM, AIR) if k in values)}) in "
+    print(f"Corrected {sha[:7]} ({' '.join(values[k] for k in (GEN, HUM) if k in values)}) in "
           f"{_shown(root, target)}")
     return 0
 
@@ -1429,6 +1476,8 @@ def cmd_badge(args) -> int:
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     suffix = "" if args.weight == "files" else f" ({args.weight})"
+    if not project.history_used:
+        suffix += " (self-declared)"  # static declarations: nothing checked them against history
     written = []
     for key, _, title, levels, filename, color in AXIS_INFO:
         counts = Counter()
@@ -1454,19 +1503,28 @@ def cmd_badge(args) -> int:
 
 
 # ---------------------------------------------------------------- main
-def _add_values(p: argparse.ArgumentParser, required: bool) -> None:
+def _add_values(p: argparse.ArgumentParser, required: bool, axes: str = "GHA") -> None:
+    """The level options of the axes a command may declare: G (generation), H (human review), A (AI review).
+    SIGNOFF.toml never declares an AI review (0.31.0), so the commands that write it take no A; a record file never
+    holds a person's review or a generation, so attest takes A and H, each into its own file."""
     # TODO is a placeholder for a value a person fills in later (e.g. -H TODO --reviewed-by TODO
     # when an agent declares its part); 'lint' reports it until then.
-    p.add_argument("-g", "--generation", choices=[*GENERATION, TODO], required=required)
-    p.add_argument("-H", "--human", choices=[*HUMAN, TODO], required=required,
-                   help="human review level (TODO: left for a person)")
-    p.add_argument("-a", "--ai", choices=[*AI, TODO], required=required, help="AI review level")
-    p.add_argument("--assisted-by", action="append", metavar="TOOL", help="repeatable (G1-G3)")
-    p.add_argument("--reviewed-by", action="append", metavar="PERSON",
-                   help="repeatable; the responsible human (always required; TODO: left for a person)")
-    p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="repeatable (A1-A3)")
-    p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help=f"with -a A1, A2 or A3: the highest severity "
-                   f"the review found ({FINDINGS}), which reports show as the findings level")
+    if "G" in axes:
+        p.add_argument("-g", "--generation", choices=[*GENERATION, TODO], required=required)
+        p.add_argument("--assisted-by", action="append", metavar="TOOL", help="repeatable (G1-G3)")
+    if "H" in axes:
+        p.add_argument("-H", "--human", choices=[*HUMAN, TODO], required=required,
+                       help="human review level (TODO: left for a person)")
+        p.add_argument("--reviewed-by", action="append", metavar="PERSON",
+                       help="repeatable; the responsible human (always required; TODO: left for a person)")
+    if "A" in axes:
+        p.add_argument("-a", "--ai", choices=[*AI, TODO], required=required, help="AI review level")
+        p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="repeatable (A1-A3)")
+        p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help=f"with -a A1, A2 or A3: the highest "
+                       f"severity the review found ({FINDINGS}), which reports show as the findings level")
+    p.set_defaults(**{k: None for k, axis in (("generation", "G"), ("assisted_by", "G"), ("human", "H"),
+                                               ("reviewed_by", "H"), ("ai", "A"), ("ai_reviewed_by", "A"),
+                                               ("findings", "A")) if axis not in axes})
 
 
 def _add_history_options(p) -> None:
@@ -1514,7 +1572,7 @@ def _main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser("init", help=f"create {FILENAME}")
-    _add_values(p, required=False)
+    _add_values(p, required=False, axes="GHA")
     p.add_argument("--history", action="store_true", help="turn on [history]: line-level declarations from git history")
     p.add_argument("--no-agents-md", action="store_true", help="don't add the section that points AI agents to "
                    "'aisignoff guide' to AGENTS.md (and to CLAUDE.md, if it exists)")
@@ -1548,13 +1606,18 @@ def _main(argv: list[str] | None = None) -> int:
 
     p = sub.add_parser("annotate", help=f"declare files in {FILENAME}")
     p.add_argument("paths", nargs="+", help="files, directories or glob patterns (quote globs)")
-    _add_values(p, required=True)
+    _add_values(p, required=True, axes="GH")
+    p.add_argument("-a", "--ai", choices=[*AI, TODO], help="without [history] only: the AI review level (with "
+                   "[history], an annotation's AI review is A0, and AI reviews come from descriptions and record files)")
+    p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="without [history]: repeatable (A1-A3)")
+    p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help="without [history]: with -a A1, A2 or A3, the "
+                   "highest severity the review found")
     p.add_argument("--precedence", choices=["closest", "override"])
     p.set_defaults(func=cmd_annotate)
 
     p = sub.add_parser("attest", help="re-declare whole files as checked now, or the lines of a commit ([history])")
     p.add_argument("paths", nargs="*", help="files or directories (with --commit: optional, default all its files)")
-    _add_values(p, required=False)
+    _add_values(p, required=False, axes="HA")
     p.add_argument("--at", metavar="REV", help="attest the files as they were at this commit instead")
     p.add_argument("--commit", metavar="REV", help="attest only the lines this commit of the default branch landed "
                    "(a pull request's merge or squash commit), not the whole files")
@@ -1566,7 +1629,7 @@ def _main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("correct", help=f"correct the declaration of a commit: a [[commits]] entry in {FILENAME} ([history])")
     p.add_argument("commit", metavar="REV", help="the commit that landed the lines (a pull request's merge or squash "
                    "commit, or a commit made on the default branch directly)")
-    _add_values(p, required=False)
+    _add_values(p, required=False, axes="GH")
     p.set_defaults(func=cmd_correct)
 
     p = sub.add_parser("gc", help="delete the records that cover no line any more ([history])")

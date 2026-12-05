@@ -82,7 +82,7 @@ def test_an_exact_binary_rename_in_a_subproject_keeps_its_owner(tmp_path, env):
 def test_the_personal_ignore_file_doesnt_change_the_files_checked(tmp_path, env):
     p = repo(tmp_path / "users", env)
     (p / "SIGNOFF.toml").write_text('version = 4\n[[annotations]]\npath = "core"\nAI-Generation = "G0"\n'
-                                    'Human-Review = "H1"\nReviewed-by = "Sam"\nAI-Review = "A0"\n')
+                                    'Human-Review = "H1"\nReviewed-by = "Sam"\nAI-Review = "A0"\n')  # static: all three
     (p / "core").write_text("one\n")
     commit(p, env, G0)
     (p / "draft.py").write_text("three\n")
@@ -161,7 +161,7 @@ def test_badge_commits_refuses_a_default_branch_that_isnt_there(tmp_path, env):
 def test_an_unreadable_file_is_an_error_not_zero_lines(tmp_path, env):
     p = repo(tmp_path / "unreadable", env)
     (p / "SIGNOFF.toml").write_text('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\n'
-                                    'Human-Review = "H1"\nReviewed-by = "Sam"\nAI-Review = "A0"\n')
+                                    'Human-Review = "H1"\nReviewed-by = "Sam"\nAI-Review = "A0"\n')  # static: all three
     (p / "core").write_text("one\ntwo\n")
     commit(p, env, G0)
     (p / "core").chmod(0)
