@@ -21,6 +21,7 @@ enabled = true
 default-branch = "main"
 undeclared = "baseline"
 require-trailers-since = "1a2b3c4"
+ai-reviews-since = "3f9c2a1"
 ignore-whitespace = true
 ignore-revs-file = ".git-blame-ignore-revs"
 
@@ -84,9 +85,9 @@ Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insens
 
 | Key | Value |
 |---|---|
-| `AI-Generation` | `G0`–`G3` or `"TODO"` |
-| `Human-Review` | `H0`–`H3` or `"TODO"` |
-| `AI-Review` | `A0`–`A3` or `"TODO"` |
+| `AI-Generation` | `G0`–`G3` |
+| `Human-Review` | `H0`–`H3` |
+| `AI-Review` | `A0`–`A3` |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | a string or a list of strings |
 | `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: what an AI review of A1, A2 or A3 found, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review`, and only read for A1 to A3 |
 
@@ -117,6 +118,7 @@ Line-level declarations from git, described in [Declaring lines](history.md).
 | `enabled` | `true` once the table is there | `true` or `false` |
 | `default-branch` | `origin`'s default branch, else the one GitHub Actions names, else `main` or `master` | the branch whose commits own the lines; one that isn't here is a configuration error |
 | `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
+| `ai-reviews-since` | none | a commit of the default branch: the AI reviews recorded up to it, its own included, count for nothing (A0, F-), those of commit messages and of record files ([Starting the AI reviews fresh](history.md#starting-the-ai-reviews-fresh)); one that isn't a commit of the default branch is a configuration error |
 | `require-trailers-since` | none | a commit of the default branch: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
 | `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error |

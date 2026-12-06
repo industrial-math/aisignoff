@@ -146,8 +146,6 @@ def test_correct_writes_into_signoff_toml(repo, capsys):
     assert main(["--root", str(repo), "correct", sha[:7], "-g", "G3", "--assisted-by", "Model A"]) == 0
     assert f'commit = "{sha}"' in (repo / "SIGNOFF.toml").read_text()
     assert not (repo / "reviews").exists()
-    assert main(["--root", str(repo), "correct", sha[:7], "-H", "TODO"]) == 2
-    assert "TODO isn't allowed" in capsys.readouterr().err
     commit(repo, "correction")
     assert generations(repo)[0][1] == "G3"
 

@@ -18,7 +18,7 @@ from . import __version__, guide
 from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
-                    GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, TODO, UNREVIEWED, Declaration, counted_findings, counted_level,
+                    GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, UNREVIEWED, Declaration, counted_findings, counted_level,
                     counted_short, findings_value, printable, validate)
 from .project import Project, ProjectError, weighted_parts
 
@@ -105,8 +105,6 @@ def _values(args) -> dict:
                 if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
                     raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
-    if values[HUM] == TODO and REVIEWED not in values:
-        values[REVIEWED] = [TODO]  # so the person fills in the name next to the level
     findings = getattr(args, "findings", None)
     if findings:
         if values[AIR] not in FINDINGS_REVIEWS:
@@ -133,7 +131,7 @@ def _check_complete(values: dict, dynamic: bool = True) -> None:
                          "--findings (an AI review is declared in a pull request's description, or recorded with "
                          "'aisignoff attest -a')")
     problems = validate(Declaration.from_mapping({AIR: "A0", **values} if dynamic else values,
-                                                 source="command line"), allow_todo=True, gate=True)
+                                                 source="command line"), gate=True)
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
 
@@ -207,6 +205,7 @@ def cmd_init(args) -> int:
             "enabled = true",
             '# undeclared = "error"                 # every commit on the default branch must declare its lines',
             '# require-trailers-since = "<commit>"  # ... from this commit on',
+            '# ai-reviews-since = "<commit>"        # AI reviews recorded up to this commit count for nothing',
             "",
         ]
     given = [args.generation, args.human]
@@ -1136,8 +1135,6 @@ def cmd_attest(args) -> int:
     given = [k for k in (HUM, AIR) if k in values]
     if not given:
         raise UsageError("give at least one review level to attest (-H or -a)")
-    if any(v == TODO or (isinstance(v, list) and TODO in v) for v in values.values()):
-        raise UsageError("an attestation records a check that was done: TODO isn't allowed")
     if values.get(AIR) == "A0":
         raise UsageError("A0 means no AI review, so there is nothing to attest: an attestation records a review "
                          "that was done, and only raises the levels of the lines it covers")
@@ -1269,8 +1266,6 @@ def cmd_correct(args) -> int:
     if not any(k in values for k in (GEN, HUM)):
         raise UsageError("give at least one level to correct (-g or -H): an AI review is never corrected in "
                          f"{FILENAME}, it is recorded in the review folder ('aisignoff attest --commit ... -a')")
-    if any(v == TODO or (isinstance(v, list) and TODO in v) for v in values.values()):
-        raise UsageError("a correction records what is known: TODO isn't allowed")
     for level, names in ((GEN, ASSISTED), (HUM, REVIEWED)):
         if names in values and level not in values:
             raise UsageError(f"{names} without {level}")
@@ -1522,18 +1517,15 @@ def _add_values(p: argparse.ArgumentParser, required: bool, axes: str = "GHA") -
     """The level options of the axes a command may declare: G (generation), H (human review), A (AI review).
     SIGNOFF.toml never declares an AI review (0.31.0), so the commands that write it take no A; a record file never
     holds a person's review or a generation, so attest takes A and H, each into its own file."""
-    # TODO is a placeholder for a value a person fills in later (e.g. -H TODO --reviewed-by TODO
-    # when an agent declares its part); 'lint' reports it until then.
     if "G" in axes:
-        p.add_argument("-g", "--generation", choices=[*GENERATION, TODO], required=required)
+        p.add_argument("-g", "--generation", choices=GENERATION, required=required)
         p.add_argument("--assisted-by", action="append", metavar="TOOL", help="repeatable (G1-G3)")
     if "H" in axes:
-        p.add_argument("-H", "--human", choices=[*HUMAN, TODO], required=required,
-                       help="human review level (TODO: left for a person)")
+        p.add_argument("-H", "--human", choices=HUMAN, required=required, help="human review level")
         p.add_argument("--reviewed-by", action="append", metavar="PERSON",
-                       help="repeatable; the responsible human (always required; TODO: left for a person)")
+                       help="repeatable; the responsible human (always required)")
     if "A" in axes:
-        p.add_argument("-a", "--ai", choices=[*AI, TODO], required=required, help="AI review level")
+        p.add_argument("-a", "--ai", choices=AI, required=required, help="AI review level")
         p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="repeatable (A1-A3)")
         p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help=f"with -a A1, A2 or A3: the highest "
                        f"severity the review found ({FINDINGS}), which reports show as the findings level")
@@ -1622,7 +1614,7 @@ def _main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("annotate", help=f"declare files in {FILENAME}")
     p.add_argument("paths", nargs="+", help="files, directories or glob patterns (quote globs)")
     _add_values(p, required=True, axes="GH")
-    p.add_argument("-a", "--ai", choices=[*AI, TODO], help="without [history] only: the AI review level (with "
+    p.add_argument("-a", "--ai", choices=AI, help="without [history] only: the AI review level (with "
                    "[history], an annotation's AI review is A0, and AI reviews come from descriptions and record files)")
     p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="without [history]: repeatable (A1-A3)")
     p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help="without [history]: with -a A1, A2 or A3, the "
@@ -1659,9 +1651,9 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true", help="machine-readable output")
     g = p.add_argument_group("declaring the change", "levels for changed lines that carry no declaration of their "
                              "own yet, e.g. from the pull request's template")
-    g.add_argument("-g", "--generation", choices=[*GENERATION, TODO])
-    g.add_argument("-H", "--human", choices=[*HUMAN, TODO])
-    g.add_argument("-a", "--ai", choices=[*AI, TODO])
+    g.add_argument("-g", "--generation", choices=GENERATION)
+    g.add_argument("-H", "--human", choices=HUMAN)
+    g.add_argument("-a", "--ai", choices=AI)
     g.add_argument("--assisted-by", action="append", metavar="TOOL")
     g.add_argument("--reviewed-by", action="append", metavar="PERSON")
     g.add_argument("--ai-reviewed-by", action="append", metavar="MODEL")

@@ -121,7 +121,6 @@ def test_attest_at_an_earlier_commit(repo):
 
 def test_attest_needs_a_level_and_no_todo(repo, capsys):
     assert main(["--root", str(repo), "attest", str(repo / "solver.py")]) == 2
-    assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-H", "TODO"]) == 2
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-H", "H2"]) == 2  # no Reviewed-by
     assert "Reviewed-by" in capsys.readouterr().err
 

@@ -50,7 +50,7 @@ The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](le
 | What | Stable values |
 |---|---|
 | Axes and their keys | `AI-Generation`, `Human-Review`, `AI-Review` |
-| Levels | `G0`–`G3`, `H0`–`H3`, `A0`–`A3` (upper case), and `TODO` |
+| Levels | `G0`–`G3`, `H0`–`H3`, `A0`–`A3` (upper case). There is no placeholder: a level is valid, invalid or missing |
 | Names keys | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` |
 | Findings key and values | `AI-Review-Findings`: `none`, `trivial`, `minor`, `major`, `critical` |
 | Findings levels (shown, never declared) | `F-`, `F0`–`F3` |
@@ -77,8 +77,8 @@ A commit message, or a pull request description read as the message of its merge
 **Key lines.**
 
 - A key line starts at the beginning of a line, with no whitespace, bullet or emphasis before the key, and has the form `Key: value`, with no space before the colon; the space after it is optional. It may be anywhere in the body, not only in git's trailer block.
-- Keys are matched without regard to case. Level values are matched exactly: `G3` and `TODO` are levels, `g3` or `todo` is an invalid level, which is an error.
-- An empty level (`Human-Review:`) is `TODO`.
+- Keys are matched without regard to case. Level values are matched exactly: `G3` is a level, `g3` (or any other value, such as `TODO`) is an invalid level, which is an error.
+- An empty level (`Human-Review:`) declares nothing: the level is missing.
 - Names keys may be repeated, and each line is one name, commas included. Repeated names count once.
 - The same level key given twice with the same value counts once; with different values it is an error.
 - An axis counts when its level is given: a names line on its own declares nothing.
@@ -91,9 +91,9 @@ A commit message, or a pull request description read as the message of its merge
 - A box is a line that starts, after optional indentation, with `-` or `*`, whitespace, `[ ]`, `[x]` or `[X]`, and whitespace. Other list markers (`+`, numbers) aren't boxes.
 - A box's text goes on in the lines right below it, up to a blank line, a heading, a list item, a quote, a key line or the findings line. A model box is read from its own line.
 - A **level box** has the level in bold as the first thing after the box: `**G2**`, `**H1**`, `**A0**`.
-- **Generation:** exactly one ticked G box; two are an error. G boxes that are there with none ticked are `TODO`.
+- **Generation:** exactly one ticked G box; two are an error. G boxes that are there with none ticked declare nothing: the generation is missing.
 - **Assisted-by:** the ticked boxes between the last G box and the first H box whose bold text has no colon, written `**Name** (Vendor)`, and the text after a ticked `**Other:**`.
-- **Human review:** the highest ticked H box; the boxes below it don't matter, since the levels build on each other. H boxes with none ticked are `TODO`. The name is the commit's author, or before the merge `lint --author`, or the login of a line `Responsible person: @login` in a pull request opened by an account whose login ends in `[bot]`, and in a landed commit whose author's name ends in `[bot]`. Before the merge, a pull request opened by a bot without that line is an error; in history, the author is taken as written (a bot is recognised by its name, which `lint` doesn't judge in history, [4.1](#41-levels-and-names)).
+- **Human review:** the highest ticked H box; the boxes below it don't matter, since the levels build on each other. H boxes with none ticked declare nothing: the human review is missing. The name is the commit's author, or before the merge `lint --author`, or the login of a line `Responsible person: @login` in a pull request opened by an account whose login ends in `[bot]`, and in a landed commit whose author's name ends in `[bot]`. Before the merge, a pull request opened by a bot without that line is an error; in history, the author is taken as written (a bot is recognised by its name, which `lint` doesn't judge in history, [4.1](#41-levels-and-names)).
 - **AI review:** the highest ticked A box, or `A0` when A boxes are there and none is ticked. `AI-Reviewed-by` is the text after the word `Model` on its own (not `Models`) and the next colon in that box (`Model:`, `Model and report:`). An A1 box without that text names the models of `Assisted-by`, as a new session; an A2 or A3 box without it names no reviewer.
 - Key lines and ticked level boxes in one message are an error until a `[[commits]]` entry settles it. Key lines next to level boxes of which none is ticked declare on their own.
 
@@ -122,11 +122,12 @@ In history mode, the rules that turn history into the levels of a line are stabl
 
 1. **One owner.** The owner of a line is the commit that `git blame --first-parent` gives it on the default branch, with `-w` when `ignore-whitespace` is on and skipping the commits of the ignore-revs file. The owner's message declares the line; a `[[commits]]` entry for the owner replaces the axes it gives, which are generation and human review only. The owner's AI review is that of its message, or `A0` when the message gives none and a `[[commits]]` entry declares the owner.
 2. **Only the owner declares.** The commits inside a merge declare nothing; a `[[commits]]` entry for a commit that isn't on the default branch's first-parent history is an error of `lint`. A branch commit that says a higher `AI-Generation` than the pull request's description is an error of the pull request, before the merge. So merge and squash give the same levels.
-3. **Reviews.** Each review level is the higher of the owner's and that of an attestation whose checked content had the line. On a tie, the names are the attestation's for the human review, and those of the review recorded last for the AI review (the owner's recorded by the owner). `TODO` is below every level.
+3. **Reviews.** Each review level is the higher of the owner's and that of an attestation whose checked content had the line. On a tie, the names are the attestation's for the human review, and those of the review recorded last for the AI review (the owner's recorded by the owner). An invalid level is below every level.
 4. **Nothing declared.** An owner that declares nothing leaves its lines to the file-level declaration (an annotation, whose AI review is `A0`), or fails `lint` under `undeclared = "error"` or after `require-trailers-since`. An owner that declares some axes but not all is an error, unless an attestation gives the missing review.
 5. **Findings.** Of the AI reviews of A1–A3 that gave findings and cover a line, the *anchor* is the one recorded last among those of the highest level. The line's findings level is the most severe of the anchor's findings and those of every such review recorded after it. So a review clears a finding only when it is at least as deep as the review it follows, and any later review can raise one. Reviews are ordered only by when they were recorded: by the commit of the default branch that recorded them (a record file moved in one commit from the review folder of that time, as when the folder moves, keeps its place: each one of the same name and content its own); those of the change under check come last. A review covers only the lines its content had, so a review of older content recorded later counts after an earlier one, on the lines that content had. The review the owner declares was recorded by the owner. Later AI reviews are recorded only in record files of the review folder; `SIGNOFF.toml` sets no findings, and can't clear them. A line that a later commit changes is `F-` until a review covers it.
 6. **Units.** A binary file (a NUL byte in the first 16,384 bytes of its content as git stores it), an empty file and a symlink are one unit, counted as one line, owned by the commit that last changed it. A text file's lines follow git's line diff also after a binary version of it: a line that was in the binary version keeps the levels of the commit that added it ([D6](#decisions)).
-7. **Lines that haven't landed** are the diff against the newest commit of the default branch that `HEAD` contains, and fail nothing on their own.
+7. **Starting fresh.** With `[history] ai-reviews-since`, the AI review of every commit up to that commit of the default branch (its own included) is `A0` without findings, and the record files that commit or an earlier one added count for no line. Generation and human review don't change.
+8. **Lines that haven't landed** are the diff against the newest commit of the default branch that `HEAD` contains, and fail nothing on their own.
 
 ## 6. Commands
 

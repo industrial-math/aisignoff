@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .config import load
 from .history import History, HistoryError, _git, default_tip, combine, _records, check_git, parse_landed, Piece, pieces_from_values, short
-from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes, validate
+from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
 
@@ -45,8 +45,8 @@ class Changes:
 
 
 def _level(piece, levels: dict) -> str:
-    """A piece's level as counted: unknown where it is missing, left TODO or not a level."""
-    if piece is None or piece.level in (None, TODO):
+    """A piece's level as counted: unknown where it is missing or not a level."""
+    if piece is None or piece.level is None:
         return UNKNOWN
     level = str(piece.level)  # as lint reads it: "g3" is no level
     return level if level in levels else UNKNOWN
@@ -77,15 +77,14 @@ def _check_settings(root: Path, config) -> None:
                            f"origin/{h.default_branch} nor {h.default_branch})")
     if h.ignore_revs_file and not (root / h.ignore_revs_file).is_file():
         raise HistoryError(f"[history] ignore-revs-file: {h.ignore_revs_file} does not exist")
-    if h.require_trailers_since:
-        since = (_git(root, "rev-parse", "--verify", "--quiet", f"{h.require_trailers_since}^{{commit}}", check=False)
-                 or "").strip()
+    for key, rev in (("require-trailers-since", h.require_trailers_since), ("ai-reviews-since", h.ai_reviews_since)):
+        if not rev:
+            continue
+        since = (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False) or "").strip()
         tip = tip or (_git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False) or "").strip()
         chain = (_git(root, "rev-list", "--first-parent", tip, check=False) or "").split() if tip else []
         if not since or since not in chain:
-            raise HistoryError(f"[history] require-trailers-since: {h.require_trailers_since} is not a commit of the "
-                               "default branch")
-
+            raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
 
 def count(root: Path, rev: str = "HEAD") -> Changes:
     """The declarations of the commits on the first-parent history of `rev`. Commits without a generation
@@ -100,6 +99,8 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     out = Changes()
     corrections = _corrections(root, config)
     log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
+    since = config.history.ai_reviews_since if config.history.enabled else None
+    reset = set((_git(root, "rev-list", "--first-parent", since, "--", check=False) or "").split()) if since else set()
     for sha, _parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
@@ -109,10 +110,12 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             if 2 not in pieces:  # as in history: a corrected commit whose message gave no AI review is A0 (0.31.0)
                 pieces[2] = Piece("A0", (), f"{config.path.name if config.path else 'SIGNOFF.toml'} [[commits]] "
                                   f"{short(sha)} (A0)", "commit")
+        if sha in reset and 2 in pieces:  # [history] ai-reviews-since: reset, as in history
+            pieces[2] = Piece("A0", (), f"commit {short(sha)}: AI review before [history] ai-reviews-since", "commit")
         g = _level(pieces.get(0), GENERATION)
         if pieces.get(0) is None:
             continue  # no generation level at all: a commit from before the policy
-        # a generation that is declared but isn't a level ("g3", TODO) is unknown; the other axes still count
+        # a generation that is declared but isn't a level ("g3") is unknown; the other axes still count
         if sha in corrections:
             out.corrected += 1
         if both:
@@ -127,7 +130,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             out.problems += sorted(conflicts)
             g, h, a = (UNKNOWN if key in bad else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
         # the hard rules, as lint reads history: an axis whose names are missing or wrong is unknown (H3 without the
-        # responsible human, G2 without Assisted-by, a name left TODO); a missing axis or a TODO level is unknown
+        # responsible human, G2 without Assisted-by, ); a missing axis or an invalid level is unknown
         # already, and so are the values of the policies before ("AI-Review: A-", "AI-Verification: V0-V3"), as
         # lint reads them
         hard = [e for e in validate(combine([pieces.get(i) for i in range(3)])) if not e.startswith("missing ")]

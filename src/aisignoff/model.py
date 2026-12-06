@@ -39,10 +39,6 @@ AXES = ((GEN, ASSISTED), (HUM, REVIEWED), (AIR, AI_REVIEWED))
 
 ORDER = {k: i for i, k in enumerate([*HUMAN, *AI])}  # H0<H1<..., A0<A1<...
 
-# Placeholder for a level or name that a person still has to fill in. 'aisignoff annotate' accepts it
-# (e.g. -H TODO).
-# It blocks the per-axis fallback to SIGNOFF.toml and fails lint until a person fills it in.
-TODO = "TODO"
 
 
 def canonical_key(name: str, keys=KEYS) -> str | None:
@@ -189,12 +185,9 @@ class Declaration:
         return " ".join(v or "--" for v in (self.generation, self.human, self.ai))
 
 
-def validate(d: Declaration, allow_todo: bool = False, gate: bool = False, words: bool = True) -> list[str]:
-    """Return the rule violations of a declaration (empty list = valid).
-
-    With allow_todo, TODO placeholders are not reported themselves (used by 'annotate', so an
-    agent can leave e.g. the human review for a person); the other rules still apply to the
-    axes that are filled in.
+def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str]:
+    """Return the rule violations of a declaration (empty list = valid). A level is one of its axis, or missing:
+    there is no placeholder (1.0).
 
     gate: the declaration is new, one that is about to be made (a pull request description before the
     merge, the lines of a change that hasn't landed, a command that writes it). Only then are the checks
@@ -207,21 +200,14 @@ def validate(d: Declaration, allow_todo: bool = False, gate: bool = False, words
     if d.source == "none":
         return ["no declaration (not matched by SIGNOFF.toml)"]
     errors = list(d.problems)
-    for key in KEYS:
-        v = d.get(key)
-        if not allow_todo and (v == TODO or (key in LIST_KEYS and TODO in v)):
-            errors.append(f"{key} is still TODO (to be filled in by a person)")
     for key in LEVEL_KEYS:
         v = d.get(key)
-        if v == TODO:
-            continue
         if v is None:
             errors.append(f"missing {key}")
         elif v not in LEVELS[key]:
             errors.append(f"invalid {key} {_shown(v)} (use {', '.join(LEVELS[key])})")
 
-    # Checks below involve specific axes; a TODO axis is skipped (it is not in the level
-    # sets), while the axes that are filled in are still checked.
+    # the checks below involve specific axes; an invalid level is in none of the level sets
     g, h, a = d.generation, d.human, d.ai
     if g in ("G1", "G2", "G3") and not d.assisted_by:
         errors.append(f"{g} needs {ASSISTED} (tool and model)")
@@ -233,7 +219,7 @@ def validate(d: Declaration, allow_todo: bool = False, gate: bool = False, words
         errors.append(f"{a} needs {AI_REVIEWED} (reviewing model and session)")
     if a == "A0" and d.ai_reviewed_by:
         errors.append(f"A0 means no AI review, but {AI_REVIEWED} is set")
-    reviewers = [n for n in d.ai_reviewed_by if n != TODO] if gate else []
+    reviewers = list(d.ai_reviewed_by) if gate else []
     if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         errors.append(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
                       "is no AI review (A0, the scale before version 4 called it A1)")
@@ -322,7 +308,7 @@ def error_axes(error: str) -> tuple[str, ...]:
 
 def counted_level(d: Declaration, errors: list[str], key: str) -> str:
     """The level of one axis as report, diff and the badges count it: the declared level, or
-    'undeclared' when that axis has none (missing, TODO, invalid) or an error is about it. An
+    'undeclared' when that axis has none (missing or invalid) or an error is about it. An
     error about another axis leaves this one as declared."""
     level = d.get(key)
     if level not in LEVELS[key] or any(key in error_axes(e) for e in errors):

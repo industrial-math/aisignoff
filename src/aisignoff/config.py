@@ -55,7 +55,7 @@ from pathlib import Path
 
 from . import __version__
 from .globbing import compile_glob, matches
-from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, TODO, Declaration,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, Declaration,
                     canonical_key, findings_value, valid_findings)
 
 FILENAME = "SIGNOFF.toml"
@@ -65,7 +65,7 @@ REVIEW_KEYS = ("dir",)
 # keys of earlier releases: refused like every unknown key, but named as removed rather than as a typo
 REMOVED = {"policy": "0.29", "merge-method": "0.29", "recheck": "0.30"}
 PRECEDENCES = ("closest", "override")
-HISTORY_KEYS = ("enabled", "require-trailers-since", "ignore-revs-file", "ignore-whitespace",
+HISTORY_KEYS = ("enabled", "require-trailers-since", "ai-reviews-since", "ignore-revs-file", "ignore-whitespace",
                 "default-branch", "undeclared")
 UNDECLARED = ("baseline", "error")
 _HEX = set("0123456789abcdef")
@@ -96,6 +96,7 @@ class HistorySettings:
 
     enabled: bool = False
     require_trailers_since: str | None = None
+    ai_reviews_since: str | None = None  # AI reviews recorded up to this commit count for nothing (A0, F-)
     ignore_revs_file: str | None = None  # default: .git-blame-ignore-revs if it exists
     ignore_whitespace: bool = True  # git blame -w
     default_branch: str | None = None  # default: origin's default branch, else main or master
@@ -495,7 +496,7 @@ def _parse_values(table: dict, skip: tuple, where: str) -> dict:
         else:
             if not isinstance(v, str):
                 raise ConfigError(f"{where}: '{k}' must be a string")
-            if v not in LEVELS[key] and v != TODO:  # TODO: placeholder, reported by lint
+            if v not in LEVELS[key]:
                 raise ConfigError(f"{where}: invalid {key} '{v}' (use {', '.join(LEVELS[key])})")
             values[key] = v
     return values
@@ -537,6 +538,9 @@ def _parse_history(table, name: str) -> HistorySettings:
     since = table.get("require-trailers-since")
     if since is not None and (not isinstance(since, str) or not since.strip()):
         raise ConfigError(f"{where}: 'require-trailers-since' must be a commit (hash, tag or branch)")
+    ai_since = table.get("ai-reviews-since")
+    if ai_since is not None and (not isinstance(ai_since, str) or not ai_since.strip()):
+        raise ConfigError(f"{where}: 'ai-reviews-since' must be a commit (hash, tag or branch)")
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
@@ -551,6 +555,6 @@ def _parse_history(table, name: str) -> HistorySettings:
     undeclared = table.get("undeclared", "baseline")
     if undeclared not in UNDECLARED:
         raise ConfigError(f"{where}: 'undeclared' must be one of {', '.join(UNDECLARED)}")
-    return HistorySettings(enabled=enabled, require_trailers_since=since, ignore_revs_file=revs,
+    return HistorySettings(enabled=enabled, require_trailers_since=since, ai_reviews_since=ai_since, ignore_revs_file=revs,
                            ignore_whitespace=whitespace, default_branch=branch,
                            undeclared=undeclared)

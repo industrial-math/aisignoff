@@ -174,7 +174,7 @@ def test_cli_falls_back_to_key_value_lines(tmp_path, capsys):
     assert main(["--root", str(tmp_path), "pr-body", "--offline"]) == 0
     out, err = capsys.readouterr()
     assert out == prbody.FALLBACK
-    assert "AI-Generation: TODO" in out and "Human-Review: TODO" in out
+    assert "AI-Generation:\n" in out and "Human-Review:\n" in out
     assert "printed the declaration" in err
 
 
@@ -192,11 +192,11 @@ def test_cli_several_templates_is_a_usage_error(tmp_path, capsys):
 def test_fallback_declaration_parses_as_a_declaration():
     """Filled in, the fallback's lines are read as a declaration; the comment's text isn't."""
     from aisignoff.history import parse_trailers
-    filled = prbody.FALLBACK.replace("AI-Generation: TODO", "AI-Generation: G3").replace(
-        "Assisted-by: TODO", "Assisted-by: Claude Opus 5.5 (Anthropic)")
+    filled = prbody.FALLBACK.replace("AI-Generation:\n", "AI-Generation: G3\n").replace(
+        "Assisted-by:\n", "Assisted-by: Claude Opus 5.5 (Anthropic)\n")
     pieces = parse_trailers(filled, "test")
     assert [(p.level, p.names, p.problems) for p in pieces.values()] == [
-        ("G3", ("Claude Opus 5.5 (Anthropic)",), ()), ("TODO", ("TODO",), ()), ("A0", (), ())]
+        ("G3", ("Claude Opus 5.5 (Anthropic)",), ()), ("A0", (), ())]  # the human review is left empty
 
 
 ORG_TEMPLATE = """## What does this PR change?
@@ -255,7 +255,7 @@ def test_cli_bot_option_adds_a_placeholder_also_to_the_fallback(tmp_path, capsys
     git_repo(tmp_path)
     assert main(["--root", str(tmp_path), "pr-body", "--offline", "--bot"]) == 0
     out, err = capsys.readouterr()
-    assert out.endswith("Assisted-by: TODO\n\nResponsible person: @<human login>\n")
+    assert out.endswith("Assisted-by:\n\nResponsible person: @<human login>\n")
     assert "replace \"<human login>\"" in err
 
 

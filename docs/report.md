@@ -24,7 +24,7 @@ Findings (left open by the independent AI reviews)
   F-         No independent AI review since last change        34  100.0%
 ```
 
-The shares count files, or lines with `[history]`. Each axis is counted on its own, with an *undeclared* share for what is missing, `TODO`, invalid or has an error about that axis ([how axes are counted](levels.md#how-reports-count-an-axis)). The findings come last: what the last independent AI review of each line found, F- where none has covered it since it last changed ([Findings](levels.md#findings-f0-to-f3)).
+The shares count files, or lines with `[history]`. Each axis is counted on its own, with an *undeclared* share for what is missing, invalid or has an error about that axis ([how axes are counted](levels.md#how-reports-count-an-axis)). The findings come last: what the last independent AI review of each line found, F- where none has covered it since it last changed ([Findings](levels.md#findings-f0-to-f3)).
 
 - `--files` gives one line per file: its levels (with `[history]`, the share of each combination of levels), where they come from (`SIGNOFF.toml [2]` is the second annotation), and any problems.
 - `--json` gives the same per file for other tools: `{"format": 1, "aisignoff": VERSION, "files": [...]}`. With `[history]`, each file has `parts`: runs of lines with one declaration, with `kinds` (where each axis comes from) and `advisory` (lines that haven't landed and wait for their pull request). See [JSON output](#json-output) for every key and [Compatibility](compatibility.md) for what `format` promises.
@@ -119,7 +119,7 @@ Whole repository, by lines:
 
 Like a coverage diff, `diff` shows only what changed since `BASE`: the levels of the added lines, the removed lines (their levels at the base are in `--json`), the attestations the change adds (or entries it changes, with the findings of an A2 or A3 review), and how the repository's shares move. It compares the working tree, so it works before committing, against the merge base of `BASE` and `HEAD`, as GitHub shows a pull request.
 
-Before a pull request is merged, its lines have no landing commit yet. `--declare-from FILE` declares them from its description, as the merge or squash commit will ([details](history.md#lines-that-havent-landed-yet)); the level options (`-g`, `-H`, `-a` and the names) declare them directly, and accept `TODO`. Without either, added lines whose commits say an `AI-Generation` show it, with their reviews undeclared. `signoff-pr-diff.yml` writes this to a pull request's job summary.
+Before a pull request is merged, its lines have no landing commit yet. `--declare-from FILE` declares them from its description, as the merge or squash commit will ([details](history.md#lines-that-havent-landed-yet)); the level options (`-g`, `-H`, `-a` and the names) declare them directly. Without either, added lines whose commits say an `AI-Generation` show it, with their reviews undeclared. `signoff-pr-diff.yml` writes this to a pull request's job summary.
 
 | Option | Effect |
 |---|---|

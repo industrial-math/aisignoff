@@ -418,7 +418,7 @@ def test_parse_checkboxes():
     assert parse_checkboxes("Fix\n\n- [x] done\n- [ ] **Breaking change**\n", "J", "c") == {}
     # the template is there, but nothing is ticked: not filled in, which lint reports like a TODO
     empty = parse_checkboxes(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""), "J", "c")
-    assert {i: p.level for i, p in empty.items()} == {0: "TODO", 1: "TODO", 2: "A0"}
+    assert {i: p.level for i, p in empty.items()} == {2: "A0"}
     two = parse_checkboxes("- [x] **G2** a\n- [x] **G3** b\n- [x] **Claude Opus** (Anthropic)\n", "J", "c")
     assert two[0].level == "G3" and two[0].problems
 

@@ -9,7 +9,7 @@ from aisignoff.guide import MARK_BEGIN, MARK_END
 
 
 @pytest.mark.parametrize("role,must", [
-    ("dev", ["Human-Review: TODO", "AI-Review: A0", "Never declare A1, A2 or A3", "AI-Review-Findings:"]),
+    ("dev", ["Human-Review:", "AI-Review: A0", "Never declare A1, A2 or A3", "AI-Review-Findings:"]),
     ("review", ["Read-only", "critical", "major", "minor", "trivial", "AI-Review-Findings:", "F0", "F3", "F-"]),
 ])
 def test_guide_text(role, must):

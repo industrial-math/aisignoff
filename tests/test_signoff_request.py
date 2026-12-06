@@ -115,7 +115,7 @@ def test_declare_files_opens_a_pull_request_from_the_template(checkout):
              "--base", "origin/main"]
     desc.write_text(body)
     r = subprocess.run(check, cwd=work, capture_output=True, text=True)
-    assert r.returncode == 1 and "Human-Review is still TODO" in r.stdout
+    assert r.returncode == 1 and "missing Human-Review" in r.stdout
     desc.write_text(body.replace("- [ ] **H0**", "- [x] **H0**"))
     r = subprocess.run(check, cwd=work, capture_output=True, text=True)
     assert r.returncode == 0, r.stdout

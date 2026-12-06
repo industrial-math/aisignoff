@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .globbing import matches
-from .model import AI, AI_REVIEWED, ASSISTED, GENERATION, HUMAN, TODO, Declaration, at_least
+from .model import AI, AI_REVIEWED, ASSISTED, GENERATION, HUMAN, Declaration, at_least
 
 FILE = ".github/aisignoff-gate.toml"
 ORG_FILE = "aisignoff/gate.toml"   # in the organisation's .github repository
@@ -229,8 +229,6 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     if d.generation in GENERATION and d.generation != "G0":
         # every model a value lists, as the word checks read it: one comma-separated value is several writers
         for name in (part for value in d.assisted_by for part in _parts(value)):
-            if name == TODO:
-                continue
             if not ranked:
                 writers.append((parse_name(name).name, None))
                 continue
@@ -252,8 +250,6 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
         from .model import _same_model
         reviewers: list[tuple[Model, int, str]] = []
         for name in d.ai_reviewed_by:
-            if name == TODO:
-                continue
             model, tier, problems = environment(gate, name, "reviewer")
             out += [f"{AI_REVIEWED}: {p}" for p in problems]
             if model is not None and tier is not None:
