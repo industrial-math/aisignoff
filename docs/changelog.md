@@ -2,6 +2,19 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.31.2
+
+The fixes of an independent review of the core logic of 0.31.1.
+
+- **Errors no pull request could clear:** a landed commit's AI review that breaks a rule (an invalid findings line, conflicting `AI-Review` lines) failed `lint` for good, since `SIGNOFF.toml` can't correct an AI review. An AI review recorded in the review folder for those lines now replaces it, with its problems, as it already did for one that names no reviewer. A template that ticks two generation levels is a problem of the generation only, which a `[[commits]]` correction of `AI-Generation` settles; it was copied onto every axis.
+- **Old templates (0.31.1):** the old A1 and A2 boxes are recognised by the box's own words before `Model`, and only under their own label. A reviewer's text such as "in a new AI session, without the generating conversation" in an A2 box of today's template no longer reads it as A1.
+- **Records:** a record file whose entry names nothing (a commit prefix that no longer resolves) failed `lint`, and the add-only folder refused deleting it. A change may now delete it: it counts for no line.
+- **Static mode:** the review folder isn't read without `[history]`. A `.toml` file there that isn't a record file stopped every command with a configuration error.
+- **`badge --commits`:** a commit that a `[[commits]]` entry declares, whose message gives no AI review, counts as A0, as in `report`; it counted as unknown.
+- **Breaking (small):** the `path` of an attestation must be one file relative to the project root: an absolute path, `..`, `.`, an empty segment or a trailing `/` is a configuration error. Such an entry covered no line, and `attest` never wrote one.
+- Fixed: an invalid level such as `a2` ranked as its digit when reviews were compared.
+- Docs: a static annotation needs its `AI-Review`; `annotate` and `init` write A0 (the reference said it defaulted to A0).
+
 ## 0.31.1
 
 - **Levels (history):** the AI review boxes of the templates of `SIGNOFF.toml` version 3 and before are read by what they say. Their A1 ("the AI that wrote the change checked its own work") is A0, today's self-check; their A2 ("a new AI session, without the generating conversation"), which has the words of today's A1, is A1, by the models that wrote the change unless the box names one. Up to 0.31.0, a commit that ticked the old A2 box without a model was an A2 that names no reviewer, which `lint` failed on, and that only a `[[commits]]` correction of its AI review could settle, which 0.31 no longer has. Commits that ticked the old self-check box drop from A1 to A0.

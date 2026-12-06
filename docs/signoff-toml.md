@@ -40,7 +40,7 @@ Reviewed-by = "Jane Doe"
 
 | | Static (no `[history]`) | History (`[history] enabled = true`) |
 |---|---|---|
-| A file's levels | its annotation's, all three (`AI-Review` defaults to A0) | each line's, from the commit that landed it ([History mode](history.md)) |
+| A file's levels | its annotation's, all three, `AI-Review` included (`annotate` and `init` write A0 unless given another) | each line's, from the commit that landed it ([History mode](history.md)) |
 | Annotations | the declaration | a fallback for lines that history can't declare; generation and human review only |
 | AI reviews | in the annotation (`annotate -a`) | only in pull request descriptions and the record files of the [review folder](history.md#the-review-folder) |
 | `[[commits]]`, `[[attestations]]`, `attest`, `correct` | not available (a configuration error, refused) | available |
@@ -104,7 +104,7 @@ What a complete declaration needs is on [Levels and rules](levels.md#what-a-vali
 |---|---|
 | `path` | a glob or list of globs, required. The last matching annotation wins |
 | `precedence` | `"closest"` (default): with `[history]`, the commits that wrote a line declare it, and the annotation declares the rest. `"override"`: the annotation alone counts, and the file is declared as a whole |
-| declaration keys | without `[history]`: all of them; `AI-Review` defaults to A0 (`annotate`, `init`). With `[history]`: `AI-Generation`, `Human-Review`, `Assisted-by`, `Reviewed-by`, and the AI review is A0, never declared |
+| declaration keys | without `[history]`: all of them, `AI-Review` required (`annotate` and `init` write A0 unless given another). With `[history]`: `AI-Generation`, `Human-Review`, `Assisted-by`, `Reviewed-by`, and the AI review is A0, never declared |
 
 See [Declaring files](files.md).
 

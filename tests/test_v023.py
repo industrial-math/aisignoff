@@ -194,7 +194,7 @@ def test_diff_doesnt_count_a_whitespace_only_change_as_added(repo):
 
 # ------------------------------------------------------------------ finding 7: messages
 def test_unknown_keys_in_a_record_file_say_what_they_may_be(tmp_path):
-    (tmp_path / "SIGNOFF.toml").write_text("version = 4\n")
+    (tmp_path / "SIGNOFF.toml").write_text("version = 4\n[history]\nenabled = true\n")
     (tmp_path / "reviews").mkdir()
     (tmp_path / "reviews" / "r.toml").write_text('notes = "x"\n')
     with pytest.raises(ConfigError, match=r"unknown key\(s\) notes \(a typo, or a key of a newer aisignoff"):

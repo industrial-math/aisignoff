@@ -472,7 +472,12 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         if level:
             code = level.group(1)
             if code[0] == "A":
-                code = ("A0" if _OLD_SELF_CHECK.search(item) else "A1" if _NEW_SESSION.search(item) else code)
+                # the box's own words, before the reviewer it names ("Model…:"), never the reviewer's free text
+                label = re.split(r"\bModel\b", item, maxsplit=1)[0]
+                if code == "A1" and _OLD_SELF_CHECK.search(label):
+                    code = "A0"
+                elif code == "A2" and _NEW_SESSION.search(label):
+                    code = "A1"
             seen.add(code[0])
             if code[0] == "G":
                 models = []  # the models are the boxes after the last generation level
@@ -510,7 +515,7 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
             continue
         top = max(levels[letter])
         if top == TODO:
-            out[i] = Piece(TODO, (), f"{source}, pull request checkboxes", "commit", tuple(problems))
+            out[i] = Piece(TODO, (), f"{source}, pull request checkboxes", "commit", tuple(problems) if i == 0 else ())
             continue
         if letter == "A":
             if top in reviewer:
@@ -521,7 +526,7 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
                 found = ()
         else:
             found = names[letter]
-        out[i] = Piece(top, found, f"{source}, pull request checkboxes", "commit", tuple(problems))
+        out[i] = Piece(top, found, f"{source}, pull request checkboxes", "commit", tuple(problems) if i == 0 else ())
     return out
 
 
@@ -1236,12 +1241,13 @@ class History:
 
     def covers_lines(self, entry, name: str) -> bool:
         """Whether an [[attestations]] or [[commits]] entry that isn't loaded (one a change deletes or removes)
-        covers a line: then removing it changes a level. An attestation that is wrong counts as covering (it can't
-        be told dead); a correction of a commit that isn't in the history declares nothing."""
+        covers a line: then removing it changes a level. An attestation that is wrong (a lint error: a commit prefix
+        that no longer resolves, a file that never was) counts for no line, so a change may delete it, as the one way
+        to clear that error in an add-only folder; a correction of a commit that isn't in the history declares nothing."""
         if hasattr(entry, "blob"):
             got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [])
             if got is None or got == "gone":
-                return got is None
+                return False
             path, t = got
             if t.commit and path is not None:
                 # content of a merged branch: which lines it has takes the writer of each line, which the files were
@@ -1975,7 +1981,15 @@ class History:
         declares the line, the file level's) and the attestations', the later one on a tie; TODO is below
         every level. An axis that nothing gives is missing when the owner declares another one, an error
         when a declaration is required, and the file-level declaration's otherwise."""
-        problems = tuple(dict.fromkeys(x for p in owner.values() for x in p.problems))
+        replaced = None
+        if 2 in owner and any(2 in pieces for pieces in attested):
+            mine = owner[2]
+            if mine.problems or (mine.level in FINDINGS_REVIEWS and not [n for n in mine.names if n != TODO]):
+                # the owner's AI review breaks a rule (it names no reviewer, as a template box ticked without a model,
+                # or its findings line is invalid): SIGNOFF.toml can't correct an AI review (0.31), so an AI review
+                # recorded for the line replaces it, with its problems
+                replaced = mine
+        problems = tuple(dict.fromkeys(x for i, p in owner.items() if p is not replaced for x in p.problems))
         out: list[Piece | None] = []
         for i, (level, _) in enumerate(AXES):
             best = None
@@ -1985,11 +1999,7 @@ class History:
                     best = owner[i]
             else:
                 mine = owner.get(i)
-                if i == 2 and given and mine is not None and mine.level in FINDINGS_REVIEWS \
-                        and not [n for n in mine.names if n != TODO]:
-                    # the owner's AI review names no reviewer (a template box ticked without a model): it breaks a
-                    # hard rule, and SIGNOFF.toml can't correct an AI review (0.31.0), so an AI review recorded for
-                    # the line replaces it
+                if i == 2 and mine is replaced:
                     mine = None
                 found = ([("owner", mine)] if mine is not None else []) + given
                 if given and not owner and not required and i in fb:
@@ -2015,7 +2025,7 @@ class History:
             # level's first, where that declares the line. A review without findings leaves them as they
             # are; an owner without one leaves the line at F-
             reviews = [pieces.get(2) for pieces in attested]
-            reviews.insert(before, owner.get(2) if owner or required else fb.get(2))
+            reviews.insert(before, (None if replaced else owner.get(2)) if owner or required else fb.get(2))
             findings = None
             for p in reviews:
                 if p is not None and p.level in FINDINGS_REVIEWS and p.findings:
@@ -2027,4 +2037,4 @@ class History:
 
 def _level_value(level: str | None) -> int:
     """For comparing review levels: TODO (or nothing) below any level."""
-    return int(level[1]) if level and len(level) == 2 and level[1].isdigit() else -1
+    return int(level[1]) if level and re.fullmatch(r"[GHA][0-3]", level) else -1

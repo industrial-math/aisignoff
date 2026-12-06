@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import History, HistoryError, _git, default_tip, combine, _records, check_git, parse_landed, pieces_from_values, short
+from .history import History, HistoryError, _git, default_tip, combine, _records, check_git, parse_landed, Piece, pieces_from_values, short
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes, validate
 
 UNKNOWN = "unknown"
@@ -106,6 +106,9 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         pieces, both = parse_landed(body, author, f"commit {short(sha)}")
         if sha in corrections:
             pieces = {**pieces, **corrections[sha]}
+            if 2 not in pieces:  # as in history: a corrected commit whose message gave no AI review is A0 (0.31.0)
+                pieces[2] = Piece("A0", (), f"{config.path.name if config.path else 'SIGNOFF.toml'} [[commits]] "
+                                  f"{short(sha)} (A0)", "commit")
         g = _level(pieces.get(0), GENERATION)
         if pieces.get(0) is None:
             continue  # no generation level at all: a commit from before the policy
