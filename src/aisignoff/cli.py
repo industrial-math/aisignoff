@@ -352,7 +352,11 @@ def _declared(args):
         raise UsageError("give --declare-from or the level options, not both")
     from .history import parse_message, with_findings
     try:
-        text = sys.stdin.read() if args.declare_from == "-" else Path(args.declare_from).read_text(encoding="utf-8")
+        if args.declare_from != "-":
+            text = Path(args.declare_from).read_text(encoding="utf-8")
+        else:  # UTF-8 whatever the locale, as a file
+            stream = getattr(sys.stdin, "buffer", None)
+            text = stream.read().decode("utf-8") if stream is not None else sys.stdin.read()
     except (OSError, UnicodeDecodeError) as e:
         raise UsageError(f"cannot read {args.declare_from}: {e}")
     from .pullrequest import reviewer
@@ -407,6 +411,14 @@ def _default_base(project: Project, args) -> None:
     tip = default_tip(project.root, project.config.history.default_branch)
     if tip:
         args.base = tip
+
+
+def _landed_chain(project: Project) -> list[str]:
+    """The commits that land lines, as lint reads them: the first-parent history of the default branch (HEAD when
+    it is checked out, else its tip), so that attest --commit and correct write no entry that lint then refuses."""
+    from .history import default_tip
+    tip = default_tip(project.root, project.config.history.default_branch) or "HEAD"
+    return (_git_out(project.root, "rev-list", "--first-parent", tip) or "").split()
 
 
 def _history_results(project: Project, args):
@@ -664,7 +676,9 @@ def _dead_record_file(project: Project, base: str | None):
         try:
             attestations = parse_record_file(text, path)
         except ConfigError:
-            return False
+            # a record file the default branch can't read (an invalid file that landed past the check) records
+            # nothing, and stops every command there: deleting it is the one way to repair that
+            return True
         return history.is_dead(attestations, path)
     return dead
 
@@ -1164,10 +1178,9 @@ def cmd_attest(args) -> int:
         sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
         if not sha:
             raise UsageError(f"{args.commit} is not a commit")
-        chain = (_git_out(root, "rev-list", "--first-parent", "HEAD") or "").split()
-        if project.config.history.enabled and sha not in chain:
-            # lint would refuse the record it writes: only a commit of the first-parent history lands lines
-            raise UsageError(f"{args.commit} isn't a commit of the first-parent history of HEAD (a commit inside a "
+        if project.config.history.enabled and sha not in _landed_chain(project):
+            # lint would refuse the record it writes: only a commit of the default branch's first-parent history lands
+            raise UsageError(f"{args.commit} isn't a commit of the default branch's first-parent history (a commit inside a "
                              "merged branch?): an attestation of a commit covers the lines that commit landed on the "
                              "default branch, so name its merge or squash commit")
     files = set(project.files())
@@ -1249,8 +1262,8 @@ def cmd_correct(args) -> int:
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
         raise UsageError(f"{args.commit} is not a commit")
-    if project.config.history.enabled and sha not in (_git_out(root, "rev-list", "--first-parent", "HEAD") or "").split():
-        raise UsageError(f"{args.commit} isn't a commit of the first-parent history of HEAD (a commit inside a pull "
+    if project.config.history.enabled and sha not in _landed_chain(project):
+        raise UsageError(f"{args.commit} isn't a commit of the default branch's first-parent history (a commit inside a pull "
                          "request), which declares nothing: correct the merge or squash commit that landed it")
     values = _values(args)
     if not any(k in values for k in (GEN, HUM)):

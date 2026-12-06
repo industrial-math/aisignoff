@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.32.1
+
+The fixes of an independent review (GPT Sol) of 0.32.0 against the 1.0 contract.
+
+- **Errors a recorded review couldn't clear:** a `[[commits]]` correction of a commit was checked with the commit's AI review, which no entry can change, so `lint` kept failing after a recorded review repaired every line; a landed entry is now judged on the axes it sets, as a new one was. A recorded review replaces an owner's AI review that breaks any rule of the AI review (such as a `TODO` among its reviewers), as `lint` validates it; it only checked for a reviewer.
+- **The check before the merge:** a diff driver's algorithm (`diff.<driver>.algorithm` for a path with `diff=…`) changed which lines a pull request's preview gave its declaration; the preview's diff always uses git's default algorithm, as `git blame` does. A branch commit with conflicting `AI-Generation` lines counts with the highest. A record entry the change adds is checked for its reviewer also when it covers no line. A record file the default branch can't read may be deleted, the one way to repair it.
+- **Order of reviews:** moving the review folder in a commit that also added a file of the same bytes as a record elsewhere could give that file the record's place, and a newer review's findings to an older one; records of the same file name are matched first. A file name with the byte `\x1e` could split git's change list and reorder reviews; it is read field by field.
+- **Coverage:** a review of a file's content in a merged branch read the lines of another file with the same content in that commit, and counted for no line; it reads the attested file.
+- Fixed: `attest --commit` and `correct` on a feature branch accepted its commits, which `lint` then refused: they check the default branch's first-parent history. A description on standard input is read as UTF-8 whatever the locale. `AI-Review-Findings: **Minor**.` is read like `**Minor.**`. A model box is read from its own line. Without git installed, history mode falls back to the annotations with a warning, as outside a work tree.
+- Docs: the contract's mode definition follows the default of `enabled`; static mode's check of a pull request includes plain `lint`'s file check; a report a pull request modifies counts as its report, as the check always read it; "Who writes what" and `--at` follow the findings anchor; known limitations name index flags (`assume-unchanged`, `skip-worktree`) and landed records without findings.
+
 ## 0.32.0
 
 The findings of a line are anchored at its deepest review, the rule for 1.0 (contract 5.5).
