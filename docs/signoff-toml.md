@@ -45,7 +45,7 @@ Reviewed-by = "Jane Doe"
 | Annotations | the declaration | a fallback for lines that history can't declare; generation and human review only |
 | AI reviews | in the annotation (`annotate -a`) | only in pull request descriptions and the record files of the [review folder](history.md#the-review-folder) |
 | `[[commits]]`, `[[attestations]]`, `attest`, `correct` | not available (a configuration error, refused) | available |
-| The [gate](gate.md) | off: the check of a pull request checks the description's [built-in rules](levels.md#what-a-valid-declaration-needs) only | on |
+| The [gate](gate.md) | off: the check of a pull request checks the description's [built-in rules](levels.md#what-a-valid-declaration-needs), the protected settings and, as plain `lint` does, that every file has a valid annotation | on |
 | Results | marked *self-declared*: the report, the badges and the HTML page say so | worked out from git's history |
 
 The two don't mix: a repository declares its files by hand in `SIGNOFF.toml`, or lets its history declare them. Static mode suits a repository that declares little and has no review workflow; nothing checks its declarations against what happened. Switching to history mode means deleting the annotations' AI review lines ([Upgrading](migrating.md#to-031)).
@@ -62,7 +62,7 @@ In history mode:
 | Grows | as fast as a person signs off | add-only, one file per review |
 
 - **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
-- **AI reviews go only into a pull request's description or the review folder.** Those of the review folder count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The later review of the same lines and at least the same depth clears their findings, any later one can raise them, whatever content each saw: each covers only the lines its content had ([The later review counts](history.md#the-review-folder)).
+- **AI reviews go only into a pull request's description or the review folder.** Those of the review folder count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The findings of a line are anchored at the last review of its deepest level: a review clears them only when it is at least as deep as that anchor, and any later review can raise them, whatever content each saw; each covers only the lines its content had ([The later review counts](history.md#the-review-folder)).
 - **With `[history]`, `SIGNOFF.toml` never declares an AI review, not even A0.** `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in every table of it (`[[annotations]]`, `[[commits]]`, `[[attestations]]`), and `annotate`, `init`, `correct` and `attest -H` refuse them. Its AI axis is A0: an annotation's AI review is A0; a `[[commits]]` entry never touches a commit's AI review (a commit whose message gave none has A0); an `[[attestations]]` entry records a person's review only. So a person can never set or clear an AI finding, as a record file never holds a person's review.
 - **Make it hold on GitHub:** give `SIGNOFF.toml` a code owner and require their review, so that a change to it needs a person's approval. aisignoff can't tell who edited a file.
 

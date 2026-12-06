@@ -23,7 +23,7 @@ The words **must**, **must not**, **may** and **will** are used as in [RFC 2119]
 A result is the levels, names and findings of each file and line, the problems `lint` reports, and the `--json` and badge output.
 
 1. **Inputs.** A result depends only on:
-    - the files of the working tree that git doesn't ignore, and their content;
+    - the files of the working tree that git doesn't ignore, and their content, as git sees them (a file the index marks `assume-unchanged` or `skip-worktree` counts as unchanged);
     - `SIGNOFF.toml` and the record files of the review folder;
     - the commits, trees and blobs of the repository, and which commit the default branch is at ([`default-branch`](signoff-toml.md#history));
     - the options of the command, and the environment variables of [section 8](#8-environment);
@@ -110,9 +110,9 @@ This grammar is also in [Declaring lines](history.md#the-exact-form), which coun
 
 ### 4.5 Static mode and history mode
 
-A repository declares in one of two modes, which don't mix. `[history] enabled = true` in `SIGNOFF.toml` selects history mode; anything else is static mode, and so is a repository without `SIGNOFF.toml` for the check of a pull request.
+A repository declares in one of two modes, which don't mix. A `[history]` table in `SIGNOFF.toml` selects history mode, unless it sets `enabled = false` (`enabled` is `true` by default); anything else is static mode, and so is a repository without `SIGNOFF.toml` for the check of a pull request.
 
-1. **Static mode.** Each file's levels are those of its annotation, all three of them (`annotate` and `init` write `AI-Review = "A0"` when no AI review is given). `[[commits]]` and `[[attestations]]` are a configuration error (exit code `2`), and `attest` and `correct` are refused (exit code `2`). There is no gate: `lint --declare-from` checks the description's built-in rules, and that the change doesn't alter the protected keys. The results are self-declared, and say so: `--json` output has `"mode": "static"`, the text and Markdown reports and the HTML page carry a note, and badge labels end in ` (self-declared)`.
+1. **Static mode.** Each file's levels are those of its annotation, all three of them (`annotate` and `init` write `AI-Review = "A0"` when no AI review is given). `[[commits]]` and `[[attestations]]` are a configuration error (exit code `2`), and `attest` and `correct` are refused (exit code `2`). There is no gate: `lint --declare-from` checks the description's built-in rules, that the change doesn't alter the protected keys, and, as plain `lint` does, that every file has a valid declaration. The results are self-declared, and say so: `--json` output has `"mode": "static"`, the text and Markdown reports and the HTML page carry a note, and badge labels end in ` (self-declared)`.
 2. **History mode.** The lines are resolved as [section 5](#5-how-a-line-is-resolved) says, `SIGNOFF.toml` declares no AI review ([4.2.6](#42-signofftoml)), record files count ([4.4](#44-the-review-folder)), and the gate applies before the merge. `--json` output has `"mode": "history"`. A history mode that can't read history (no git, not a repository) falls back to the annotations, as a warning says, and its results are marked as static mode's; a shallow clone stops with exit code `2`.
 3. **Switching.** Turning on `[history]` requires deleting the AI review keys of the annotations; turning it off requires deleting `[[commits]]` and `[[attestations]]`. Either is a configuration error until done, never a silent change of levels.
 

@@ -86,8 +86,11 @@ def _shown(value: str) -> str:
 
 
 def findings_value(value: str) -> str:
-    """A findings value as written, the way it is compared: "**None.**" is "none"."""
-    return value.strip().strip("*_`").strip().rstrip(".!").strip().lower()
+    """A findings value as written, the way it is compared: "**None.**" and "**None**." are "none"."""
+    before = None
+    while before != value:  # emphasis and a final '.' or '!' in either order
+        before, value = value, value.strip().strip("*_`").strip().rstrip(".!")
+    return value.lower()
 
 
 def valid_findings(value: str | None) -> bool:

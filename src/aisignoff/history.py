@@ -251,7 +251,10 @@ def hash_file(root: Path, path: str) -> str | None:
 
 def unavailable_reason(root: Path) -> str | None:
     """Why history can't be used here (None if it can)."""
-    inside = _git(root, "rev-parse", "--is-inside-work-tree", check=False)
+    try:
+        inside = _git(root, "rev-parse", "--is-inside-work-tree", check=False)
+    except HistoryError:  # git isn't installed: the annotations declare the files, as outside a work tree (4.5)
+        return "system without git"
     if inside is None or inside.strip() != "true":
         return "directory outside a git work tree"
     if (_git(root, "rev-parse", "--is-shallow-repository", check=False) or "").strip() == "true":
@@ -372,6 +375,8 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
         if key in LEVEL_KEYS:
             if key in levels and levels[key] != v:
                 problems.append(f"{source} has conflicting {key} trailers ({levels[key]}, {v})")
+                if key == LEVEL_KEYS[0] and _level_value(levels[key]) > _level_value(v):
+                    continue  # of conflicting generations the highest stays: the check of a branch compares it
             levels[key] = v
         elif v not in names[key]:
             names[key].append(v)
@@ -478,7 +483,7 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
             if other.group(1).strip():
                 models.append(other.group(1).strip())
             continue
-        model = _BOX_MODEL.match(item) or _BOX_MODEL.match(own)  # a wrapped line below doesn't change the model
+        model = _BOX_MODEL.match(own) or _BOX_MODEL.match(item)  # its own line, as the contract reads it (4.3)
         if model:
             models.append(" ".join(x for x in (model.group(1).strip(), model.group(2), model.group(3)) if x))
     if not seen:
@@ -569,25 +574,28 @@ def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | N
     """The commits of 'git log --format=%x1e%H -z' output with --raw or --name-status: (commit, its changes), each
     change (status, old blob, new blob, its names: two for a rename or copy, else one); the blobs are None without
     --raw. The one reader of git's change lists: -z, so a name is a name, whatever bytes it has."""
-    records = []
-    for record in out.split("\x1e")[1:]:
-        sha, _, rest = record.partition("\0")
-        fields = rest.lstrip("\n").split("\0")
-        changes, k = [], 0
-        while k < len(fields):
-            field = fields[k]
-            if not field:
-                k += 1
-                continue
-            if field.startswith(":"):  # --raw: ":mode mode blob blob status"
-                meta = field[1:].split()
-                status, old, new = (meta[4] if len(meta) > 4 else ""), meta[2], meta[3]
-            else:  # --name-status
-                status, old, new = field, None, None
-            count = 2 if status[:1] in ("R", "C") else 1
-            changes.append((status, old, new, fields[k + 1:k + 1 + count]))
-            k += 1 + count
-        records.append((sha.strip(), changes))
+    records: list = []
+    # read field by field: a commit's header (\x1e and its hash) is recognised only where a change list's field
+    # starts, never inside a name (a name may hold \x1e, or any byte but NUL)
+    fields = out.split("\0")
+    k = 0
+    while k < len(fields):
+        field = fields[k].lstrip("\n")
+        if field.startswith("\x1e"):
+            records.append((field[1:].strip(), []))
+            k += 1
+            continue
+        if not field or not records:
+            k += 1
+            continue
+        if field.startswith(":"):  # --raw: ":mode mode blob blob status"
+            meta = field[1:].split()
+            status, old, new = (meta[4] if len(meta) > 4 else ""), meta[2], meta[3]
+        else:  # --name-status
+            status, old, new = field, None, None
+        count = 2 if status[:1] in ("R", "C") else 1
+        records[-1][1].append((status, old, new, fields[k + 1:k + 1 + count]))
+        k += 1 + count
     return records
 
 
@@ -600,6 +608,7 @@ class Checked(NamedTuple):
     scope: str | None  # for an attestation of a commit: that commit
     seq: int  # the order of recording
     at: int | None = None  # its ordinal in the order of recording
+    names: frozenset = frozenset()  # the attested file's names (renames), to find it in a commit's tree
 
 
 def entry_identity(e) -> tuple:
@@ -952,7 +961,11 @@ class History:
             # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**", only
             # on the axes it gives (the rest is the commit's message, history the gate doesn't judge)
             axes = set(pieces_from_values(entry.values, "the correction", "commit"))
-            errors = [e for e in (judge(d, self.gate_rules(), axes=axes) if new else validate(d))
+            # a landed entry too is judged on the axes it sets: the commit's AI review is its message's, which no entry
+            # can change (a recorded review replaces it on the lines it covers, where the lines show it)
+            keys = {LEVEL_KEYS[i] for i in axes}
+            errors = [e for e in (judge(d, self.gate_rules(), axes=axes) if new else
+                                  [e for e in validate(d) if keys & set(error_axes(e))])
                       if not e.startswith("missing ")]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
@@ -1165,7 +1178,7 @@ class History:
             warnings.append(f'{where}: {path} is declared by an annotation with precedence = "override", '
                             "so the attestation doesn't count; change the annotation instead")
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
-        return path, Checked(until, commit, pieces, a.blob, None, seq)
+        return path, Checked(until, commit, pieces, a.blob, None, seq, names=frozenset(names))
 
     def _scoped(self, a, where: str, seq: int, problems: list, warnings: list):
         """An attestation of a commit: of the lines it landed on the default branch, in one file or all."""
@@ -1292,6 +1305,12 @@ class History:
         piece = pieces_from_values(a.values, where, "attestation").get(2)
         for p in review_problems(self.root, piece, a.values.get(FINDINGS), self._change_files() if pending else None):
             self.problems.append(f"{where}: {p}")
+        if pending and piece is not None:
+            # the hard rules of the review itself (its reviewer), for every entry the change adds, also one that covers
+            # no line, where no line would report them
+            for e in validate(combine([None, None, piece])):
+                if not e.startswith("missing ") and LEVEL_KEYS[2] in error_axes(e) and f"{where}: {e}" not in self.problems:
+                    self.problems.append(f"{where}: {e}")
 
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""
@@ -1390,15 +1409,26 @@ class History:
                         n = at.pop(name)
                         if self._was_record(name, sha):
                             gone.append((name.rsplit("/", 1)[-1], old, n))  # file name, blob, when recorded
+                # moved: a record file deleted in the same commit with the same content keeps its place, one for one
+                # (two equal records each keep their own). Those of the same file name are matched first, for every
+                # file the commit adds, so that a copy elsewhere can't take the place of the moved file; then the
+                # other ones, those in today's review folder first
+                matched: dict[str, tuple] = {}
                 for name, blob in adds:
-                    # moved: a record file deleted in the same commit with the same content keeps its place, one for
-                    # one, the one of the same file name first (two equal records each keep their own)
                     base = name.rsplit("/", 1)[-1]
-                    match = next((g for g in gone if g[1] == blob and g[0] == base), None) \
-                        or next((g for g in gone if g[1] == blob), None)
+                    match = next((g for g in gone if g[1] == blob and g[0] == base), None)
                     if match is not None:
                         gone.remove(match)
-                    at[name] = match[2] if match is not None else self.order[sha]
+                        matched[name] = match
+                rest = sorted((x for x in adds if x[0] not in matched),
+                              key=lambda x: not (x[0].startswith(folder) and "/" not in x[0][len(folder):]))
+                for name, blob in rest:
+                    match = next((g for g in gone if g[1] == blob), None)
+                    if match is not None:
+                        gone.remove(match)
+                        matched[name] = match
+                for name, _blob in adds:
+                    at[name] = matched[name][2] if name in matched else self.order[sha]
             for name, n in at.items():
                 # only what the default branch has: a record file of the change, even under a name a deleted record
                 # file once had, is new, and checked as such
@@ -1554,15 +1584,18 @@ class History:
             # dropped a line that the default branch kept)
             line = origin[3] if len(origin) > 3 else None
             return (self.is_ancestor(writer, commit) and line is not None
-                    and (writer, line) in self._lines_of(commit, attestation.blob))
+                    and (writer, line) in self._lines_of(commit, attestation.blob, attestation.names))
         writer = origin[1]
         return bool(commit and writer and self.is_ancestor(writer, commit))
 
-    def _lines_of(self, commit: str, blob: str) -> set[tuple[str, int]]:
-        """(the commit that wrote it, its line number there) of each line of the file with content BLOB in COMMIT."""
-        key = (commit, blob)
+    def _lines_of(self, commit: str, blob: str, names: frozenset = frozenset()) -> set[tuple[str, int]]:
+        """(the commit that wrote it, its line number there) of each line of the file with content BLOB in COMMIT: the
+        attested file under one of its NAMES, where it has them (another file of the same content has other lines)."""
+        key = (commit, blob, names)
         if key not in self._lines_memo:
-            name = next((n for n, b in self._tree(commit).items() if b == blob), None)
+            tree = self._tree(commit)
+            name = (next((n for n in sorted(names) if tree.get(n) == blob), None)
+                    or next((n for n, b in tree.items() if b == blob), None))
             rows = self._blame(commit, name, False, None) if name else []
             self._lines_memo[key] = {(sha, line) for sha, line, _stopped, _path in rows}
         return self._lines_memo[key]
