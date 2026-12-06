@@ -2,6 +2,15 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.33
+
+0.33 removes the `TODO` placeholder. Run `aisignoff report` before and after.
+
+1. **Replace every `TODO` in `SIGNOFF.toml`** with a level, or delete the annotation: `"TODO"` is now an invalid level, a configuration error (exit code `2`). Commit this to the default branch directly. A `Reviewed-by = "TODO"` is an ordinary name now: replace it with the person's.
+2. **Drop `TODO` from scripts and workflows:** `init -g TODO -H TODO` becomes `init --history` (the annotation is a commented example a person fills in), and `annotate … -H TODO` an `annotate` with the person's level and name, run by them.
+3. **Landed commits** whose message says `TODO` keep failing `lint` as before, now as an invalid level. To start their AI reviews fresh, set [`ai-reviews-since`](history.md#starting-the-ai-reviews-fresh); a wrong generation or human review is corrected with a `[[commits]]` entry.
+4. **Raise the pin** to 0.33.
+
 ## To 0.31
 
 0.31 separates two [modes](signoff-toml.md#two-modes) that don't mix. **Static** (no `[history]`): the annotations of `SIGNOFF.toml` declare the files, all three levels, the AI review included; there is no gate, and the results are marked self-declared. **History** (`[history] enabled = true`): git's history declares the lines, and `SIGNOFF.toml` never declares an AI review, not even A0 ([Who writes what](signoff-toml.md#who-writes-what)); an AI review comes only from a pull request's description or a record file of the [review folder](history.md#the-review-folder). Run `aisignoff report` before and after.

@@ -2,6 +2,13 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.33.0
+
+Two simplifications for 1.0: reviews can be started fresh, and there is no placeholder level.
+
+- **New: `[history] ai-reviews-since = "<commit>"`.** Every AI review recorded up to that commit of the default branch, its own included, counts for nothing: those of commit messages and pull request descriptions, and the record files the review folder had by then. Their lines are A0 and F-, and their errors go with them; reviews recorded later count as always. A review isn't a property of a line, as its generation is: when old reviews are wrong, incomplete or break a rule, start them fresh and record new ones ([Starting the AI reviews fresh](history.md#starting-the-ai-reviews-fresh)). A record file reset this way covers no line, so a pull request may delete it. `badge --commits` counts a reset review as A0.
+- **Breaking: `TODO` is gone.** A level is valid, invalid or missing. `TODO` in `SIGNOFF.toml` is an invalid level (a configuration error), and in a commit message or a pull request description an invalid level, which `lint` fails on as it failed on `TODO`. A level line left empty (`Human-Review:`) and a group of template boxes with none ticked declare nothing: the level is missing. `-g`, `-H` and `-a` no longer take `TODO`, and `-H` no longer writes `Reviewed-by = "TODO"`; a name `TODO` is an ordinary name. `pr-body`'s "Key: value" lines leave the values empty. The dev guide tells an agent in a repository without `[history]` to give the person the `annotate` command instead of writing `-H TODO`. See [Upgrading](migrating.md#to-033).
+
 ## 0.32.0
 
 The findings of a line are anchored at its deepest review, the rule for 1.0 (contract 5.5).
