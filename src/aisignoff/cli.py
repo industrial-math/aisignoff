@@ -207,6 +207,7 @@ def cmd_init(args) -> int:
             "enabled = true",
             '# undeclared = "error"                 # every commit on the default branch must declare its lines',
             '# require-trailers-since = "<commit>"  # ... from this commit on',
+            '# ai-reviews-since = "<commit>"        # AI reviews recorded up to this commit count for nothing',
             "",
         ]
     given = [args.generation, args.human]

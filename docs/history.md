@@ -298,6 +298,20 @@ AI-Review-Findings = "none"
 
 The author never clears a finding: that would be a review of their own work.
 
+## Starting the AI reviews fresh
+
+A review isn't a property of a line, as its generation is: it can always be done again. When the AI reviews of a repository are wrong, incomplete or written in a form that breaks a rule, start them fresh rather than repairing each one:
+
+```toml
+[history]
+ai-reviews-since = "3f9c2a1"   # a commit of the default branch
+```
+
+- Every AI review recorded up to that commit, its own included, counts for nothing: those of commit messages and pull request descriptions, and the record files the review folder had by then. Their lines are A0 and F-, and their errors (a reviewer that isn't named, an invalid findings line) go with them.
+- Reviews recorded after it count as always: the next pull requests' descriptions, and the record files added later, also those that review older code. Run a fresh review of the files, and record it.
+- Generation and human review don't change. A record file reset this way covers no line, so a pull request may delete it.
+- Like the rest of `[history]`, it is a protected setting: commit it to the default branch directly. Move it forward to start fresh again.
+
 ## Records that cover no line
 
 Every entry of `SIGNOFF.toml` and of the review folder is about lines, and lines go away: a file is deleted, an attested file is rewritten, a commit's lines are all replaced. Such an entry changes no level any more.

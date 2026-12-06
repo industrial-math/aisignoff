@@ -718,6 +718,8 @@ class History:
         self.base = self._find_base(base)
         self._load_chain()
         self.newest = len(self.order) + 1  # content that no commit of the default branch has yet
+        # [history] ai-reviews-since: the AI reviews recorded up to that commit (its own included) count for nothing
+        self.ai_since = self._ordinal_of_setting(config.history.ai_reviews_since, "ai-reviews-since")
         self._base_config = False  # see base_config: not read yet
         # the commits of HEAD that aren't on the default branch yet
         self.pending: set[str] = set()
@@ -1004,13 +1006,17 @@ class History:
                 self._ignored.append((sha, name))
         return options
 
-    def _ordinal_of_setting(self, rev: str | None) -> int | None:
+    def _ordinal_of_setting(self, rev: str | None, key: str = "require-trailers-since") -> int | None:
         if rev is None:
             return None
         sha = self._resolve(rev)
         if sha is None or sha not in self.order:  # a setting that names nothing
-            raise HistoryError(f"[history] require-trailers-since: {rev} is not a commit of the default branch")
+            raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
         return self.order[sha]
+
+    def ai_reviews_reset(self, sha: str | None) -> bool:
+        """Whether [history] ai-reviews-since resets an AI review recorded by commit SHA of the default branch."""
+        return self.ai_since is not None and sha is not None and sha in self.order and self.order[sha] <= self.ai_since
 
     def commit_pieces(self, sha: str) -> dict[int, Piece]:
         """The declaration of a commit: its message, corrected axis by axis by [[commits]]."""
@@ -1026,6 +1032,10 @@ class History:
             # one, so its AI review is A0 (0.31.0)
             pieces[2] = Piece("A0", (), f"{self.config.path.name if self.config.path else 'SIGNOFF.toml'} [[commits]] "
                               f"{short(sha)} (A0)", "commit")
+        if 2 in pieces and self.ai_reviews_reset(sha):
+            # [history] ai-reviews-since: the AI review this commit declared is reset, whatever it said (A0, F-); a
+            # fresh review recorded later gives one
+            pieces[2] = Piece("A0", (), f"{self.describe(sha)}: AI review before [history] ai-reviews-since", "commit")
         return pieces
 
     def is_ancestor(self, a: str, b: str) -> bool:
@@ -1115,6 +1125,9 @@ class History:
                 # the evidence of a review (its findings, its report) is the gate's to check, when the record is
                 # added: what has landed is read as it is, also when a report was moved or deleted since (0.28.0)
                 self._review_record(a, where, pending)
+            if a in self.config.review_attestations and not pending and self.ai_since is not None and at <= self.ai_since:
+                self.gone.append(a)  # recorded up to [history] ai-reviews-since: reset, it counts for no line
+                continue
             got = self._attestation(a, where, seq, self.problems, self._warnings)
             if got == "gone":
                 self.gone.append(a)
@@ -1273,7 +1286,12 @@ class History:
 
     def is_dead(self, attestations: list, name: str) -> bool:
         """Whether every entry of a record file that isn't loaded (one a change deletes) covers no
-        line: then deleting it changes no level."""
+        line: then deleting it changes no level. One recorded up to [history] ai-reviews-since counts for nothing."""
+        if self.ai_since is not None and self.base:
+            added = (_git(self.root, "log", "--first-parent", "--diff-filter=A", "--format=%H", self.base, "--",
+                          name, check=False) or "").split()
+            if added and self.ai_reviews_reset(added[0]):  # the commit that last added it
+                return True
         return not any(self.covers_lines(a, name) for a in attestations)
 
     def _review_record(self, a, where: str, pending: bool) -> None:
@@ -1958,7 +1976,7 @@ class History:
         # reviews are what the pull request will declare
         own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0}
         return self._combine(own, attested, fb, None, self.describe(writer) if writer else "this change",
-                             waiting=True), True  # waiting for its pull request: shown, failing nothing (5.7)
+                             waiting=True), True  # waiting for its pull request: shown, failing nothing (5.8)
 
     def _combine(self, owner: dict[int, Piece], attested: list[dict[int, Piece]],
                  fb: dict[int, Piece], required: str | None, who: str, waiting: bool = False, advice: str = "",
