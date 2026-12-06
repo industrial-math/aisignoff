@@ -199,7 +199,8 @@ def load(root: Path) -> Config:
     if data is None:
         return Config(path=None)
     config = parse(data, config_path(root))
-    config.review_attestations = load_review_records(root, config)
+    if config.history.enabled:  # record files count only with [history]: without it, nothing reads them (4.4.6)
+        config.review_attestations = load_review_records(root, config)
     return config
 
 
@@ -444,6 +445,11 @@ def _attestations(data: dict, name: str, signoff: bool = False) -> list[Attestat
             if not isinstance(apath, str) or not apath or any(c in apath for c in "*?"):
                 raise ConfigError(f"{where}: 'path' must be the path of one file (no glob)")
             apath = apath.removeprefix("./")
+            if apath.startswith("/") or any(part in ("", ".", "..") for part in apath.split("/")):
+                # an absolute path, '..', a folder ('src/') or an empty segment: never a file of the project, and a
+                # hash of something outside it
+                raise ConfigError(f"{where}: 'path' must be the path of one file, relative to the project root "
+                                  "(no leading or trailing '/', no '.', '..' or empty segments)")
         if blob is not None and (not isinstance(blob, str) or not _is_hex(blob, 40) or len(blob) not in (40, 64)):
             raise ConfigError(f"{where}: 'blob' must be the full git blob hash of the checked content")
         if commit is not None and (not isinstance(commit, str) or not _is_hex(commit, 7)):

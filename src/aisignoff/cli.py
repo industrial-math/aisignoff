@@ -738,7 +738,9 @@ def cmd_lint(args) -> int:
         print(f"{'✗' if args.strict else '!'} {printable(warning)}")
 
     static = []
-    if not project.history_used and project.config.review_attestations:
+    folder = project.root / project.config.review_dir if project.config.review_dir else None
+    if not project.config.history.enabled and folder is not None and folder.is_dir() \
+            and any(f.is_file() for f in folder.glob("*.toml")):
         static.append(f"the record files of the review folder ({project.config.review_dir}/) count only with "
                       "[history]: without it, the declarations are static, and a file's AI review is its annotation's")
     for note in project.config.notes + project.history_notes + pr_notes + static:
