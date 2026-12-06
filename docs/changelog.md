@@ -2,6 +2,14 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.32.0
+
+The findings of a line are anchored at its deepest review, the rule for 1.0 (contract 5.5).
+
+- **Breaking (findings can only rise):** of the AI reviews of a line that gave findings, the anchor is the last one recorded at the highest level; the line shows the worst finding of the anchor and of every review recorded after it. A review clears a finding only when it is at least as deep as the review that found it, and any later review can raise one. Up to 0.31, the newest review of any depth set the findings, so an A1 recorded after an A3 that found a critical problem showed the line as A3 with F0, next to the A3's report. Findings that a deeper review left open come back where a shallower one had cleared them; no AI or human review level changes.
+- On a tie of AI review levels, the names shown are those of the review recorded last, the owner's at the place it was recorded, as for the findings; the owner's always lost the tie before.
+- Docs: Findings in Levels, the review folder and "Fixing a finding" in Declaring lines (the review that clears a finding is at least as deep as the one that found it), the contract (5.3, 5.5), known limitations, and both guides.
+
 ## 0.31.2
 
 The fixes of an independent review of the core logic of 0.31.1.

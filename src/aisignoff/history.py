@@ -1990,6 +1990,10 @@ class History:
                 if i == 2 and mine is replaced:
                     mine = None
                 found = ([("owner", mine)] if mine is not None else []) + given
+                if i == 2 and mine is not None:
+                    # on a tie of AI review levels, the names of the review recorded last, the owner's at its place
+                    # (recorded by the owner), as for the findings
+                    found = [g for g in given if g[0] < before] + [("owner", mine)] + [g for g in given if g[0] >= before]
                 if given and not owner and not required and i in fb:
                     # the file level declares the line: an attestation raises its review, never lowers it
                     found = [("file", fb[i])] + found
@@ -2007,17 +2011,21 @@ class History:
                 best = fb.get(i)
             out.append(best)
         if out[2] is not None and out[2].level is not None:
-            # the findings level: what the last independent AI review (A1-A3) of the line found. The
-            # attestations that cover it, each a review of content that already had the line, oldest
-            # first, with the owner's review among them (BEFORE of them count before it), or the file
-            # level's first, where that declares the line. A review without findings leaves them as they
-            # are; an owner without one leaves the line at F-
+            # the findings level (1.0, contract 5.5): of the independent AI reviews (A1-A3) of the line that gave
+            # findings, in the order they were recorded (the attestations that cover it, each a review of content
+            # that already had the line, oldest first, with the owner's review among them: BEFORE of them count
+            # before it; or the file level's first, where that declares the line), the anchor is the last one of
+            # the highest level. The line's findings are the most severe of the anchor and every review after it:
+            # a review clears a finding only when it is at least as deep as the one before, and any later one can
+            # raise it. Without such a review the line is F-
             reviews = [pieces.get(2) for pieces in attested]
             reviews.insert(before, (None if replaced else owner.get(2)) if owner or required else fb.get(2))
             findings = None
-            for p in reviews:
-                if p is not None and p.level in FINDINGS_REVIEWS and p.findings:
-                    findings = p.findings
+            gave = [p for p in reviews if p is not None and p.level in FINDINGS_REVIEWS and p.findings]
+            if gave:
+                top = max(_level_value(p.level) for p in gave)
+                anchor = max(k for k, p in enumerate(gave) if _level_value(p.level) == top)
+                findings = worst_findings([p.findings for p in reversed(gave[anchor:])])
             if findings != out[2].findings:
                 out[2] = replace(out[2], findings=findings)
         return tuple(out)
