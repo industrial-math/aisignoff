@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.33.1
+
+The fixes of an independent review of 0.33.0.
+
+- **Breaking: no more replacing a broken AI review.** A recorded AI review no longer replaces a landed commit's own AI review that breaks a rule (since 0.31.0). The rule wasn't in the contract, and it let a shallower review erase a deeper review's findings, against 5.3 and 5.5. A broken AI review is settled by starting the AI reviews fresh after it with `[history] ai-reviews-since`, which also clears its errors.
+- **Breaking: `ai-reviews-since` and `require-trailers-since` take a commit hash** (at least 7 hex digits). A branch or tag named another commit after the merge (`ai-reviews-since = "main"` reset every review once it landed).
+- **`ai-reviews-since`:** the AI review of a commit up to it that declares levels but no AI review is A0 too, as the contract says, instead of an error. A record file reset by it may be deleted also after the review folder moved: it is ordered as when it is loaded.
+- **The check before the merge:** a branch commit with "Key: value" lines and ticked boxes counts with the highest of their generations.
+- `diff --json` has `mode`, as contract 4.5 says. `badge --commits` counts a message with both "Key: value" lines and ticked boxes as unknown, as `lint` reads it.
+- Docs: the contract carves `ai-reviews-since` out of "SIGNOFF.toml can't change a finding" (5.5, "Who writes what", Levels); a findings line next to A0 isn't read (4.3); the exit codes name `ai-reviews-since`; 6.4 covers `badge --commits`' file names; 4.4 is numbered in order. The text report, the HTML page, the review guide and comments describe the anchored findings, and F- names a reset.
+
 ## 0.33.0
 
 Two simplifications for 1.0: reviews can be started fresh, and there is no placeholder level.

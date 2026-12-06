@@ -65,9 +65,9 @@ NO_FINDINGS = "none"
 # check by the same model is a reference for what a different model (A2, A3) finds.
 FINDINGS_REVIEWS = ("A1", "A2", "A3")
 
-# The findings axis of reports: the highest finding that the last independent AI review (A1-A3)
-# of a line left open. F- is the default: no such review has covered the line since it last
-# changed. A trivial finding has no effect on results or behaviour, so it counts as F0.
+# The findings axis of reports: the highest finding the independent AI reviews (A1-A3) of a line left
+# open, anchored at the last review of the deepest level (contract 5.5). F- is the default: no such
+# review has covered the line since it last changed, or [history] ai-reviews-since reset them. A trivial finding has no effect on results or behaviour, so it counts as F0.
 UNREVIEWED = "F-"
 FINDINGS_AXIS = "Findings"  # its key in reports (AI-Review-Findings is the value a review gives)
 FINDINGS_LEVELS = {
@@ -145,7 +145,7 @@ class Declaration:
     ai_reviewed_by: tuple[str, ...] = ()
     source: str = "none"  # e.g. 'SIGNOFF.toml [2]', 'none'
     problems: list[str] = field(default_factory=list)  # parse problems found while reading it
-    # the AI-Review-Findings value of the last independent AI review (A1-A3) that covered it, as
+    # the AI-Review-Findings value that counts for it (contract 5.5), as
     # written ("none", "minor", ...); None: there is none (findings level F-)
     findings: str | None = None
 
@@ -317,8 +317,8 @@ def counted_level(d: Declaration, errors: list[str], key: str) -> str:
 
 
 def counted_findings(d: Declaration, errors: list[str]) -> str:
-    """The findings level as reports count it: F0-F3 from the findings of the last independent AI
-    review, F- when there is none, or the AI review isn't a valid A1, A2 or A3."""
+    """The findings level as reports count it: F0-F3 from the findings that count (contract 5.5),
+    F- when there are none, or the AI review isn't a valid A1, A2 or A3."""
     if counted_level(d, errors, AIR) not in FINDINGS_REVIEWS:
         return UNREVIEWED
     return findings_level_of(d.findings)

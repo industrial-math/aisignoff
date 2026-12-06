@@ -463,7 +463,7 @@ function drawTable() {
     } });
     if (state.sort === c.id) th.setAttribute("aria-sort", state.dir > 0 ? "ascending" : "descending");
     if (AXIS[c.id]) th.title = c.id === FIND
-      ? "Findings of the last independent AI review (F- for none). Sort by the worst first: F3, F2, unreviewed, F1, F0"
+      ? "Findings the independent AI reviews left open: the last one of the deepest level and every later one (F- for none). Sort by the worst first: F3, F2, unreviewed, F1, F0"
       : "Sort by average level: worst first";
     return th;
   });

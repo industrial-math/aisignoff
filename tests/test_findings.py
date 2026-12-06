@@ -182,7 +182,7 @@ def test_reports_show_the_findings_axis(landed, capsys, tmp_path):
     capsys.readouterr()
     assert main(["--root", str(landed), "report"]) == 0
     out = capsys.readouterr().out
-    assert "Findings (of the last independent AI review)" in out and "F2" in out and "Major finding open" in out
+    assert "Findings (left open by the independent AI reviews)" in out and "F2" in out and "Major finding open" in out
     assert main(["--root", str(landed), "report", "--html", str(tmp_path.parent / f"{tmp_path.name}-r.html")]) == 0
     html = (tmp_path.parent / f"{tmp_path.name}-r.html").read_text()
     assert '"key":"Findings"' in html and '"unset":"F-"' in html and "GAP" not in html

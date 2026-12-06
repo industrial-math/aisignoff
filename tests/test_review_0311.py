@@ -31,11 +31,14 @@ def record(repo, sha, name="r.toml"):
 # ---------------------------------------------------------------- errors of a landed AI review a record clears
 @pytest.mark.parametrize("ai", ["AI-Review: A1\nAI-Reviewed-by: M, new session\nAI-Review-Findings: high\n",
                                 "AI-Review: A1\nAI-Review: A2\nAI-Reviewed-by: M, r.md\nAI-Review-Findings: none\n"])
-def test_a_recorded_review_replaces_a_landed_ai_review_that_breaks_a_rule(repo, ai):
+def test_a_landed_ai_review_that_breaks_a_rule_is_settled_by_starting_fresh(repo, ai):
     repo.write("f.py", ["x"])
-    sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" + ai)
+    sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n" + ai)
     assert repo.cli("lint")[0] == 1
     record(repo, sha)
+    assert repo.cli("lint")[0] == 1  # a later review doesn't repair it (0.33.1)
+    (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{sha}"\n')
+    repo.commit("start the AI reviews fresh\n\n" + D0)
     code, out = repo.cli("lint")
     assert code == 0, out
 

@@ -535,12 +535,11 @@ def _parse_history(table, name: str) -> HistorySettings:
     enabled = table.get("enabled", True)
     if not isinstance(enabled, bool):
         raise ConfigError(f"{where}: 'enabled' must be true or false")
-    since = table.get("require-trailers-since")
-    if since is not None and (not isinstance(since, str) or not since.strip()):
-        raise ConfigError(f"{where}: 'require-trailers-since' must be a commit (hash, tag or branch)")
-    ai_since = table.get("ai-reviews-since")
-    if ai_since is not None and (not isinstance(ai_since, str) or not ai_since.strip()):
-        raise ConfigError(f"{where}: 'ai-reviews-since' must be a commit (hash, tag or branch)")
+    since, ai_since = table.get("require-trailers-since"), table.get("ai-reviews-since")
+    for key, value in (("require-trailers-since", since), ("ai-reviews-since", ai_since)):
+        # a commit hash, never a branch or tag: a name that moves would mean another commit after the merge
+        if value is not None and (not isinstance(value, str) or not _is_hex(value, 7)):
+            raise ConfigError(f"{where}: '{key}' must be a commit hash of the default branch (at least 7 hex digits)")
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
