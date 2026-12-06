@@ -20,7 +20,7 @@ AI review
   A0         No independent AI review                  23   67.6%
   A1         Context-free check                        11   32.4%
 
-Findings (of the last independent AI review)
+Findings (left open by the independent AI reviews)
   F-         No independent AI review since last change        34  100.0%
 ```
 
@@ -80,7 +80,7 @@ What it shows:
 - **Changes.** With `--since`, a *Changed* column, a switch to show only what changed, and the changed lines marked `+` in the file details.
 - **Find and links.** Type part of a path to jump to it. The address keeps the view, so a link opens the same folder, file and line.
 
-The axis buttons choose what is coloured: **Generation**, **Human review**, **AI review**, or **Findings**, the highest finding the last independent AI review of a line left open ([F0 to F3](levels.md#findings-f0-to-f3)), grey for F- (no such review since the line last changed). Each axis has its own ramp from light (level 0) to dark (level 3), the same in light and dark mode. Two figures at the top flag what needs attention: the share of lines at F-, and the share with an open major or critical finding (F2, F3). A folder, which mixes levels, is coloured by:
+The axis buttons choose what is coloured: **Generation**, **Human review**, **AI review**, or **Findings**, the highest finding the independent AI reviews of a line left open (the last one of the deepest level, and every later one) ([F0 to F3](levels.md#findings-f0-to-f3)), grey for F- (no such review since the line last changed). Each axis has its own ramp from light (level 0) to dark (level 3), the same in light and dark mode. Two figures at the top flag what needs attention: the share of lines at F-, and the share with an open major or critical finding (F2, F3). A folder, which mixes levels, is coloured by:
 
 | Colour | A folder shows |
 |---|---|

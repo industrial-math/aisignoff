@@ -102,22 +102,22 @@ aisignoff doesn't read the findings themselves: whether one was rated correctly,
 
 ## Findings: F0 to F3
 
-Reports show a fourth axis next to the three that are declared: what the last independent AI review of a line found. No one declares it as such; it follows from the `AI-Review-Findings:` lines of the reviews.
+Reports show a fourth axis next to the three that are declared: what the independent AI reviews of a line left open, the deepest of them first. No one declares it as such; it follows from the `AI-Review-Findings:` lines of the reviews.
 
 | Level | Meaning |
 |---|---|
 | **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed. The default |
-| **F0** Reviewed, nothing open | The last review found nothing in the change, or only trivial findings |
-| **F1** Minor finding open | The last review found a minor problem |
-| **F2** Major finding open | The last review found a major problem |
-| **F3** Critical finding open | The last review found a critical problem |
+| **F0** Reviewed, nothing open | The last review of the line's deepest level, and every review after it, found nothing, or only trivial findings |
+| **F1** Minor finding open | The worst finding since that review is minor |
+| **F2** Major finding open | The worst finding since that review is major |
+| **F3** Critical finding open | The worst finding since that review is critical |
 
 The findings are a state of the code, not of the pull request:
 
 - **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A later review goes into a record file of the review folder. `SIGNOFF.toml` never records one, so a person can neither set nor clear a finding there: an annotation's AI review is A0, without findings.
 - **A change without a review changes nothing else.** Lines it doesn't touch keep the findings of the last review that covered them, just as they keep their human and AI review levels.
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean. Only the next review can set F0: one that attests the commit with the finding and the fix together sets all their lines ([Fixing a finding](history.md#the-review-folder)).
-- **The newest review counts,** not the highest level: an attestation recorded after the commit replaces the commit's findings for the lines it covers. Newest means recorded last ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit, recorded after a review of the current file, replaces that review's findings on the lines its content had; a line changed since keeps them. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
+- **The deepest review anchors the findings, and later ones can only add to them.** Of the reviews of a line with findings, the anchor is the one recorded last at the highest level (A3 over A2 over A1). The line shows the worst finding of the anchor and of every review recorded after it. So a review clears a finding only when it is at least as deep as the review that found it: an A1 can't clear what an A2 found, a later A2 can. And any later review raises a finding, however shallow. Recorded last means by the commit that recorded it ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit counts as recorded when it lands, on the lines its content had. The AI review level itself is the highest of the reviews, as for the human review. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
 
