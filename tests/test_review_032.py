@@ -51,10 +51,11 @@ def test_a_correction_of_the_human_review_is_judged_without_the_commits_ai_revie
     assert code == 0, out
 
 
-def test_a_recorded_review_replaces_an_owner_review_with_a_todo_reviewer(repo):
+def test_a_recorded_review_replaces_an_owner_review_that_breaks_any_rule_of_the_ai_axis(repo):
+    # an owner review that lint fails on the AI axis, whatever the rule (here: A0 with a reviewer named)
     repo.write("f.py", ["x"])
-    sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A3\n"
-                      "AI-Reviewed-by: GPT Sol 6 (OpenAI), r.md\nAI-Reviewed-by: TODO\nAI-Review-Findings: none\n")
+    sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A0\n"
+                      "AI-Reviewed-by: GPT Sol 6 (OpenAI), r.md\n")
     assert repo.cli("lint")[0] == 1
     repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{sha}"\n' + A1.format(f="none")])
     repo.commit("review\n\n" + D0)

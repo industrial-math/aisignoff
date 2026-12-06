@@ -2011,7 +2011,9 @@ class History:
         replaced = None
         if 2 in owner and any(2 in pieces for pieces in attested):
             mine = owner[2]
-            if mine.problems or (mine.level in FINDINGS_REVIEWS and not mine.names):
+            if mine.problems or any(LEVEL_KEYS[2] in error_axes(e)
+                                    for e in validate(combine([owner.get(i) for i in range(3)]))
+                                    if not e.startswith("missing ")):
                 # the owner's AI review breaks a rule (it names no reviewer, as a template box ticked without a model,
                 # or its findings line is invalid): SIGNOFF.toml can't correct an AI review (0.31), so an AI review
                 # recorded for the line replaces it, with its problems
