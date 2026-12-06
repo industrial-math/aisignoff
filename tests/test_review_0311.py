@@ -54,18 +54,6 @@ def test_two_ticked_generations_are_a_problem_of_the_generation_only(repo):
     assert code == 0, out
 
 
-# ---------------------------------------------------------------- old-template words: the box's own label only
-def test_the_reviewers_words_dont_change_the_level_of_a_box():
-    body = ("- [x] **G3** a\n- [x] **Claude Opus 5** (Anthropic)\n- [x] **H1** b\n"
-            "- [x] **A2** A different, capable model did that check. Model and report: GPT Sol 6 (OpenAI) in a new AI "
-            "session, without the generating conversation, reviews/r.md\n")
-    assert parse_checkboxes(body, "J <j@x>", "c")[2].level == "A2"
-    body = body.replace("in a new AI session, without the generating conversation", "which checked its own work")
-    assert parse_checkboxes(body, "J <j@x>", "c")[2].level == "A2"
-    old_a3 = "- [x] **A3** A new AI session, without the generating conversation, did more. Model: GPT Sol 6 (OpenAI)\n"
-    assert parse_checkboxes(body.split("- [x] **A2**")[0] + old_a3, "J <j@x>", "c")[2].level == "A3"
-
-
 def test_an_invalid_level_ranks_below_every_level():
     assert _level_value("a2") == -1 and _level_value("A4") == -1 and _level_value("A2") == 2
 

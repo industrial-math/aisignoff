@@ -392,11 +392,6 @@ _BOX_LEVEL = re.compile(r"^\*\*([GHA][0-3])\*\*")
 # a model box: **Name** (Vendor), and the tuning of the gate's ranking after it: [effort=high] (0.28.0)
 _BOX_MODEL = re.compile(r"^\*\*([^*:]+)\*\*\s*(\([^()]*\))?\s*(\[[^\[\]]*\])?$")
 _BOX_OTHER = re.compile(r"^\*\*Other:\*\*\s*(.*)$")
-# the AI review boxes of the templates of SIGNOFF.toml version 3 and before, read by what they say: their A1 ("the AI
-# that wrote the change checked its own work") is today's A0, their A2 ("a new AI session, without the generating
-# conversation") today's A1, which has the same words (0.31.1)
-_OLD_SELF_CHECK = re.compile(r"\bchecked its own work\b", re.I)
-_NEW_SESSION = re.compile(r"\bA new AI session,?\s+without the generating conversation\b", re.I)
 
 
 # a line that starts something of its own, so it doesn't continue the box above it: a key line, or the findings line
@@ -471,13 +466,6 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         level = _BOX_LEVEL.match(item)
         if level:
             code = level.group(1)
-            if code[0] == "A":
-                # the box's own words, before the reviewer it names ("Model…:"), never the reviewer's free text
-                label = re.split(r"\bModel\b", item, maxsplit=1)[0]
-                if code == "A1" and _OLD_SELF_CHECK.search(label):
-                    code = "A0"
-                elif code == "A2" and _NEW_SESSION.search(label):
-                    code = "A1"
             seen.add(code[0])
             if code[0] == "G":
                 models = []  # the models are the boxes after the last generation level
