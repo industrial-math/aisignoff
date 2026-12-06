@@ -70,7 +70,7 @@ def test_lint_checks_the_description_of_a_pull_request_into_the_default_branch(r
     assert lint(repo, capsys, "--declare-from", str(body))[0] == 1  # the template names nobody for the review
     body.write_text(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""))  # the template, not filled in
     code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane")
-    assert code == 1 and "Human-Review is still TODO" in out
+    assert code == 1 and "missing Human-Review" in out
     body.write_text("Just a description.\n")  # nothing declared at all
     code, out = lint(repo, capsys, "--declare-from", str(body))
     assert code == 1 and "declares no Human-Review (required for a pull request into the default branch)" in out
@@ -84,7 +84,7 @@ def test_an_unfilled_template_or_an_empty_level_line_is_not_a_fallback(repo):
     commit(repo, "Level lines left empty", "AI-Generation:\nHuman-Review:\nAI-Review: A0")
     lines = by_line(result(repo)[0])
     for n in (2, 3):
-        assert lines[n].declaration.short() == "TODO TODO A0" and any("TODO" in e for e in lines[n].errors)
+        assert lines[n].declaration.short() == "-- -- A0" and any("but no AI-Generation" in e for e in lines[n].errors)
 
 
 def test_undeclared_error_requires_every_commit_of_the_default_branch_to_declare(repo, capsys):

@@ -36,17 +36,15 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 
 | Option | Value | Taken by |
 |---|---|---|
-| `-g`, `--generation` | G0–G3 or TODO | `init`, `annotate`, `correct`, `diff` |
-| `-H`, `--human` | H0–H3 or TODO | `init`, `annotate`, `correct`, `attest`, `diff` |
-| `-a`, `--ai` | A0–A3 or TODO | `attest`, `diff`; `annotate` without `[history]` |
+| `-g`, `--generation` | G0–G3 | `init`, `annotate`, `correct`, `diff` |
+| `-H`, `--human` | H0–H3 | `init`, `annotate`, `correct`, `attest`, `diff` |
+| `-a`, `--ai` | A0–A3 | `attest`, `diff`; `annotate` without `[history]` |
 | `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
 | `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
 | `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
 | `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `annotate` without `[history]` |
 
 With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `annotate` takes `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
-
-`-H TODO` without `--reviewed-by` also writes `Reviewed-by` as `TODO`.
 
 ## Options for pull requests and branches
 
@@ -72,7 +70,7 @@ Creates a commented `SIGNOFF.toml`. With `-g` and `-H` (both or neither), it add
 
 It also writes `.github/aisignoff-gate.toml`, the rules of the [gate](gate.md), with the `[[develop]]` and `[[review]]` rules for `**` that every gate needs, unless the file exists. It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
 
-A workflow can set up a repository with defaults that a person completes: `aisignoff init -g TODO -H TODO --history` writes a `**` annotation with its generation, human review and `Reviewed-by` left `TODO` (its AI review is A0), which `lint` reports until they are filled in.
+A workflow that sets up a repository runs `aisignoff init --history`: without `-g` and `-H`, the `**` annotation is a commented example that a person fills in, and `lint` fails until then (no file has a declaration).
 
 ## annotate
 
@@ -80,7 +78,7 @@ A workflow can set up a repository with defaults that a person completes: `aisig
 aisignoff annotate PATHS -g G -H H [names…] [-a A --ai-reviewed-by … --findings …] [--precedence closest|override]
 ```
 
-Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` and `-H` are required. With `[history]`, the AI review of an annotation is A0 and is never written (`-a` is refused), and the declaration must meet the [gate's](gate.md) minimum levels. Without it, `-a` (with its names and findings) declares the AI review, A0 by default. The declaration must be complete, with `TODO` allowed. See [Declaring files](files.md#annotations-in-signofftoml).
+Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` and `-H` are required. With `[history]`, the AI review of an annotation is A0 and is never written (`-a` is refused), and the declaration must meet the [gate's](gate.md) minimum levels. Without it, `-a` (with its names and findings) declares the AI review, A0 by default. The declaration must be complete. See [Declaring files](files.md#annotations-in-signofftoml).
 
 ## lint
 
@@ -122,7 +120,7 @@ aisignoff diff BASE [--depth N | --files] [--markdown | --json]
                [--declare-from FILE [--author NAME] | -g G -H H -a A [names…]]
 ```
 
-The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options (`TODO` allowed) declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
+The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
 
 ## attest
 
@@ -132,7 +130,7 @@ aisignoff attest PATHS -a A --findings SEVERITY --ai-reviewed-by … [--at REV] 
 aisignoff attest [PATHS] --commit REV -a A --findings SEVERITY --ai-reviewed-by … [--to reviews/FILE.toml]
 ```
 
-Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `TODO` and `-a A0` are refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](history.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. Needs `[history]`: without it, `attest` is refused (exit code `2`). See [Raising a review](history.md#raising-a-review-attestations).
+Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `-a A0` is refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](history.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. Needs `[history]`: without it, `attest` is refused (exit code `2`). See [Raising a review](history.md#raising-a-review-attestations).
 
 ## correct
 
@@ -140,7 +138,7 @@ Writes one `[[attestations]]` entry per file, with the git blob hash of its cont
 aisignoff correct REV [-g G] [-H H] [names…]
 ```
 
-Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. `TODO` is refused. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit that declared none is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
+Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit that declared none is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
 
 ## gc
 
@@ -172,7 +170,7 @@ aisignoff guide --skills [DIR]   # write both guides as Claude skills (default: 
 
 Prints a one-page brief for an AI agent, so that it doesn't have to read the documentation or the package. The text comes with the installed aisignoff, so it matches the version the repository pins, and ends with what the repository's `SIGNOFF.toml` sets: whether the pull request description or the file-level annotations declare the change, the review folder, `exclude`, and the [gate's](gate.md) rules with their minimum levels.
 
-- **dev:** which generation level and `Assisted-by` to declare, that human review is left `TODO` for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
+- **dev:** which generation level and `Assisted-by` to declare, that human review is left empty for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
 - **review:** that the review must be context-free and read-only, how to tell A1, A2 and A3 apart, what to check, the two lists of findings and the [severity scale](levels.md#severity), the lines to give (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), and how the result becomes F0–F3.
 
 `--agents-md` adds the section between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, or brings an existing one up to date, and leaves the rest of the file as it is. `--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md`: each tells the agent to run the command and carries the same text as a fallback for where aisignoff isn't installed. Rerun it after an upgrade.
@@ -195,7 +193,7 @@ It looks where GitHub does, in GitHub's order:
 1. The repository's own template: `pull_request_template.md` (in any case) in `.github/`, the root or `docs/`, or a `PULL_REQUEST_TEMPLATE/` folder there. A folder's only template is taken; of several, `--template NAME` picks one by its file name, with or without `.md`.
 2. Only when the repository has none: its owner's default, in the same places of the owner's `.github` repository (for the Industrial Mathematics Group, [`.github/PULL_REQUEST_TEMPLATE.md`](https://github.com/industrial-math/.github/blob/main/.github/PULL_REQUEST_TEMPLATE.md)). The owner comes from the URL of the git remote `origin` (`--remote NAME` for another; without `origin`, the first remote), so a fork reads its own owner's. It asks GitHub's API with `gh` where that is installed and signed in, so a private `.github` repository and GitHub Enterprise work, and otherwise directly, with `GH_TOKEN` or `GITHUB_TOKEN` if set.
 
-When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner, it prints a short description with the declaration as "Key: value" lines (`AI-Generation: TODO`, `Human-Review: TODO`, `Reviewed-by: TODO`, `AI-Review: A0`, `Assisted-by: TODO`) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
+When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner, it prints a short description with the declaration as "Key: value" lines (`AI-Generation:`, `Human-Review:`, `Reviewed-by:` and `Assisted-by:` empty, `AI-Review: A0`) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
 
 A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub App's token such as a workflow's `GITHUB_TOKEN`) must name the human who reviews it on a line `Responsible person: @login` (see [`--author`](#options-for-pull-requests-and-branches)). `pr-body` adds that line, below the template's comment that asks for it, else at the end, and in the fallback too, unless the text has one already:
 

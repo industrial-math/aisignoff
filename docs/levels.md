@@ -169,17 +169,6 @@ min-ai = "A1"      # and a new AI session checked the change
 
 The check before the merge fails a change below them; `lint` of what has landed doesn't. `SIGNOFF.toml` has no minimum levels.
 
-## TODO: left for a person
-
-Any level or name may be `TODO`. An AI agent that declares its own work can leave the human review to the person who will do it:
-
-```bash
-aisignoff annotate src/solver.py -g G3 -H TODO \
-    --assisted-by "Claude Opus 5.5 (Anthropic)"
-```
-
-`-H TODO` without `--reviewed-by` writes `Reviewed-by` as `TODO` too. The axes that are filled in are still checked, and `lint` fails until every `TODO` is replaced.
-
 ## How reports count an axis
 
-[Reports](report.md) and badges count each axis on its own. An axis is *undeclared* when its level is missing, `TODO` or invalid, or when an error is about that axis (such as a missing name). An error about one axis leaves the other two as declared.
+[Reports](report.md) and badges count each axis on its own. An axis is *undeclared* when its level is missing or invalid, or when an error is about that axis (such as a missing name). An error about one axis leaves the other two as declared.

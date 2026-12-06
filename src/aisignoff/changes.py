@@ -15,7 +15,7 @@ from pathlib import Path
 
 from .config import load
 from .history import History, HistoryError, _git, default_tip, combine, _records, check_git, parse_landed, Piece, pieces_from_values, short
-from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, TODO, error_axes, validate
+from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
 
@@ -45,8 +45,8 @@ class Changes:
 
 
 def _level(piece, levels: dict) -> str:
-    """A piece's level as counted: unknown where it is missing, left TODO or not a level."""
-    if piece is None or piece.level in (None, TODO):
+    """A piece's level as counted: unknown where it is missing or not a level."""
+    if piece is None or piece.level is None:
         return UNKNOWN
     level = str(piece.level)  # as lint reads it: "g3" is no level
     return level if level in levels else UNKNOWN
@@ -115,7 +115,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         g = _level(pieces.get(0), GENERATION)
         if pieces.get(0) is None:
             continue  # no generation level at all: a commit from before the policy
-        # a generation that is declared but isn't a level ("g3", TODO) is unknown; the other axes still count
+        # a generation that is declared but isn't a level ("g3") is unknown; the other axes still count
         if sha in corrections:
             out.corrected += 1
         if both:
@@ -130,7 +130,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             out.problems += sorted(conflicts)
             g, h, a = (UNKNOWN if key in bad else v for key, v in zip(LEVEL_KEYS, (g, h, a)))
         # the hard rules, as lint reads history: an axis whose names are missing or wrong is unknown (H3 without the
-        # responsible human, G2 without Assisted-by, a name left TODO); a missing axis or a TODO level is unknown
+        # responsible human, G2 without Assisted-by, ); a missing axis or an invalid level is unknown
         # already, and so are the values of the policies before ("AI-Review: A-", "AI-Verification: V0-V3"), as
         # lint reads them
         hard = [e for e in validate(combine([pieces.get(i) for i in range(3)])) if not e.startswith("missing ")]

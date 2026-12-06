@@ -38,11 +38,11 @@ FALLBACK = """## What does this change?
 <!-- Fill in the generation level (G1, G2 or G3) and your model; leave Human-Review to the person.
      Run `aisignoff guide --role dev` for what to declare. -->
 
-AI-Generation: TODO
-Human-Review: TODO
-Reviewed-by: TODO
+AI-Generation:
+Human-Review:
+Reviewed-by:
 AI-Review: A0
-Assisted-by: TODO
+Assisted-by:
 """
 
 

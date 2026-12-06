@@ -33,7 +33,7 @@ from pathlib import Path
 
 from .gate import judge
 from .globbing import matches
-from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, TODO, Declaration,
+from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, Declaration,
                     canonical_key, error_axes, findings_problems, findings_value,
                     valid_findings, validate, worst_findings)
 
@@ -362,15 +362,12 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
     levels: dict[str, str] = {}
     names: dict[str, list[str]] = {k: [] for k in LIST_KEYS}
     problems = []
-    blank = []
     for line in _prose_lines(text):
         m = _KEY_LINE.match(line)
         if not m:
             continue
         key, v = canonical_key(m.group(1)), m.group(2)
-        if key in LEVEL_KEYS and not v:
-            blank.append(key)  # "Human-Review:" left empty: a template that wasn't filled in
-        if key is None or not v:
+        if key is None or not v:  # "Human-Review:" left empty: a template that wasn't filled in declares nothing
             continue
         if key in LEVEL_KEYS:
             if key in levels and levels[key] != v:
@@ -378,8 +375,6 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
             levels[key] = v
         elif v not in names[key]:
             names[key].append(v)
-    for key in blank:
-        levels.setdefault(key, TODO)
     # a problem goes with the axis it is about (conflicting Human-Review trailers: the human review), so that a
     # [[commits]] entry that corrects that axis settles it; one that names no axis goes with every axis
     return {i: Piece(levels[level], tuple(names[n]), source, "commit",
@@ -457,7 +452,7 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
     no ticked AI review box means A0.
     Models count only between the generation and the human review boxes, and boxes in code
     blocks not at all. Generation or human review boxes that are there with none ticked are a
-    template that wasn't filled in: TODO. Nothing is returned without any level box."""
+    template that wasn't filled in: they declare nothing. Nothing is returned without any level box."""
     levels: dict[str, list[str]] = {"G": [], "H": [], "A": []}
     seen: set[str] = set()
     models: list[str] = []
@@ -495,16 +490,10 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
     names = {"G": tuple(models), "H": (author,) if author else ()}
     if "A" in seen and not levels["A"]:
         levels["A"] = ["A0"]  # "leave all unticked for A0"
-    for letter in "GH":
-        if letter in seen and not levels[letter]:
-            levels[letter] = [TODO]
     for i, (letter, _) in enumerate(zip("GHA", AXES)):
         if not levels[letter]:
             continue
         top = max(levels[letter])
-        if top == TODO:
-            out[i] = Piece(TODO, (), f"{source}, pull request checkboxes", "commit", tuple(problems) if i == 0 else ())
-            continue
         if letter == "A":
             if top in reviewer:
                 found = (reviewer[top],)
@@ -1984,13 +1973,12 @@ class History:
         """One piece per axis from a line's owner (the commit that landed it, whose declaration is the only
         one of its lines: the commits of a merged branch declare nothing) and the attestations that cover it
         (reviews only). Generation: the owner's. Reviews: the highest of the owner's (or, when the file level
-        declares the line, the file level's) and the attestations', the later one on a tie; TODO is below
-        every level. An axis that nothing gives is missing when the owner declares another one, an error
+        declares the line, the file level's) and the attestations', the later one on a tie. An axis that nothing gives is missing when the owner declares another one, an error
         when a declaration is required, and the file-level declaration's otherwise."""
         replaced = None
         if 2 in owner and any(2 in pieces for pieces in attested):
             mine = owner[2]
-            if mine.problems or (mine.level in FINDINGS_REVIEWS and not [n for n in mine.names if n != TODO]):
+            if mine.problems or (mine.level in FINDINGS_REVIEWS and not mine.names):
                 # the owner's AI review breaks a rule (it names no reviewer, as a template box ticked without a model,
                 # or its findings line is invalid): SIGNOFF.toml can't correct an AI review (0.31), so an AI review
                 # recorded for the line replaces it, with its problems
@@ -2050,5 +2038,5 @@ class History:
 
 
 def _level_value(level: str | None) -> int:
-    """For comparing review levels: TODO (or nothing) below any level."""
+    """For comparing review levels: an invalid level (or nothing) below any level."""
     return int(level[1]) if level and re.fullmatch(r"[GHA][0-3]", level) else -1

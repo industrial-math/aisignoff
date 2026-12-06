@@ -85,9 +85,9 @@ Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insens
 
 | Key | Value |
 |---|---|
-| `AI-Generation` | `G0`–`G3` or `"TODO"` |
-| `Human-Review` | `H0`–`H3` or `"TODO"` |
-| `AI-Review` | `A0`–`A3` or `"TODO"` |
+| `AI-Generation` | `G0`–`G3` |
+| `Human-Review` | `H0`–`H3` |
+| `AI-Review` | `A0`–`A3` |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | a string or a list of strings |
 | `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: what an AI review of A1, A2 or A3 found, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review`, and only read for A1 to A3 |
 

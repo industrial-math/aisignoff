@@ -69,14 +69,14 @@ def test_landed_checks_the_commit_a_merge_queue_will_land(repo, capsys, monkeypa
     queue(repo)
     assert lint(repo, capsys)[0] == 0  # as a pull request's preview: nothing fails
     code, out = lint(repo, capsys, "--landed")
-    assert code == 1 and "Human-Review is still TODO" in out
+    assert code == 1 and "invalid Human-Review 'TODO'" in out
     assert run(repo, capsys, "report", "--json", "--landed")[0] == 0
     body = write(repo.parent, "body.md", D("G3", "H1", "A1"))
     assert lint(repo, capsys, "--landed", "--declare-from", str(body))[0] == 2
     # GitHub's merge queue is recognised by its ref
     monkeypatch.setenv("GITHUB_REF", "refs/heads/gh-readonly-queue/main/pr-7-0123abc")
     code, out = lint(repo, capsys)
-    assert code == 1 and "merge queue" in out and "Human-Review is still TODO" in out
+    assert code == 1 and "merge queue" in out and "invalid Human-Review 'TODO'" in out
     monkeypatch.setenv("GITHUB_REF", "refs/pull/7/merge")
     assert lint(repo, capsys)[0] == 0
 

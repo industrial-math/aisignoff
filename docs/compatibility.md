@@ -6,7 +6,7 @@ aisignoff is at 0.32.0. While the format still changes, it stays below 1.0: a 0.
 
 From 1.0, a minor or patch release (1.1, 1.0.1, …) won't break any of these; breaking one will need 2.0.
 
-- **The levels.** The three axes, their names (`AI-Generation`, `Human-Review`, `AI-Review`), the levels G0–G3, H0–H3 and A0–A3 and their meaning, and `TODO`.
+- **The levels.** The three axes, their names (`AI-Generation`, `Human-Review`, `AI-Review`), the levels G0–G3, H0–H3 and A0–A3 and their meaning.
 - **The names.** `Assisted-by`, `Reviewed-by` and `AI-Reviewed-by`, and the line `AI-Review-Findings`.
 - **The record, not the gate.** `lint` of what has landed, with its fixed keys and hard rules, is what 1.x keeps. The [gate](gate.md), the check before the merge with the rules a repository and its organisation configure, keeps its commands and its file format's `version`, but its rules may grow in any release: they never apply to what has landed.
 - **[`SIGNOFF.toml`](signoff-toml.md)**, format `version = 4`. A file that is valid today stays valid and keeps its meaning. Every key must be understood: an unknown key is a configuration error, never ignored. Should a later release add a key, a repository that uses it sets `requires-aisignoff`, and an older release says which release it needs.

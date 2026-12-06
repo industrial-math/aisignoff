@@ -55,7 +55,7 @@ from pathlib import Path
 
 from . import __version__
 from .globbing import compile_glob, matches
-from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, TODO, Declaration,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, Declaration,
                     canonical_key, findings_value, valid_findings)
 
 FILENAME = "SIGNOFF.toml"
@@ -496,7 +496,7 @@ def _parse_values(table: dict, skip: tuple, where: str) -> dict:
         else:
             if not isinstance(v, str):
                 raise ConfigError(f"{where}: '{k}' must be a string")
-            if v not in LEVELS[key] and v != TODO:  # TODO: placeholder, reported by lint
+            if v not in LEVELS[key]:
                 raise ConfigError(f"{where}: invalid {key} '{v}' (use {', '.join(LEVELS[key])})")
             values[key] = v
     return values

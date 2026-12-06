@@ -47,7 +47,7 @@ def test_a_change_to_signoff_toml_alone_needs_a_description(branch, tmp_path, ca
           'Human-Review = "H3"\nReviewed-by = "Jane"\n')
     commit(branch, "raise the review of solver.py")
     code, out = lint(branch, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
-    assert code == 1 and "the pull request description: AI-Generation is still TODO" in out
+    assert code == 1 and "the pull request description: missing AI-Generation" in out
     code, out = lint(branch, tmp_path, "Nothing here.\n", "--author", "jane", capsys=capsys)
     assert code == 1 and "the pull request description: it declares nothing" in out
     assert lint(branch, tmp_path, FILLED, "--author", "jane")[0] == 0
@@ -148,7 +148,7 @@ def test_without_signoff_toml_only_the_description_is_checked(tmp_path, capsys):
     code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 0 and "only the description is checked" in out  # 0.31: no [history], no gate
     code, out = lint(root, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
-    assert code == 1 and "Human-Review is still TODO" in out
+    assert code == 1 and "missing Human-Review" in out
     assert main(["--root", str(root), "lint"]) == 1   # without --declare-from, files still need declarations
 
 

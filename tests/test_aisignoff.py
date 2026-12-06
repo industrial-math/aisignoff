@@ -407,65 +407,6 @@ def test_badge_labels(tmp_path):
     assert labels == ["AI generation (self-declared)", "human review (self-declared)", "AI review (self-declared)"]  # static
 
 
-def test_todo_placeholder_in_toml(tmp_path, capsys):
-    (tmp_path / "SIGNOFF.toml").write_text(
-        'version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G3"\nHuman-Review = "TODO"\n'
-        'AI-Review = "A2"\nAssisted-by = "M"\nAI-Reviewed-by = "M, fresh"\nReviewed-by = "TODO"\n')
-    (tmp_path / "a.jl").write_text("x = 1\n")
-    assert main(["--root", str(tmp_path), "lint"]) == 1
-    out = capsys.readouterr()
-    assert "Human-Review is still TODO" in out.out and "Reviewed-by is still TODO" in out.out
-    assert "invalid" not in out.out + out.err
-
-
-AGENT_TODO = ["-g", "G2", "-H", "TODO", "-a", "A1", "--assisted-by", "Model A",
-              "--ai-reviewed-by", "Model A, new session", "--reviewed-by", "TODO"]
-
-
-def test_annotate_todo_placeholder(tmp_path, capsys):
-    write(tmp_path, "SIGNOFF.toml", HEAD)
-    write(tmp_path, "a.py")
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"), *AGENT_TODO]) == 0
-    a = load(tmp_path).annotations[0]
-    assert a.values["Human-Review"] == "TODO" and a.values["Reviewed-by"] == ("TODO",)
-    capsys.readouterr()
-    # lint fails until a person fills in the human review
-    assert main(["--root", str(tmp_path), "lint"]) == 1
-    out = capsys.readouterr().out
-    assert "Human-Review is still TODO (to be filled in by a person)" in out
-    assert "Reviewed-by is still TODO" in out and "migrate" not in out
-
-
-def test_annotate_todo_without_reviewed_by(tmp_path):
-    # -H TODO doesn't need --reviewed-by yet
-    write(tmp_path, "a.py")
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"),
-                 "-g", "G2", "-H", "TODO", "-a", "A1", "--assisted-by", "M", "--ai-reviewed-by", "M"]) == 0
-
-
-def test_annotate_todo_still_checks_other_axes(tmp_path):
-    write(tmp_path, "a.py")
-    base = ["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"), "-H", "TODO"]
-    # G2 without Assisted-by, A1 without a reviewer and A2 by the model that wrote it are still refused
-    assert main([*base, "-g", "G2", "-a", "A1", "--ai-reviewed-by", "M"]) == 2
-    assert main([*base, "-g", "G2", "-a", "A1", "--assisted-by", "M"]) == 2
-    assert main([*base, "-g", "G2", "-a", "A2", "--assisted-by", "M", "--ai-reviewed-by", "M"]) == 2
-    assert not (tmp_path / "SIGNOFF.toml").exists()
-
-
-def test_annotate_todo_human_adds_reviewed_by_todo(tmp_path):
-    write(tmp_path, "a.py")
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"),
-                 "-g", "G2", "-H", "TODO", "-a", "A1", "--assisted-by", "M", "--ai-reviewed-by", "M"]) == 0
-    toml = (tmp_path / "SIGNOFF.toml").read_text()
-    assert 'Reviewed-by = ["TODO"]' in toml
-    # a name given on the command line is kept
-    assert main(["--root", str(tmp_path), "annotate", str(tmp_path / "a.py"), "-g", "G2", "-H", "TODO",
-                 "-a", "A1", "--assisted-by", "M", "--ai-reviewed-by", "M", "--reviewed-by", "Jane"]) == 0
-    assert 'Reviewed-by = ["Jane"]' in (tmp_path / "SIGNOFF.toml").read_text()
-
-
-# ------------------------------------------------------------------ AIDECL.toml (name before aisignoff)
 def test_migrate_is_gone(tmp_path):
     with pytest.raises(SystemExit):
         main(["--root", str(tmp_path), "migrate"])
@@ -485,11 +426,10 @@ def test_version_comes_from_pyproject():
 
 
 def test_init_turns_on_history(tmp_path):
-    # the defaults a workflow sets up a repository with: everything left TODO for a person
-    assert main(["--root", str(tmp_path), "init", "-g", "TODO", "-H", "TODO", "--history"]) == 0  # 0.31: no -a
+    assert main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "--reviewed-by", "Jane", "--history"]) == 0
     config = load(tmp_path)
     assert config.history.enabled
-    assert tuple(config.annotations[0].values["Reviewed-by"]) == ("TODO",)
+    assert tuple(config.annotations[0].values["Reviewed-by"]) == ("Jane",)
     assert "[review]" not in (tmp_path / "SIGNOFF.toml").read_text()
     # without it, [history] stays off
     other = tmp_path / "other"

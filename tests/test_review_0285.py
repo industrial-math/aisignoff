@@ -132,15 +132,6 @@ def badges(p, env, tmp_path):
     return {f.name: json.loads(f.read_text())["message"] for f in out.glob("*.json")}
 
 
-def test_a_commit_whose_names_are_todo_counts_as_unknown(tmp_path, env):
-    p = repo(tmp_path / "todo", env)
-    (p / "SIGNOFF.toml").write_text(CONFIG)
-    (p / "code").write_text("one\n")
-    commit(p, env, G3.replace("Tool", "TODO").replace("Sam", "TODO"))
-    got = badges(p, env, tmp_path)
-    assert "G3" not in got["ai-generation.json"] and "H1" not in got["ai-human-review.json"]
-
-
 def test_an_invalid_generation_keeps_the_other_axes_counted(tmp_path, env):
     p = repo(tmp_path / "invalid", env)
     (p / "code").write_text("one\n")

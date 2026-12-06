@@ -86,7 +86,7 @@ AI-Reviewed-by: Claude Opus 5.5 (Anthropic), new session without the generating 
 
 - **Anywhere in the body**, at the start of a line, not only in git's trailer block: a `Co-authored-by:` paragraph after them doesn't hide them. The subject line doesn't count.
 - **Not in code.** Lines in fenced code blocks and HTML comments don't count, so a message can quote an example. A block or comment that is never closed isn't one, so a stray fence can't hide what follows.
-- **An axis counts when its level is there.** A name on its own, such as a plain `Reviewed-by:` trailer, declares nothing. A level line left empty (`Human-Review:`) is `TODO`.
+- **An axis counts when its level is there.** A name on its own, such as a plain `Reviewed-by:` trailer, declares nothing. A level line left empty (`Human-Review:`) declares nothing.
 - **Conflicting levels** for one key in one message are an error.
 
 A commit pushed to the default branch directly declares its own lines this way. A commit on a pull request's branch needs no declaration: only its `AI-Generation` is read ([rule 3](#one-owner-per-line)). A higher generation needs the model: without an `Assisted-by` of its own, the commit takes the one the pull request's declaration names, and the error names the commit when neither does.
@@ -117,7 +117,7 @@ AI-Review-Findings:
 | Human review | the highest ticked `**H…**` box | the commit's author (before the merge, `lint --author`, or the `Responsible person: @login` line of a pull request opened by a bot). On GitHub, that is the pull request's author for a squash commit, but whoever clicked *Merge* for a merge commit: correct it with `[[commits]]` if that wasn't the reviewer |
 | AI review | the highest ticked `**A…**` box, or **A0** when the AI review boxes are there and none is ticked | the text after `Model:` (or `Model and report:`) in that box. A2 and A3 need it; A1 without one names the models that wrote the change, as a new session without the generating conversation |
 
-Boxes in code blocks and HTML comments don't count, and other bold checklist items (`- [x] **Breaking change**`) aren't models. Generation or human review boxes that are there with none ticked are an unfilled template: `TODO`, which `lint` reports.
+Boxes in code blocks and HTML comments don't count, and other bold checklist items (`- [x] **Breaking change**`) aren't models. Generation or human review boxes that are there with none ticked are an unfilled template: they declare nothing, and `lint` reports the missing level.
 
 The line `AI-Review-Findings:` belongs to a review of A1, A2 or A3: the highest severity it found in the change, or `none` ([The record of a review](levels.md#the-record-of-a-review)), and it becomes the [findings level](levels.md#findings-f0-to-f3) of the lines the commit lands. It is the one "Key: value" line that goes with ticked boxes, and it is written the same way in a commit message.
 
@@ -153,8 +153,8 @@ This is how aisignoff reads a commit message, or a pull request description read
 **"Key: value" lines:**
 
 - A key line starts at the beginning of the line, with no space, bullet or emphasis before the key, and has the form `Key: value`, with no space before the colon; the space after it is optional. It may stand anywhere in the body.
-- Keys are matched without regard to case (`ai-generation:` works). Levels are matched exactly: `G3` and `TODO` are levels, `g3` is an invalid one, which is an error.
-- A level line left empty (`Human-Review:`) is `TODO`; next to a line of the same key with a level, the empty one is ignored.
+- Keys are matched without regard to case (`ai-generation:` works). Levels are matched exactly: `G3` is a level, `g3` (or `TODO`) an invalid one, which is an error.
+- A level line left empty (`Human-Review:`) declares nothing; next to a line of the same key with a level, the empty one is ignored.
 - A name key may be given more than once; each line is one name, commas included, and a name given twice counts once.
 - A level key given twice with the same value counts once; with different values it is an error.
 - An axis counts when its level is given: a name on its own declares nothing.
@@ -170,7 +170,7 @@ This is how aisignoff reads a commit message, or a pull request description read
 - The reviewer of an AI review box is the text after the word `Model` on its own (not a longer word such as `Models`) and the next colon (`Model:`, `Model and report:`) in that box; without that, the box names no reviewer.
 - `Responsible person: @login` is read on a line of its own in a pull request opened by an account whose login ends in `[bot]`, and in a commit of the default branch whose author's name ends in `[bot]` (a pull request that a bot opened, squashed): it is the human of the human review boxes. Without it, a pull request opened by a bot is an error before the merge; in a landed commit, the author is taken as written, since `lint` of history checks the hard rules and doesn't judge names ([contract 4.3](contract.md#43-commit-messages-and-pull-request-descriptions)).
 - "Key: value" lines next to template boxes of which none is ticked declare on their own: the template was left as it is. Only ticked level boxes next to key lines are an error.
-- The rest is in the table [above](#pull-request-descriptions): one generation box, the highest ticked human and AI review boxes (the boxes below them don't matter), and `TODO` for a group of boxes that is there with none ticked.
+- The rest is in the table [above](#pull-request-descriptions): one generation box, the highest ticked human and AI review boxes (the boxes below them don't matter); a group of boxes that is there with none ticked declares nothing.
 
 ## Commits that declare nothing
 
@@ -192,7 +192,7 @@ What a merge brought in is not read for these notes: a merge that declares nothi
 
 ## Partial declarations
 
-An owner either declares nothing or declares all three axes. When it gives some axes but not all, the missing ones are an error ("declares levels, but no AI-Review"), not the file-level declaration, unless an attestation gives that review. An unfilled template (`TODO`) is an error too.
+An owner either declares nothing or declares all three axes. When it gives some axes but not all, the missing ones are an error ("declares levels, but no AI-Review"), not the file-level declaration, unless an attestation gives that review. An unfilled template, which declares only its AI review, is an error too.
 
 A `[[commits]]` entry corrects a commit axis by axis, so it can be partial when the commit's message declares the other axes. It never gives an AI review: for a commit whose message gives none, its AI review is A0. So for a commit that declares nothing, the entry must give the generation and the human review, and the commit is A0. To raise only a review of such lines, use an [attestation](#raising-a-review-attestations), which needs no declaration of the rest.
 
@@ -234,7 +234,7 @@ Human-Review = "H2"
 Reviewed-by = "Jane Doe"
 ```
 
-- **Reviews only, one per entry.** An attestation gives `Human-Review` (in `SIGNOFF.toml`, `attest -H`) or `AI-Review` (in a record file, `attest -a`), never both and never generation (correct generation with `[[commits]]`). `TODO` isn't allowed: it records a check that was done.
+- **Reviews only, one per entry.** An attestation gives `Human-Review` (in `SIGNOFF.toml`, `attest -H`) or `AI-Review` (in a record file, `attest -a`), never both and never generation (correct generation with `[[commits]]`).
 - **It covers the lines that content had.** Lines changed afterwards fall back to their own commit, so an attestation never covers code written after the review and can stay in the file. A review is the highest of the attestation's, the owner's and, for lines whose owner declares nothing, the file-level declaration's: an attestation never lowers a review.
 - **It follows the content.** The blob survives a merge and a rename (`git mv`); content that only a pull request's own commits had is gone from the history after a squash merge, so attest the file as it lands. An attestation whose content isn't in the history counts for no line, with a warning, and `gc` deletes it. The same content in another file, such as a copy, isn't covered.
 - **It checks itself.** An attestation whose content never landed on the branch is reported by `lint`. One whose path was renamed away and is taken again by another file (or the same one, renamed back, since edited) counts for no line, with a warning, unless its content was at that path after the rename (a review of the file that has the name now): which file was checked can't be told from the path otherwise. Attest the file again; `aisignoff gc` deletes the old entry.
@@ -334,7 +334,6 @@ aisignoff finds the default branch as `origin`'s default branch, else the one Gi
 
 ## Details
 
-- **`TODO` is below every level.** A `TODO` review of an owner stays until a `[[commits]]` entry or an attestation fills it in.
 - **An AI review covers every line of its change,** hand-written ones too: a line that a `[[commits]]` entry declares G0, in a pull request that declares A1, is G0 with A1.
 - **Binary and empty files and symlinks** are one unit, counted as one line: the commit that last changed the file declares it. A symlink is one unit whatever its target text, also when that has several lines.
 - **A text file after a binary version of it:** its lines follow git's line diff, as for any text file. `git blame` splits any content into lines, so a line that was already in the binary version keeps the levels of the commit that added that version. The check before the merge shows the same, and `aisignoff diff` counts the binary version as one removed unit.

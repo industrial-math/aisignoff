@@ -13,7 +13,7 @@ per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review
   - **G3** AI-autonomous: you produced it largely end to end from a goal, an issue or a short instruction.
 - **Assisted-by: your model,** with its version, vendor and effort, for example `Claude Opus 5.5 (Anthropic) [effort=high]` (the section "The gate" below lists the names the gate expects).
   Name every model that wrote a substantial part.
-- **Human review: not yours.** Leave it to the person who reviews: `Human-Review: TODO` (or the
+- **Human review: not yours.** Leave it to the person who reviews: `Human-Review:` empty (or the
   H boxes of the template unticked). Never tick H0-H3 and never write a `Reviewed-by` yourself.
 - **AI review: A0.** Your own tests, rereading and self-checks are part of generating, not a
   review. Never declare A1, A2 or A3 for a review you did, and never declare one that hasn't
@@ -27,8 +27,8 @@ per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review
 - **Review records for yourself:** no `aisignoff attest`, no `[[commits]]` entry and no annotation
   that raises Human-Review. With `[history]`, `SIGNOFF.toml` never holds an AI review, not even A0.
 - **`SIGNOFF.toml`: never.** It is the file a person signs off: the rules, a person's reviews and
-  the generations only a person can give. (Without `[history]`, `aisignoff annotate` with
-  `-H TODO` is the one exception, see below.)
+  the generations only a person can give. Without `[history]`, give the person the `annotate`
+  command for your files instead (see below).
 - **The review folder** (`reviews/` unless `[review] dir` says otherwise): never modify or delete a
   file there, and never add a record file to it. It holds the reviewers' records; the check before
   the merge fails a change that edits one, or that adds a record file next to other changes.
@@ -44,13 +44,13 @@ person responsible which commit it is and what you think it should say.
 |---|---|
 | `[history]` on, pull requests merged or squashed | the pull request description: the ticked boxes of its template, or "Key: value" lines. One form per description, never both |
 | `[history]` on, commits made on the default branch directly | every commit message, as "Key: value" lines |
-| no `[history]` | `SIGNOFF.toml`, with `aisignoff annotate PATH -g G3 -H TODO --assisted-by "<model>"` for the files you added or changed |
+| no `[history]` | `SIGNOFF.toml`, by the person: put `aisignoff annotate PATH -g G3 --assisted-by "<model>" -H <their level> --reviewed-by <them>` for the files you added or changed in the pull request description, for them to run |
 
 "Key: value" lines, anywhere in the message body (not in a code block):
 
 ```
 AI-Generation: G3
-Human-Review: TODO
+Human-Review:
 AI-Review: A0
 Assisted-by: Claude Opus 5.5 (Anthropic) [effort=high]
 ```
@@ -103,6 +103,6 @@ aisignoff lint                                                   # the repositor
 aisignoff lint --declare-from description.md --base origin/main  # with [history]: the pull request
 ```
 
-`lint` fails on a `TODO` until the person fills it in. That is the human signoff, not your error.
+`lint` fails on the empty human review until the person fills it in. That is the human signoff, not your error.
 
 Full rules: https://www.industrial-mathematics.org/aisignoff/levels/
