@@ -200,7 +200,7 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
     The file names come from the header of each file's block (from 'diff --git' to its first
     hunk) only: a removed line "-- comment" reads "--- comment" in the hunk, like a header."""
     args = ["-c", "core.quotePath=false", "diff", "-M", "--relative", "--unified=0", "--no-color", "--full-index",
-            "--no-ext-diff", "--no-textconv", "--src-prefix=a/", "--dst-prefix=b/", *(["-w"] if ignore_whitespace else [])]
+            "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", *(["-w"] if ignore_whitespace else [])]
     suppressed: list[tuple[str, str]] = []
     binary_old: set = set()
     result = _parse_diff(root, _git(root, *args, base, "--"), suppressed, binary_old)
