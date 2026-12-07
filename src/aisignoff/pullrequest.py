@@ -17,8 +17,9 @@ _RESPONSIBLE = re.compile(r"^\s*Responsible person:\s*@?([A-Za-z0-9][A-Za-z0-9-]
 
 
 def is_bot(login: str) -> bool:
-    """A GitHub App or bot account, such as github-actions[bot] or dependabot[bot]."""
-    return login.strip().lower().endswith("[bot]")
+    """A GitHub App or bot account, such as github-actions[bot] or dependabot[bot] (also with an e-mail address
+    after it, as in a commit's author)."""
+    return re.sub(r"\s*<[^<>]*>\s*$", "", login).strip().lower().endswith("[bot]")
 
 
 def responsible_person(text: str) -> str | None:
@@ -127,6 +128,7 @@ class ReviewFolderChange:
     problems: list[str] = field(default_factory=list)
     added: list[str] = field(default_factory=list)  # the files it adds there
     deleted: list[str] = field(default_factory=list)  # the record files it deletes, which cover no line
+    moved: list[str] = field(default_factory=list)  # the files it moves with the folder, under their new name
     outside: list[str] = field(default_factory=list)  # the files it adds, modifies or deletes elsewhere
 
 
@@ -157,15 +159,33 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
     inside = [(status, path) for status, path in changes if folder(path)]
     verbs = {"M": "modifies", "D": "deletes", "T": "changes the type of"}
     got = ReviewFolderChange(outside=[path for _, path in changes if not folder(path)])
+    added = {path for status, path in inside if status == "A"}
+
+    def moved(path: str) -> bool:
+        # the review folder moves ([review] dir, a protected setting): a file of the old folder deleted and added
+        # under the same name, with the same content, in the new one keeps its review
+        if not (base_dir and review_dir and base_dir != review_dir and path.startswith(base_dir + "/")):
+            return False
+        target = review_dir + "/" + path[len(base_dir) + 1:]
+        if target not in added:
+            return False
+        old = (_git(root, "rev-parse", "--verify", "--quiet", f"{base}:./{path}", check=False) or "").strip()
+        new = (_git(root, "hash-object", "--", target, check=False) or "").strip()
+        return bool(old) and old == new
+
     for status, path in inside:
         if status == "A":
             got.added.append(path)
+        elif status == "D" and moved(path):
+            got.deleted.append(path)
+            got.moved.append(review_dir + "/" + path[len(base_dir) + 1:])
         elif status == "D" and path.endswith(".toml") and may_delete is not None and may_delete(path):
             got.deleted.append(path)
         else:
             got.problems.append(f"the change {verbs.get(status, 'changes')} {path}: the review folder ({folder(path)}/) "
                                 "keeps every review as it was recorded, so a change may only add files to it. Record "
                                 "a new review in a new file")
+    got.added = [p for p in got.added if p not in got.moved]  # a moved file isn't a new review
     got.review_only = bool(changes) and not got.outside and not got.problems
     return got
 

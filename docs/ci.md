@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.33.1"
+      - run: pip install "aisignoff==0.34.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -69,7 +69,7 @@ on:
 ```
 
 - `--declare-from` reads the description exactly as the merge or squash commit's message will be read: "Key: value" lines or a ticked [template](history.md#pull-request-descriptions). `-` reads standard input.
-- `--author` names who the human review of a ticked template is by: the pull request's author. For a pull request opened by a bot (a login ending in `[bot]`), the description must name a human on a line `Responsible person: @login`, and that person is the reviewer; a bot can't be.
+- `--author` names who the human review of a ticked template is by: the pull request's author. For a pull request opened by a bot (a login ending in `[bot]`), the description must name a human on a line `Responsible person: @login`, and that person is the reviewer, also when "Key: value" lines name another `Reviewed-by`; a bot can't be, and a `Reviewed-by` that names a bot fails the check.
 - `--base` is the branch the pull request goes into. `HEAD^1` is the first parent of GitHub's merge preview, the base branch as this run merged it. A pull request into another branch than the default one declares nothing, so its description isn't applied or checked.
 
 With `--declare-from`, `lint` checks the pull request as a whole, before it is merged:
@@ -173,7 +173,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.33.1   # the same version as in your workflows
+    rev: v0.34.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

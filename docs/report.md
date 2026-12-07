@@ -45,7 +45,7 @@ The level mix of each folder. Folders that hold nothing but one subfolder share 
 
 | Option | Effect |
 |---|---|
-| `--depth N` | folders down to depth `N` only (`0`: just the total) |
+| `--depth N` | folders down to depth `N` only (`0`: just the total); `--json` always gives the whole tree |
 | `--weight lines` | shares by lines instead of files |
 | `--files` | every file, not only the ones with problems |
 | `--markdown` | a Markdown table, for the job summary of a CI run |
@@ -159,21 +159,21 @@ For a repository that declares its changes in pull requests but not its files, `
 | Key | Value |
 |---|---|
 | `path` | the file, relative to the project root |
-| `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis, or `null`. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts` for the levels of all lines |
+| `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis as declared: a level, an invalid value as written (which `errors` reports), or `null` when it is missing. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts` for the levels of all lines |
 | `Findings` | the [findings level](levels.md#findings-f0-to-f3): `F0`–`F3`, or `F-` without an independent AI review |
 | `AI-Review-Findings` | only where a review gave one: its findings value as written (`none`, `minor`, …) |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | lists of names |
 | `source` | where the declaration comes from |
-| `errors` | list of problems (empty when valid) |
+| `errors` | list of problems (empty when valid); with `[history]`, those of all parts, each with its lines |
 | `parts` | only with `[history]`: a list of runs of lines with one declaration |
 
-Each part has the six level and name keys above, `Findings` (and `AI-Review-Findings` where given), `source`, `errors`, `lines` (how many), `runs` (a list of `[first, last]` pairs of line numbers, one per run of consecutive lines), `kinds` (an object with one key per axis: where it comes from, `commit`, `branch`, `attestation`, `file`, `declared`, `required` or `null`) and `advisory` (`true` for lines that haven't landed and wait for their pull request).
+Each part has the six level and name keys above, `Findings` (and `AI-Review-Findings` where given), `source`, `errors`, `lines` (how many), `runs` (a list of `[first, last]` pairs of line numbers, one per run of consecutive lines), `kinds` (an object with one key per axis: where it comes from: `commit` (the line's owner), `branch` (a commit of the change that hasn't landed), `attestation`, `file` (the annotation), `declared` (the description given with `--declare-from`), `required` (nothing, where a declaration is required: an error) or `null`) and `advisory` (`true` for lines that haven't landed and wait for their pull request).
 
 Both `report --json` and `report --tree --json` have `problems`: a list of what `lint` reports about the repository rather than a file (a record that names a commit that doesn't exist, an entry that is wrong), empty when there is none. A consumer that publishes the levels checks it as well as the files' `errors`: `lint` fails on either.
 
 With `--declare-from`, `report --json` also has `pull_request`: `applies` (`false` for a pull request into another branch than the default one, whose description declares nothing), the six level and name keys of what the description declares, `AI-Review-Findings` (its findings line in lower case, without emphasis or a final `.` or `!`: `**Minor.**` is `minor`; an invalid value as written; `null` without one), `source` and `errors` (what [`lint`](ci.md#checking-the-pull-request-description) would report about the description).
 
-**`report --tree --json`:** the root folder, with `name`, `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared`: `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0); the axis `Findings` counts `F0`–`F3` and `F-` instead.
+**`report --tree --json`:** the root folder, with `name`, `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead.
 
 A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the file-level keys of `report --json`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]` `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
 

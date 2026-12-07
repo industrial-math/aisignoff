@@ -82,8 +82,11 @@ class BlameCache:
         if folder is None:
             return None
         # git's version too: another git's line diff may place a line elsewhere, so its blames aren't mixed in
+        # and aisignoff's: a fix of how lines are blamed must never meet the blames of the release before it
+        from . import __version__
         from .history import git_version
-        key = hashlib.sha256(json.dumps([FORMAT, history.blame_options, git_version()]).encode()).hexdigest()[:16]
+        key = hashlib.sha256(json.dumps([FORMAT, __version__, history.blame_options, git_version()]).encode()
+                             ).hexdigest()[:16]
         return CacheRun(folder, key, history.base, history.order)
 
 

@@ -19,7 +19,7 @@ from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
                     GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, UNREVIEWED, Declaration, counted_findings, counted_level,
-                    counted_short, findings_value, printable, validate)
+                    LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
 from .project import Project, ProjectError, weighted_parts
 
 SPEC_URL = ("https://github.com/industrial-math/.github/blob/main/.github/"
@@ -364,6 +364,15 @@ def _declared(args):
     # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
     # and becomes the findings level of the lines the change lands
     pieces, both = parse_message(text, name, "the pull request description")
+    from .pullrequest import is_bot
+    human = pieces.get(1)
+    if human is not None and args.author and is_bot(args.author) and not problems:
+        # a pull request opened by a bot: its human review is the responsible person's, whatever Reviewed-by says,
+        # as for a ticked template (a bot can't take responsibility)
+        pieces[1] = human = dataclasses.replace(human, names=(name,))
+    if human is not None and any(is_bot(n) for n in human.names):
+        problems = problems + [f"Reviewed-by names a bot account ({', '.join(n for n in human.names if is_bot(n))}): "
+                               "the responsible human is a person"]
     pr = _pr(args)
     pieces, pr.findings = with_findings(pieces, text)
     pieces = {i: dataclasses.replace(p, kind="declared", problems=p.problems + ((both,) if both else ()))
@@ -447,10 +456,13 @@ def _history_results(project: Project, args):
         raise UsageError(str(e))
 
 
-def _repository_problems(project: Project) -> list[str]:
-    """What lint reports about the repository rather than a file (a record that names no commit, a setting): in
-    report --json as "problems", so that a consumer of the JSON sees what makes lint fail."""
-    return [printable(p) for p in project.history_problems]
+def _repository_problems(project: Project, results=None) -> list[str]:
+    """What lint reports about the repository rather than a file (a record that names no commit, a setting, no files
+    at all): in report --json as "problems", so that a consumer of the JSON sees what makes lint fail."""
+    found = [printable(p) for p in project.history_problems]
+    if results is not None and not results:
+        found.append("no files found")
+    return found
 
 
 def _print_errors(results, max_files: int, file=None) -> None:
@@ -531,9 +543,13 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
 
     out = []
 
+    # with [history], an annotation declares generation and human review only: its AI review is A0, which no
+    # annotation can raise, so the gate's min-ai isn't the annotation's to meet (it is the lines' reviews')
+    axes = {0, 1} if project.config.history.enabled else None
+
     def add(a, path):
         out.extend(p for p in (f"{FILENAME} [[annotations]] {a.index} ({path}): {x}"
-                               for x in check(gate_rules, path, a.declaration())) if p not in out)
+                               for x in check(gate_rules, path, a.declaration(), axes=axes)) if p not in out)
     files = project.files()
     old = {key(a) for a in before.annotations} if before is not None else set()
     for f in files:
@@ -627,7 +643,9 @@ def _pull_request(project: Project, args) -> dict | None:
         # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
         gate_base = (getattr(args, "base", None) or (project.history.default_tip if project.history else None)
                      or base)
-        gate_rules = load_gate(project.root, gate_base) if dynamic else None
+        # one source per run: the rules the lines were judged with, where the history read them
+        gate_rules = (None if not dynamic else project.history.gate_rules() if project.history is not None
+                      else load_gate(project.root, gate_base))
         problems += [f"the pull request description: {p}"
                      for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]
@@ -654,6 +672,11 @@ def _pull_request(project: Project, args) -> dict | None:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
+    if dynamic and base and _git_out(project.root, "diff", "--name-only", base, "--", ".github/aisignoff-gate.toml"):
+        # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
+        # rules it replaces, and the next pull requests by its own
+        out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request is "
+                            "checked with the default branch's, the next ones with the new rules")
     out["problems"] = problems
     return out
 
@@ -826,7 +849,7 @@ def cmd_report(args) -> int:
             return 0
         if args.json:
             print(json.dumps({**_json_header(), "mode": _mode(project), **tree,
-                              "problems": _repository_problems(project)}, indent=2,
+                              "problems": _repository_problems(project, results)}, indent=2,
                              ensure_ascii=False))
         elif args.markdown:
             print(visualize.render_markdown(tree, args.weight, args.depth, args.files))
@@ -841,7 +864,7 @@ def cmd_report(args) -> int:
         return 0
     if args.json:
         out = {**_json_header(), "mode": _mode(project), "files": [_result_json(r) for r in results],
-               "problems": _repository_problems(project)}
+               "problems": _repository_problems(project, results)}
         pr = _pull_request(project, args)
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
@@ -859,11 +882,11 @@ def cmd_report(args) -> int:
                 for p in r.parts:
                     shares[counted_short(p.declaration, p.errors)] += p.lines
                 what = " · ".join(f"{k} {100 * n / total:.0f}%" for k, n in shares.most_common())
-                line = f"{status} {r.path:<{width}}  {what}"
+                line = f"{status} {printable(r.path):<{width}}  {what}"
             else:
-                line = f"{status} {r.path:<{width}}  {r.declaration.short()}  ({r.declaration.source})"
+                line = f"{status} {printable(r.path):<{width}}  {r.declaration.short()}  ({printable(r.declaration.source)})"
             if r.errors:
-                line += "  " + "; ".join(r.errors)
+                line += "  " + "; ".join(printable(e) for e in r.errors)
             print(line)
         return 0
     weight = "lines" if project.history_used else "files"
@@ -1145,6 +1168,18 @@ def cmd_attest(args) -> int:
                 if not any(e == f"missing {k}" for k in (GEN, HUM, AIR))]
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
+    if values.get(AIR) in ("A2", "A3"):
+        # its report, as the check before the merge wants it: a link, or a file of the repository (the review
+        # folder is add-only, so a record lint fails on would have to be deleted by hand)
+        from .history import pieces_from_values
+        from .pullrequest import review_problems
+        piece = pieces_from_values({k: values[k] for k in (AIR, AI_REVIEWED) if k in values}, "command line",
+                                   "attestation").get(2)
+        # a report it names may be written after the record (it is committed with it): only one that names none is wrong
+        found = [x for x in review_problems(root, piece, values.get(FINDINGS), None)
+                 if "AI-Review-Findings" not in x and "doesn't exist" not in x]
+        if found:
+            raise UsageError("; ".join(found))
     if args.at and args.commit:
         raise UsageError("give --at (whole files, as of a commit) or --commit (the lines a commit landed), not both")
     if not args.paths and not args.commit:
@@ -1280,11 +1315,12 @@ def cmd_correct(args) -> int:
         if _git_out(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}") == sha:
             pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
     pieces.update(pieces_from_values(values, "the correction", "commit"))
-    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), gate=True)
-              if not e.startswith("missing ")]
-    corrected = combine([pieces.get(i) for i in range(3)])
-    # the gate judges what the correction sets: the commit's other axes are history
+    # the correction is judged on the axes it sets, as lint judges it: the commit's other axes are history
     axes = set(pieces_from_values(values, "the correction", "commit"))
+    keys = {LEVEL_KEYS[i] for i in axes}
+    errors = [e for e in validate(combine([pieces.get(i) for i in range(3)]), gate=True)
+              if not e.startswith("missing ") and keys & set(error_axes(e))]
+    corrected = combine([pieces.get(i) for i in range(3)])
     errors += [e for e in _gate_command_problems(root, corrected, [None], axes=axes) if e not in errors]
     if errors:
         raise UsageError(f"the declaration of {sha[:7]} with this correction would be invalid: {'; '.join(errors)}")
@@ -1304,7 +1340,7 @@ def remove_tables(text: str, kind: str, indices: set[int], count: int | None = N
     such as an inline array) raises ConfigError: its entries can't be told apart by line."""
     import re
     from .history import History
-    lines = text.splitlines(keepends=True)
+    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)  # at newlines only, as TOML and git read lines
     header = re.compile(r"^\s*\[")
     own = re.compile(History._HEADER.format(name=re.escape(kind)))
     starts = [i for i, line in enumerate(lines) if header.match(line)]
@@ -1556,6 +1592,21 @@ def _add_declare_from(p) -> None:
                    "template is by (the pull request's author)")
 
 
+def _check_options(args) -> None:
+    """Values that would be silently ignored or misread: an empty --root (the current directory, also for the commands
+    that write), empty paths and names, a negative --max-files, and options that badge --commits doesn't use."""
+    if args.root == "":
+        raise UsageError("--root is empty: name the project root (\".\" for the current directory)")
+    for name in ("html", "since", "model", "out", "to", "title"):
+        if getattr(args, name, None) == "":
+            raise UsageError(f"--{name} is empty")
+    if getattr(args, "max_files", 0) is not None and getattr(args, "max_files", 0) < 0:
+        raise UsageError("--max-files must be 0 or more")
+    if getattr(args, "command", None) == "badge" and getattr(args, "commits", False):
+        if getattr(args, "landed", False) or getattr(args, "weight", "files") != "files":
+            raise UsageError("badge --commits counts the merged changes: --landed and --weight don't apply to it")
+
+
 def main(argv: list[str] | None = None) -> int:
     """The command line; what can't be written to stdout or stderr (a full disk, a closed pipe) makes the
     exit code 2, never Python's 120 at the exit or a traceback."""
@@ -1714,6 +1765,7 @@ def _main(argv: list[str] | None = None) -> int:
         with contextlib.suppress(AttributeError, ValueError, OSError):
             getattr(sys, name).reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
+        _check_options(args)
         code = args.func(args)
         sys.stdout.flush()  # a write that fails at the end is the environment's (exit 2), not a silent exit 120
         return code
@@ -1727,7 +1779,9 @@ def _main(argv: list[str] | None = None) -> int:
             os.dup2(devnull, sys.stdout.fileno())
         except (OSError, ValueError):
             pass
-        return 0
+        # a command whose exit code is its result (lint) can't pass because its reader stopped early: lint | head must
+        # not hide a failure under set -o pipefail. The others ran and showed what they could
+        return EXIT_USAGE if args.command == "lint" else 0
     except OSError as e:
         # a file that can't be read or written: the environment, not the declarations. What can't be written
         # to stdout is dropped, so that Python's own flush at the exit doesn't fail again (exit 120)

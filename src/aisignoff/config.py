@@ -186,7 +186,7 @@ def read_toml(root: Path) -> dict | None:
             raise ConfigError(f"{path.name} is a symbolic link to {os.readlink(path)}, which doesn't exist")
         return None
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads(path.read_text(encoding="utf-8").removeprefix("\ufeff"))  # a BOM is no content
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
     except UnicodeDecodeError as e:
@@ -234,7 +234,7 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
             continue
         if file.parent != folder:
             try:
-                data = tomllib.loads(file.read_text(encoding="utf-8"))
+                data = tomllib.loads(file.read_text(encoding="utf-8").removeprefix("\ufeff"))
             except (UnicodeDecodeError, tomllib.TOMLDecodeError, OSError):
                 continue
             if "attestations" in data:
@@ -274,7 +274,7 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
     of a commit go into SIGNOFF.toml."""
     try:
-        data = tomllib.loads(text)
+        data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{name}: invalid TOML: {e}") from e
     if "requires-aisignoff" in data:
@@ -302,7 +302,7 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
 def load_text(text: str, path: Path) -> Config:
     """A SIGNOFF.toml given as text, such as the one of another commit (path names it in errors)."""
     try:
-        data = tomllib.loads(text)
+        data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
     return parse(data, path)
