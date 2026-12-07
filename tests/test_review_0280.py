@@ -132,6 +132,6 @@ def test_an_invalid_path_is_a_configuration_error():
 def test_init_writes_nothing_when_the_gate_folder_cant_be_made(tmp_path):
     from aisignoff.cli import main
     (tmp_path / ".github").write_text("not a folder")
-    code = main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "--reviewed-by", "J",
+    code = main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "--reviewed-by", "J", "--history",
                  "--no-agents-md"])
     assert code == 2 and not (tmp_path / "SIGNOFF.toml").exists()

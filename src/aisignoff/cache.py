@@ -12,6 +12,7 @@ it only makes the next run slower. AISIGNOFF_NO_CACHE=1 turns it off.
 from __future__ import annotations
 
 import gzip
+import zlib
 import hashlib
 import json
 import os
@@ -117,7 +118,7 @@ class CacheRun:
         try:
             with gzip.open(f, "rt", encoding="utf-8") as fh:
                 data = json.load(fh)
-        except (OSError, ValueError, EOFError):
+        except (OSError, ValueError, EOFError, zlib.error):  # a damaged file is no cache: blamed anew
             return None
         if not isinstance(data, dict) or data.get("format") != FORMAT or not isinstance(data.get("files"), dict) \
                 or not isinstance(data.get("shas"), list) or not isinstance(data.get("names"), list):

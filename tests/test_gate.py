@@ -229,7 +229,7 @@ def test_init_writes_the_catch_all_rules_and_the_guide_shows_the_gate(tmp_path, 
     from aisignoff.cli import main
     from aisignoff.guide import full
     monkeypatch.chdir(tmp_path)
-    assert main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "--reviewed-by", "J",
+    assert main(["--root", str(tmp_path), "init", "-g", "G0", "-H", "H1", "--reviewed-by", "J", "--history",
                  "--no-agents-md"]) == 0
     text = (tmp_path / ".github" / "aisignoff-gate.toml").read_text()
     assert 'path = "**"' in text and "[[develop]]" in text and "[[review]]" in text

@@ -105,6 +105,14 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
         pieces, both = parse_landed(body, author, f"commit {short(sha)}")
+        ai_piece = pieces.get(2)
+        if ai_piece is not None:
+            # an invalid findings line is an error of the AI review, as lint reads it
+            from .history import findings_line
+            from .model import findings_problems
+            bad = findings_problems(ai_piece.level, findings_line(body))
+            if bad:
+                pieces[2] = replace(ai_piece, problems=ai_piece.problems + tuple(bad))
         if sha in corrections:
             pieces = {**pieces, **corrections[sha]}
             if 2 not in pieces:  # as in history: a corrected commit whose message gave no AI review is A0 (0.31.0)

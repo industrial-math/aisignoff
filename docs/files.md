@@ -50,7 +50,7 @@ Each call appends one annotation for all the paths it's given. It refuses an inc
 
 ## `precedence = "override"`
 
-In history mode, by default (`precedence = "closest"`), each line is declared by the commit that wrote it, and the annotation declares the lines whose commits declare nothing. With `precedence = "override"` on an annotation, the annotation alone counts: its files are never resolved line by line, which suits vendored or generated code. Their AI review is A0, and attestations of them don't count.
+In history mode, by default (`precedence = "closest"`), each line is declared by the commit that wrote it, and the annotation declares the lines whose commits declare nothing. With `precedence = "override"` on an annotation, the annotation alone counts: its files are never resolved line by line, which suits vendored or generated code. Their AI review is A0, and their reviews and findings are set aside: attestations of them don't count. Which annotations have it is a protected setting, which a pull request can't change on its own.
 
 ## Which files are checked
 

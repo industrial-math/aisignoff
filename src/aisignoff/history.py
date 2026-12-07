@@ -127,7 +127,8 @@ def git_env() -> dict[str, str]:
     # it is, never through variables of the shell that point git elsewhere
     redirect = {"GIT_DIFF_OPTS", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_DIR", "GIT_WORK_TREE",
                 "GIT_INDEX_FILE", "GIT_ATTR_SOURCE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
-                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES"}
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES", "GIT_SHALLOW_FILE",
+                "GIT_REPLACE_REF_BASE", "GIT_DISCOVERY_ACROSS_FILESYSTEM", "GIT_PREFIX"}
     env = {k: v for k, v in os.environ.items()
            if k not in redirect and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
     # core.excludesFile: without a global configuration, git still reads the personal ignore file of the XDG folder
@@ -367,7 +368,8 @@ def _prose_pass(lines: list[str], plain: set[int]) -> tuple[list[str], int | Non
                 i = rest.index("<!--")
                 j = rest.find("-->", i + 4)
                 if j >= 0:
-                    line, rest = line[:i] + line[j + 3:], rest[:i] + rest[j + 3:]
+                    # a space where the comment was: removing it never joins the text around it into a key
+                    line, rest = line[:i] + " " + line[j + 3:], rest[:i] + " " + rest[j + 3:]
                 else:
                     line, rest, comment, opened = line[:i], rest[:i], True, n
         out.append(line)
@@ -1021,6 +1023,12 @@ class History:
             # a link could point at any file outside the project (or in .git), whose lines
             # would be named in the problems below
             raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
+        if path.exists() and not _git(self.root, "ls-files", "--", name, check=False) \
+                and not _git(self.root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
+            # a file git ignores isn't the project's: it would make the levels depend on one machine's files
+            if self.config.history.ignore_revs_file is not None:
+                raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
+            return []
         try:
             text = path.read_text(encoding="utf-8", errors="replace")
         except OSError:
@@ -1028,11 +1036,11 @@ class History:
                 raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
             return []
         options = []
-        for number, line in enumerate(text.splitlines(), 1):
+        for number, line in enumerate(text.split("\n"), 1):
             rev = line.split("#", 1)[0].strip()
             if not rev:
                 continue
-            sha = self._resolve(rev)
+            sha = self._resolve(rev) if re.fullmatch(r"[0-9a-fA-F]{7,64}", rev) else None  # a hash, never a name
             if sha is None:
                 # only something that looks like a revision is repeated: never a line of another kind of file
                 shown = rev if _REV_LIKE.fullmatch(rev) else "the entry"
@@ -1188,6 +1196,18 @@ class History:
         away = [new for old, new in moves if old == a.path]
         if present(self.root, a.path) and away and self._hash(a.path) != a.blob \
                 and not self._content_since_renamed_away(a.path, a.blob):
+            # the name was given up once, and another file has it since. Where the checked content was at that name
+            # on the default branch, the attested file is the one renamed away after it: follow it from there
+            until, _ = self._blob_until({a.path}, a.path, a.blob)
+            if until is not None:
+                chain = [a.path]
+                for row_sha, old, new in self._rename_rows():
+                    if old == chain[-1] and self.order.get(row_sha, self.newest) > until:
+                        chain.append(new)
+                if len(chain) > 1 and present(self.root, chain[-1]):
+                    names, path, away = chain, chain[-1], []
+        if present(self.root, a.path) and away and self._hash(a.path) != a.blob \
+                and not self._content_since_renamed_away(a.path, a.blob):
             # the name was given up once, and another file (or this one, renamed back) has it since: which of them
             # was checked can't be told from the path, and the content alone would credit the other one. It counts
             # for no line, as for a deleted file: no error, which no pull request could fix (records are add-only),
@@ -1299,7 +1319,8 @@ class History:
                         or self._may_cover_excluded(path, t.scope))
             return self._record_covers(path, t)
         sha = self._resolve(entry.commit)
-        return sha is not None and self._commit_covers(sha, self._touched())
+        # a commit off the first-parent history owns no line (lint says so): its entry may go, whatever it touched
+        return sha is not None and sha in self.order and self._commit_covers(sha, self._touched())
 
     def _held(self, path: str) -> bool:
         """Whether a file's lines aren't resolved from history now, but would be again: an excluded file, or one under

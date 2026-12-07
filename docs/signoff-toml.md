@@ -112,7 +112,7 @@ Line-level declarations from git, described in [How a line gets its levels](hist
 | `ai-reviews-since` | none | a commit of the default branch, by its hash (at least 7 hex digits; never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to it, its own included, count for nothing (A0, F-), those of commit messages and of record files ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
 | `require-trailers-since` | none | a commit of the default branch, by its hash (at least 7 hex digits): `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
-| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error |
+| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are commit hashes (7 or more hex digits, never a branch or tag), and a file that git ignores doesn't count.
 
 ## `[[commits]]`
 

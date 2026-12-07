@@ -1,0 +1,17 @@
+description = "A review of a file's content follows the file through a rename, also when a new file takes the old name later."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "main.txt" = ["a", "b"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "reviews/r.md" = ["report"], "reviews/r.toml" = ["[[attestations]]", "path = \"main.txt\"", "blob = \"{blob:HEAD:main.txt}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Claude Opus 6 (Anthropic), new session\"", "AI-Review-Findings = \"critical\""] }
+commit = "review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+move = { "main.txt" = "moved.txt" }
+commit = "rename\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "main.txt" = ["new"] }
+commit = "a new main.txt\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"moved.txt" = ["G3 H1 A1 F3", "G3 H1 A1 F3"]
+"main.txt" = ["G0 H1 A0 F-"]

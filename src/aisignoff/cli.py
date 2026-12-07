@@ -237,12 +237,13 @@ def cmd_init(args) -> int:
         guide.check_pointer_files(root)  # before SIGNOFF.toml is written: init does all or nothing
     from .gate import FILE as GATE_FILE
     gate_file = root / GATE_FILE
-    if not gate_file.exists():
+    write_gate = args.history and not gate_file.exists()  # the gate needs [history]: static mode has none
+    if write_gate:
         # before SIGNOFF.toml is written, so that init does all or nothing: its folder must be a folder
         gate_file.parent.mkdir(parents=True, exist_ok=True)
     write_text(target, "\n".join(lines) + "\n")
     print(f"Created {target}")
-    if not gate_file.exists():
+    if write_gate:
         # the gate's rules, with the catch-all rules every gate needs; the models come from the organisation's default
         from .gate import init_text
         text, note = init_text(root)
@@ -366,13 +367,15 @@ def _declared(args):
     pieces, both = parse_message(text, name, "the pull request description")
     from .pullrequest import is_bot
     human = pieces.get(1)
-    if human is not None and args.author and is_bot(args.author) and not problems:
-        # a pull request opened by a bot: its human review is the responsible person's, whatever Reviewed-by says,
-        # as for a ticked template (a bot can't take responsibility)
-        pieces[1] = human = dataclasses.replace(human, names=(name,))
     if human is not None and any(is_bot(n) for n in human.names):
         problems = problems + [f"Reviewed-by names a bot account ({', '.join(n for n in human.names if is_bot(n))}): "
                                "the responsible human is a person"]
+    elif human is not None and args.author and is_bot(args.author) and not problems \
+            and not any(name.lower() in n.lower() for n in human.names):
+        # a pull request opened by a bot: its human review is the responsible person's. "Key: value" lines land as
+        # written, so they must name that person themselves, for the result after the merge to be this one
+        problems = problems + [f"the pull request was opened by {args.author}: Reviewed-by names the responsible "
+                               f"person, @{name} (found: {', '.join(human.names)})"]
     pr = _pr(args)
     pieces, pr.findings = with_findings(pieces, text)
     pieces = {i: dataclasses.replace(p, kind="declared", problems=p.problems + ((both,) if both else ()))
@@ -494,10 +497,12 @@ def _change_files(project: Project, base) -> set[str] | None:
     return history._change_files() if history is not None and history.base == base else change_files(project.root, base)
 
 
-def _gate_file_problems(project: Project, gate_rules, declaration, base) -> list[str]:
+def _gate_file_problems(project: Project, gate_rules, declaration, base, before=None) -> list[str]:
     """The gate's path rules for the files a change adds or modifies that aren't resolved line by line (no
     [history], or an annotation with precedence = "override"): the description declares them as a whole, so each
-    is checked with its path's rules, as a line of it would be."""
+    is checked with its path's rules, as a line of it would be. Also those the change itself takes out of the check
+    (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
+    branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
     from .gate import check
     files = _change_files(project, base)
     if not files:
@@ -508,11 +513,16 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base) -> list
         if not name.startswith(prefix):
             continue
         rel = name[len(prefix):]
-        if rel == FILENAME or project.config.is_excluded(rel):
+        if rel == FILENAME:
             continue
-        annotation = project.config.match(rel)
-        if project.history_used and not (annotation is not None and annotation.precedence == "override"):
-            continue  # resolved line by line: each line is checked with its path's rules
+        if project.config.is_excluded(rel):
+            if before is None or before.is_excluded(rel) or not (project.root / rel).exists():
+                continue
+            # excluded by this change: judged as the branch it goes into would judge it
+        else:
+            annotation = project.config.match(rel)
+            if project.history_used and not (annotation is not None and annotation.precedence == "override"):
+                continue  # resolved line by line: each line is checked with its path's rules
         out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
     return out
 
@@ -654,7 +664,9 @@ def _pull_request(project: Project, args) -> dict | None:
                          review_problems(project.root, pr.pieces.get(2), pr.findings,
                                          _change_files(project, base))]
         if gate_rules is not None:
-            problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base) if p not in problems]
+            before = rules.config if rules is not None else None
+            problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
+                         if p not in problems]
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
     if not review_only and rules is not None:
         problems += [p for p in _removed_entry_problems(project, rules.config) if p not in problems]
@@ -1151,6 +1163,8 @@ def cmd_attest(args) -> int:
     if not project.config.history.enabled:
         raise UsageError(f"attestations need [history] in {FILENAME}: without it, the declarations are static, and a "
                          "file's review is declared by its annotation ('aisignoff annotate')")
+    from .history import check_git
+    check_git()  # it reads history: git's version is checked first, as wherever history is read
     values = _values(args)
     if GEN in values or ASSISTED in values:
         raise UsageError("an attestation records a review (-H, -a): the generation of a line is declared by "
@@ -1291,6 +1305,8 @@ def cmd_correct(args) -> int:
     if not project.config.history.enabled:
         raise UsageError(f"corrections of commits need [history] in {FILENAME}: without it, the declarations are "
                          "static, declared by the annotations ('aisignoff annotate')")
+    from .history import check_git
+    check_git()  # it reads history: git's version is checked first, as wherever history is read
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
         raise UsageError(f"{args.commit} is not a commit")
@@ -1439,7 +1455,16 @@ def cmd_diff(args) -> int:
     except (diff.DiffError, ProjectError) as e:
         raise UsageError(str(e))
     if args.json:
-        print(json.dumps({**_json_header(), "mode": _mode(project), **data}, indent=2, ensure_ascii=False))
+        # what is wrong with the declaration of the change (the description, or the level options), as lint reports it
+        problems = []
+        if declared is not None:
+            from .history import combine as _combine_pieces
+            d = declared if isinstance(declared, Declaration) else _combine_pieces([declared.get(i) for i in range(3)])
+            problems = [f"the declaration of the change: {printable(e)}"
+                        for e in list(_pr(args).problems) + validate(d, gate=True)]
+        problems = list(data.get("problems", [])) + [x for x in problems if x not in data.get("problems", [])]
+        print(json.dumps({**_json_header(), "mode": _mode(project), **data, "problems": problems}, indent=2,
+                         ensure_ascii=False))
     elif args.markdown:
         print(diff.render_markdown(data))
     else:

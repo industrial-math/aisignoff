@@ -63,14 +63,19 @@ def repository_notes(root: Path) -> list[str]:
                        "(`undeclared = \"error\"` or `require-trailers-since`).")
     else:
         out.append("- No `[history]`: declarations are per file, in the `[[annotations]]` of `SIGNOFF.toml`.")
-    if config.review_dir:
+    if not h.enabled:
+        # static mode: no record files, no add-only folder, no gate (a gate file is read only with [history])
+        out.append(f"- No AI review is recorded in a review folder here: a file's AI review is its annotation's in "
+                   f"`{FILENAME}`, which a person writes. There is no gate.")
+    elif config.review_dir:
         out.append(f"- The review folder is `{config.review_dir}/`: it holds the AI reviews, needs no declaration, and "
                    f"a change may only add files to it. `{FILENAME}` is the file a person signs off.")
     else:
         out.append("- No review folder (`[review] dir = \"\"`).")
     if config.exclude:
         out.append(f"- Need no declaration (`exclude`): {', '.join(f'`{p}`' for p in config.exclude)}.")
-    out += gate_notes(root)
+    if h.enabled:
+        out += gate_notes(root)
     return out
 
 

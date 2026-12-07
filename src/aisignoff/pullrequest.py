@@ -75,13 +75,14 @@ def _read(path: Path) -> str | None:
 
 def _revs(text: str | None) -> set[str]:
     """The entries of a .git-blame-ignore-revs file, without comments and blank lines."""
-    return {line.split("#", 1)[0].strip() for line in (text or "").splitlines()} - {""}
+    return {line.split("#", 1)[0].strip() for line in (text or "").split("\n")} - {""}
 
 
 def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     """The rules of the base branch BASE, and which protected settings HEAD's SIGNOFF.toml changes:
     exclude, [history], [review] dir (which decides which files need no declaration and
-    which are add-only), and the entries of .git-blame-ignore-revs (or [history] ignore-revs-file), which
+    which are add-only), the annotations with precedence = "override" (which set their files' levels and findings
+    aside), and the entries of .git-blame-ignore-revs (or [history] ignore-revs-file), which
     give lines back to other commits. A repository's first SIGNOFF.toml changes nothing."""
     text = _show(root, base, FILENAME)
     if text is None:
@@ -92,6 +93,12 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
         changed.append("exclude")
     if config.history != head.history:
         changed.append("[history]")
+    def overrides(c: Config) -> list:
+        return [tuple(a.paths) for a in c.annotations if a.precedence == "override"]
+    if config.history.enabled and overrides(config) != overrides(head):
+        # an override annotation declares its files as a whole, without their commits' and reviews' levels and
+        # findings: which files it covers is a person's decision, like exclude
+        changed.append('precedence = "override"')
     if config.review_dir != head.review_dir:
         # it leaves its files out like exclude does, and is the folder a change may only add files to
         changed.append("[review] dir")
@@ -142,18 +149,17 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
     BASE_DIR: the review folder of the branch the change goes into, when the change moves it: the
     files of both folders are add-only."""
     from .history import _git
-    from .diff import _unquote
     folders = [d for d in dict.fromkeys((review_dir, base_dir)) if d]
     if not base or not folders:
         return ReviewFolderChange()
-    out = _git(root, "-c", "core.quotePath=false", "diff", "--name-status", "--no-renames", "--relative", base, "--",
-               check=False)
+    # -z: a name is a name, whatever bytes it has (a line separator in a name would split it otherwise)
+    out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", base, "--", check=False)
     if out is None:
         return ReviewFolderChange()
-    rows = [r.split("\t", 1) for r in out.splitlines() if "\t" in r]
-    changes = [(status[0], _unquote(path)) for status, path in rows]
-    new = _git(root, "-c", "core.quotePath=false", "ls-files", "--others", "--exclude-standard", check=False) or ""
-    changes += [("A", _unquote(path)) for path in new.splitlines() if path]
+    fields = out.split("\0")
+    changes = [(fields[k][:1], fields[k + 1]) for k in range(0, len(fields) - 1, 2) if fields[k]]
+    new = _git(root, "ls-files", "-z", "--others", "--exclude-standard", check=False) or ""
+    changes += [("A", path) for path in new.split("\0") if path]
     def folder(path: str) -> str | None:
         return next((d for d in folders if path.startswith(d + "/")), None)
     inside = [(status, path) for status, path in changes if folder(path)]
