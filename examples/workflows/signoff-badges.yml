@@ -1,7 +1,8 @@
 # Example workflow: check the declarations and publish README badges.
 # Copy it to .github/workflows/ in your repository (instead of signoff-lint.yml, not next to it).
 #
-#   lint    every push and pull request: fails when a file has no valid declaration
+#   lint    every push and pull request: fails when a line has no valid declaration, and on a pull request when its
+#           description (checked again when edited) is incomplete or outside the gate
 #   badges  pushes to main: writes the four badge files with "aisignoff badge" and
 #           commits them to the branch "badges", which this workflow creates on its first run
 #
@@ -20,6 +21,7 @@ on:
   push:
     branches: [main]
   pull_request:
+    types: [opened, edited, synchronize, reopened]   # edited: the description is checked again when it changes
   merge_group:   # with a merge queue: checks the commit that will land
   workflow_dispatch:
 
@@ -30,7 +32,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.35.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.35.1"   # pin a release, so a new version can't break your CI unannounced
   WEIGHT: files                # or "lines": weight each file by its number of lines
 
 jobs:
@@ -67,6 +69,16 @@ jobs:
           path: ${{ runner.temp }}/aisignoff-report.html
       - name: Check declarations
         run: aisignoff lint
+      # The pull request's description declares its lines (it lands as the message of its merge or squash commit):
+      # checked before the merge, again when it is edited. The description goes through a file, never into the script.
+      - name: Check the pull request's declaration
+        if: github.event_name == 'pull_request'
+        env:
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
+          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base HEAD^1
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6   # only the default branch's runs write it: a pull request never changes the cache
         with:

@@ -94,8 +94,8 @@ aisignoff attest src/solver.py -a A2 --findings none \
 - **Re-reviewing a fix:** attest both commits, the one with the finding and the fix, in the same
   new file (`aisignoff attest --commit <original> ... --to F`, then add a second
   `[[attestations]]` table for the fix to F before committing). Your findings then replace the old
-  ones on all their lines when your review is at least as deep as the one that found them (an A2's
-  finding needs an A2 or A3); any review can add a finding.
+  ones on all their lines when your review is at least as deep as the deepest review of those lines
+  (after an A3, only an A3 clears a finding, also one a later A1 raised); any review can add a finding.
 - Commit your report, your evidence and the attestation file, and nothing else: a change that
   adds a record file and changes anything outside the review folder fails the check before the
   merge. Put the evidence in a subfolder (`reviews/pr12-evidence/`): only the `.toml` files

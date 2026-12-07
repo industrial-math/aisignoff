@@ -378,7 +378,13 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
             m = _MODEL_BOX.match(lines[found])
             vendor = f" ({m.group('vendor')})" if m.group("vendor") else ""
             tuning = f" [effort={level}]" if level else (f" [{m.group('tuning')}]" if m.group("tuning") is not None else "")
-            lines[found] = f"{m.group('lead')}[x]{m.group('sp')}**{m.group('name').strip()}**{vendor}{tuning}"
+            name = m.group('name').strip()
+            box = parse_name(name)
+            if named.version and tuple(box.version or ()) != tuple(named.version):
+                # the box names a version family (Opus 5), the model is a version of it (Opus 5.5): the declaration
+                # names the version that wrote, which the gate ranks on its own
+                name = f"{box.name} {'.'.join(map(str, named.version))}"
+            lines[found] = f"{m.group('lead')}[x]{m.group('sp')}**{name}**{vendor}{tuning}"
             continue
         full = re.sub(r"\s*\[[^\[\]]*\]\s*$", "", wanted.strip()) + (f" [effort={level}]" if level else "")
         other = next((i for i, line in enumerate(lines) if re.match(r"^\s*[-*]\s+\[ \]\s+\*\*Other:\*\*", line)), None)

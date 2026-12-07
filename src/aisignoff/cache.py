@@ -21,10 +21,11 @@ import tempfile
 import threading
 from pathlib import Path
 
-FORMAT = 5  # 2: unit origins that 0.19.1 and before cached for a quoted name can be stale; 3: a unit renamed into a
+FORMAT = 6  # 2: unit origins that 0.19.1 and before cached for a quoted name can be stale; 3: a unit renamed into a
 # project below the top of the repository was cached with the renaming commit (0.28.6 and before); 4: no "sides"
 # (0.29, the notes about what merges brought in are gone); 5: no "units" (the owners of binary and empty files and
 # symlinks are found in one pass over the history, uncached)
+# 6: a digest of the content, checked on reading (0.35.1)
 KEEP = 3  # cache files kept, the newest first: one per commit of the default branch
 PREFIX = "blame-"
 SUFFIX = ".json.gz"
@@ -67,7 +68,23 @@ def _encode(rows: list[Row], shas: dict[str, int], names: dict[str, int]) -> lis
 
 
 def _decode(runs: list, shas: list[str], names: list[str]) -> list[Row]:
-    return [(shas[s], start + k, bool(b), names[p]) for count, s, start, p, b in runs for k in range(count)]
+    """The rows of runs; ValueError for anything that isn't a run of this cache (a damaged or foreign file)."""
+    rows: list[Row] = []
+    for run in runs:
+        if not isinstance(run, list) or len(run) != 5 or not all(type(x) is int and x >= 0 for x in run):
+            raise ValueError("not a run")
+        count, s, start, p, b = run
+        if count < 1 or start < 1 or b > 1 or s >= len(shas) or p >= len(names):
+            raise ValueError("not a run")
+        rows += [(shas[s], start + k, bool(b), names[p]) for k in range(count)]
+    return rows
+
+
+def _digest(data: dict) -> str:
+    """A check of a cache file's content (its shas, names and runs), written with it and compared on reading."""
+    body = json.dumps([data.get("commit"), data.get("shas"), data.get("names"), data.get("files")],
+                      separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 class BlameCache:
@@ -123,6 +140,11 @@ class CacheRun:
         if not isinstance(data, dict) or data.get("format") != FORMAT or not isinstance(data.get("files"), dict) \
                 or not isinstance(data.get("shas"), list) or not isinstance(data.get("names"), list):
             return None
+        if data.get("digest") != _digest(data):
+            return None  # changed since it was written: no cache, blamed anew
+        if not all(isinstance(s, str) and len(s) in (40, 64) and all(c in "0123456789abcdef" for c in s)
+                   for s in data["shas"]) or not all(isinstance(n, str) for n in data["names"]):
+            return None
         return data
 
     def rows(self, commit: str, path: str, first_parent: bool) -> list[Row] | None:
@@ -168,6 +190,7 @@ class CacheRun:
             files.setdefault(path, {})["fp" if fp else "wr"] = _encode(rows, shas, names)
         data = {"format": FORMAT, "key": self.key, "commit": self.base, "shas": list(shas), "names": list(names),
                 "files": files}
+        data["digest"] = _digest(data)
         tmp = None
         try:
             self.folder.mkdir(parents=True, exist_ok=True)

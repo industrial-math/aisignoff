@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .config import load
-from .history import History, HistoryError, _git, default_tip, combine, _records, check_git, parse_landed, Piece, pieces_from_values, short
+from .history import History, HistoryError, _git, commit_of_hash, default_tip, combine, _records, check_git, parse_landed, Piece, pieces_from_values, short
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
@@ -57,7 +57,7 @@ def _corrections(root: Path, config) -> dict[str, dict]:
     this repository are lint's to report)."""
     out: dict[str, dict] = {}
     for entry in config.commits:
-        sha = (_git(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}", check=False) or "").strip()
+        sha = commit_of_hash(root, entry.commit) or ""
         if sha:
             out.setdefault(sha, {}).update(
                 pieces_from_values(entry.values, f"{entry.filename} [[commits]] {short(sha)}", "commit"))
@@ -75,12 +75,15 @@ def _check_settings(root: Path, config) -> None:
     if h.default_branch and tip is None:
         raise HistoryError(f"[history] default-branch: there is no branch {h.default_branch} here (neither "
                            f"origin/{h.default_branch} nor {h.default_branch})")
+    if h.ignore_revs_file and (root / h.ignore_revs_file).is_symlink():
+        raise HistoryError(f"{h.ignore_revs_file} is a symbolic link: the blame ignore file must be a regular file of "
+                           "the project")
     if h.ignore_revs_file and not (root / h.ignore_revs_file).is_file():
         raise HistoryError(f"[history] ignore-revs-file: {h.ignore_revs_file} does not exist")
     for key, rev in (("require-trailers-since", h.require_trailers_since), ("ai-reviews-since", h.ai_reviews_since)):
         if not rev:
             continue
-        since = (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False) or "").strip()
+        since = commit_of_hash(root, rev) or ""
         tip = tip or (_git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False) or "").strip()
         chain = (_git(root, "rev-list", "--first-parent", tip, check=False) or "").split() if tip else []
         if not since or since not in chain:
@@ -100,6 +103,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     corrections = _corrections(root, config)
     log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
     since = config.history.ai_reviews_since if config.history.enabled else None
+    since = commit_of_hash(root, since) if since else None
     reset = set((_git(root, "rev-list", "--first-parent", since, "--", check=False) or "").split()) if since else set()
     for sha, _parents, _subject, author, message in _records(log or ""):
         out.commits += 1

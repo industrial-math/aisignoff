@@ -161,24 +161,26 @@ class Built:
         return files, data
 
     def compare(self, expect: dict, problems: list, where: str, args: tuple = (), lint: int = 0) -> None:
-        files, data = self.lines(args)
-        if "reviewers" in expect:
-            names, _ = self.lines(args, key="AI-Reviewed-by")
-            for path, want in expect["reviewers"].items():
-                if names.get(path) != want:
-                    problems.append(f"{where}: {path} reviewers: expected {want}, got {names.get(path)}")
-        for path, want in expect.items():
-            if path in ("lint", "mode", "reviewers"):
-                continue
-            got = files.get(path)
-            if got != want:
-                problems.append(f"{where}: {path}: expected {want}, got {got}")
-        if "mode" in expect and data.get("mode") != expect["mode"]:
-            problems.append(f"{where}: mode: expected {expect['mode']}, got {data.get('mode')}")
-        code, out = self.cli("lint", *args)
-        if code != expect.get("lint", lint):
-            problems.append(f"{where}: lint exited {code}, expected {expect.get('lint', lint)}:\n{out}")
-
+        """Every expectation, without the blame cache and with the one carried forward from commit to commit."""
+        for cache in (False, True):
+            at = f"{where}{' (cache)' if cache else ''}"
+            files, data = self.lines(args, cache=cache)
+            for path, want in expect.items():
+                if path in ("lint", "mode", "reviewers"):
+                    continue
+                got = files.get(path)
+                if got != want:
+                    problems.append(f"{at}: {path}: expected {want}, got {got}")
+            if "reviewers" in expect:
+                names, _ = self.lines(args, cache=cache, key="AI-Reviewed-by")
+                for path, want in expect["reviewers"].items():
+                    if names.get(path) != want:
+                        problems.append(f"{at}: {path} reviewers: expected {want}, got {names.get(path)}")
+            if "mode" in expect and data.get("mode") != expect["mode"]:
+                problems.append(f"{at}: mode: expected {expect['mode']}, got {data.get('mode')}")
+            code, out = self.cli("lint", *args, cache=cache)
+            if code != expect.get("lint", lint):
+                problems.append(f"{at}: lint exited {code}, expected {expect.get('lint', lint)}:\n{out}")
 
 def run(case: Path, root: Path, land: str) -> list[str]:
     """Build CASE in ROOT (landing its pull requests by LAND) and return what differs from its expectations."""
@@ -188,7 +190,7 @@ def run(case: Path, root: Path, land: str) -> list[str]:
     for n, s in enumerate(spec.get("step", []), 1):
         built.step(s, problems, f"{case.stem} [{land}] step {n}")
     built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")
-    # the same result from the blame cache (contract 2.4 and 7), carried forward from commit to commit
+    # every file, not only those the case lists: the same with the blame cache as without (contract 2.4 and 7)
     plain, _ = built.lines()
     cached, _ = built.lines(cache=True)
     if cached != plain:

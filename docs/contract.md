@@ -26,7 +26,7 @@ A result is the levels, names and findings of each file and line, the problems `
     - the files of the working tree that git doesn't ignore, and their content (aisignoff reads a file's content from the work tree; index flags such as `assume-unchanged` and `skip-worktree` aren't supported);
     - `SIGNOFF.toml` and the record files of the review folder;
     - the commits, trees and blobs of the repository, and which commit the default branch is at ([`default-branch`](signoff-toml.md#history));
-    - the repository's own git configuration and attributes (`.git/config`, `.git/info/attributes`, `.git/info/exclude`, `.gitattributes`), as far as they decide how git reads content that isn't committed yet (`core.autocrlf`, `text`, `eol`) and which files it ignores;
+    - the repository's own git configuration and attributes (`.git/config`, `.git/info/attributes`, `.git/info/exclude`, `.gitattributes`, `.gitignore`), as far as they decide how git reads content that isn't committed yet (`core.autocrlf`, `text`, `eol`) and which files it ignores; `core.excludesFile` is never read, since its default is a personal file;
     - the options of the command, and the environment variables of [section 8](#8-environment);
     - the description given with `--declare-from`.
 These inputs make the *record* (the levels of landed lines, and `lint` of them). The check before the merge also reads the gate's rules: the repository's `.github/aisignoff-gate.toml` and the organisation's default ([The gate](gate.md)).
@@ -114,7 +114,7 @@ A commit message, or a pull request description read as the message of its merge
 
 ### 4.5 Static mode and history mode
 
-A repository declares in one of two modes, which don't mix. A `[history]` table in `SIGNOFF.toml` selects history mode, unless it sets `enabled = false` (`enabled` is `true` by default); anything else is static mode, and so is a repository without `SIGNOFF.toml` for the check of a pull request.
+A repository declares in one of two modes, which don't mix. A `[history]` table in `SIGNOFF.toml` selects history mode, unless it sets `enabled = false` (`enabled` is `true` by default); anything else is static mode. A repository without `SIGNOFF.toml` declares nothing: the check of a pull request checks only its description, against the built-in rules.
 
 1. **Static mode.** Each file's levels are those of its annotation, all three of them (`annotate` and `init` write `AI-Review = "A0"` when no AI review is given). `[[commits]]` and `[[attestations]]` are a configuration error (exit code `2`), and `attest` and `correct` are refused (exit code `2`). There is no gate: `lint --declare-from` checks the description's built-in rules, that the change doesn't alter the protected keys, and, as plain `lint` does, that every file has a valid declaration. The results are self-declared, and say so: `--json` output has `"mode": "static"`, the text and Markdown reports and the HTML page carry a note, and badge labels end in ` (self-declared)`.
 2. **History mode.** The lines are resolved as [section 5](#5-how-a-line-is-resolved) says, `SIGNOFF.toml` declares no AI review ([4.2.6](#42-signofftoml)), record files count ([4.4](#44-the-review-folder)), and the gate applies before the merge. `--json` output has `"mode": "history"`. A history mode that can't read history (no git work tree, or git isn't installed outside one) falls back to the annotations, as a warning says, and its results are marked as static mode's; a shallow clone stops with exit code `2`.
@@ -173,7 +173,7 @@ The hook id `aisignoff-lint` in `.pre-commit-hooks.yaml` is stable.
 
 ## 7. The blame cache
 
-The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves; that path is stable. Its files and their format are not: a release may stop using a cache an older one wrote, which costs one slower run. `AISIGNOFF_NO_CACHE=1` turns it off. A result never depends on the cache ([2.4](#2-what-a-result-depends-on)): a cache is used only by the aisignoff release, git version and blame options that wrote it.
+The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves; that path is stable. Its files and their format are not: a release may stop using a cache an older one wrote, which costs one slower run. `AISIGNOFF_NO_CACHE=1` turns it off. A result never depends on the cache ([2.4](#2-what-a-result-depends-on)): a cache is used only by the aisignoff release, git version and blame options that wrote it, and a file that fails its check or doesn't hold what a cache holds is no cache. The cache is trusted like the repository's own `.git`: the example workflows let only the default branch's runs write it, so no pull request can.
 
 ## 8. Environment
 
