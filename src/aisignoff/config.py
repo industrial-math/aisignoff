@@ -269,6 +269,9 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
     return {n[len(prefix):] for n in names if n and n.startswith(prefix)}
 
 
+RECORD_VERSION = 1  # the format of the record files of the review folder
+
+
 def parse_record_file(text: str, name: str) -> list[Attestation]:
     """A record file of the review folder: [[attestations]] tables, each an independent AI review
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
@@ -280,6 +283,15 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
     if "requires-aisignoff" in data:
         raise ConfigError(f"{name}: requires-aisignoff goes at the top of {FILENAME}, not into a record file, which "
                           "holds [[attestations]] tables only")
+    if "version" in data:
+        # the format of a record file, optional (a file without it is version 1): record files are add-only and never
+        # rewritten, so a later format must be told from this one by the file itself
+        v = data.pop("version")
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            raise ConfigError(f"{name}: 'version' must be 1 (the format of record files)")
+        if v > RECORD_VERSION:
+            raise ConfigError(f"{name}: record file version {v} is of a newer aisignoff ({__version__} reads version "
+                              f"{RECORD_VERSION}); upgrade aisignoff")
     if set(data) - {"attestations"}:
         raise ConfigError(f"{name}: unknown key(s) {', '.join(sorted(set(data) - {'attestations'}))} ({NEWER}, "
                           f"{__version__}): a record file in the review folder holds [[attestations]] tables only "

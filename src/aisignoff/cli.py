@@ -1097,7 +1097,7 @@ def _write_review(root: Path, target: Path, block: list[str]) -> Path:
     """Write a new record file; remove it again if the result isn't a valid one."""
     target.parent.mkdir(parents=True, exist_ok=True)
     head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:",
-                    "# a later review goes into a new file."]
+                    "# a later review goes into a new file.", "version = 1"]
     write_text(target, "\n".join(head + block) + "\n")
     try:
         load(root)

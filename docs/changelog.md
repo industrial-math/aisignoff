@@ -6,6 +6,7 @@ What changed in each release. Changes that can break a workflow are marked **Bre
 
 The fixes of four independent reviews of 0.33.1: the 1.0 promises, robustness, the core line logic and the gate.
 
+- **Record files have a format version:** an optional `version = 1` at the top, which `attest` writes. Record files are add-only and never rewritten, so a later format must be told from this one by the file itself; a higher version is a configuration error that names the newer aisignoff.
 - **Gate:**
   - An annotation that a pull request changes is judged on generation and human review only. Its AI review is A0, so a path whose rule sets `min-ai` failed every annotation change, and a repository whose gate has one couldn't add its first `SIGNOFF.toml` with `[history]` in a pull request.
   - **Breaking (stricter):** a record file a pull request adds is judged by the gate (the reviewer's ranking, effort and tier, for its path) also when it covers no line yet, such as a file under `precedence = "override"`. Unjudged, it counted once its lines resolved.

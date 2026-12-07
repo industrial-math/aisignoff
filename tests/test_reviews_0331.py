@@ -236,3 +236,18 @@ def test_a_change_to_the_gate_file_is_noted(repo, tmp_path):
     repo.commit("loosen")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
     assert "alters the gate's rules" in out, out
+
+
+# ---------------------------------------------------------------- the format of record files
+def test_record_files_carry_an_optional_version(repo):
+    code, out = repo.cli("attest", "--commit", repo.sha, "-a", "A1", "--findings", "none",
+                         "--ai-reviewed-by", "Claude Opus 6 (Anthropic) [effort=high], new session", "--to", "reviews/r.toml")
+    assert code == 0, out
+    assert "\nversion = 1\n" in (repo.d / "reviews/r.toml").read_text()
+    repo.commit("review\n\n" + D0)
+    assert owners(repo)[0][2:] == ("A1", "F0")
+    text = (repo.d / "reviews/r.toml").read_text()
+    for bad, message in (("version = 2", "newer aisignoff"), ("version = 0", "must be 1"), ('version = "1"', "must be 1")):
+        (repo.d / "reviews/r.toml").write_text(text.replace("version = 1", bad))
+        code, out = repo.cli("lint")
+        assert code == 2 and message in out, out
