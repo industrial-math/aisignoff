@@ -1,0 +1,56 @@
+# The check before the merge
+
+A pull request's lines haven't landed yet: its description will declare them when it lands. `aisignoff lint --declare-from` reads the description now, exactly as the merge or squash commit's message will be read, and checks the pull request as a whole. The levels it shows are the levels the lines will have after the merge.
+
+```bash
+aisignoff lint --declare-from description.md --author "$AUTHOR" --base origin/main
+```
+
+- `--declare-from FILE` (`-` for standard input): the pull request's description.
+- `--author LOGIN`: the pull request's author, whose human review a ticked template is.
+- `--base BRANCH`: the branch the pull request goes into (in a GitHub Actions run of the merge preview, `HEAD^1`). A pull request into another branch than the default one declares nothing, so its description isn't checked.
+
+The [example workflows](ci.md#example-workflows) run it on every pull request, again when its description is edited.
+
+## What it checks
+
+- **The description is complete:** all three levels, with the names they need: the models for G1–G3, the responsible person, the reviewer for A1–A3. A1–A3 give their findings line (`none` or a severity), and A2 and A3 their report: a link, or a file the pull request adds or modifies. Any severity passes: a finding is recorded, never a threshold.
+- **It meets the rules:** the [built-in rules](levels.md#what-a-valid-declaration-needs), and the [gate's](gate.md): which models may write each path, which reviews and reviewers it needs, its minimum levels. Each line is judged with the rule of its file, the description as a whole with the rules for `**`.
+- **No branch commit claims more:** a commit of the branch that says a higher `AI-Generation` than the description fails the check. The description declares the highest generation of everything that lands.
+- **The protected settings stay:** a change to `exclude`, `[history]` or `[review] dir` in `SIGNOFF.toml`, its removal, or a change to the entries of the ignore-revs file fails. Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-protected-change` for pull requests it trusts; `lint` then notes what the change alters. A repository's first `SIGNOFF.toml` is no change.
+- **Records are add-only:** a pull request can't remove or move a `[[commits]]` or `[[attestations]]` entry that still covers lines, or modify, delete or rename a file of the [review folder](reviews.md#the-review-folder). It may delete records that cover no line.
+- **Annotation changes are judged by what they declare:** every file that `SIGNOFF.toml` declares differently after the change is checked with the gate's rules for its path, on generation and human review. A `[[commits]]` correction is checked on the axes it sets, with the rules of the files its commit's lines are in.
+
+The gate's rules are those of the branch the pull request goes into, as it is now, never the pull request's own. A change to the gate file is noted, and applies from the next pull request on.
+
+## Kinds of pull requests
+
+- **A review** only adds files to the review folder. It needs no declaration; every record it adds is checked: findings, report, and the gate's rules for its reviewer.
+- **A change to `SIGNOFF.toml` alone** has no lines to declare (aisignoff never declares `SIGNOFF.toml` itself), but its description still declares the change, and must be complete: that is the person's signoff of it.
+- **A pull request opened by a bot** (a login ending in `[bot]`) names its responsible human on a line `Responsible person: @login`. That person is the human review's, whatever `Reviewed-by` says; a `Reviewed-by` that names a bot fails.
+- **In static mode** (no `[history]`) there is no gate: the description is checked against the built-in rules, and the protected settings stay protected. **Without `SIGNOFF.toml`**, only the description is checked, so one workflow serves repositories that declare nothing yet.
+
+## In CI
+
+```yaml
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]   # again when the description is edited
+
+# … in the job, after a checkout with fetch-depth: 0:
+      - name: Check the pull request's declaration
+        if: github.event_name == 'pull_request'
+        env:
+          DESCRIPTION: ${{ github.event.pull_request.body }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default
+        run: |
+          printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
+          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base HEAD^1
+```
+
+Pass the description through an environment variable, never by inserting `${{ … }}` into the script, which would let a description run shell commands. `report --json` with the same options adds `pull_request`: the levels the description declares and its `errors`, for labels and the like.
+
+## Merge queues
+
+Add `merge_group:` to the workflow's triggers. A merge queue checks out the commit that will land, with its final message. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed; elsewhere, pass `--landed`. This last check needs no description: it catches one that was left unfilled.

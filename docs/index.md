@@ -1,26 +1,20 @@
 # aisignoff
 
-**aisignoff records how each file, and each line, of a repository was made and checked:** how much an AI generated, how thoroughly a human reviewed it, and how thoroughly an AI reviewed it. `aisignoff lint` checks those declarations in CI, the way a test suite checks code.
+**aisignoff records how each line of a repository was made and checked:** how much an AI generated, how thoroughly a human reviewed it, and how thoroughly an AI reviewed it. `aisignoff lint` checks those declarations in CI, the way a test suite checks code, and reports show them like a coverage report.
 
 ```bash
 pipx install aisignoff
-aisignoff init -g G0 -H H2 --reviewed-by "Jane Doe"
+aisignoff init -g G0 -H H2 --reviewed-by "Jane Doe" --history
 aisignoff lint
 ```
 
 ## What it is for
 
-Research code, analysis scripts, papers and data are increasingly written with AI help. Readers, reviewers and co-authors need to know which parts were, and what was done to check them. aisignoff makes that a property of the repository, kept next to the code:
+Research code, analysis scripts, papers and data are increasingly written with AI help. Readers, reviewers and co-authors need to know which parts were, and what was done to check them. aisignoff makes that a property of the repository, kept next to the code and checked on every change. It works like [REUSE](https://reuse.software) does for licences. The name is meant both ways: the AI signs off, and so does the human ("ai", said in German, sounds like "I").
 
-- **Declare** each file once in [`SIGNOFF.toml`](files.md), and let each pull request [declare its own lines](history.md) through its description.
-- **Check** in CI that nothing is undeclared, incomplete or below the repository's [minimum levels](levels.md#minimum-levels).
-- **Show** the result: README [badges](report.md#badges), a [folder report](report.md#the-interactive-report) like a coverage report, and the levels of just the lines a pull request changes ([`aisignoff diff`](report.md#the-lines-of-a-change-aisignoff-diff)).
+## The levels
 
-It works like [REUSE](https://reuse.software) does for licences. The name is meant both ways: the AI signs off, and so does the human ("ai", said in German, sounds like "I"). A declaration is a statement someone signs off on, not a cryptographic signature.
-
-## The levels in one table
-
-Every file or line gets one level on each of three axes:
+Every line gets one level on each of three axes:
 
 | | Generation | Human review | AI review |
 |---|---|---|---|
@@ -29,21 +23,21 @@ Every file or line gets one level on each of three axes:
 | **2** | **G2** AI-generated | **H2** Reviewed line by line | **A2** Check by a different model |
 | **3** | **G3** AI-autonomous | **H3** Independently validated | **A3** Validated by a different model |
 
-Reports add a fourth axis, **Findings**: what the independent AI reviews (A1, A2 or A3) of a line left open, the deepest anchoring them, from **F0** (nothing) to **F3** (a critical finding), or **F-** where no such review has covered the line since it last changed. A finding is recorded, never a threshold.
+Reports add **Findings**: the most severe problem the independent AI reviews of a line left open, from **F0** (nothing) to **F3** (critical), or **F-** where no review has covered the line since it last changed. What each level requires is on [Levels and findings](levels.md).
 
-The rules that go with them are on [Levels and rules](levels.md).
+## How it works
 
-## Files or lines
+1. **Each pull request declares its lines.** Its description says the levels of the change. It lands in git as the message of the merge or squash commit, and that commit owns the lines it landed: a line's levels are those of the commit that last changed it on the default branch ([How a line gets its levels](history.md)).
+2. **The check before the merge** reads the description before it lands: complete, consistent with the change's commits, and within the repository's [gate](gate.md), which sets which models may write a path and which reviews it needs ([The check before the merge](pull-requests.md)).
+3. **Reviews are recorded on their own.** A person's later review goes into `SIGNOFF.toml`; an independent AI review goes into a record file of the review folder, in a pull request of its own. Reviews raise levels, and the deepest review anchors the findings ([Reviews](reviews.md)).
+4. **Reports** show the result: a summary, a folder report, the lines of a pull request, and README [badges](report.md#badges).
 
-aisignoff works at two depths, and you can start with the first:
-
-- **File level.** `SIGNOFF.toml` maps paths to levels: a default for `**`, exceptions for folders and globs. This needs nothing but `SIGNOFF.toml`, and suits results, data, notebooks and papers. See [Declaring files](files.md).
-- **Line level.** With `[history]` in `SIGNOFF.toml`, each line takes the declaration of the commit that landed it on the default branch, which for a pull request is its description. A pull request that changes 35 lines of an 800-line file changes the levels of those 35 lines. The file-level declarations stay as the fallback. See [Declaring lines](history.md).
+`SIGNOFF.toml` holds the settings, a fallback declaration for lines no commit declares, and a person's corrections and reviews. A repository that doesn't work through pull requests can declare whole files there instead, without history: [static mode](files.md), whose results are marked self-declared.
 
 ## Where to go next
 
 - [Quick start](getting-started.md): from nothing to a checked repository.
-- [Declaring lines](history.md): the declaration model with `[history]`, worked out from the whole history, and the [blame cache](cache.md) that keeps it fast.
-- [CI and workflows](ci.md): checks, pull request descriptions, merge or squash, merge queues.
-- [Reports](report.md): summaries, the folder report, `diff` and badges.
-- Reference: [commands](commands.md), [`SIGNOFF.toml`](signoff-toml.md), [compatibility](compatibility.md), [changelog](changelog.md).
+- [How a line gets its levels](history.md), [Reviews](reviews.md): the model.
+- [The check before the merge](pull-requests.md) and [the gate](gate.md): what a pull request must declare.
+- [CI and workflows](ci.md): the workflows to copy.
+- Reference: [commands](commands.md), [`SIGNOFF.toml`](signoff-toml.md), [the 1.0 contract](contract.md), [changelog](changelog.md).

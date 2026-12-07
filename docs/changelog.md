@@ -5,6 +5,8 @@ What changed in each release. Changes that can break a workflow are marked **Bre
 ## 0.34.1
 
 - **The conformance corpus:** `tests/conformance/` holds 37 small histories that pin how lines are resolved, rule by rule of contract section 5: one owner per line, the landing commit, reviews and their order, the findings anchor, units, `ai-reviews-since`, the check before the merge, template boxes, static mode, `precedence = "override"` and moving the review folder. Each is checked landed as a merge and as a squash commit where it applies, and with and without the blame cache. The contract makes them binding for 1.x (section 3): changing an expected result is a change of levels, adding a case is free. Section 3 no longer freezes undecided cases as they happen to be: a gap may be decided under **Levels**, as long as no case of the corpus changes. A fix that makes plain `lint` fail on history it accepted follows section 3 too (section 10).
+- **The documentation is rebuilt around the current model.** New pages: *How a line gets its levels* (one owner per line, descriptions, corrections, without the old diagrams and walkthroughs), *Reviews* (a person's reviews, the review folder, how reviews combine with the findings anchor, starting fresh), and *The check before the merge* (what `lint --declare-from` checks, kinds of pull requests, merge queues), next to *The gate*, which now also holds the minimum levels and model tiers. *Annotations and static mode* compares the two modes. *CI and workflows* is about setup only. The overview, the quick start and the README start from history mode. The exact message grammar lives in the contract (4.3).
+
 
 ## 0.34.0
 
@@ -55,7 +57,7 @@ The fixes of an independent review of 0.33.0.
 
 Two simplifications for 1.0: reviews can be started fresh, and there is no placeholder level.
 
-- **New: `[history] ai-reviews-since = "<commit>"`.** Every AI review recorded up to that commit of the default branch, its own included, counts for nothing: those of commit messages and pull request descriptions, and the record files the review folder had by then. Their lines are A0 and F-, and their errors go with them; reviews recorded later count as always. A review isn't a property of a line, as its generation is: when old reviews are wrong, incomplete or break a rule, start them fresh and record new ones ([Starting the AI reviews fresh](history.md#starting-the-ai-reviews-fresh)). A record file reset this way covers no line, so a pull request may delete it. `badge --commits` counts a reset review as A0.
+- **New: `[history] ai-reviews-since = "<commit>"`.** Every AI review recorded up to that commit of the default branch, its own included, counts for nothing: those of commit messages and pull request descriptions, and the record files the review folder had by then. Their lines are A0 and F-, and their errors go with them; reviews recorded later count as always. A review isn't a property of a line, as its generation is: when old reviews are wrong, incomplete or break a rule, start them fresh and record new ones ([Starting the AI reviews fresh](reviews.md#starting-fresh)). A record file reset this way covers no line, so a pull request may delete it. `badge --commits` counts a reset review as A0.
 - **Breaking: `TODO` is gone.** A level is valid, invalid or missing. `TODO` in `SIGNOFF.toml` is an invalid level (a configuration error), and in a commit message or a pull request description an invalid level, which `lint` fails on as it failed on `TODO`. A level line left empty (`Human-Review:`) and a group of template boxes with none ticked declare nothing: the level is missing. `-g`, `-H` and `-a` no longer take `TODO`, and `-H` no longer writes `Reviewed-by = "TODO"`; a name `TODO` is an ordinary name. `pr-body`'s "Key: value" lines leave the values empty. The dev guide tells an agent in a repository without `[history]` to give the person the `annotate` command instead of writing `-H TODO`. See [Upgrading](migrating.md#to-033).
 ## 0.32.1
 
@@ -412,7 +414,7 @@ The fixes of the [1.0 feasibility report](https://github.com/industrial-math/ais
 - Fixed: `guide --skills DIR` resolved a relative `DIR` against `--root` instead of the current folder (the default, the repository's `.claude/skills`, is unchanged).
 - Fixed: badge files are written as UTF-8 whatever the locale. `init` no longer suggests excluding `reviews/**`, which needs no declaration since 0.16.
 - The blame cache is keyed by the git version too, so a CI cache written by another git isn't used.
-- The docs give the exact form of "Key: value" lines and template boxes ([The exact form](history.md#the-exact-form)), and the rules of line resolution that were only in the code (binary content, renames of binary files, the order of reviews recorded in one commit, lines older than the history at hand). The JSON reference matches the output: `runs` is a list of pairs, the tree's `counts.*.files` are file counts, `diff`'s `before`/`after` are percentages, and `attested` has `commit` and `findings` for A1.
+- The docs give the exact form of "Key: value" lines and template boxes ([The exact form](contract.md#43-commit-messages-and-pull-request-descriptions)), and the rules of line resolution that were only in the code (binary content, renames of binary files, the order of reviews recorded in one commit, lines older than the history at hand). The JSON reference matches the output: `runs` is a list of pairs, the tree's `counts.*.files` are file counts, `diff`'s `before`/`after` are percentages, and `attested` has `commit` and `findings` for A1.
 
 ## 0.20.1
 
@@ -499,7 +501,7 @@ Every line is worked out from the whole history again, and a cache makes that fa
 
 ## 0.16.0
 
-Reviews get rules of their own: a review is a record about the content, not content, so it lands in the review folder, needs no declaration, and never changes an earlier review. See [The review folder](history.md#the-review-folder).
+Reviews get rules of their own: a review is a record about the content, not content, so it lands in the review folder, needs no declaration, and never changes an earlier review. See [The review folder](reviews.md#the-review-folder).
 
 - New **review folder** (`reviews/`, or `[review] dir`): its files need no declaration, as if excluded. A pull request that only adds files to it is a review, and its description needs no declaration.
 - **Breaking:** the review folder is add-only. Before the merge, a change that modifies, deletes or renames a file in it fails, so an earlier review's report can no longer be replaced by a later one; record the later review in a new file. Files in `reviews/` that a repository declared are no longer declared; set `[review] dir = ""` to keep them.
@@ -601,7 +603,7 @@ The AI review scale changes, so that both review scales are cumulative and the A
 
 ## 1.0.0rc3
 
-`lint --declare-from` becomes the whole check of a pull request before its merge, so a separate check of the description isn't needed ([Checking the pull request description](ci.md#checking-the-pull-request-description)). How landed commits are read is unchanged.
+`lint --declare-from` becomes the whole check of a pull request before its merge, so a separate check of the description isn't needed ([Checking the pull request description](pull-requests.md)). How landed commits are read is unchanged.
 
 - **Breaking:** with `--declare-from`, the description must be complete on its own (levels, names, built-in rules, policy), also for a pull request that changes no declared line, such as one that changes only `SIGNOFF.toml`.
 - **Breaking:** with `--base`, the base branch's `[policy]` applies, and a change to `[policy]`, `exclude` or `[history]`, or removing `SIGNOFF.toml`, fails unless `--allow-policy-change` is given.

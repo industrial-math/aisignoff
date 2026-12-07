@@ -48,57 +48,11 @@ With [line-level declarations](history.md), check out the whole history (`fetch-
 
 `lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
 
-## Checking the pull request description
+## Pull requests
 
-In a pull request's run, its own lines haven't landed yet: its description will declare them when it lands, so they fail nothing on their own. To fail a pull request whose description is incomplete, pass the description to `lint`:
+On pull requests, also run [the check before the merge](pull-requests.md#in-ci): `lint --declare-from` with the pull request's description, so that an incomplete description, or one outside the [gate](gate.md), fails before the merge. The example workflows do, and run it again when the description is edited. For the description to land in git, set *Settings → General → Pull Requests* → the default commit message of merge and squash commits to **Pull request title and description**, and don't allow rebase merging.
 
-```yaml
-on:
-  pull_request:
-    types: [opened, edited, synchronize, reopened]   # run again when the description is edited
-
-# … in the job, after the checkout:
-      - name: Check the pull request's declaration
-        if: github.event_name == 'pull_request'
-        env:
-          DESCRIPTION: ${{ github.event.pull_request.body }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
-        run: |
-          printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
-          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base HEAD^1
-```
-
-- `--declare-from` reads the description exactly as the merge or squash commit's message will be read: "Key: value" lines or a ticked [template](history.md#pull-request-descriptions). `-` reads standard input.
-- `--author` names who the human review of a ticked template is by: the pull request's author. For a pull request opened by a bot (a login ending in `[bot]`), the description must name a human on a line `Responsible person: @login`, and that person is the reviewer, also when "Key: value" lines name another `Reviewed-by`; a bot can't be, and a `Reviewed-by` that names a bot fails the check.
-- `--base` is the branch the pull request goes into. `HEAD^1` is the first parent of GitHub's merge preview, the base branch as this run merged it. A pull request into another branch than the default one declares nothing, so its description isn't applied or checked.
-
-With `--declare-from`, `lint` checks the pull request as a whole, before it is merged:
-
-- **The description must be complete on its own:** all three levels, the names they need (the models for G1–G3, the reviewing model for A1–A3, the responsible person), the [built-in rules](levels.md#what-a-valid-declaration-needs) and, with `[history]`, the [gate's rules](gate.md). A review of A1, A2 or A3 gives its highest finding, and A2 and A3 also their report, a link or a file that the pull request adds ([Severity](levels.md#severity)); any severity passes, since a finding is recorded, not a threshold. This holds also for a pull request with no lines to declare, such as one that changes only `SIGNOFF.toml`, which aisignoff never declares itself. The one exception is a review: a pull request that only adds files to the [review folder](history.md#the-review-folder) needs no declaration.
-- **With `[history]`, the review folder is add-only:** a pull request that modifies, deletes or renames a file in it fails, whatever it declares.
-- **The base branch sets the rules.** The gate's rules are read from the branch the pull request goes into, as it is now, not from the pull request ([The gate](gate.md#the-rules-file)).
-- **A pull request can't change the protected settings.** A change to `exclude`, `[history]` or `[review] dir` in `SIGNOFF.toml`, or its removal, fails, and so does a change to the entries of `.git-blame-ignore-revs` (or the `ignore-revs-file`), which give lines to other commits. (`[review] dir` decides which files need no declaration and which are add-only; the review folder of the base branch stays add-only even when a maintainer lets it move.) Maintainers commit such changes to the default branch directly, or the workflow passes `--allow-protected-change` for pull requests it trusts (for example by their author's permission); `lint` then notes what the change alters. (`exclude` and `[history]` are read from the pull request either way.) A repository's first `SIGNOFF.toml` is not a change.
-- **Records are add-only, and annotations are checked by what they declare.** A pull request can't remove a `[[commits]]` or `[[attestations]]` entry of `SIGNOFF.toml` that still covers lines, or move one (`aisignoff gc` removes the ones that cover none); correct an entry with a new one. The entries of the base branch are matched in their order: an entry that a change copies or moves is a new one, checked as such. When a pull request adds, edits, deletes or reorders annotations, every file that `SIGNOFF.toml` then declares differently is checked with the gate's rules for its path, as if the change had written its new annotation. A `[[commits]]` correction is judged by the gate on the axes it sets only: the commit's other levels and writers are history.
-- **Without `[history]`, there is no gate.** The declarations are [static](signoff-toml.md#two-modes): the description is checked against the built-in rules, and the protected settings stay protected, but no minimum levels or model tiers apply, and the review folder is only a folder whose files need no declaration.
-- **Without `SIGNOFF.toml`,** only the description is checked, so the same workflow can check pull requests in repositories that declare no files.
-
-`report --json` with the same options adds `pull_request`: the levels and names the description declares, whether it `applies` (not for a pull request into another branch) and its `errors`, for labels and the like.
-
-These rules are for the check before the merge. How landed commits are read hasn't changed.
-
-Pass the description through an environment variable as above, never by inserting `${{ … }}` into the script, which would let a description run shell commands.
-
-## Merge or squash
-
-Pull requests land as a merge or squash commit, which declares their lines ([table](history.md#merge-or-squash)). For that, on GitHub, set *Settings → General → Pull Requests* → the default commit message for merge and squash commits to **Pull request title and description**. Without it, the description never reaches git, and the lines take the file-level declaration (or fail with `undeclared = "error"`).
-
-Merge and squash commits are read alike, so `SIGNOFF.toml` needs no setting for this. Don't land pull requests by rebase: the description would declare nothing.
-
-## Merge queues
-
-Add `merge_group:` to the workflow's triggers. A merge queue checks out the merge or squash commit that will be fast-forwarded onto the default branch, with its final message. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and checks `HEAD` as landed, as if it were already on the default branch; `lint` says so. This is the last check before the commit lands and needs no description: it catches a description that was left unfilled.
-
-On other systems, pass `--landed` to `lint` (and to `report` and `badge`) in the queue's run.
+With a merge queue, add `merge_group:` to the triggers: the queue's run checks the commit that will land ([Merge queues](pull-requests.md#merge-queues)).
 
 ## Releases
 
@@ -146,12 +100,12 @@ Someone with write access opens an issue with the form **Signoff: declare or att
 
 An AI review isn't recorded with the form, which has no field for one. With `[history]`, `SIGNOFF.toml` never declares one: it goes into a record file of the review folder, which the reviewer adds in a pull request of its own (`aisignoff guide --role review`). Without `[history]`, an annotation's AI review is written by hand or with `aisignoff annotate -a`.
 
-The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [minimum levels](levels.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
+The workflow writes the change on the branch `signoff-request/issue-<n>` and opens a pull request. aisignoff validates it as on the command line: a declaration that is incomplete or below the [minimum levels](gate.md#minimum-levels), a path that doesn't exist, or a change after which `lint` fails where it passed before is refused with a comment on the issue. Editing the issue runs it again and updates the pull request.
 
 The pull request description comes from the repository's PR template (else the organisation's default from its `.github` repository, else "Key: value" lines): the change as a diff and `Closes #<n>` under the first heading, **G0** ticked, since the workflow is a deterministic tool, and `Responsible person: @<requester>`. The requester reviews *Files changed*, ticks their own review of the change and merges. That description declares the change to `SIGNOFF.toml`, not the files the change declares, which the form's answers do.
 
 !!! note "Pull requests that change only SIGNOFF.toml"
-    aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare, but its description still declares the change: [`lint --declare-from`](#checking-the-pull-request-description) requires it to be complete, so the check stays red until the requester has ticked their review. That is the human signoff the workflow leaves to them.
+    aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare, but its description still declares the change: [`lint --declare-from`](pull-requests.md) requires it to be complete, so the check stays red until the requester has ticked their review. That is the human signoff the workflow leaves to them.
 
 Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows (GitHub's rule against loops), apart from `workflow_dispatch`. That's why the workflow starts your lint workflow on the branch, so its check shows on the pull request. It passes the pull request's number as the input `pull-request`, and the example lint workflow then checks the description, which fails until the requester has ticked their review (a lint workflow without that input is started without it). When the requester edits the description, the description check of the lint workflow's `pull_request` run (enable it, with `edited` among its types) checks it again.
 
