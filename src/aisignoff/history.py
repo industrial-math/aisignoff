@@ -179,6 +179,17 @@ def branch_tip(root: Path, names: list[str]) -> str | None:
     return None
 
 
+def commit_of_hash(root: Path, rev: str) -> str | None:
+    """The commit whose id is REV or starts with it (7 or more hex digits), None if none or several. A hash is an
+    object's, never a ref's: a tag or branch that happens to look like one (abcdef0) could move, and take the levels
+    with it. Every hash that SIGNOFF.toml, a record file or the ignore-revs file stores is read this way."""
+    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", rev or ""):
+        return None
+    found = (_git(root, "rev-parse", f"--disambiguate={rev.lower()}", check=False) or "").split()
+    commits = [o for o in found if (_git(root, "cat-file", "-t", o, check=False) or "").strip() == "commit"]
+    return commits[0] if len(commits) == 1 else None
+
+
 def default_tip(root: Path, setting: str | None) -> str | None:
     """The tip of the default branch as lint reads it (HEAD when it is checked out), for the commands that only
     need where it is (badge --commits)."""
@@ -353,7 +364,7 @@ def _prose_pass(lines: list[str], plain: set[int]) -> tuple[list[str], int | Non
         if comment:
             if "-->" not in line:
                 continue
-            comment, line = False, line.split("-->", 1)[1]
+            comment, line = False, " " + line.split("-->", 1)[1]  # a space where it was: no key at the start
         m = _FENCE.match(line) if n not in plain else None
         if fence:
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line.strip()[len(m.group(1)):]:
@@ -919,8 +930,11 @@ class History:
     def _resolve(self, rev: str) -> str | None:
         """The commit REV names, None if none; asked once per run (refs don't move while it runs)."""
         if rev not in self._resolved:
-            out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
-            self._resolved[rev] = out.strip() if out else None
+            if re.fullmatch(r"[0-9a-fA-F]{7,64}", rev):
+                self._resolved[rev] = commit_of_hash(self.root, rev)
+            else:
+                out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
+                self._resolved[rev] = out.strip() if out else None
         return self._resolved[rev]
 
     def _hash(self, path: str) -> str | None:
@@ -1000,12 +1014,20 @@ class History:
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
 
-    def _files_of(self, sha: str) -> list[str]:
-        """The files of today that commit SHA of the default branch changed (by their names now)."""
+    def _files_of(self, sha: str, held: bool = False) -> list[str]:
+        """The files of today that commit SHA of the default branch changed, by their names now: each followed through
+        the renames after the commit (another file that took an old name since isn't one of them). HELD: also those
+        excluded or under an override, whose lines a record may cover once that is lifted."""
         names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id", "--name-only",
                      "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
-        now = sorted({self._names_since(n)[-1] for n in names.split("\0") if n})
-        return [n for n in now if present(self.root, n)]
+        after = self.order.get(sha, self.newest)
+        now = set()
+        for n in (n for n in names.split("\0") if n):
+            for row_sha, old, new in self._rename_rows():
+                if old == n and self.order.get(row_sha, self.newest) > after:
+                    n = new
+            now.add(n)
+        return sorted(n for n in now if present(self.root, n) and (held or not self._held(n)))
 
     def _ignore_revs(self) -> list[str]:
         """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
@@ -1015,7 +1037,8 @@ class History:
         self._ignored: list[tuple[str, str]] = []  # (sha, the file that lists it)
         name = self.config.history.ignore_revs_file
         if name is None:
-            if not (self.root / ".git-blame-ignore-revs").is_file():
+            if not (self.root / ".git-blame-ignore-revs").is_symlink() and \
+                    not (self.root / ".git-blame-ignore-revs").is_file():
                 return []
             name = ".git-blame-ignore-revs"
         path = self.root / name
@@ -1375,9 +1398,16 @@ class History:
             # and the gate's rules for its reviewer (ranking, effort, tier), for its path, also when it covers no line
             # now: a record that lands unjudged would count unjudged once its lines resolve (an override lifted)
             from .gate import judge
-            for e in judge(combine([None, None, piece]), self.gate_rules(), path=a.path, scope="review", axes={2}):
-                if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
-                    self.problems.append(f"{where}: {e}")
+            paths: list = [a.path]
+            if a.commit and a.path is None:
+                # a record of a commit's lines in every file: judged with the rules of each file the commit changed,
+                # also one excluded or under an override now, whose lines it covers once that is lifted
+                sha = self._resolve(a.commit)
+                paths = (self._files_of(sha, held=True) if sha in self.order else []) or [None]
+            for path in paths:
+                for e in judge(combine([None, None, piece]), self.gate_rules(), path=path, scope="review", axes={2}):
+                    if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
+                        self.problems.append(f"{where}: {e}")
 
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""
@@ -1532,7 +1562,7 @@ class History:
             # only [review] dir, read as written: a file of that time may hold what a later release refuses
             # ([policy], merge-method = "rebase"), which doesn't change where its review folder was
             try:
-                review = tomllib.loads(text).get("review", {}) if text is not None else {}
+                review = tomllib.loads(text.removeprefix("\ufeff")).get("review", {}) if text is not None else {}
                 folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
             except tomllib.TOMLDecodeError:
                 folder = None
@@ -1587,8 +1617,9 @@ class History:
             if new == names[0] and old not in names:
                 names.insert(0, old)
         if not present(self.root, path):
+            # forward, in the order of the renames: a file may come back to a name it had (a.py -> b.py -> a.py)
             for old, new in renames:
-                if old == names[-1] and new not in names:
+                if old == names[-1] and new != old:
                     names.append(new)
         return names
 

@@ -250,9 +250,11 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
         out.append(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
                    f"{review.source})")
     if ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
-        from .model import _same_model
+        from .model import _same_model, mentions_self_check
         reviewers: list[tuple[Model, int, str]] = []
         for name in d.ai_reviewed_by:
+            if mentions_self_check(name):
+                continue  # a self-check is no independent review: it can't give the tier one needs
             model, tier, problems = environment(gate, name, "reviewer")
             out += [f"{AI_REVIEWED}: {p}" for p in problems]
             if model is not None and tier is not None:
@@ -298,7 +300,7 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
 def parse(text: str, source: str) -> tuple[Gate, bool]:
     """A gate file: (its rules, whether it inherits the organisation's default)."""
     try:
-        data = tomllib.loads(text)
+        data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise GateError(f"{source}: invalid TOML: {e}") from e
     unknown = set(data) - TOP_KEYS
@@ -394,8 +396,9 @@ def merge(org: Gate | None, repo: Gate | None) -> Gate:
         if g is None:
             continue
         for m in g.models:
-            key = (m.name.casefold(), m.version)
-            out.models = [x for x in out.models if (x.name.casefold(), x.version) != key] + [m]
+            # the same model is the same name, vendor and version: the repository's replaces the organisation's
+            key = (m.name.casefold(), (m.vendor or "").casefold(), m.version)
+            out.models = [x for x in out.models if (x.name.casefold(), (x.vendor or "").casefold(), x.version) != key] + [m]
         out.develop += g.develop
         out.review += g.review
         out.sources += g.sources

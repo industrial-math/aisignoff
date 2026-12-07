@@ -7,6 +7,7 @@ import dataclasses
 import json
 import math
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -177,7 +178,7 @@ def cmd_init(args) -> int:
     if not root.is_dir():
         raise UsageError(f"project root {root} is not a directory")
     target = root / FILENAME
-    if target.exists():
+    if target.exists() or target.is_symlink():  # a link, dangling too: never written through
         raise UsageError(f"{target} already exists")
     lines = [
         "# AI declarations for this repository: generation (G0-G3), human review (H0-H3)",
@@ -353,7 +354,8 @@ def _declared(args):
     from .history import parse_message, with_findings
     try:
         if args.declare_from != "-":
-            text = Path(args.declare_from).read_text(encoding="utf-8")
+            # as bytes, as git stores a message: no newline translation (a lone carriage return breaks no line)
+            text = Path(args.declare_from).read_bytes().decode("utf-8")
         else:  # UTF-8 whatever the locale, as a file
             stream = getattr(sys.stdin, "buffer", None)
             text = stream.read().decode("utf-8") if stream is not None else sys.stdin.read()
@@ -371,7 +373,7 @@ def _declared(args):
         problems = problems + [f"Reviewed-by names a bot account ({', '.join(n for n in human.names if is_bot(n))}): "
                                "the responsible human is a person"]
     elif human is not None and args.author and is_bot(args.author) and not problems \
-            and not any(name.lower() in n.lower() for n in human.names):
+            and not any(re.search(rf"(?<![\w.-])@?{re.escape(name)}(?![\w.-])", n, re.I) for n in human.names):
         # a pull request opened by a bot: its human review is the responsible person's. "Key: value" lines land as
         # written, so they must name that person themselves, for the result after the merge to be this one
         problems = problems + [f"the pull request was opened by {args.author}: Reviewed-by names the responsible "
@@ -408,9 +410,21 @@ def _load_base_rules(project: Project, args) -> None:
     alters (pullrequest.base_rules): that is refused unless --allow-protected-change lets the change alter them."""
     from .pullrequest import base_rules
     try:
-        _pr(args).rules = base_rules(project.root, args.base, project.config)
+        rules = _pr(args).rules = base_rules(project.root, args.base, project.config)
     except ConfigError as e:
         raise UsageError(str(e))
+    if rules.config is not None and rules.config.history.enabled and project.config.history.enabled:
+        # which branch is the default one is the base branch's word, never the change's: a change that names another
+        # (a protected [history] change) would otherwise decide whether it goes into the default branch at all
+        project.config.history.default_branch = rules.config.history.default_branch
+    if rules.config is not None and rules.config.history.enabled and 'precedence = "override"' not in rules.changed:
+        # which files an override covers, as the annotations decide it (the last that matches wins): reordering or
+        # editing ordinary annotations can uncover or shadow an override as well
+        def covered(config, f):
+            a = config.match(f)
+            return a is not None and a.precedence == "override"
+        if any(covered(rules.config, f) != covered(project.config, f) for f in project.files()):
+            rules.changed.append('precedence = "override"')
 
 
 def _default_base(project: Project, args) -> None:
@@ -558,8 +572,12 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
     axes = {0, 1} if project.config.history.enabled else None
 
     def add(a, path):
+        # the built-in rules of what it declares (a level's names), and the gate's for the path
+        from .model import error_axes
+        built_in = [e for e in validate(a.declaration()) if not e.startswith("missing ")
+                    and (axes is None or {LEVEL_KEYS[i] for i in axes} & set(error_axes(e)))]
         out.extend(p for p in (f"{FILENAME} [[annotations]] {a.index} ({path}): {x}"
-                               for x in check(gate_rules, path, a.declaration(), axes=axes)) if p not in out)
+                               for x in built_in + check(gate_rules, path, a.declaration(), axes=axes)) if p not in out)
     files = project.files()
     old = {key(a) for a in before.annotations} if before is not None else set()
     for f in files:
@@ -614,6 +632,12 @@ def _pull_request(project: Project, args) -> dict | None:
     out = {"applies": True, "declaration": declaration, "problems": [], "notes": list(pr.notes)}
     if project.history is not None and project.history.declared is None:
         out["applies"] = False  # it doesn't go into the default branch: the pull request that lands it there declares it
+        if rules is not None and rules.config is not None and rules.changed \
+                and not getattr(args, "allow_protected_change", False):
+            # its protected settings are still the base branch's to change
+            out["problems"].append(f"the change alters {', '.join(rules.changed)} in {FILENAME}, which only the branch "
+                                   "it goes into sets: commit it there directly, or let the check pass it with "
+                                   "--allow-protected-change")
         return out
     base = pr.merge_base or (project.history.base if project.history else None)
     base_dir = rules.config.review_dir if rules is not None and rules.config is not None else None
@@ -900,6 +924,8 @@ def cmd_report(args) -> int:
             if r.errors:
                 line += "  " + "; ".join(printable(e) for e in r.errors)
             print(line)
+        if not project.history_used:
+            print(f"\nnote: {STATIC_NOTE}")
         return 0
     weight = "lines" if project.history_used else "files"
     units = defaultdict(float)
@@ -1110,7 +1136,20 @@ def _write_review(root: Path, target: Path, block: list[str]) -> Path:
     target.parent.mkdir(parents=True, exist_ok=True)
     head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:",
                     "# a later review goes into a new file.", "version = 1"]
-    write_text(target, "\n".join(head + block) + "\n")
+    # created, never replaced: a record of another review written meanwhile under the same name stays (two attest
+    # runs at once); the file appears whole or not at all
+    fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(("\n".join(head + block) + "\n").encode("utf-8"))
+        os.chmod(tmp, 0o666 & ~_umask())
+        try:
+            os.link(tmp, target)
+        except FileExistsError:
+            raise UsageError(f"{target} exists (written meanwhile?): a record file is never overwritten, attest again")
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
     try:
         load(root)
     except ConfigError as e:
@@ -1131,8 +1170,10 @@ def cmd_annotate(args) -> int:
 
     patterns = [_pattern(root, a) for a in args.paths]
     if dynamic:  # without [history], no gate: the declarations are static
+        # generation and human review only, as the check before the merge judges an annotation: its AI review is A0,
+        # which min-ai doesn't ask of an annotation
         gate_problems = _gate_command_problems(root, Declaration.from_mapping({AIR: "A0", **values}, "command line"),
-                                               patterns)
+                                               patterns, axes={0, 1})
         if gate_problems:
             raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
     target = _append_annotation(root, patterns, values, args.precedence)
@@ -1328,7 +1369,8 @@ def cmd_correct(args) -> int:
     body = message.split("\n", 1)[1] if "\n" in message else ""
     pieces, _ = parse_landed(body, author, "the commit")
     for entry in project.config.commits:  # the corrections it has already, in their order, then this one
-        if _git_out(root, "rev-parse", "--verify", "--quiet", f"{entry.commit}^{{commit}}") == sha:
+        from .history import commit_of_hash
+        if commit_of_hash(root, entry.commit) == sha:
             pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
     pieces.update(pieces_from_values(values, "the correction", "commit"))
     # the correction is judged on the axes it sets, as lint judges it: the commit's other axes are history
@@ -1460,8 +1502,12 @@ def cmd_diff(args) -> int:
         if declared is not None:
             from .history import combine as _combine_pieces
             d = declared if isinstance(declared, Declaration) else _combine_pieces([declared.get(i) for i in range(3)])
-            problems = [f"the declaration of the change: {printable(e)}"
-                        for e in list(_pr(args).problems) + validate(d, gate=True)]
+            found = list(_pr(args).problems) + validate(d, gate=True)
+            if args.declare_from is not None and project.config.history.enabled:
+                # its findings line and, for A2 and A3, its report, as the check before the merge reads them
+                from .pullrequest import review_problems
+                found += review_problems(project.root, _pr(args).pieces.get(2), _pr(args).findings, None)
+            problems = [f"the declaration of the change: {printable(e)}" for e in dict.fromkeys(found)]
         problems = list(data.get("problems", [])) + [x for x in problems if x not in data.get("problems", [])]
         print(json.dumps({**_json_header(), "mode": _mode(project), **data, "problems": problems}, indent=2,
                          ensure_ascii=False))

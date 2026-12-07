@@ -63,7 +63,7 @@ Reviews count in the order they were recorded: a record file by the commit of th
 | The owner declares A2 with `minor`, then a record A1 finds `none` | **A2, F1** |
 | The line is changed after the reviews | **F-** until a review covers it again |
 
-**Fixing a finding.** The author fixes it in a change of their own; the lines the fix touches go back to F-, the others keep the finding. The next review, at least as deep as the one that found it, attests both commits in one record file, the one with the finding and the fix, and sets the findings of all their lines. The author never clears a finding: that would be a review of their own work.
+**Fixing a finding.** The author fixes it in a change of their own; the lines the fix touches go back to F-, the others keep the finding. The next review, at least as deep as the deepest review of those lines (the anchor), attests both commits in one record file, the one with the finding and the fix, and sets the findings of all their lines. The author never clears a finding: that would be a review of their own work.
 
 ## Starting fresh
 

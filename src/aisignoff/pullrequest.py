@@ -103,7 +103,11 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
         # it leaves its files out like exclude does, and is the folder a change may only add files to
         changed.append("[review] dir")
     ignore, ignored = head.history.ignore_revs_file or ".git-blame-ignore-revs", None
-    if _revs(_show(root, base, ignore)) != _revs(_read(root / ignore)):
+    from .history import _git
+    # as resolution reads it: a file git ignores (untracked) counts as none
+    visible = bool(_git(root, "ls-files", "--", ignore, check=False)) or \
+        bool(_git(root, "ls-files", "--others", "--exclude-standard", "--", ignore, check=False))
+    if _revs(_show(root, base, ignore)) != _revs(_read(root / ignore) if visible else None):
         # its entries give lines back to the commits before them: they steer resolution as [history] does
         ignored = ignore
     return BaseRules(config, changed, ignored)

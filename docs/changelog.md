@@ -2,6 +2,40 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.35.1
+
+The fixes of a GPT Sol review of 0.35.0, which checked the fixes of 0.35.0 and the rest of the code base again.
+
+- **The check before the merge:**
+  - Which branch is the default one is the base branch's word: a pull request that set `default-branch` to an older branch could have its description skipped as one "into another branch". A pull request into another branch is still refused a change of protected settings.
+  - Which files an override covers is compared file by file, so reordering or editing ordinary annotations that uncovers or shadows an override is a protected change too.
+  - A self-check among the reviewers gives no tier: it can't make up the tier an independent reviewer lacks.
+  - A record of a commit's lines in every file is judged with the rules of each file the commit changed, also one excluded or under an override, and a `[[commits]]` correction with the rules of the files its commit's lines are in now, followed through renames.
+  - An annotation is checked for the names its levels need, and `annotate` judges generation and human review only, as the check does.
+  - On a pull request opened by a bot, `Reviewed-by` must name the Responsible person's login as `@login` or a word of its own (`Joanne` doesn't name `@ann`). The signoff request workflow names the requester.
+- **Core:**
+  - A hash in `SIGNOFF.toml`, a record file, the ignore-revs file or a setting names a commit by its id, never a tag or branch that looks like one (`abcdef0`), which could move.
+  - A file renamed back to a name it had keeps a review of its content.
+  - A `SIGNOFF.toml` with a byte order mark keeps the place of moved records (the history of `[review] dir` read past it).
+  - A pull request description file is read as bytes, as git stores a message: a lone carriage return breaks no line. A key right after a closing `-->` isn't at the start of its line.
+- **Robustness:**
+  - `attest` creates a record file and never replaces one, also when two runs write the same name at once.
+  - A blame cache file carries a digest of its content and is checked on reading (cache format 6): a changed or foreign file is no cache.
+  - A dangling symbolic link at `SIGNOFF.toml` makes `init` stop, rather than write outside the repository. A symlinked ignore-revs file is refused by `badge --commits` too.
+- **Output:**
+  - `pr-body --model` names the version that wrote (`Test Model 5.5` in the box of `Test Model 5`).
+  - The gate keeps models of the same name and version from two vendors apart.
+  - `diff --json` names an invalid findings line or a missing report among `problems`.
+  - `report --files` of static mode says the declarations are self-declared.
+- **Examples:** `signoff-badges.yml` checks the pull request's description like `signoff-lint.yml`, also when it is edited.
+- **The conformance corpus:**
+  - Every expectation (levels, reviewers, `lint`'s exit code) is checked with and without the carried-forward blame cache.
+  - Three new cases: a file renamed back, a finding under a deeper anchor, and a moved review folder with a BOM in `SIGNOFF.toml`, landed both ways.
+- **Docs:**
+  - The contract says a repository without `SIGNOFF.toml` is checked on its description only, that `core.excludesFile` is never read, and that the cache is trusted like `.git`.
+  - `--allow-protected-change` trusts a change to `[history]` for its own check.
+  - The review guide and *Reviews* say a finding is cleared by a review as deep as the deepest review of its lines.
+
 ## 0.35.0
 
 The fixes of a GPT Sol review of the whole code base before 1.0.

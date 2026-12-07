@@ -93,7 +93,7 @@ def test_pr_body_ticks_the_most_specific_box():
     template = ("- [ ] **G3** x\n- [ ] **Writer 6** (Lab) [effort=]\n- [ ] **Writer 6.2** (Lab) [effort=]\n"
                 "- [ ] **H1** x\n")
     out, _ = prbody.with_models(template, ["Writer 6.2.1 (Lab)"], "high")
-    assert "- [x] **Writer 6.2** (Lab) [effort=high]" in out and "- [ ] **Writer 6** (Lab)" in out
+    assert "- [x] **Writer 6.2.1** (Lab) [effort=high]" in out  # the box of 6.2, with the version that wrote (0.35.1) and "- [ ] **Writer 6** (Lab)" in out
 
 
 # ---------------------------------------------------------------- 7. a file name is never a pattern

@@ -268,9 +268,9 @@ def test_pr_body_ticks_the_agents_model_with_its_effort(monkeypatch):
     monkeypatch.setenv("CLAUDE_EFFORT", "medium")
     monkeypatch.delenv("AISIGNOFF_EFFORT", raising=False)
     text, _ = prbody.with_models(template, ["Claude Opus 5.5"], prbody.effort_from_environment())
-    assert "- [x] **Claude Opus 5** (Anthropic) [effort=medium]" in text
+    assert "- [x] **Claude Opus 5.5** (Anthropic) [effort=medium]" in text
     assert parse_checkboxes(text.replace("[ ] **G3**", "[x] **G3**"), "J", "PR")[0].names == (
-        "Claude Opus 5 (Anthropic) [effort=medium]",)
+        "Claude Opus 5.5 (Anthropic) [effort=medium]",)
     monkeypatch.setenv("AISIGNOFF_EFFORT", "high")
     assert prbody.effort_from_environment() == "high"
     text, notes = prbody.with_models(template, ["Gemini 3 (Google) [effort=pro]"], None)
