@@ -2,6 +2,40 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.34.0
+
+The fixes of four independent reviews of 0.33.1: the 1.0 promises, robustness, the core line logic and the gate.
+
+- **Record files have a format version:** an optional `version = 1` at the top, which `attest` writes. Record files are add-only and never rewritten, so a later format must be told from this one by the file itself; a higher version is a configuration error that names the newer aisignoff.
+- **Gate:**
+  - An annotation that a pull request changes is judged on generation and human review only. Its AI review is A0, so a path whose rule sets `min-ai` failed every annotation change, and a repository whose gate has one couldn't add its first `SIGNOFF.toml` with `[history]` in a pull request.
+  - **Breaking (stricter):** a record file a pull request adds is judged by the gate (the reviewer's ranking, effort and tier, for its path) also when it covers no line yet, such as a file under `precedence = "override"`. Unjudged, it counted once its lines resolved.
+  - **Breaking (stricter):** on a pull request opened by a bot, the human review is the Responsible person's also with "Key: value" lines, whatever `Reviewed-by` says. A `Reviewed-by` that names a bot fails the check.
+  - A `[[commits]]` correction is judged with the rules of every file whose lines its commit landed, not only those for `**`.
+  - A change to `.github/aisignoff-gate.toml` is noted. The description and the lines are judged against the same gate commit.
+- **Core:**
+  - Deleting a record and adding the same bytes in the same folder records it anew. It kept the old place, which before the merge counted differently than after it.
+  - A pull request that moves the review folder (`[review] dir`, with `--allow-protected-change`) previews the order the records land with, and the check allows the move: each file keeps its name and content.
+  - A commit-scoped attestation with `path` follows its file through renames after the commit. A new file under the old name took its place.
+- **The 1.0 promises:**
+  - git runs without the personal attributes file (`core.attributesFile`) and without variables that point it at another repository, index or attribute source (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_ATTR_SOURCE`, …).
+  - The blame cache is used only by the release that wrote it.
+  - `report --json` lists "no files found" among `problems`, as `lint` fails on it.
+- **Robustness:**
+  - `lint` exits `2` when its reader stops early (`lint | head` under `set -o pipefail`); it exited `0`.
+  - Messages and descriptions break lines at newlines only, as git and GitHub do. U+2028 and other separators could hide a declaration in what renders as one sentence.
+  - `report --files` escapes file names, sources and errors.
+  - `attest -a A2` or `A3` refuses a reviewer that names no report, rather than writing a record `lint` fails on.
+  - An empty `--root`, `--html`, `--since`, `--model`, `--out`, `--to` or `--title`, a negative `--max-files`, and `badge --commits` with `--landed` or `--weight` are usage errors.
+  - A UTF-8 BOM at the start of `SIGNOFF.toml` or a record file is read past.
+  - `pr-body` skips a symlinked pull request template, as GitHub does.
+- **Docs:**
+  - The contract lists the repository's own git configuration and attributes among the inputs (2.1).
+  - It says how units are owned when an ignore-revs commit changed them (5.6), that the folder move is allowed (4.4.3), and that a new value needs `requires-aisignoff` as a new key does (4.2.3).
+  - It says that static mode's badge suffix is stable (6.4) and that the merge-queue ref applies to `report`, `diff` and `badge` too (8).
+  - The JSON reference describes invalid values, `undeclared`, fractional counts, `errors` of all parts, `kinds` and `--depth`.
+  - The commands reference documents `init`'s AI options in static mode.
+
 ## 0.33.1
 
 The fixes of an independent review of 0.33.0.

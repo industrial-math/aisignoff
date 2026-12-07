@@ -113,12 +113,12 @@ def local(top: Path, name: str | None) -> Template | None:
         except OSError:
             continue
         for e in entries:
-            if e.name.lower() == FILE and e.is_file() and loc not in files:
+            if e.name.lower() == FILE and e.is_file() and not e.is_symlink() and loc not in files:  # as GitHub
                 files[loc] = _join(loc, e.name)
-            elif e.name.lower() == FOLDER and e.is_dir():
+            elif e.name.lower() == FOLDER and e.is_dir() and not e.is_symlink():
                 folders.setdefault(loc, []).extend(
                     _join(loc, f"{e.name}/{f.name}") for f in sorted(e.iterdir())
-                    if f.is_file() and f.name.lower().endswith(".md"))
+                    if f.is_file() and not f.is_symlink() and f.name.lower().endswith(".md"))
     chosen = _choose(files, folders, name, "this repository")
     if chosen is None:
         return None

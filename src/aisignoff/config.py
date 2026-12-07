@@ -186,7 +186,7 @@ def read_toml(root: Path) -> dict | None:
             raise ConfigError(f"{path.name} is a symbolic link to {os.readlink(path)}, which doesn't exist")
         return None
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
+        return tomllib.loads(path.read_text(encoding="utf-8").removeprefix("\ufeff"))  # a BOM is no content
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
     except UnicodeDecodeError as e:
@@ -234,7 +234,7 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
             continue
         if file.parent != folder:
             try:
-                data = tomllib.loads(file.read_text(encoding="utf-8"))
+                data = tomllib.loads(file.read_text(encoding="utf-8").removeprefix("\ufeff"))
             except (UnicodeDecodeError, tomllib.TOMLDecodeError, OSError):
                 continue
             if "attestations" in data:
@@ -269,17 +269,29 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
     return {n[len(prefix):] for n in names if n and n.startswith(prefix)}
 
 
+RECORD_VERSION = 1  # the format of the record files of the review folder
+
+
 def parse_record_file(text: str, name: str) -> list[Attestation]:
     """A record file of the review folder: [[attestations]] tables, each an independent AI review
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
     of a commit go into SIGNOFF.toml."""
     try:
-        data = tomllib.loads(text)
+        data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{name}: invalid TOML: {e}") from e
     if "requires-aisignoff" in data:
         raise ConfigError(f"{name}: requires-aisignoff goes at the top of {FILENAME}, not into a record file, which "
                           "holds [[attestations]] tables only")
+    if "version" in data:
+        # the format of a record file, optional (a file without it is version 1): record files are add-only and never
+        # rewritten, so a later format must be told from this one by the file itself
+        v = data.pop("version")
+        if not isinstance(v, int) or isinstance(v, bool) or v < 1:
+            raise ConfigError(f"{name}: 'version' must be 1 (the format of record files)")
+        if v > RECORD_VERSION:
+            raise ConfigError(f"{name}: record file version {v} is of a newer aisignoff ({__version__} reads version "
+                              f"{RECORD_VERSION}); upgrade aisignoff")
     if set(data) - {"attestations"}:
         raise ConfigError(f"{name}: unknown key(s) {', '.join(sorted(set(data) - {'attestations'}))} ({NEWER}, "
                           f"{__version__}): a record file in the review folder holds [[attestations]] tables only "
@@ -302,7 +314,7 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
 def load_text(text: str, path: Path) -> Config:
     """A SIGNOFF.toml given as text, such as the one of another commit (path names it in errors)."""
     try:
-        data = tomllib.loads(text)
+        data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
     return parse(data, path)

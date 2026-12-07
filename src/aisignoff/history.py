@@ -123,11 +123,19 @@ def git_env() -> dict[str, str]:
     # GIT_NO_REPLACE_OBJECTS: refs/replace/ are local to a clone, so they'd make one machine see another history
     # GIT_DIFF_OPTS would replace --unified=0, whose hunks are read as the changed lines
     # GIT_GRAFT_FILE: grafts (.git/info/grafts) are local to a clone like replace refs; an empty file turns them off
-    env = {k: v for k, v in os.environ.items() if k != "GIT_DIFF_OPTS" and k != "GIT_CONFIG_PARAMETERS"
-           and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_")) and k != "GIT_CONFIG_COUNT"}
+    # GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, GIT_ATTR_SOURCE, ...: the repository is the one --root names, read as
+    # it is, never through variables of the shell that point git elsewhere
+    redirect = {"GIT_DIFF_OPTS", "GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_DIR", "GIT_WORK_TREE",
+                "GIT_INDEX_FILE", "GIT_ATTR_SOURCE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+                "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_CEILING_DIRECTORIES"}
+    env = {k: v for k, v in os.environ.items()
+           if k not in redirect and not k.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))}
     # core.excludesFile: without a global configuration, git still reads the personal ignore file of the XDG folder
     # (~/.config/git/ignore), which would make the files to check depend on the machine
-    settings = [("safe.directory", value) for value in _user_safe_directories()] + [("core.excludesFile", os.devnull)]
+    # core.attributesFile: the same for the personal attributes file (~/.config/git/attributes), whose text and eol
+    # rules would change how content that isn't committed yet is read
+    settings = [("safe.directory", value) for value in _user_safe_directories()] + [
+        ("core.excludesFile", os.devnull), ("core.attributesFile", os.devnull)]
     env.update({f"GIT_CONFIG_KEY_{n}": key for n, (key, _) in enumerate(settings)})
     env.update({f"GIT_CONFIG_VALUE_{n}": value for n, (_, value) in enumerate(settings)})
     # GIT_LITERAL_PATHSPECS: a file name is a file name, never a pattern ("sample[1]" isn't "sample1")
@@ -313,6 +321,16 @@ _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)\s*$")
 _CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
+def _git_lines(text: str) -> list[str]:
+    """The lines of a text as git and GitHub break them: at a newline only (a carriage return before it is left out).
+    Python's splitlines() also breaks at U+2028, form feeds and other separators, which would read a declaration
+    hidden in what renders as one sentence."""
+    lines = text.split("\n")
+    if lines and lines[-1] == "":
+        lines.pop()
+    return [line[:-1] if line.endswith("\r") else line for line in lines]
+
+
 def _prose_lines(text: str) -> list[str]:
     """The lines of a message outside fenced code blocks and HTML comments: a template or an
     example quoted in a message declares nothing. A backtick line whose info string has a
@@ -322,7 +340,7 @@ def _prose_lines(text: str) -> list[str]:
     or comment can neither hide the declaration after it nor make a quoted example count)."""
     plain: set[int] = set()  # openers that are never closed
     while True:
-        out, opener = _prose_pass(text.splitlines(), plain)
+        out, opener = _prose_pass(_git_lines(text), plain)
         if opener is None:
             return out
         plain.add(opener)
@@ -968,11 +986,24 @@ class History:
             # a landed entry too is judged on the axes it sets: the commit's AI review is its message's, which no entry
             # can change (a recorded review replaces it on the lines it covers, where the lines show it)
             keys = {LEVEL_KEYS[i] for i in axes}
-            errors = [e for e in (judge(d, self.gate_rules(), axes=axes) if new else
-                                  [e for e in validate(d) if keys & set(error_axes(e))])
-                      if not e.startswith("missing ")]
+            if new:
+                # judged with the rules of each file whose lines the commit landed and that is still there (the rules
+                # for "**" when there is none): a path's stricter rule applies to a correction of its lines as well
+                found = []
+                for path in self._files_of(sha) or [None]:
+                    found += [e for e in judge(d, self.gate_rules(), path=path, axes=axes) if e not in found]
+            else:
+                found = [e for e in validate(d) if keys & set(error_axes(e))]
+            errors = [e for e in found if not e.startswith("missing ")]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
+
+    def _files_of(self, sha: str) -> list[str]:
+        """The files of today that commit SHA of the default branch changed (by their names now)."""
+        names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id", "--name-only",
+                     "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
+        now = sorted({self._names_since(n)[-1] for n in names.split("\0") if n})
+        return [n for n in now if present(self.root, n)]
 
     def _ignore_revs(self) -> list[str]:
         """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
@@ -1194,7 +1225,12 @@ class History:
             return None
         path = None
         if a.path is not None:
-            path = self._names_since(a.path)[-1]
+            # the file as it was at the commit, followed through the renames after it: the commit names the lines, so
+            # another file that has the old name since isn't the attested one
+            path, after = a.path, self.order[sha]
+            for row_sha, old, new in self._rename_rows():
+                if old == path and self.order.get(row_sha, self.newest) > after:
+                    path = new
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"
@@ -1315,6 +1351,12 @@ class History:
             for e in validate(combine([None, None, piece])):
                 if not e.startswith("missing ") and LEVEL_KEYS[2] in error_axes(e) and f"{where}: {e}" not in self.problems:
                     self.problems.append(f"{where}: {e}")
+            # and the gate's rules for its reviewer (ranking, effort, tier), for its path, also when it covers no line
+            # now: a record that lands unjudged would count unjudged once its lines resolve (an override lifted)
+            from .gate import judge
+            for e in judge(combine([None, None, piece]), self.gate_rules(), path=a.path, scope="review", axes={2}):
+                if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
+                    self.problems.append(f"{where}: {e}")
 
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""
@@ -1412,22 +1454,27 @@ class History:
                     elif status == "D" and name in at:
                         n = at.pop(name)
                         if self._was_record(name, sha):
-                            gone.append((name.rsplit("/", 1)[-1], old, n))  # file name, blob, when recorded
+                            # file name, blob, when recorded, its folder
+                            gone.append((name.rsplit("/", 1)[-1], old, n, name.rsplit("/", 1)[0] if "/" in name else ""))
                 # moved: a record file deleted in the same commit with the same content keeps its place, one for one
                 # (two equal records each keep their own). Those of the same file name are matched first, for every
                 # file the commit adds, so that a copy elsewhere can't take the place of the moved file; then the
                 # other ones, those in today's review folder first
+                # Only a move to another folder: deleting a record and adding the same bytes in the same folder records
+                # it anew (a reset record deleted and recorded again counts as recorded now)
+                def elsewhere(name: str, g: tuple) -> bool:
+                    return (name.rsplit("/", 1)[0] if "/" in name else "") != g[3]
                 matched: dict[str, tuple] = {}
                 for name, blob in adds:
                     base = name.rsplit("/", 1)[-1]
-                    match = next((g for g in gone if g[1] == blob and g[0] == base), None)
+                    match = next((g for g in gone if g[1] == blob and g[0] == base and elsewhere(name, g)), None)
                     if match is not None:
                         gone.remove(match)
                         matched[name] = match
                 rest = sorted((x for x in adds if x[0] not in matched),
                               key=lambda x: not (x[0].startswith(folder) and "/" not in x[0][len(folder):]))
                 for name, blob in rest:
-                    match = next((g for g in gone if g[1] == blob), None)
+                    match = next((g for g in gone if g[1] == blob and elsewhere(name, g)), None)
                     if match is not None:
                         gone.remove(match)
                         matched[name] = match
@@ -1438,6 +1485,19 @@ class History:
                 # file once had, is new, and checked as such
                 if name.startswith(folder) and "/" not in name[len(folder):] and name in self.base_blobs:
                     added[name] = n
+            # the change moves the review folder: a record of today's folder that the default branch has under the
+            # same file name in another folder, which the change deletes, with the same content, keeps its place, as
+            # it will after the merge
+            for e in entries:
+                name = getattr(e, "filename", None)
+                if not name or name in added or name in self.base_blobs or not name.startswith(folder):
+                    continue
+                base_name = name.rsplit("/", 1)[-1]
+                for old, n in at.items():
+                    if (old.rsplit("/", 1)[-1] == base_name and old != name and old in self.base_blobs
+                            and not present(self.root, old) and self.base_blobs[old] == self._hash(name)):
+                        added[name] = n
+                        break
         return added
 
     def _was_record(self, name: str, sha: str) -> bool:
