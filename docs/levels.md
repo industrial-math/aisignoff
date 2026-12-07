@@ -1,4 +1,4 @@
-# Levels and rules
+# Levels and findings
 
 The levels come from the [AI policy](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group. A declaration gives one level per axis, plus the names behind it.
 
@@ -49,7 +49,7 @@ The terms:
 
 - **Context-free:** the reviewer gets the content and the task, not the generating conversation and not the author's conclusions. A subagent with a fresh context counts. A second model that reviews inside the generating conversation, with its context, doesn't: that is A0.
 - **Different model:** a model that is not named in `Assisted-by`. Another model of the same vendor counts (Fable reviewing Opus); another version of the same model doesn't. For G0 content, every model is a different one.
-- **Capable:** what the `[[review]]` rules of the repository's [gate](gate.md) require of the reviewer for the path, by the tiers of its ranking. The rules that `aisignoff init` writes require tier 2 for A2 and A3, and at least the tier of the model that wrote the content (`tier-diff = 0`); a repository and its organisation set their own. The check before the merge enforces them; `lint` of what has landed doesn't judge capability. Without a ranking, [Model tiers](#model-tiers) is the guideline.
+- **Capable:** what the `[[review]]` rules of the repository's [gate](gate.md) require of the reviewer for the path, by the tiers of its ranking. The rules that `aisignoff init` writes require tier 2 for A2 and A3, and at least the tier of the model that wrote the content (`tier-diff = 0`); a repository and its organisation set their own. The check before the merge enforces them; `lint` of what has landed doesn't judge capability. Without a ranking, the [model tiers](gate.md#model-tiers-as-a-guideline) are the guideline.
 
 ### The record of a review
 
@@ -74,9 +74,9 @@ AI-Review-Findings: minor
 
 A review of A1 gives the same line, without a report: `AI-Reviewed-by` names the model and how it reviewed, such as `Claude Opus 5.5 (Anthropic), new session`. What a context-free check by the model that wrote the content finds is the reference for the findings of a different model at A2 and A3.
 
-In a pull request template, the same line stands below the AI review boxes. It belongs to A1, A2 and A3: next to A0 it isn't read, so it can be left empty or say `n/a`. With several such lines, the most severe value counts. The reports themselves are in the [review folder](history.md#the-review-folder) (`reviews/`), which needs no declaration.
+In a pull request template, the same line stands below the AI review boxes. It belongs to A1, A2 and A3: next to A0 it isn't read, so it can be left empty or say `n/a`. With several such lines, the most severe value counts. The reports themselves are in the [review folder](reviews.md#the-review-folder) (`reviews/`), which needs no declaration.
 
-A review can also land later, in a pull request of its own that only adds files to the review folder: its report and a record file that names what it reviewed, whole files or the lines of a commit. Such a pull request declares nothing, and no change may modify or delete an earlier review's files ([The review folder](history.md#the-review-folder)).
+A review can also land later, in a pull request of its own that only adds a record file and its report to the review folder ([Reviews](reviews.md)).
 
 A finding is recorded, not a threshold: a change with a major finding can be merged, and its lines show the finding until a later review finds it fixed ([Findings](#findings-f0-to-f3)).
 
@@ -91,12 +91,7 @@ A finding is recorded, not a threshold: a change with a major finding can be mer
 
 The four levels follow the severity of IEEE Std 1044-2009, the standard classification for software anomalies (critical, major, minor, inconsequential; its "blocking" counts as critical here) and of bug trackers such as Bugzilla. A security finding takes its level from its [CVSS](https://www.first.org/cvss/) rating: critical and high are critical, medium is major, low is minor.
 
-What `lint` checks:
-
-- **Before the merge** ([`lint --declare-from`](ci.md#checking-the-pull-request-description)), a description that declares A1, A2 or A3 needs the line `AI-Review-Findings:` with `none` or a severity. A2 and A3 also need their report: `AI-Reviewed-by` names the reviewing model and then a link or a file inside the repository that the change adds or modifies. A report that was there before and that the change leaves as it is, such as an earlier review's, doesn't count, and a change that modifies or deletes a file of the review folder fails. Nothing is read from the report.
-- **A record file** in the review folder is checked the same way, for each entry: its findings, and for A2 and A3 a report, a link or a file the change that adds the record adds or modifies. A change that adds a record file and changes anything outside the review folder fails: its own AI review goes into its description.
-- **Any severity passes.** An invalid value (`AI-Review-Findings: high`) fails, in a pull request description and in a landed commit's message.
-- A landed commit with a line that looks like the findings line but isn't (`AI-Review-Finding:`) gets a note (no failure, also not of `lint --strict`): its lines stay at F-.
+Before the merge, a description or record file that declares A1, A2 or A3 needs its findings line, and A2 and A3 their report: a link, or a file the change adds or modifies ([The check before the merge](pull-requests.md)). Any severity passes. An invalid value (`AI-Review-Findings: high`) next to A1–A3 fails, also in a landed commit's message; next to A0 the line isn't read.
 
 aisignoff doesn't read the findings themselves: whether one was rated correctly, and whether it really lies outside the change, stays with the people who declare it.
 
@@ -106,7 +101,7 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 | Level | Meaning |
 |---|---|
-| **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed, or since [`ai-reviews-since`](history.md#starting-the-ai-reviews-fresh) reset its reviews. The default |
+| **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed, or since [`ai-reviews-since`](reviews.md#starting-fresh) reset its reviews. The default |
 | **F0** Reviewed, nothing open | The last review of the line's deepest level, and every review after it, found nothing, or only trivial findings |
 | **F1** Minor finding open | The worst finding since that review is minor |
 | **F2** Major finding open | The worst finding since that review is major |
@@ -114,25 +109,12 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 The findings are a state of the code, not of the pull request:
 
-- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A later review goes into a record file of the review folder. `SIGNOFF.toml` never records one, so a person can neither set nor change a finding there (only reset every AI review up to one commit, with [`ai-reviews-since`](history.md#starting-the-ai-reviews-fresh)): an annotation's AI review is A0, without findings.
-- **A change without a review changes nothing else.** Lines it doesn't touch keep the findings their reviews gave them, just as they keep their human and AI review levels.
-- **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean. Only the next review can set F0: one that attests the commit with the finding and the fix together sets all their lines ([Fixing a finding](history.md#the-review-folder)).
-- **The deepest review anchors the findings, and later ones can only add to them.** Of the reviews of a line with findings, the anchor is the one recorded last at the highest level (A3 over A2 over A1). The line shows the worst finding of the anchor and of every review recorded after it. So a review clears a finding only when it is at least as deep as the review that found it: an A1 can't clear what an A2 found, a later A2 can. And any later review raises a finding, however shallow. Recorded last means by the commit that recorded it ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit counts as recorded when it lands, on the lines its content had. The AI review level itself is the highest of the reviews, as for the human review. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
+- **A review sets the lines it covered:** the commit that lands a change with an A1–A3 review gives its findings to the lines it lands; a record file to the lines it covers. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
+- **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)).
+- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the one that found it ([How reviews combine](reviews.md#how-reviews-combine)).
+- A review of A1–A3 without a findings line leaves the findings as they were; an owner without one leaves the lines it lands at F-.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
-
-### Model tiers
-
-A guideline as of November 2026, with names only; a repository's [gate](gate.md) replaces it with its own ranking, by version and effort: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
-
-| Tier | Claude (Anthropic) | ChatGPT (OpenAI) | Capable reviewer for |
-|---|---|---|---|
-| 1 | Fable, Mythos | Astra | everything |
-| 2 | Opus | Sol | content written by tier 2 to 4, and G0 |
-| 3 | Sonnet | Terra | content written by tier 3 or 4 |
-| 4 | Haiku | Luna | content written by tier 4 |
-
-The rows pair each vendor's lineup by position, its most capable model first, not by a benchmark. With several models in `Assisted-by`, the highest one counts.
 
 ## What a valid declaration needs
 
@@ -150,24 +132,7 @@ Before the merge, the check of a pull request (`lint --declare-from`, and the li
 
 These two checks judge words: they compare model names by their words, without vendors, providers and tools (`Claude Opus 5.5 (Amazon Bedrock)`, `Cursor (Claude Opus)` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, `Claude Fable` doesn't), and look for words that name a self-check. That recognises common ways of naming models and sessions, not all of them, and a release may recognise more. So they are applied only at the gate, before the merge: `lint` never judges the words of a declaration that has landed again, and a release that recognises more never makes it fail on history it accepted (0.27.0). aisignoff can't verify who reviewed: `AI-Reviewed-by` is a declaration. It doesn't check tiers either: whether a reviewer is capable, and whether a review was context-free, stays with the people who declare it.
 
-No level of generation requires an AI review by itself. A repository that wants one sets a minimum. The [findings](#findings-f0-to-f3) are never a minimum: they are shown, and block nothing.
-
-## Minimum levels
-
-A repository requires more with the `[[review]]` rules of its [gate](gate.md), by path: `min-human` and `min-ai`. The gate, and so the minimum levels, need `[history]`.
-
-```toml
-# .github/aisignoff-gate.toml
-[[review]]
-path = "src/**"
-min-human = "H1"   # a person ran the tests or reproduced the key results
-min-ai = "A1"      # and a new AI session checked the change
-```
-
-- `min-human` takes H0–H3, `min-ai` takes A0–A3, for the files of the path.
-- The rule of each file's path applies to its lines, and the rule for `**` to the pull request's description as a whole ([What the gate checks](gate.md#what-the-gate-checks-and-when)).
-
-The check before the merge fails a change below them; `lint` of what has landed doesn't. `SIGNOFF.toml` has no minimum levels.
+No level of generation requires an AI review by itself. A repository that wants one sets a [minimum](gate.md#minimum-levels). The [findings](#findings-f0-to-f3) are never a minimum: they are shown, and block nothing.
 
 ## How reports count an axis
 

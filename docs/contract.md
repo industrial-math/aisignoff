@@ -48,7 +48,7 @@ aisignoff works out every line from the whole history on each run. A fix of how 
 
 ### 4.1 Levels and names
 
-The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](levels.md) as of 1.0.0, which in turn follow the [AI policy](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group. A change of that policy that changes what a level means needs aisignoff 2.0 and a new `SIGNOFF.toml` version; one that only rewords it doesn't.
+The vocabulary is fixed for 1.x. Its meanings are those of [Levels and findings](levels.md) as of 1.0.0, which in turn follow the [AI policy](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group. A change of that policy that changes what a level means needs aisignoff 2.0 and a new `SIGNOFF.toml` version; one that only rewords it doesn't.
 
 | What | Stable values |
 |---|---|
@@ -60,7 +60,7 @@ The vocabulary is fixed for 1.x. Its meanings are those of [Levels and rules](le
 
 These rules of [What a valid declaration needs](levels.md#what-a-valid-declaration-needs) are stable: which names each level needs or forbids, and that the review levels are cumulative. They are the only rules `lint` applies to declarations that have landed. Minimum levels are the gate's `[[review]]` rules, and never fail what has landed; `SIGNOFF.toml` has none.
 
-"A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history. The [model tiers](levels.md#model-tiers) are guidance; a repository's [gate](gate.md) makes its own ranking binding before the merge. Neither is part of this contract. A name that carries a tuning in square brackets (`Claude Opus 6 (Anthropic) [effort=high]`) is one name to `lint`, as any other text.
+"A self-check is A0" and "A2 and A3 need a different model" are checked only at the gate: for a pull request description before the merge, the lines of a change that hasn't landed, and the commands that write a declaration. They judge words (model names and how a review is described), so they are best effort: a release may recognise more names and wordings, and that may make the check of a new pull request stricter, never `lint` of history. The [model tiers](gate.md#model-tiers-as-a-guideline) are guidance; a repository's [gate](gate.md) makes its own ranking binding before the merge. Neither is part of this contract. A name that carries a tuning in square brackets (`Claude Opus 6 (Anthropic) [effort=high]`) is one name to `lint`, as any other text.
 
 ### 4.2 `SIGNOFF.toml`
 
@@ -100,7 +100,7 @@ A commit message, or a pull request description read as the message of its merge
 - **AI review:** the highest ticked A box, or `A0` when A boxes are there and none is ticked. `AI-Reviewed-by` is the text after the word `Model` on its own (not `Models`) and the next colon in that box (`Model:`, `Model and report:`). An A1 box without that text names the models of `Assisted-by`, as a new session; an A2 or A3 box without it names no reviewer.
 - Key lines and ticked level boxes in one message are an error until a `[[commits]]` entry settles it. Key lines next to level boxes of which none is ticked declare on their own.
 
-This grammar is also in [Declaring lines](history.md#the-exact-form), which counts as normative for it.
+[How a line gets its levels](history.md#declaring-a-commit) summarises this grammar.
 
 ### 4.4 The review folder
 
@@ -121,7 +121,7 @@ A repository declares in one of two modes, which don't mix. A `[history]` table 
 
 ## 5. How a line is resolved
 
-In history mode, the rules that turn history into the levels of a line are stable, and the [conformance corpus](#3-fixes-that-change-levels) pins examples of each. They are those of [Declaring lines](history.md), [Findings](levels.md#findings-f0-to-f3) and [Who writes what](signoff-toml.md#who-writes-what) as of 1.0.0, which are normative for this, in short:
+In history mode, the rules that turn history into the levels of a line are stable, and the [conformance corpus](#3-fixes-that-change-levels) pins examples of each. They are those of [How a line gets its levels](history.md), [Reviews](reviews.md), [Findings](levels.md#findings-f0-to-f3) and [Who writes what](signoff-toml.md#who-writes-what) as of 1.0.0, which are normative for this, in short:
 
 1. **One owner.** The owner of a line is the commit that `git blame --first-parent` gives it on the default branch, with `-w` when `ignore-whitespace` is on and skipping the commits of the ignore-revs file. The owner's message declares the line; a `[[commits]]` entry for the owner replaces the axes it gives, which are generation and human review only. The owner's AI review is that of its message, or `A0` when the message gives none and a `[[commits]]` entry declares the owner.
 2. **Only the owner declares.** The commits inside a merge declare nothing; a `[[commits]]` entry for a commit that isn't on the default branch's first-parent history is an error of `lint`. A branch commit that says a higher `AI-Generation` than the pull request's description is an error of the pull request, before the merge. So merge and squash give the same levels.

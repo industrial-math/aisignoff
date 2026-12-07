@@ -18,21 +18,27 @@ requirements.txt
 nav = [
   { "Overview" = "index.md" },
   { "Quick start" = "getting-started.md" },
-  { "Declaring" = [
-    { "Levels and rules" = "levels.md" },
-    { "Declaring files" = "files.md" },
-    { "Declaring lines" = "history.md" },
+  { "How it works" = [
+    { "Levels and findings" = "levels.md" },
+    { "How a line gets its levels" = "history.md" },
+    { "Reviews" = "reviews.md" },
+    { "Annotations and static mode" = "files.md" },
+  ] },
+  { "Pull requests" = [
+    { "The check before the merge" = "pull-requests.md" },
+    { "The gate" = "gate.md" },
+  ] },
+  { "Setup" = [
+    { "CI and workflows" = "ci.md" },
     { "The blame cache" = "cache.md" },
   ] },
-  { "CI and workflows" = "ci.md" },
-  { "Reports" = "report.md" },
-  { "The gate" = "gate.md" },
-  { "Known limitations" = "limitations.md" },
+  { "Reports and badges" = "report.md" },
   { "Reference" = [
     { "Commands" = "commands.md" },
     { "SIGNOFF.toml" = "signoff-toml.md" },
+    { "Known limitations" = "limitations.md" },
     { "Compatibility" = "compatibility.md" },
-    { "1.0 contract (draft)" = "contract.md" },
+    { "1.0 contract" = "contract.md" },
     { "Upgrading" = "migrating.md" },
     { "Changelog" = "changelog.md" },
     { "Development" = "development.md" },

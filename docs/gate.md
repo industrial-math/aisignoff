@@ -7,7 +7,7 @@ aisignoff has two layers, and keeping them apart is what keeps it stable:
 
 So a stricter or looser rule, a new model or a model that slips a tier applies to the next pull request, never to history. A line keeps the levels it was accepted with.
 
-The gate needs `[history]`: without it, the declarations are [static](signoff-toml.md#two-modes), the gate is off, and the check of a pull request checks the description's built-in rules only.
+The gate needs `[history]`: without it, the declarations are [static](files.md), the gate is off, and the check of a pull request checks the description's built-in rules only.
 
 A change to `.github/aisignoff-gate.toml` is checked with the default branch's rules, which it replaces only for the pull requests after it; the check notes it. Give the file a code owner, as `SIGNOFF.toml`.
 
@@ -101,6 +101,23 @@ Rules have a `path`, a glob or a list of globs as in `SIGNOFF.toml`'s annotation
 - **The pull request's description** as a whole is checked with the rules for `**`, and each line with the rule of its file. A file under `precedence = "override"`, which isn't resolved line by line, is checked with its path's rules against the description. An annotation that a pull request adds, edits, deletes or reorders is checked by the files it hands a new declaration (deleting one hands its files to another), on generation and human review: its AI review is A0, which `min-ai` doesn't ask of an annotation. A `[[commits]]` entry that a pull request adds is checked on the axes it sets, with the rules of every file whose lines its commit landed: correcting a commit's human review doesn't judge its writers, which are history.
 - **A review pull request** records reviews of lines that have landed: the gate judges only the review (the reviewer's name and tier), for every entry it adds, also one that covers no line yet. The writers and the human review of those lines are history; a writer that the ranking knows still sets the tier the reviewer needs.
 
+## Minimum levels
+
+A repository requires levels with the `[[review]]` rules, by path: `min-human` and `min-ai`.
+
+```toml
+# .github/aisignoff-gate.toml
+[[review]]
+path = "src/**"
+min-human = "H1"   # a person ran the tests or reproduced the key results
+min-ai = "A1"      # and a new AI session checked the change
+```
+
+- `min-human` takes H0–H3, `min-ai` takes A0–A3, for the files of the path.
+- The rule of each file's path applies to its lines, and the rule for `**` to the pull request's description as a whole ([below](#what-the-gate-checks-and-when)).
+
+The check before the merge fails a change below them; `lint` of what has landed doesn't. `SIGNOFF.toml` has no minimum levels.
+
 ## What the gate checks, and when
 
 The gate judges declarations that are about to land:
@@ -112,3 +129,16 @@ The gate judges declarations that are about to land:
 It also applies the checks that judge words: a self-check is no AI review, and without a ranking, model names are compared by their words. Everything else is the record's: once a change has landed, `lint` checks it by the hard rules only, and never with the gate's rules.
 
 The agents' guides (`aisignoff guide --role dev` and `--role review`) list the gate's models, tiers and rules, so that an agent names itself as the gate expects.
+
+## Model tiers as a guideline
+
+A guideline as of November 2026, with names only; the gate's [ranking](#the-ranking) replaces it, by version and effort: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
+
+| Tier | Claude (Anthropic) | ChatGPT (OpenAI) | Capable reviewer for |
+|---|---|---|---|
+| 1 | Fable, Mythos | Astra | everything |
+| 2 | Opus | Sol | content written by tier 2 to 4, and G0 |
+| 3 | Sonnet | Terra | content written by tier 3 or 4 |
+| 4 | Haiku | Luna | content written by tier 4 |
+
+The rows pair each vendor's lineup by position, its most capable model first, not by a benchmark. With several models in `Assisted-by`, the highest one counts.

@@ -6,38 +6,37 @@
 pipx install aisignoff        # or: uv tool install aisignoff, or: pip install aisignoff
 ```
 
-aisignoff needs Python 3.11 or newer and git, and has no other dependencies. For the development version: `pipx install "git+https://github.com/industrial-math/aisignoff"`.
+aisignoff needs Python 3.11 or newer and git 2.34 or newer, and has no other dependencies.
 
-## 1. Declare the files
+## 1. Set up the repository
 
-In the repository root, set a default for everything. Here: written by a human, reviewed line by line, no AI review.
-
-```bash
-aisignoff init -g G0 -H H2 --reviewed-by "Jane Doe"
-```
-
-This creates a commented [`SIGNOFF.toml`](files.md) with one annotation for `**`. Then declare what is different, by file, folder or quoted glob. The last matching annotation wins:
+In the repository root:
 
 ```bash
-aisignoff annotate results/ -g G2 -H H1 \
-    --assisted-by "Claude Opus 5.5 (Anthropic)" \
-    --reviewed-by "Jane Doe"
+aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 ```
 
-Without `[history]`, these annotations are the whole declaration: [static mode](signoff-toml.md#two-modes), self-declared and checked by nothing else, where an annotation also gives the AI review (`-a`, A0 by default). With `[history]` (step 3), git's history declares the lines, the annotations only declare what history can't, and `SIGNOFF.toml` never declares an AI review: one comes from the pull request that changes the lines, or a record file of the [review folder](history.md#the-review-folder).
+This writes:
+
+- **`SIGNOFF.toml`**, with `[history]` turned on and one annotation for `**`: the declaration of lines whose commit declares nothing, such as the history before aisignoff. Here: written by a person, tested.
+- **`.github/aisignoff-gate.toml`**, the [gate](gate.md): the rules a pull request's declaration must meet.
+- **A section in `AGENTS.md`** (and `CLAUDE.md` if it exists) that points AI agents to `aisignoff guide`.
+
+Then, on GitHub:
+
+1. *Settings → General → Pull Requests*: set the default commit message of merge and squash commits to **Pull request title and description**, so that a description lands in git. Don't allow rebase merging.
+2. Give `SIGNOFF.toml` and the gate file a code owner, and require their review, so that a change to them needs a person ([Who writes what](signoff-toml.md#who-writes-what)).
 
 Check the result:
 
 ```bash
-aisignoff lint            # fails if any file lacks a valid declaration
+aisignoff lint            # fails if any line lacks a valid declaration
 aisignoff report --files  # one line per file, with where its levels come from
 ```
 
-For what the levels mean and what each one requires, see [Levels and rules](levels.md).
-
 ## 2. Check it in CI
 
-Add a workflow that runs `aisignoff lint` on every push and pull request, and require it in the branch protection of the default branch:
+Copy the lint workflow and require its check in the branch protection of the default branch:
 
 ```bash
 mkdir -p .github/workflows
@@ -45,36 +44,37 @@ curl -sSfL -o .github/workflows/signoff.yml \
   https://raw.githubusercontent.com/industrial-math/aisignoff/main/examples/workflows/signoff-lint.yml
 ```
 
-The workflow file needs a declaration like any other file; the default for `**` usually covers it. More on this in [CI and workflows](ci.md).
+It runs `lint` on pushes, and on pull requests also [the check before the merge](pull-requests.md), which fails a pull request whose description is incomplete or outside the gate. See [CI and workflows](ci.md) for the other workflows.
 
-## 3. Declare lines from pull requests (optional)
+## 3. Declare a pull request
 
-When code is developed through pull requests, let each pull request declare the lines it changes:
+Each pull request declares its change in its description, as "Key: value" lines or with the boxes of a [pull request template](history.md#pull-request-descriptions):
 
-1. Add `[history]` to `SIGNOFF.toml`:
+```
+AI-Generation: G3
+Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
+Human-Review: H1
+Reviewed-by: Jane Doe
+AI-Review: A0
+```
 
-    ```toml
-    [history]
-    enabled = true
-    ```
+`aisignoff pr-body` prints the repository's template to fill in. When the pull request lands, its merge or squash commit owns the lines it changed, with these levels ([How a line gets its levels](history.md)).
 
-2. In *Settings → General → Pull Requests*, set the default commit message for merge and squash commits to **Pull request title and description**, so the description lands in git.
-3. Declare the levels in each pull request description, as "Key: value" lines or with the checkboxes of a pull request template:
+## 4. Record a review
 
-    ```
-    AI-Generation: G3
-    Assisted-by: Claude Opus 5.5 (Anthropic)
-    Human-Review: H1
-    Reviewed-by: Jane Doe
-    AI-Review: A1
-    AI-Reviewed-by: Claude Opus 5.5 (Anthropic), new session without the generating conversation
-    AI-Review-Findings: none
-    ```
+An independent AI review of landed code goes into the review folder, in a pull request of its own:
 
-4. Check out the whole history in CI (`fetch-depth: 0`), and add the [description check](ci.md#checking-the-pull-request-description) so an incomplete description fails before the merge.
+```bash
+aisignoff attest --commit 6686c01 -a A2 --findings minor \
+    --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+```
 
-Existing lines keep the file-level declarations until they change. When everything passes, pin the version of aisignoff your CI uses, so that the levels stay as they are until you raise it on purpose. The full model is in [Declaring lines](history.md).
+A person's review after the merge goes into `SIGNOFF.toml`: `aisignoff attest src/solver.py -H H2 --reviewed-by "Jane Doe"`. See [Reviews](reviews.md).
 
 ## AI agents
 
-`aisignoff init` adds a section to `AGENTS.md` that most coding agents read on their own: before committing, run `aisignoff guide --role dev`; to review a change, run `aisignoff guide --role review`. Each prints a one-page brief for that role, for the installed version and this repository's settings. In a repository that already has `SIGNOFF.toml`, add the section with `aisignoff guide --agents-md`, and for setups that load skills by role, write the same briefs as Claude skills with `aisignoff guide --skills`. See [`guide`](commands.md#guide).
+The section `init` adds to `AGENTS.md` tells agents to run `aisignoff guide --role dev` before committing and `aisignoff guide --role review` to review a change. Each prints a one-page brief for that role, for the installed version and this repository's settings ([`guide`](commands.md#guide)).
+
+## Without pull requests
+
+A repository that isn't developed through pull requests can declare whole files in `SIGNOFF.toml` instead: leave out `--history`, and declare folders and globs with `aisignoff annotate`. Such declarations are self-declared: nothing checks them against history, and there is no gate ([Static mode](files.md)).
