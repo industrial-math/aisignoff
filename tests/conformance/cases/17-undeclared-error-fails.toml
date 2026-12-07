@@ -1,0 +1,10 @@
+description = "With undeclared = error, a commit that declares nothing fails lint."
+contract = "5.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "undeclared = \"error\""], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "f.py" = ["a", "quick"] }
+commit = "quick fix"
+[expect]
+lint = 1

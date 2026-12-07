@@ -38,9 +38,11 @@ A result is the levels, names and findings of each file and line, the problems `
 
 aisignoff works out every line from the whole history on each run. A fix of how a line is resolved therefore changes the levels of existing lines when you upgrade. That is allowed in a minor or patch release only when:
 
-1. the behaviour before contradicted this page or a page it names as normative ([section 5](#5-how-a-line-is-resolved)); a behaviour that this page and those pages don't decide is not "a bug" but a gap, which a 1.x release must decide in the way that changes no existing line, and document;
+1. the behaviour before contradicted this page or a page it names as normative ([section 5](#5-how-a-line-is-resolved)), or decided a case that neither they nor the corpus below decide (a gap, which the fix decides and documents);
 2. the changelog lists the fix under **Levels**, with what changes and for which lines;
-3. the fix changes no line that the documented rules already decided correctly.
+3. the fix changes no result of the conformance corpus and no line that the documented rules already decided correctly.
+
+**The conformance corpus.** [`tests/conformance/`](https://github.com/industrial-math/aisignoff/tree/main/tests/conformance) holds small histories, each built from a case file, with the levels and findings every line must get and `lint`'s exit code, before and after the merge, landed as a merge and as a squash commit, with and without the blame cache. They are worked examples of section 5, and as binding as it: every 1.x release gives their results, and its test suite runs them. Changing an expected result is a change of levels (a 2.0, or a fix under the three conditions above, which then corrects the case); adding a case is not: it pins a result that 1.x already gives. The corpus decides only what its cases show; elsewhere the rules of section 5 decide.
 
 ## 4. Declarations
 
@@ -119,7 +121,7 @@ A repository declares in one of two modes, which don't mix. A `[history]` table 
 
 ## 5. How a line is resolved
 
-In history mode, the rules that turn history into the levels of a line are stable. They are those of [Declaring lines](history.md), [Findings](levels.md#findings-f0-to-f3) and [Who writes what](signoff-toml.md#who-writes-what) as of 1.0.0, which are normative for this, in short:
+In history mode, the rules that turn history into the levels of a line are stable, and the [conformance corpus](#3-fixes-that-change-levels) pins examples of each. They are those of [Declaring lines](history.md), [Findings](levels.md#findings-f0-to-f3) and [Who writes what](signoff-toml.md#who-writes-what) as of 1.0.0, which are normative for this, in short:
 
 1. **One owner.** The owner of a line is the commit that `git blame --first-parent` gives it on the default branch, with `-w` when `ignore-whitespace` is on and skipping the commits of the ignore-revs file. The owner's message declares the line; a `[[commits]]` entry for the owner replaces the axes it gives, which are generation and human review only. The owner's AI review is that of its message, or `A0` when the message gives none and a `[[commits]]` entry declares the owner.
 2. **Only the owner declares.** The commits inside a merge declare nothing; a `[[commits]]` entry for a commit that isn't on the default branch's first-parent history is an error of `lint`. A branch commit that says a higher `AI-Generation` than the pull request's description is an error of the pull request, before the merge. So merge and squash give the same levels.
@@ -200,7 +202,7 @@ These may change in any release, with an entry under **Changed**:
 
 - the wording and layout of human-readable output: `lint` messages, `report` text and Markdown tables, `diff` text;
 - the HTML folder report, its look, its colours and its syntax highlighting;
-- new warnings: `lint --strict` may become stricter in a minor release. Plain `lint` doesn't fail on a repository it accepted before, unless that repository relied on a bug that let an invalid declaration through, and such a fix is listed under **Fixed**;
+- new warnings: `lint --strict` may become stricter in a minor release. Plain `lint` doesn't fail on a repository it accepted before, unless that repository relied on a bug that let an invalid declaration through; such a fix follows [section 3](#3-fixes-that-change-levels) and is listed under **Levels**;
 - the Python modules of the package: importing aisignoff isn't supported;
 - the example workflows and scripts in `examples/`, and the organisation's reusable workflows, which pin their own version;
 - the layout of the TOML that commands write, and the names of record files that `attest` chooses;

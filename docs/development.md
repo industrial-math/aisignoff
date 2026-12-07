@@ -12,6 +12,10 @@ With [uv](https://docs.astral.sh/uv/), `uv run pytest` installs the package and 
 
 Contributions follow the [contributing guidelines](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md) of the Industrial Mathematics Group, including the AI declaration in each pull request. Update `SIGNOFF.toml` in the same pull request when a change alters how a file was created or reviewed.
 
+## The conformance corpus
+
+`tests/conformance/cases/` holds the worked examples of the 1.0 contract (section 3): each `.toml` file builds a small history step by step (the format is at the top of `tests/conformance/runner.py`) and says which levels and findings each line must get, and `lint`'s exit code. `tests/test_conformance.py` runs every case, landed as a merge and as a squash commit where the case says so, and once more from a warm blame cache. A case pins a result for all of 1.x: add one for every rule a change settles; change an expected result only for a fix under the contract's section 3, with the changelog's **Levels** entry.
+
 ## Documentation
 
 The documentation is built with [Zensical](https://zensical.org), from the Markdown files in `docs/`. The page order, theme and Markdown extensions are set in `zensical.toml`.

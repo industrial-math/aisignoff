@@ -1,0 +1,15 @@
+description = "The ticked boxes of a pull request template declare: one generation, its models, the highest human and AI review."
+contract = "5.2 4.3"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+branch = "pr"
+write = { "g.py" = ["x"] }
+commit = "wip"
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Feature (#2)\n\n- [ ] **G0** human\n- [x] **G2** AI-generated\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** ran the tests\n- [x] **H2** read every line\n- [ ] **A1** new session. Model, if not one of the above:\n" }
+[expect]
+"g.py" = ["G2 H2 A0 F-"]

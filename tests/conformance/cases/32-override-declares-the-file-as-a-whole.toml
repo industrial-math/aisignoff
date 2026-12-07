@@ -1,0 +1,7 @@
+description = "An annotation with precedence = override declares its files as a whole, whatever their commits say."
+contract = "5.4 4.2"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[[annotations]]", "path = \"gen/**\"", "precedence = \"override\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\""], "gen/out.py" = ["x", "y"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"gen/out.py" = ["G0 H0 A0 F-"]

@@ -1,0 +1,10 @@
+description = "With ignore-whitespace = false, a change of whitespace takes the line."
+contract = "5.1"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "ignore-whitespace = false"], "f.py" = ["a = 1", "b = 2"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "f.py" = ["a  =  1", "b = 2"] }
+commit = "reformat\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G0 H1 A0 F-", "G3 H1 A0 F-"]

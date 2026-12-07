@@ -1,0 +1,10 @@
+description = "Lines of a commit that declares nothing take the file-level declaration (undeclared = baseline)."
+contract = "5.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "f.py" = ["a", "quick"] }
+commit = "quick fix"
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G0 H0 A0 F-"]
