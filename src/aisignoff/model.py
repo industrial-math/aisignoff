@@ -209,13 +209,13 @@ def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str
 
     # the checks below involve specific axes; an invalid level is in none of the level sets
     g, h, a = d.generation, d.human, d.ai
-    if g in ("G1", "G2", "G3") and not d.assisted_by:
+    if g in ("G1", "G2", "G3") and not [n for n in d.assisted_by if any(c.isalnum() for c in n)]:
         errors.append(f"{g} needs {ASSISTED} (tool and model)")
     if g == "G0" and d.assisted_by:
         errors.append(f"G0 means no AI was used, but {ASSISTED} is set")
-    if h in HUMAN and not d.reviewed_by:
+    if h in HUMAN and not [n for n in d.reviewed_by if any(c.isalnum() for c in n)]:
         errors.append(f"{HUM} needs {REVIEWED} (the responsible human)")
-    if a in ("A1", "A2", "A3") and not d.ai_reviewed_by:
+    if a in ("A1", "A2", "A3") and not [n for n in d.ai_reviewed_by if any(c.isalnum() for c in n)]:
         errors.append(f"{a} needs {AI_REVIEWED} (reviewing model and session)")
     if a == "A0" and d.ai_reviewed_by:
         errors.append(f"A0 means no AI review, but {AI_REVIEWED} is set")

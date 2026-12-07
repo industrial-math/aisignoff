@@ -181,9 +181,11 @@ def config_path(root: Path) -> Path:
 
 def read_toml(root: Path) -> dict | None:
     path = config_path(root)
+    if path.is_symlink():
+        # the file a person signs off is the repository's own: through a link, a file outside it (which git doesn't
+        # track) would decide the levels
+        raise ConfigError(f"{path.name} is a symbolic link: it must be a regular file of the repository")
     if not path.exists():
-        if path.is_symlink():
-            raise ConfigError(f"{path.name} is a symbolic link to {os.readlink(path)}, which doesn't exist")
         return None
     try:
         return tomllib.loads(path.read_text(encoding="utf-8").removeprefix("\ufeff"))  # a BOM is no content

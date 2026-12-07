@@ -1,0 +1,13 @@
+description = "On a tie of AI review levels, the reviewer shown is the one recorded last, also when the earlier one is the owner's."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A2\nAI-Reviewed-by: GPT Sol 6.2 (OpenAI), reviews/r.md\nAI-Review-Findings: minor\n"
+label = "c1"
+[[step]]
+write = { "reviews/r.md" = ["report"], "reviews/r.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Terra 6 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"none\""] }
+commit = "re-review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H1 A2 F0"]
+[expect.reviewers]
+"f.py" = ["GPT Terra 6 (OpenAI), reviews/r.md"]

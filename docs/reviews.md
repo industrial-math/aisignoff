@@ -53,7 +53,7 @@ For each line and each review axis:
 2. **The findings are anchored at the deepest review.** Of the AI reviews of A1–A3 that gave findings and cover the line, the *anchor* is the one recorded last at the highest level. The line shows the most severe finding of the anchor and of every review recorded after it.
 3. **On a tie of levels,** the names shown are those of the review recorded last.
 
-Reviews count in the order they were recorded: a record file by the commit of the default branch that added it (a file moved with the review folder keeps its place), the owner's review at the owner's commit, and the reviews of a change that hasn't landed last.
+Reviews count in the order they were recorded: a record file by the commit of the default branch that added it (a file moved with the review folder keeps its place), the owner's review at the owner's commit, and the reviews of a change that hasn't landed last. Records added in one commit count by the path of their file, each file's entries in their order, after the owner's review of that commit.
 
 | Reviews of a line, in the order recorded | Result |
 |---|---|

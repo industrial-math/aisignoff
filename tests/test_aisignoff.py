@@ -276,10 +276,10 @@ def test_cli_workflow(tmp_path, capsys):
 
     out = tmp_path / "badges"
     assert main(["--root", root, "badge", "--out", str(out)]) == 0
-    # four files: init also wrote .github/aisignoff-gate.toml (0.28.0)
-    assert json.loads((out / "aisignoff-generation.json").read_text())["message"] == "G0 75% · G2 25%"
-    assert json.loads((out / "aisignoff-human-review.json").read_text())["message"] == "H1 25% · H2 75%"
-    assert json.loads((out / "aisignoff-ai-review.json").read_text())["message"] == "A0 75% · A2 25%"
+    # three files: without --history, init writes no gate file (0.34.2), which static mode doesn't read
+    assert json.loads((out / "aisignoff-generation.json").read_text())["message"] == "G0 67% · G2 33%"
+    assert json.loads((out / "aisignoff-human-review.json").read_text())["message"] == "H1 33% · H2 67%"
+    assert json.loads((out / "aisignoff-ai-review.json").read_text())["message"] == "A0 67% · A2 33%"
 
 
 def test_cli_annotate_directory_and_quotes(tmp_path, monkeypatch):

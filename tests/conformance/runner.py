@@ -14,7 +14,8 @@ A case is a TOML file in cases/:
     commit = "message"               # commit everything (git add -A) with this message
     label = "c1"                     # optional: name the commit for {c1}
 
-Other steps: delete = ["f"], move = { "old" = "new" }, binary = { "x.bin" = "00ff" } (hex content), branch = "pr"
+Other steps: delete = ["f"], move = { "old" = "new" }, binary = { "x.bin" = "00ff" } (hex content), symlink =
+{ "link" = "target" }, branch = "pr"
 (create and switch), switch = "main", sync = "main" (merge that branch into this one, always a merge commit), land_pr = { branch = "pr", message = "..." } (merge --no-ff or squash, by the
 variant), and preview = "the pull request description", which checks the change on the current branch before its
 merge with lint --declare-from: its expect and lint go next to it.
@@ -23,6 +24,11 @@ merge with lint --declare-from: its expect and lint go next to it.
     "f.py" = ["G0 H1 A0 F-", "G3 H1 A0 F-"]
     lint = 0                         # optional: lint's exit code (default 0)
     mode = "history"                 # optional: report --json's mode
+    [expect.reviewers]               # optional: each line's AI-Reviewed-by, joined with "; " ("" for none)
+    "f.py" = ["", "GPT Sol 6.2 (OpenAI), reviews/r.md"]
+
+Every case is also checked with a blame cache carried forward from commit to commit (each commit warms it), which
+must give the same result as no cache.
 """
 from __future__ import annotations
 
@@ -92,6 +98,12 @@ class Built:
             p = self.root / path
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("".join(self.sub(line) + "\n" for line in lines), encoding="utf-8")
+        for path, target in s.get("symlink", {}).items():
+            p = self.root / path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            if p.is_symlink() or p.exists():
+                p.unlink()
+            p.symlink_to(target)
         for path, hexdata in s.get("binary", {}).items():
             p = self.root / path
             p.parent.mkdir(parents=True, exist_ok=True)
@@ -120,13 +132,15 @@ class Built:
                 self.git("merge", "-q", "--no-ff", "-m", message, pr["branch"])
         if "label" in s:
             self.labels[s["label"]] = self.git("rev-parse", "HEAD")
+        if "commit" in s or "land_pr" in s or "sync" in s:
+            self.cli("report", "--json", cache=True)  # the cache, carried forward from commit to commit
         if "preview" in s:
             description = self.root.parent / f"description-{self.tick}.md"
             description.write_text(self.sub(s["preview"]), encoding="utf-8")
             args = ("--declare-from", str(description), "--base", "main")
             self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0))
 
-    def lines(self, args: tuple = (), cache: bool = False) -> tuple[dict, dict]:
+    def lines(self, args: tuple = (), cache: bool = False, key: str | None = None) -> tuple[dict, dict]:
         code, out = self.cli("report", "--json", *args, cache=cache)
         if code:
             raise AssertionError(f"report --json exited {code}: {out}")
@@ -134,20 +148,27 @@ class Built:
         files = {}
         for f in data["files"]:
             parts = f.get("parts")
+            def show(x):
+                return "; ".join(x[key]) if key else " ".join(x[k] or "--" for k in AXES)
             if parts is None:
-                files[f["path"]] = [" ".join(f[k] or "--" for k in AXES)]
+                files[f["path"]] = [show(f)]
                 continue
             levels = [""] * sum(p["lines"] for p in parts)
             for p in parts:
                 for a, b in p["runs"]:
-                    levels[a - 1:b] = [" ".join(p[k] or "--" for k in AXES)] * (b - a + 1)
+                    levels[a - 1:b] = [show(p)] * (b - a + 1)
             files[f["path"]] = levels
         return files, data
 
     def compare(self, expect: dict, problems: list, where: str, args: tuple = (), lint: int = 0) -> None:
         files, data = self.lines(args)
+        if "reviewers" in expect:
+            names, _ = self.lines(args, key="AI-Reviewed-by")
+            for path, want in expect["reviewers"].items():
+                if names.get(path) != want:
+                    problems.append(f"{where}: {path} reviewers: expected {want}, got {names.get(path)}")
         for path, want in expect.items():
-            if path in ("lint", "mode"):
+            if path in ("lint", "mode", "reviewers"):
                 continue
             got = files.get(path)
             if got != want:
@@ -167,9 +188,8 @@ def run(case: Path, root: Path, land: str) -> list[str]:
     for n, s in enumerate(spec.get("step", []), 1):
         built.step(s, problems, f"{case.stem} [{land}] step {n}")
     built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")
-    # the same result from a warm blame cache (contract 2.4 and 7): one run fills it, the next reads it
+    # the same result from the blame cache (contract 2.4 and 7), carried forward from commit to commit
     plain, _ = built.lines()
-    built.lines(cache=True)
     cached, _ = built.lines(cache=True)
     if cached != plain:
         problems.append(f"{case.stem} [{land}]: the blame cache changed the result: {plain} vs {cached}")

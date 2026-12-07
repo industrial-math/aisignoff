@@ -174,11 +174,11 @@ def test_a_review_isnt_credited_to_a_file_renamed_into_its_path(repo):
     repo.g("mv", "main_new.py", "main.py")
     repo.commit("the new solver becomes main")
     code, out = repo.cli("lint")
-    # 0.28.5: no error (records are add-only, so no pull request could clear it), but no credit either
-    assert code == 0 and "another file has the name main.py" in out
+    assert code == 0, out
     code, out = repo.cli("report", "--json")
     files = {f["path"]: f for f in json.loads(out)["files"]}
-    assert files["main.py"]["Human-Review"] != "H3"
+    # 0.34.2: the review follows the file it checked, renamed away; the file renamed into its path gets none
+    assert files["main.py"]["Human-Review"] != "H3" and files["main_old.py"]["Human-Review"] == "H3"
 
 
 # ---------------------------------------------------------------- 6. a correction is judged on what it sets

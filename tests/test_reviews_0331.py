@@ -207,15 +207,21 @@ def test_a_record_that_covers_no_line_yet_is_judged_by_the_gate(repo, tmp_path):
 
 
 def test_a_bot_pull_request_is_reviewed_by_its_responsible_person(repo, tmp_path):
-    text = D0.replace("Reviewed-by: Jane", "Reviewed-by: renovate[bot]") + "Responsible person: @jane\n"
+    # 0.34.2: "Key: value" lines land as written, so before the merge they must already name the responsible person
     repo.g("switch", "-qc", "pr")
     repo.write("b.py", ["x"])
     repo.commit("b")
-    code, out = repo.cli("report", "--json", "--declare-from", desc(tmp_path, text), "--author", "dependabot[bot]")
-    assert json.loads(out)["pull_request"]["Reviewed-by"] == ["jane"]
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, text, "e.md"), "--author", "alice")
+    def lint(reviewer, author="dependabot[bot]", name="d.md"):
+        text = D0.replace("Reviewed-by: Jane", f"Reviewed-by: {reviewer}") + "Responsible person: @jane\n"
+        return repo.cli("lint", "--declare-from", desc(tmp_path, text, name), "--author", author)
+    code, out = lint("renovate[bot]")
     assert code == 1 and "names a bot" in out
-
+    code, out = lint("Someone Else", name="e.md")
+    assert code == 1 and "names the responsible person, @jane" in out
+    code, out = lint("Jane Doe (jane)", name="f.md")
+    assert code == 0, out
+    code, out = lint("github-actions[bot]", author="alice", name="g.md")
+    assert code == 1 and "names a bot" in out
 
 def test_a_correction_is_judged_with_the_rules_of_its_files(repo, tmp_path):
     gated(repo)

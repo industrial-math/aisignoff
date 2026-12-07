@@ -370,10 +370,11 @@ def test_attestation_of_a_path_renamed_away_and_recreated(repo):
         f.write(f'\n[[attestations]]\npath = "solver.py"\nblob = "{blob}"\nHuman-Review = "H3"\nReviewed-by = "P"\n')
     commit(repo, "new solver", D("G0", "H2", "A0"))
     project = Project(repo)
-    project.results(quiet=True)
-    # 0.28.5: it counts for no line, with a warning; an error could not be cleared, since records are add-only
-    assert not any("was renamed to moved.py" in p for p in project.history_problems)
-    assert any("was renamed to moved.py" in w for w in project.history.warnings())
+    results = {r.path: r for r in project.results(quiet=True)}
+    # 0.34.2: the checked content was at solver.py before the rename: the attested file is moved.py, which keeps the
+    # review, and the new solver.py doesn't get it (0.28.5 gave neither, with a warning)
+    assert not project.history_problems and not any("was renamed" in w for w in project.history.warnings())
+    assert results["moved.py"].declaration.human == "H3" and results["solver.py"].declaration.human != "H3"
 
 
 def test_what_is_landed_follows_the_default_branch_not_the_subject_or_the_environment(repo, monkeypatch):

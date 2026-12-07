@@ -2,6 +2,39 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.35.0
+
+The fixes of a GPT Sol review of the whole code base before 1.0.
+
+- **Gate:**
+  - A G1–G3 declaration whose `Assisted-by` names no model (`Assisted-by: ,`) passed a ranked gate: names need a letter or digit, and the gate needs a model to judge. The same holds for `Reviewed-by` and `AI-Reviewed-by`.
+  - A record file whose name holds a line separator (U+2028) wasn't seen as a record by the check of the review folder, so a pull request could add it next to other changes: the check reads git's file lists NUL-delimited.
+  - **Breaking (stricter):** which annotations have `precedence = "override"` is a protected setting. An override sets its files' reviews and findings aside, so a pull request adding one could hide an open finding.
+  - With `--allow-protected-change`, a file that the change edits and excludes (or puts under an override) is still judged with its path's rules against the description: the change's new settings don't lower the bar for itself.
+  - **Breaking (stricter):** on a pull request opened by a bot, "Key: value" lines must name the Responsible person in `Reviewed-by`. They land as written, so replacing the name before the merge gave another result after it.
+- **Core:**
+  - A review of a file's content follows the file through a rename also when a new file takes the old name later, from where the content was at that name. It counted for no line, with a warning.
+  - A `[[commits]]` entry for a commit off the first-parent history may be deleted by a pull request (it covers no line); the check refused it when the commit had changed an excluded file.
+  - **Breaking (small):** the entries of the ignore-revs file are commit hashes (7 or more hex digits, never a tag or branch, which could move), and an ignore-revs file that git ignores doesn't count. `SIGNOFF.toml` must be a regular file, not a symbolic link: a file outside the repository decided the levels.
+  - git runs without `GIT_SHALLOW_FILE` and a few more variables that point it at other history.
+  - A removed HTML comment leaves a space: `AI-Genera<!-- -->tion: G0` is no key line.
+- **Robustness:** a damaged blame cache file is a miss, not an internal error (exit `3`). `attest` and `correct` check git's version first, as the commands that read history do.
+- **Output:** `diff --json` lists what is wrong with the declaration of the change in `problems`. `badge --commits` counts a commit with an invalid findings line as unknown, as `lint` reads it.
+- **`init`** writes the gate file only with `--history`: static mode has no gate. The review guide of a static repository says so, without the review folder or the gate.
+- **The conformance corpus:**
+  - Every case now also runs with a blame cache carried forward from commit to commit.
+  - Cases can check the reviewer shown.
+  - Five new cases: a symlink, text after a binary version, a file review that follows its file, reviews recorded in one commit, and the later reviewer on a tie with the owner's review.
+- **The contract:**
+  - A case that contradicts section 5 is a bug of the corpus, corrected under **Levels**; every other change of a case is for 2.0.
+  - Reviews recorded in one commit count by the path of their record file (5.5).
+  - Overrides are the second exception to "SIGNOFF.toml can't change a finding".
+  - The gate's rules are inputs of the check before the merge (2.1).
+  - Index flags aren't supported (they were documented as read).
+- **Docs:**
+  - The merge queue catches an empty description only with `undeclared = "error"`.
+  - Known limitations name a review of a branch's content after a squash, and a record file that can't be read.
+
 ## 0.34.1
 
 - **The conformance corpus:** `tests/conformance/` holds 37 small histories that pin how lines are resolved, rule by rule of contract section 5: one owner per line, the landing commit, reviews and their order, the findings anchor, units, `ai-reviews-since`, the check before the merge, template boxes, static mode, `precedence = "override"` and moving the review folder. Each is checked landed as a merge and as a squash commit where it applies, and with and without the blame cache. The contract makes them binding for 1.x (section 3): changing an expected result is a change of levels, adding a case is free. Section 3 no longer freezes undecided cases as they happen to be: a gap may be decided under **Levels**, as long as no case of the corpus changes. A fix that makes plain `lint` fail on history it accepted follows section 3 too (section 10).

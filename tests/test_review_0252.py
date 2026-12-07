@@ -303,4 +303,4 @@ def test_a_dangling_signoff_toml_is_a_configuration_error(repo):
     (repo.d / "SIGNOFF.toml").unlink()
     os.symlink("missing.toml", repo.d / "SIGNOFF.toml")
     code, out = repo.cli("lint")
-    assert code == 2 and "doesn't exist" in out
+    assert code == 2 and "symbolic link" in out

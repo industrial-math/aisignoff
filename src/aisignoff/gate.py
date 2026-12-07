@@ -240,6 +240,9 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
             if tier is not None and tier < develop.min_tier:
                 out.append(f"{ASSISTED}: {name!r} is tier {tier}, below the tier {develop.min_tier} that the gate "
                            f"needs to write {path or 'this change'} ({develop.source})")
+        if not writers and new(0):
+            # G1-G3 needs the model that wrote it: a value with no model in it (", ") names none
+            out.append(f"{d.generation} needs {ASSISTED} to name the model that wrote it")
     if new(1) and review.min_human and d.human in HUMAN and not at_least(d.human, review.min_human):
         out.append(f"the gate needs at least {review.min_human} for {path or 'this change'} (declared {d.human}; "
                    f"{review.source})")
