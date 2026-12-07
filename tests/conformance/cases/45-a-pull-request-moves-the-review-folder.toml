@@ -1,8 +1,8 @@
-description = "Moving the review folder keeps each record's place, also when SIGNOFF.toml starts with a byte order mark."
+description = "A pull request that moves the review folder lands with each record's place kept, as a merge or a squash commit."
 contract = "5.5 4.4"
 land = ["merge", "squash"]
 [[step]]
-write = { "SIGNOFF.toml" = ["\ufeffversion = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
 commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
 label = "c1"
 [[step]]
@@ -14,7 +14,7 @@ commit = "newer review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane
 [[step]]
 branch = "move"
 move = { "reviews" = "audits" }
-write = { "SIGNOFF.toml" = ["\ufeffversion = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[review]", "dir = \"audits\""] }
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[review]", "dir = \"audits\""] }
 commit = "move the review folder"
 [[step]]
 switch = "main"

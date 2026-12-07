@@ -35,6 +35,18 @@ The fixes of a GPT Sol review of 0.35.0, which checked the fixes of 0.35.0 and t
   - The contract says a repository without `SIGNOFF.toml` is checked on its description only, that `core.excludesFile` is never read, and that the cache is trusted like `.git`.
   - `--allow-protected-change` trusts a change to `[history]` for its own check.
   - The review guide and *Reviews* say a finding is cleared by a review as deep as the deepest review of its lines.
+- **The contract, after a review of its design** (GPT Sol):
+  - The baseline of fixes is the contract, its normative pages and the corpus as published with 1.0.0. A case added later only illustrates a guarantee, and a fix may change a level, name, finding or whether plain `lint` passes only to correct a conflict with that baseline or decide an open case, under **Levels** with the rule, the inputs affected and the results before and after.
+  - Reproducibility (the record) and the preview are two promises: the preview is what will land with the same description and tree, the landed result counts, and its exceptions are named.
+  - The level definitions are those published with 1.0.0; the AI policy, the examples and the tiers are guidance. A paragraph says what the record proves and what rests with the repository's controls.
+  - One table gives the order of resolution. Coverage of a file review through renames, copies and restored content is defined, and the order of reviews in one commit is a deterministic tie-breaker.
+  - Record files: required and optional keys, and deleting one that can't be read. Repairing a single review is reserved for an opt-in 1.x feature (D8).
+  - The message grammar defines its input: a commit's body, a description read whole, line feeds only. Unmarked messages keep the 1.0 grammar.
+  - Format 1 of `--json` gives units, ordering and how missing and invalid levels show. Each command says where its diagnostics are.
+  - The gate's format version keeps the syntax and meaning of its rules. Its policy (rankings, name recognition, fetching the default) may evolve.
+  - Deprecations come six months and one minor release ahead, with the replacement named. Exact pins are recommended, not a condition. Each release names its tested git and Python. The lowest git rises only with notice.
+  - The corpus's case of a moved review folder no longer tests a byte order mark too; that has a case of its own.
+
 
 ## 0.35.0
 

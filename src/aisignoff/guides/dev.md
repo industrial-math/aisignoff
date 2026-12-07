@@ -93,7 +93,7 @@ generation of the whole change in the description.
 - The reviewer reports and changes nothing; the fixes are yours, in this change or a later one.
 - Lines you change after a review go back to F- (unreviewed) until the next review. That is
   expected: don't declare the old review for the new lines. You never clear a finding: the next
-  review, at least as deep as the one that found it, attests your fix and the change it fixed.
+  review, at least as deep as the deepest review of those lines, attests your fix and the change it fixed.
 - A review with findings is still mergeable. A finding is recorded and shown, never a threshold.
 
 ## Check before you push

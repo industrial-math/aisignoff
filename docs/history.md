@@ -35,7 +35,7 @@ AI-Review: A0
 - **Anywhere in the body**, at the start of a line; not the subject line, and not in fenced code blocks or HTML comments, so a message can quote an example.
 - **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). An empty level line (`Human-Review:`) declares nothing.
 - **An axis counts when its level is there.** A name on its own (a plain `Reviewed-by:` trailer) declares nothing. Two different levels for one key are an error.
-- **An owner declares all three axes or none.** A message that gives some but not all is an error, not the annotation.
+- **An owner declares all three axes or none.** A message that gives some but not all is an error, not the annotation, unless a review gives the missing axis.
 - **`AI-Review-Findings:`** goes with an AI review of A1–A3: the most severe problem it found in the change, or `none` ([Findings](levels.md#findings-f0-to-f3)).
 
 The exact grammar is in the [contract, section 4.3](contract.md#43-commit-messages-and-pull-request-descriptions).

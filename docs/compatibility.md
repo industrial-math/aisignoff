@@ -15,6 +15,14 @@ From 1.0, a minor or patch release (1.1, 1.0.1, …) won't break any of these; b
 - **[Commands](commands.md)**: the commands, their options and the exit codes (`0` all fine, `1` `lint` found a problem, `2` the command couldn't run: usage, configuration, a file that can't be read or written, git missing or too old to read history; `3` an internal error, a bug in aisignoff). New commands and options may be added.
 - **The `--json` output** of `report` and `diff`, with [the keys listed here](report.md#json-output). It starts with `"format": 1` (and `"aisignoff"`, the version that wrote it). New keys may appear at any time; a key that is removed, renamed or changes its meaning raises `format`, which (from 1.0) only happens in a major release. Readers should check `format` and ignore keys they don't know.
 - **The badge files** written by `aisignoff badge`: their names and the [shields.io endpoint](https://shields.io/badges/endpoint-badge) schema.
+- **The record files** of the review folder (format `version = 1`) and the grammar of commit messages and descriptions: add-only records stay readable beyond 1.x.
+
+Two things stay deliberately open:
+
+- **Fixes that change levels.** A release may fix a result that contradicts the contract, under **Levels** in the changelog, with what changes for which lines; it never changes a result the contract and the corpus decide correctly. Pin an exact version in CI to raise such changes on purpose.
+- **The preview.** The levels shown before a merge are what will land with the same description and tree; the landed result counts, and a few cases (heavy renames, converted files, a merge by someone else than the author with a ticked template) may differ ([contract 2.6](contract.md#2-what-a-result-depends-on)).
+
+Deprecations come at least six months and one minor release before 2.0, with the replacement named.
 
 ## What may change in any release
 
