@@ -138,7 +138,7 @@ def test_a_record_the_change_adds_needs_its_reviewer_also_when_it_covers_no_line
     repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{sha}"\nAI-Review = "A1"\nAI-Review-Findings = "none"'])
     repo.commit("review")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, "Review\n"), "--base", "main")
-    assert code == 1 and "A1 needs AI-Reviewed-by" in out
+    assert code == 2 and "AI-Reviewed-by is required" in out  # 0.35.1: a configuration error
 
 
 # ---------------------------------------------------------------- minor 1: a name with \x1e

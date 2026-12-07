@@ -310,6 +310,9 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
                               f"(a person's review goes into {FILENAME})")
         if a.values.get(AIR) not in ("A1", "A2", "A3"):
             raise ConfigError(f"{where}: {AIR} must be A1, A2 or A3 (an independent AI review)")
+        if not [n for n in a.values.get(AI_REVIEWED, []) if any(c.isalnum() for c in n)]:
+            # required of every entry, whatever it covers: a record names its reviewer (contract 4.4.2)
+            raise ConfigError(f"{where}: {AI_REVIEWED} is required: the reviewing model, and how it reviewed")
     return entries
 
 
