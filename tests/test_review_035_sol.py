@@ -214,3 +214,20 @@ def test_init_never_writes_through_a_dangling_link(tmp_path):
     (tmp_path / "SIGNOFF.toml").symlink_to(tmp_path.parent / "outside-signoff.toml")
     assert main(["--root", str(tmp_path), "init", "--no-agents-md"]) == 2
     assert not (tmp_path.parent / "outside-signoff.toml").exists()
+
+
+def test_a_bom_in_signoff_toml_keeps_the_places_of_moved_records(repo):
+    # 0.35.1: the history of [review] dir is read past a byte order mark (a regression test; the corpus pins the move)
+    (repo.d / "SIGNOFF.toml").write_bytes(b"\xef\xbb\xbf" + TOML.encode())
+    repo.write("f.py", ["x"])
+    sha = repo.commit("f\n\n" + D0)
+    rec = '[[attestations]]\ncommit = "{s}"\nAI-Review = "A2"\nAI-Reviewed-by = "{by}"\nAI-Review-Findings = "{f}"'
+    repo.write("reviews/r.md", ["report"])
+    repo.write("reviews/z-older.toml", [rec.format(s=sha, by="GPT Sol 6.2 (OpenAI), reviews/r.md", f="major")])
+    repo.commit("older\n\n" + D0)
+    repo.write("reviews/a-newer.toml", [rec.format(s=sha, by="GPT Terra 6 (OpenAI), reviews/r.md", f="none")])
+    repo.commit("newer\n\n" + D0)
+    repo.g("mv", "reviews", "audits")
+    (repo.d / "SIGNOFF.toml").write_bytes(b"\xef\xbb\xbf" + (TOML + '[review]\ndir = "audits"\n').encode())
+    repo.commit("move\n\n" + D0)
+    assert lines(repo, "f.py") == [("A2", "F0")]

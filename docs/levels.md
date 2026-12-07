@@ -111,7 +111,7 @@ The findings are a state of the code, not of the pull request:
 
 - **A review sets the lines it covered:** the commit that lands a change with an A1–A3 review gives its findings to the lines it lands; a record file to the lines it covers. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)).
-- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the one that found it ([How reviews combine](reviews.md#how-reviews-combine)).
+- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the deepest review of the line ([How reviews combine](reviews.md#how-reviews-combine)).
 - A review of A1–A3 without a findings line leaves the findings as they were; an owner without one leaves the lines it lands at F-.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
@@ -120,7 +120,7 @@ F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attent
 
 | Key | Needed |
 |---|---|
-| `AI-Generation`, `Human-Review`, `AI-Review` | always; in `SIGNOFF.toml`, `AI-Review` is never given and is A0 |
+| `AI-Generation`, `Human-Review`, `AI-Review` | always; with `[history]`, `SIGNOFF.toml` never gives `AI-Review`, and an annotation's is A0 |
 | `Reviewed-by` | always (every level of human review has a responsible person) |
 | `Assisted-by` | for G1–G3; not allowed with G0 |
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
