@@ -87,7 +87,7 @@ def test_the_commands_that_write_signoff_toml_take_no_ai_review(repo, command):
     assert not re.search(r"^AI-Review", (repo.d / "SIGNOFF.toml").read_text(), re.M)
 
 
-def test_a_recorded_review_replaces_an_owners_ai_review_that_names_no_reviewer(repo):
+def test_an_owners_ai_review_that_names_no_reviewer_is_settled_by_starting_fresh(repo):
     repo.write("a.py", ["x"])
     sha = repo.commit("a\n\n" + G0.replace("AI-Review: A0", "AI-Review: A2"))  # a box ticked without a model
     assert repo.cli("lint")[0] == 1
@@ -96,6 +96,9 @@ def test_a_recorded_review_replaces_an_owners_ai_review_that_names_no_reviewer(r
                          "--ai-reviewed-by", "GPT Sol 6.2 (OpenAI), new session", "--to", "reviews/r.toml")
     assert code == 0, out
     repo.commit("a review of it")
+    assert repo.cli("lint")[0] == 1  # a later review doesn't repair it (0.33.1)
+    (repo.d / "SIGNOFF.toml").write_text((repo.d / "SIGNOFF.toml").read_text() + f'ai-reviews-since = "{sha}"\n')
+    repo.commit("start the AI reviews fresh")
     assert repo.cli("lint")[0] == 0
     code, out = repo.cli("report", "--json")
     f = next(x for x in json.loads(out)["files"] if x["path"] == "a.py")

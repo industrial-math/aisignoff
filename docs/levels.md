@@ -106,7 +106,7 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 | Level | Meaning |
 |---|---|
-| **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed. The default |
+| **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed, or since [`ai-reviews-since`](history.md#starting-the-ai-reviews-fresh) reset its reviews. The default |
 | **F0** Reviewed, nothing open | The last review of the line's deepest level, and every review after it, found nothing, or only trivial findings |
 | **F1** Minor finding open | The worst finding since that review is minor |
 | **F2** Major finding open | The worst finding since that review is major |
@@ -114,8 +114,8 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 The findings are a state of the code, not of the pull request:
 
-- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A later review goes into a record file of the review folder. `SIGNOFF.toml` never records one, so a person can neither set nor clear a finding there: an annotation's AI review is A0, without findings.
-- **A change without a review changes nothing else.** Lines it doesn't touch keep the findings of the last review that covered them, just as they keep their human and AI review levels.
+- **A review sets the lines it covered.** The commit that lands a change with an A1, A2 or A3 review gives its findings to the lines it lands. An [attestation](history.md#raising-a-review-attestations) of A1, A2 or A3 with `--findings` gives them to every line of the file it attests, or with `--commit` to the lines one commit landed. A later review goes into a record file of the review folder. `SIGNOFF.toml` never records one, so a person can neither set nor change a finding there (only reset every AI review up to one commit, with [`ai-reviews-since`](history.md#starting-the-ai-reviews-fresh)): an annotation's AI review is A0, without findings.
+- **A change without a review changes nothing else.** Lines it doesn't touch keep the findings their reviews gave them, just as they keep their human and AI review levels.
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean. Only the next review can set F0: one that attests the commit with the finding and the fix together sets all their lines ([Fixing a finding](history.md#the-review-folder)).
 - **The deepest review anchors the findings, and later ones can only add to them.** Of the reviews of a line with findings, the anchor is the one recorded last at the highest level (A3 over A2 over A1). The line shows the worst finding of the anchor and of every review recorded after it. So a review clears a finding only when it is at least as deep as the review that found it: an A1 can't clear what an A2 found, a later A2 can. And any later review raises a finding, however shallow. Recorded last means by the commit that recorded it ([The later review counts](history.md#the-review-folder)): an attestation `--at` an older commit counts as recorded when it lands, on the lines its content had. The AI review level itself is the highest of the reviews, as for the human review. A0 has no findings, and an A1–A3 review without them (such as an A1 commit from before A1 gave findings) leaves them as they are; a commit without them leaves the lines it lands at F-.
 

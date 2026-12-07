@@ -69,13 +69,18 @@ def test_the_owners_review_is_an_anchor_too(repo):
     assert lines(repo)[1][:2] == ("A1", "F0")  # the lines the A2 didn't review
 
 
-def test_a_replaced_owner_review_is_no_anchor(repo):
+def test_a_broken_owner_review_isnt_replaced_by_a_shallower_one(repo):
+    # 0.33.1: no replacement rule. An A2 that names no reviewer stays the line's A2 and critical finding, and lint
+    # fails, until [history] ai-reviews-since starts the reviews fresh
     repo.write("f.py", ["new"] + [str(n) for n in range(1, 6)])
-    repo.commit("g\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n"
-                "AI-Review-Findings: critical\n")  # an A2 that names no reviewer: a recorded review replaces it
+    sha = repo.commit("g\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n"
+                      "AI-Review-Findings: critical\n")
     review(repo, "A1", "none")
-    assert lines(repo)[0][:2] == ("A1", "F0")
-    assert repo.cli("lint")[0] == 0
+    assert lines(repo)[0][0] == "A2"  # an error on the AI axis: its findings count as unknown (F-)
+    assert repo.cli("lint")[0] == 1
+    (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{sha}"\n')
+    repo.commit("start fresh\n\n" + D0)
+    assert lines(repo)[0][:2] == ("A1", "F0") and repo.cli("lint")[0] == 0
 
 
 def test_a_deeper_review_of_one_commits_lines_anchors_only_those(repo):

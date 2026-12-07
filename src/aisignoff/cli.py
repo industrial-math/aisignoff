@@ -888,7 +888,7 @@ def cmd_report(args) -> int:
     for r in results:
         for d, errors, w in weighted_parts(project.root, r, weight):
             counts[counted_findings(d, errors)] += w
-    print("Findings (of the last independent AI review)")
+    print("Findings (left open by the independent AI reviews)")
     for level, name in list(FINDINGS_LEVELS.items()) + [(UNREVIEWED, "No independent AI review since last change")]:
         if counts[level]:
             print(f"  {level:<10} {name:<46} {counts[level]:>5g}  {100 * counts[level] / total:5.1f}%")
@@ -1403,7 +1403,7 @@ def cmd_diff(args) -> int:
     except (diff.DiffError, ProjectError) as e:
         raise UsageError(str(e))
     if args.json:
-        print(json.dumps({**_json_header(), **data}, indent=2, ensure_ascii=False))
+        print(json.dumps({**_json_header(), "mode": _mode(project), **data}, indent=2, ensure_ascii=False))
     elif args.markdown:
         print(diff.render_markdown(data))
     else:

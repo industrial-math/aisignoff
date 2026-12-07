@@ -10,7 +10,7 @@ is judged before the merge, never here."""
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .config import load
@@ -110,7 +110,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             if 2 not in pieces:  # as in history: a corrected commit whose message gave no AI review is A0 (0.31.0)
                 pieces[2] = Piece("A0", (), f"{config.path.name if config.path else 'SIGNOFF.toml'} [[commits]] "
                                   f"{short(sha)} (A0)", "commit")
-        if sha in reset and 2 in pieces:  # [history] ai-reviews-since: reset, as in history
+        if sha in reset and pieces:  # [history] ai-reviews-since: reset, as in history
             pieces[2] = Piece("A0", (), f"commit {short(sha)}: AI review before [history] ai-reviews-since", "commit")
         g = _level(pieces.get(0), GENERATION)
         if pieces.get(0) is None:
@@ -120,6 +120,8 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
             out.corrected += 1
         if both:
             out.problems.append(both)
+            if sha not in corrections:  # as lint reads it: both forms in one message are an error of every axis
+                pieces = {i: replace(pc, problems=pc.problems + (both,)) for i, pc in pieces.items()}
         human, ai = pieces.get(1), pieces.get(2)
         h, a = _level(human, HUMAN), _level(ai, AI)
         # conflicting levels for one axis in one message: that axis is unknown

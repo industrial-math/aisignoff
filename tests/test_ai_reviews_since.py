@@ -40,8 +40,8 @@ def f_py(repo):
 
 
 def test_reviews_up_to_the_commit_are_reset_and_their_errors_go(repo):
-    # the old record replaces the broken owner review already; without it, lint fails
-    assert f_py(repo)["Findings"] == "F3"
+    # a broken owner review stays broken whatever is recorded after it: lint fails until the reviews start fresh
+    assert repo.cli("lint")[0] == 1
     since(repo, repo.old)
     f = f_py(repo)
     assert (f["AI-Review"], f["Findings"]) == ("A0", "F-")

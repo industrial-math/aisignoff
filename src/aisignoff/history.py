@@ -552,7 +552,11 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
     if from_trailers and from_boxes:
         both = (f"{source} declares levels both as trailers and as ticked checkboxes; "
                 "use one of them, or settle it with a [[commits]] entry")
-    return {**from_boxes, **from_trailers}, both
+    merged = {**from_boxes, **from_trailers}
+    if both and 0 in from_boxes and 0 in from_trailers \
+            and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
+        merged[0] = from_boxes[0]  # of two generations the highest: the check of a branch compares it
+    return merged, both
 
 
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -1034,9 +1038,9 @@ class History:
             # one, so its AI review is A0 (0.31.0)
             pieces[2] = Piece("A0", (), f"{self.config.path.name if self.config.path else 'SIGNOFF.toml'} [[commits]] "
                               f"{short(sha)} (A0)", "commit")
-        if 2 in pieces and self.ai_reviews_reset(sha):
-            # [history] ai-reviews-since: the AI review this commit declared is reset, whatever it said (A0, F-); a
-            # fresh review recorded later gives one
+        if pieces and self.ai_reviews_reset(sha):
+            # [history] ai-reviews-since: the AI review of a commit that declares levels is reset, whatever it said or
+            # left out (A0, F-); a fresh review recorded later gives one
             pieces[2] = Piece("A0", (), f"{self.describe(sha)}: AI review before [history] ai-reviews-since", "commit")
         return pieces
 
@@ -1290,9 +1294,9 @@ class History:
         """Whether every entry of a record file that isn't loaded (one a change deletes) covers no
         line: then deleting it changes no level. One recorded up to [history] ai-reviews-since counts for nothing."""
         if self.ai_since is not None and self.base:
-            added = (_git(self.root, "log", "--first-parent", "--diff-filter=A", "--format=%H", self.base, "--",
-                          name, check=False) or "").split()
-            if added and self.ai_reviews_reset(added[0]):  # the commit that last added it
+            # the place it was recorded at, as loading orders it (a record moved with the folder keeps its place)
+            at = self._review_order(list(attestations) or [None]).get(name)
+            if at is not None and at <= self.ai_since:
                 return True
         return not any(self.covers_lines(a, name) for a in attestations)
 
@@ -2008,17 +2012,7 @@ class History:
         (reviews only). Generation: the owner's. Reviews: the highest of the owner's (or, when the file level
         declares the line, the file level's) and the attestations', the later one on a tie. An axis that nothing gives is missing when the owner declares another one, an error
         when a declaration is required, and the file-level declaration's otherwise."""
-        replaced = None
-        if 2 in owner and any(2 in pieces for pieces in attested):
-            mine = owner[2]
-            if mine.problems or any(LEVEL_KEYS[2] in error_axes(e)
-                                    for e in validate(combine([owner.get(i) for i in range(3)]))
-                                    if not e.startswith("missing ")):
-                # the owner's AI review breaks a rule (it names no reviewer, as a template box ticked without a model,
-                # or its findings line is invalid): SIGNOFF.toml can't correct an AI review (0.31), so an AI review
-                # recorded for the line replaces it, with its problems
-                replaced = mine
-        problems = tuple(dict.fromkeys(x for i, p in owner.items() if p is not replaced for x in p.problems))
+        problems = tuple(dict.fromkeys(x for p in owner.values() for x in p.problems))
         out: list[Piece | None] = []
         for i, (level, _) in enumerate(AXES):
             best = None
@@ -2028,8 +2022,6 @@ class History:
                     best = owner[i]
             else:
                 mine = owner.get(i)
-                if i == 2 and mine is replaced:
-                    mine = None
                 found = ([("owner", mine)] if mine is not None else []) + given
                 if i == 2 and mine is not None:
                     # on a tie of AI review levels, the names of the review recorded last, the owner's at its place
@@ -2060,7 +2052,7 @@ class History:
             # a review clears a finding only when it is at least as deep as the one before, and any later one can
             # raise it. Without such a review the line is F-
             reviews = [pieces.get(2) for pieces in attested]
-            reviews.insert(before, (None if replaced else owner.get(2)) if owner or required else fb.get(2))
+            reviews.insert(before, owner.get(2) if owner or required else fb.get(2))
             findings = None
             gave = [p for p in reviews if p is not None and p.level in FINDINGS_REVIEWS and p.findings]
             if gave:

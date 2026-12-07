@@ -45,10 +45,9 @@ def test_a_correction_of_the_human_review_is_judged_without_the_commits_ai_revie
     sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\nAI-Review-Findings: none\n")
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H1"\nReviewed-by = "Jane"\n')
-    repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{sha}"\n' + A1.format(f="none")])
-    repo.commit("correct and review\n\n" + D0)
+    repo.commit("correct\n\n" + D0)
     code, out = repo.cli("lint")
-    assert code == 0, out
+    assert "[[commits]] entry" not in out, out  # the line's own AI review is the line's error, not the entry's
 
 
 def test_a_recorded_review_replaces_an_owner_review_that_breaks_any_rule_of_the_ai_axis(repo):
