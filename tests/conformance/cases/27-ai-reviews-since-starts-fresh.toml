@@ -1,0 +1,18 @@
+description = "ai-reviews-since resets every AI review recorded up to it; later records count."
+contract = "5.7"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A2\nAI-Reviewed-by: GPT Sol 6.2 (OpenAI), reviews/r.md\nAI-Review-Findings: critical\n"
+label = "c1"
+[[step]]
+write = { "reviews/r.md" = ["report"], "reviews/old.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A3\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"major\""] }
+commit = "old review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+label = "old"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "ai-reviews-since = \"{old}\""] }
+commit = "start the reviews fresh\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "reviews/new.toml" = ["[[attestations]]", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Claude Opus 6 (Anthropic), new session\"", "AI-Review-Findings = \"minor\""] }
+commit = "fresh review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H1 A1 F1", "G3 H1 A1 F1"]

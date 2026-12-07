@@ -1,0 +1,176 @@
+"""The conformance corpus of the 1.0 contract (section 3): small histories, each built deterministically from a case
+file, and the levels aisignoff must give each line of them. A 1.x release gives the same results; changing one is a
+change of levels (contract 3), adding cases is free.
+
+A case is a TOML file in cases/:
+
+    description = "what the case shows"
+    contract = "5.5"                 # the section it pins
+    land = ["merge", "squash"]       # optional: build the case once per way of landing its pull requests
+
+    [[step]]                         # steps run in order
+    write = { "f.py" = ["a", "b"] }  # files and their lines; {label} becomes the full hash of a labelled commit,
+                                     # {blob:label:path} the blob of a file there (label HEAD: the last commit)
+    commit = "message"               # commit everything (git add -A) with this message
+    label = "c1"                     # optional: name the commit for {c1}
+
+Other steps: delete = ["f"], move = { "old" = "new" }, binary = { "x.bin" = "00ff" } (hex content), branch = "pr"
+(create and switch), switch = "main", sync = "main" (merge that branch into this one, always a merge commit), land_pr = { branch = "pr", message = "..." } (merge --no-ff or squash, by the
+variant), and preview = "the pull request description", which checks the change on the current branch before its
+merge with lint --declare-from: its expect and lint go next to it.
+
+    [expect]                         # after the last step: each file's lines as "G H A F" ("--" for none)
+    "f.py" = ["G0 H1 A0 F-", "G3 H1 A0 F-"]
+    lint = 0                         # optional: lint's exit code (default 0)
+    mode = "history"                 # optional: report --json's mode
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+CASES = Path(__file__).parent / "cases"
+AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
+
+
+def cases() -> list[Path]:
+    return sorted(CASES.glob("*.toml"))
+
+
+def variants(case: Path) -> list[str]:
+    return tomllib.loads(case.read_text(encoding="utf-8")).get("land", ["merge"])
+
+
+class Built:
+    """One case built into a repository."""
+
+    def __init__(self, root: Path, land: str):
+        self.root, self.land, self.labels, self.tick = root, land, {}, 0
+        root.mkdir(parents=True)
+        self.git("init", "-q", "-b", "main")
+
+    def env(self) -> dict:
+        self.tick += 1
+        date = f"2026-01-01T00:{self.tick // 60:02d}:{self.tick % 60:02d}Z"
+        return {**os.environ, "GIT_AUTHOR_NAME": "Jane", "GIT_AUTHOR_EMAIL": "jane@example.org",
+                "GIT_COMMITTER_NAME": "Jane", "GIT_COMMITTER_EMAIL": "jane@example.org",
+                "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date, "GIT_CONFIG_GLOBAL": os.devnull,
+                "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(self, *args: str) -> str:
+        r = subprocess.run(["git", "-C", str(self.root), "-c", "commit.gpgsign=false", *args], capture_output=True,
+                           text=True, env=self.env())
+        if r.returncode:
+            raise AssertionError(f"git {' '.join(args)}: {r.stderr}")
+        return r.stdout.strip()
+
+    def sub(self, text: str) -> str:
+        """{label}: the full hash of a labelled commit; {blob:label:path}: the blob of a file at a labelled commit (or
+        HEAD)."""
+        def blob(m):
+            rev = self.labels.get(m.group(1), m.group(1))
+            return self.git("rev-parse", f"{rev}:{m.group(2)}")
+        text = re.sub(r"\{blob:([A-Za-z0-9_-]+):([^}]+)\}", blob, text)
+        return re.sub(r"\{([A-Za-z0-9_-]+)\}", lambda m: self.labels.get(m.group(1), m.group(0)), text)
+
+    def cli(self, *args: str, cache: bool = False) -> tuple[int, str]:
+        env = {**os.environ}
+        env.pop("AISIGNOFF_NO_CACHE", None)
+        if not cache:
+            env["AISIGNOFF_NO_CACHE"] = "1"
+        r = subprocess.run([sys.executable, "-m", "aisignoff", "--root", str(self.root), *args], capture_output=True,
+                           text=True, env=env)
+        return r.returncode, r.stdout + r.stderr
+
+    def step(self, s: dict, problems: list, where: str) -> None:
+        for path, lines in s.get("write", {}).items():
+            p = self.root / path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("".join(self.sub(line) + "\n" for line in lines), encoding="utf-8")
+        for path, hexdata in s.get("binary", {}).items():
+            p = self.root / path
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(bytes.fromhex(hexdata))
+        for path in s.get("delete", []):
+            self.git("rm", "-q", "-r", "--", path)
+        for old, new in s.get("move", {}).items():
+            (self.root / new).parent.mkdir(parents=True, exist_ok=True)
+            self.git("mv", "--", old, new)
+        if "branch" in s:
+            self.git("switch", "-q", "-c", s["branch"])
+        if "switch" in s:
+            self.git("switch", "-q", s["switch"])
+        if "commit" in s:
+            self.git("add", "-A")
+            self.git("commit", "-q", "--allow-empty", "-m", self.sub(s["commit"]))
+        if "sync" in s:  # a merge of another branch into this one, always a merge commit (git pull, a sync)
+            self.git("merge", "-q", "--no-ff", "-m", f"Merge {s['sync']}", s["sync"])
+        if "land_pr" in s:
+            pr = s["land_pr"]
+            message = self.sub(pr["message"])
+            if self.land == "squash":
+                self.git("merge", "-q", "--squash", pr["branch"])
+                self.git("commit", "-q", "--allow-empty", "-m", message)
+            else:
+                self.git("merge", "-q", "--no-ff", "-m", message, pr["branch"])
+        if "label" in s:
+            self.labels[s["label"]] = self.git("rev-parse", "HEAD")
+        if "preview" in s:
+            description = self.root.parent / f"description-{self.tick}.md"
+            description.write_text(self.sub(s["preview"]), encoding="utf-8")
+            args = ("--declare-from", str(description), "--base", "main")
+            self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0))
+
+    def lines(self, args: tuple = (), cache: bool = False) -> tuple[dict, dict]:
+        code, out = self.cli("report", "--json", *args, cache=cache)
+        if code:
+            raise AssertionError(f"report --json exited {code}: {out}")
+        data = json.loads(out)
+        files = {}
+        for f in data["files"]:
+            parts = f.get("parts")
+            if parts is None:
+                files[f["path"]] = [" ".join(f[k] or "--" for k in AXES)]
+                continue
+            levels = [""] * sum(p["lines"] for p in parts)
+            for p in parts:
+                for a, b in p["runs"]:
+                    levels[a - 1:b] = [" ".join(p[k] or "--" for k in AXES)] * (b - a + 1)
+            files[f["path"]] = levels
+        return files, data
+
+    def compare(self, expect: dict, problems: list, where: str, args: tuple = (), lint: int = 0) -> None:
+        files, data = self.lines(args)
+        for path, want in expect.items():
+            if path in ("lint", "mode"):
+                continue
+            got = files.get(path)
+            if got != want:
+                problems.append(f"{where}: {path}: expected {want}, got {got}")
+        if "mode" in expect and data.get("mode") != expect["mode"]:
+            problems.append(f"{where}: mode: expected {expect['mode']}, got {data.get('mode')}")
+        code, out = self.cli("lint", *args)
+        if code != expect.get("lint", lint):
+            problems.append(f"{where}: lint exited {code}, expected {expect.get('lint', lint)}:\n{out}")
+
+
+def run(case: Path, root: Path, land: str) -> list[str]:
+    """Build CASE in ROOT (landing its pull requests by LAND) and return what differs from its expectations."""
+    spec = tomllib.loads(case.read_text(encoding="utf-8"))
+    built = Built(root, land)
+    problems: list[str] = []
+    for n, s in enumerate(spec.get("step", []), 1):
+        built.step(s, problems, f"{case.stem} [{land}] step {n}")
+    built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")
+    # the same result from a warm blame cache (contract 2.4 and 7): one run fills it, the next reads it
+    plain, _ = built.lines()
+    built.lines(cache=True)
+    cached, _ = built.lines(cache=True)
+    if cached != plain:
+        problems.append(f"{case.stem} [{land}]: the blame cache changed the result: {plain} vs {cached}")
+    return problems

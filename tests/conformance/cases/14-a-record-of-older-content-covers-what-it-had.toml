@@ -1,0 +1,14 @@
+description = "A record of a file's earlier content covers only the lines that content had; lines changed since stay as they are."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+label = "c1"
+[[step]]
+write = { "f.py" = ["a", "B"] }
+commit = "edit\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "reviews/r.md" = ["report"], "reviews/r.toml" = ["[[attestations]]", "path = \"f.py\"", "blob = \"{blob:c1:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"none\""] }
+commit = "review of the first version\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H1 A2 F0", "G3 H1 A0 F-"]

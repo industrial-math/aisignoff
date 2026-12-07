@@ -2,6 +2,10 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.34.1
+
+- **The conformance corpus:** `tests/conformance/` holds 37 small histories that pin how lines are resolved, rule by rule of contract section 5: one owner per line, the landing commit, reviews and their order, the findings anchor, units, `ai-reviews-since`, the check before the merge, template boxes, static mode, `precedence = "override"` and moving the review folder. Each is checked landed as a merge and as a squash commit where it applies, and with and without the blame cache. The contract makes them binding for 1.x (section 3): changing an expected result is a change of levels, adding a case is free. Section 3 no longer freezes undecided cases as they happen to be: a gap may be decided under **Levels**, as long as no case of the corpus changes. A fix that makes plain `lint` fail on history it accepted follows section 3 too (section 10).
+
 ## 0.34.0
 
 The fixes of four independent reviews of 0.33.1: the 1.0 promises, robustness, the core line logic and the gate.

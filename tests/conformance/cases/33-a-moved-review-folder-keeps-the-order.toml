@@ -1,0 +1,18 @@
+description = "Moving the review folder ([review] dir) keeps each record's place in the order of recording."
+contract = "5.5 4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+label = "c1"
+[[step]]
+write = { "reviews/r.md" = ["report"], "reviews/b.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"major\""] }
+commit = "first review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "reviews/a.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Terra 6 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"none\""] }
+commit = "second review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+move = { "reviews" = "audits" }
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[review]", "dir = \"audits\""] }
+commit = "move the review folder\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H1 A2 F0"]
