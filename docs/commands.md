@@ -103,7 +103,7 @@ All forms take the [pull request options](#options-for-pull-requests-and-branche
 | Option | Effect |
 |---|---|
 | `--files` | one line per file (with `--tree`: every file in the tree) |
-| `--json` | machine-readable, starting with `format` and `aisignoff` |
+| `--json` | machine-readable, with `format` and `aisignoff` |
 | `--tree` | the level mix of each folder |
 | `--depth N` | with `--tree`: folders down to depth `N` |
 | `--weight files\|lines` | with `--tree`: what the shares count (default `files`) |

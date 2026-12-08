@@ -2,6 +2,23 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.35.2
+
+The contract, after a re-read of its revision (GPT Sol), and the fixes it asked for.
+
+- **Levels:** a record file names the file its path had when it was recorded: a review of `a.txt` recorded before `a.txt` was renamed to `b.txt` follows `b.txt`, and a copy of the same bytes added under `a.txt` later gets no review (it got the review, and `b.txt` lost it).
+- **Breaking (small):** a record entry without `AI-Reviewed-by` is a configuration error (exit code `2`), whatever it covers; it failed `lint` only while it covered a line. Such a file may be deleted by a pull request, as any record file that can't be read.
+- **Output:** `report --tree --json` has `pull_request` with `--declare-from`, as `report --json` does. `diff --json` lists what `lint` reports about the repository among `problems`.
+- **The contract:**
+  - **Fixes (3):** a fix may decide only a case the baseline *expressly* leaves open (best-effort checks, known limitations). A fix that makes plain `lint` fail must correct the acceptance of an input the baseline rejects. The baseline counts over summaries.
+  - **Inputs (2.1):** the inputs of a result name `HEAD`, the default branch's commit, the revisions options name, and which files git tracks. History's statements about the preview and merge versus squash refer to the exceptions of 2.6.
+  - **Order of resolution (5):** the table follows the code: records are validated first, an override ends resolution, then the owner, its message, the corrections (the last that gives an axis), `ai-reviews-since`, the fallback, the reviews (with the human review's tie), the findings anchor and validation. It says which problems each step clears.
+  - **Grammar (4.3):** fences and comments are defined exactly. An invalid findings value is an error even next to a valid one. A later structured grammar is marked and applies from a commit the repository names, never to messages before it.
+  - **Gate format 1 (10):** it fixes keys, defaults, path globs, the order of the organisation's and the repository's rules, `inherit` and how the minimums judge. A rule a release doesn't know stops the check.
+  - **Diagnostics (6.2, 6.3):** the contract says where each JSON output reports failures, and which keys are conditional or may be `null`. JSON "contains" `format`; it doesn't "start with" it.
+  - **Support (1.3, 8):** a deprecation needs a further 1.x minor release after the one that announces it. Git 2.34 stays the lowest git until Ubuntu 22.04 leaves standard support and an earlier minor release has announced the new one. A patch release keeps the Python and git versions of its minor.
+- **The conformance corpus:** a case pins the copy under the old name (47).
+
 ## 0.35.1
 
 The fixes of a GPT Sol review of 0.35.0, which checked the fixes of 0.35.0 and the rest of the code base again.

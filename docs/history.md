@@ -16,7 +16,7 @@ Every line has **one owner**: the commit that landed it on the default branch, a
 - **A changed line has a new owner,** with that commit's levels and no review until one covers it again. Generation follows the line: it changes only when the line changes.
 - **Lines whose owner declares nothing** take the [annotation](files.md) of their file: the history before aisignoff, a quick push. [`undeclared = "error"`](#commits-that-declare-nothing) makes that a failure instead.
 
-Merge and squash give the same levels. Don't land pull requests by rebase: each commit of the branch would own its lines, and the description would declare nothing.
+Merge and squash give the same levels when they land the same tree with the same description and the same reviews apply ([contract 2.6](contract.md#2-what-a-result-depends-on)). Don't land pull requests by rebase: each commit of the branch would own its lines, and the description would declare nothing.
 
 ## Declaring a commit
 
@@ -94,7 +94,7 @@ Reviewed-by = "Jane Doe"
 On a feature branch, in the merge preview of a pull request's CI run, or with uncommitted changes, some lines aren't on the default branch yet: the diff against the newest commit of the default branch that `HEAD` contains, as GitHub shows a pull request.
 
 - **Without a declaration for the change,** they show what their commits say about generation, with their reviews left to the pull request. Nothing about them fails `lint`.
-- **With `--declare-from DESCRIPTION`,** they resolve as they will land, declared by the description. That is [the check before the merge](pull-requests.md): the result before the merge is the result after it.
+- **With `--declare-from DESCRIPTION`,** they resolve as they will land, declared by the description. That is [the check before the merge](pull-requests.md): the result before the merge is the result after it, with the exceptions of [contract 2.6](contract.md#2-what-a-result-depends-on).
 - **`--landed`** takes `HEAD` as a commit of the default branch, or one that lands on it exactly as it is: a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch.
 
 aisignoff finds the default branch as `origin`'s default branch, else the one GitHub Actions names, else `main` or `master`; set `[history] default-branch` otherwise. CI needs the whole history (`fetch-depth: 0`): in a shallow clone, every command that works out lines stops with exit code `2`.

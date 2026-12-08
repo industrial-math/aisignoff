@@ -884,9 +884,13 @@ def cmd_report(args) -> int:
         if not args.tree:
             return 0
         if args.json:
-            print(json.dumps({**_json_header(), "mode": _mode(project), **tree,
-                              "problems": _repository_problems(project, results)}, indent=2,
-                             ensure_ascii=False))
+            out = {**_json_header(), "mode": _mode(project), **tree,
+                   "problems": _repository_problems(project, results)}
+            pr = _pull_request(project, args)
+            if pr is not None:  # as report --json: what the description declares, and what is wrong with it
+                out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
+                                       "AI-Review-Findings": _pr(args).findings or None, "errors": pr["problems"]}
+            print(json.dumps(out, indent=2, ensure_ascii=False))
         elif args.markdown:
             print(visualize.render_markdown(tree, args.weight, args.depth, args.files))
             for note in [_waiting(results)] + ([STATIC_NOTE] if not project.history_used else []):
@@ -1508,7 +1512,9 @@ def cmd_diff(args) -> int:
                 from .pullrequest import review_problems
                 found += review_problems(project.root, _pr(args).pieces.get(2), _pr(args).findings, None)
             problems = [f"the declaration of the change: {printable(e)}" for e in dict.fromkeys(found)]
-        problems = list(data.get("problems", [])) + [x for x in problems if x not in data.get("problems", [])]
+        # and what lint reports about the repository (a record that points nowhere, a setting)
+        problems += [printable(x) for x in project.history_problems]
+        problems = list(data.get("problems", [])) + [x for x in dict.fromkeys(problems) if x not in data.get("problems", [])]
         print(json.dumps({**_json_header(), "mode": _mode(project), **data, "problems": problems}, indent=2,
                          ensure_ascii=False))
     elif args.markdown:

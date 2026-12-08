@@ -1196,7 +1196,7 @@ class History:
             if a in self.config.review_attestations and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)  # recorded up to [history] ai-reviews-since: reset, it counts for no line
                 continue
-            got = self._attestation(a, where, seq, self.problems, self._warnings)
+            got = self._attestation(a, where, seq, self.problems, self._warnings, at=at)
             if got == "gone":
                 self.gone.append(a)
             elif got is not None:
@@ -1207,16 +1207,26 @@ class History:
                     out.setdefault(path, []).append(t)
         return out
 
-    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list):
+    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int | None = None):
         """(the file it is listed under, the tuple of _load_attestations) of one attestation, "gone"
         when the file it names was deleted (it covers no line any more, which is no error), or None
-        when it is wrong, which is added to problems."""
+        when it is wrong, which is added to problems. AT: the ordinal of the commit that recorded it, where known."""
         if a.commit:
             return self._scoped(a, where, seq, problems, warnings)
         names = self._names_since(a.path)  # the attested file's names, the current one last
         path = names[-1]
         moves = [(old, new) for old, new in self.renames() if a.path in (old, new)]
         away = [new for old, new in moves if old == a.path]
+        if at and at < self.newest:
+            # a record that has landed names the file its path had when it was recorded: followed through the renames
+            # after that commit, also when another file (a copy of the same bytes) takes the old name later
+            chain = [a.path]
+            for row_sha, old, new in self._rename_rows():
+                if old == chain[-1] and self.order.get(row_sha, self.newest) > at:
+                    chain.append(new)
+            if len(chain) > 1:
+                earlier = [n for n in self._names_since(a.path) if n not in chain]
+                names, path, away = earlier + chain, chain[-1], []
         if present(self.root, a.path) and away and self._hash(a.path) != a.blob \
                 and not self._content_since_renamed_away(a.path, a.blob):
             # the name was given up once, and another file has it since. Where the checked content was at that name

@@ -150,7 +150,7 @@ For a repository that declares its changes in pull requests but not its files, `
 
 ## JSON output
 
-`report --json`, `report --tree --json` and `diff --json` start with `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know.
+`report --json`, `report --tree --json` and `diff --json` contain `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know.
 
 `report --json`, `report --tree --json` and `diff --json` also have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files ([Two modes](signoff-toml.md#two-modes)): self-declared, checked against nothing.
 
@@ -171,7 +171,7 @@ Each part has the six level and name keys above, `Findings` (and `AI-Review-Find
 
 Both `report --json` and `report --tree --json` have `problems`: a list of what `lint` reports about the repository rather than a file (a record that names a commit that doesn't exist, an entry that is wrong), empty when there is none. A consumer that publishes the levels checks it as well as the files' `errors`: `lint` fails on either.
 
-With `--declare-from`, `report --json` also has `pull_request`: `applies` (`false` for a pull request into another branch than the default one, whose description declares nothing), the six level and name keys of what the description declares, `AI-Review-Findings` (its findings line in lower case, without emphasis or a final `.` or `!`: `**Minor.**` is `minor`; an invalid value as written; `null` without one), `source` and `errors` (what [`lint`](pull-requests.md) would report about the description).
+With `--declare-from`, `report --json` and `report --tree --json` also have `pull_request`: `applies` (`false` for a pull request into another branch than the default one, whose description declares nothing), the six level and name keys of what the description declares, `AI-Review-Findings` (its findings line in lower case, without emphasis or a final `.` or `!`: `**Minor.**` is `minor`; an invalid value as written; `null` without one), `source` and `errors` (what [`lint`](pull-requests.md) would report about the description).
 
 **`report --tree --json`:** the root folder, with `name`, `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead.
 
@@ -188,7 +188,8 @@ A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, 
 | `total` | the same for the whole change |
 | `attested` | attestations the change adds, or entries it changes: `path` and `blob` for a review of a file, or `commit` and `path` (`null` for every file) for a review of a commit's lines; `levels`; and `findings` for an AI review of A1, A2 or A3 |
 | `before`, `after` | the repository's shares by lines, per axis and level, in percent (0 to 100) |
-| `problems`, `notes`, `note` | messages for the reader |
+| `problems` | what is wrong with the repository (as in `report --json`) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
+| `notes`, `note` | messages for the reader |
 
 `lint` has no JSON output: its result is its exit code (0, 1, 2 or 3).
 

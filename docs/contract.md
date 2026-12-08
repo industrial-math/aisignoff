@@ -13,7 +13,7 @@ The words **must**, **must not**, **may** and **will** are used as in [RFC 2119]
 
 1. **Semantic versioning.** From 1.0.0, aisignoff follows [semantic versioning 2.0.0](https://semver.org). A minor release (1.1.0) may add, a patch release (1.0.1) only fixes. Anything this page calls stable changes only in a major release (2.0.0).
 2. **A breaking change** is any change that makes a repository, a workflow or a script that followed this page fail, pass or report differently, except the changes listed under [Not covered](#10-not-covered) and [fixes](#3-fixes-that-change-levels).
-3. **Deprecation.** Before 2.0 removes or changes something stable, a 1.x release must deprecate it, at least six months and one minor release before 2.0.0: the docs and the changelog say so and name the replacement, and where aisignoff can see the use, it warns. A deprecated feature keeps working until 2.0.
+3. **Deprecation.** Before 2.0 removes or changes something stable, a 1.x release must deprecate it, at least six months before 2.0.0 and with at least one more 1.x minor release after the one that deprecates it: the docs and the changelog say so and name the replacement, and where aisignoff can see the use, it warns. A deprecated feature keeps working until 2.0.
 4. **The changelog** (`docs/changelog.md`) names every change in one of these sections: **Breaking** (major releases only), **Levels** (a fix that changes the levels of existing lines, see below), **Deprecated**, **Added**, **Fixed**, **Changed** (for what this page doesn't cover).
 5. **Pins.** The promises hold for any 1.x, also under a version range. Exact pins (`aisignoff==1.2.3`), raised on purpose, are recommended for CI, since a release under **Levels** may change results ([3](#3-fixes-that-change-levels)). aisignoff never changes a result because a newer release exists.
 6. **Maintenance.** The newest 1.x release gets the fixes; a release doesn't backport them to older 1.y. Each release names the git and Python versions it is tested with ([8](#8-environment)).
@@ -23,9 +23,10 @@ The words **must**, **must not**, **may** and **will** are used as in [RFC 2119]
 A result is the levels, names and findings of each file and line, the problems `lint` reports, and the `--json` and badge output.
 
 1. **Inputs.** A result depends only on:
-    - the files of the working tree that git doesn't ignore, and their content (aisignoff reads a file's content from the work tree; index flags such as `assume-unchanged` and `skip-worktree` aren't supported);
+    - the commit `HEAD` is at, the commit the default branch is at, and the revisions that options name (`--base`, `--since`);
+    - which files are tracked (git's index, for which files count; index flags such as `assume-unchanged` and `skip-worktree` aren't supported), and the bytes and types (file, symbolic link) of the files of the working tree that git doesn't ignore;
     - `SIGNOFF.toml` and the record files of the review folder;
-    - the commits, trees and blobs of the repository, and which commit the default branch is at ([`default-branch`](signoff-toml.md#history));
+    - the commits, trees and blobs of the repository ([`default-branch`](signoff-toml.md#history) names the default branch);
     - the repository's own git configuration and attributes (`.git/config`, `.git/info/attributes`, `.git/info/exclude`, `.gitattributes`, `.gitignore`), as far as they decide how git reads content that isn't committed yet (`core.autocrlf`, `text`, `eol`) and which files it ignores; `core.excludesFile` is never read, since its default is a personal file;
     - the options of the command, and the environment variables of [section 8](#8-environment);
     - the description given with `--declare-from`.
@@ -40,13 +41,13 @@ These inputs make the *record* (the levels of landed lines, and `lint` of them).
 
 aisignoff works out every line from the whole history on each run. A fix of how a line is resolved therefore changes the levels of existing lines when you upgrade. That is allowed in a minor or patch release only when:
 
-1. the behaviour before contradicted the baseline (below), or decided a case that the baseline leaves open (a gap, which the fix decides and documents);
+1. the behaviour before contradicted the baseline (below), or decided a case that the baseline expressly leaves open (it says so, as for best-effort checks, or names it among the [known limitations](limitations.md)); a fix that makes plain `lint` fail where it passed must correct the acceptance of an input the baseline rejects;
 2. the changelog lists the fix under **Levels**: the rule it follows, which inputs it affects, and the results before and after;
 3. the fix changes no result that the baseline decides correctly.
 
 This holds for every result: a level, a name, a finding, and whether plain `lint` passes ([10](#10-not-covered)).
 
-**The baseline** is this page, the pages it names as normative ([section 5](#5-how-a-line-is-resolved)), and the conformance corpus, as published with 1.0.0. A rule added later only by a case of the corpus isn't part of it: a case added in 1.x illustrates a guarantee the baseline already gives, and a new obligation comes only with a new `requires-aisignoff` opt-in ([4.2](#42-signofftoml)) or 2.0.
+**The baseline** is this page, the pages it names as normative ([section 5](#5-how-a-line-is-resolved)), and the conformance corpus, as published with 1.0.0. Where they and a summary or a later page differ, the baseline counts. A rule added later only by a case of the corpus isn't part of it: a case added in 1.x illustrates a guarantee the baseline already gives, and a new obligation comes only with a new `requires-aisignoff` opt-in ([4.2](#42-signofftoml)) or 2.0.
 
 **The conformance corpus.** [`tests/conformance/`](https://github.com/industrial-math/aisignoff/tree/main/tests/conformance) holds small histories, each built from a case file, with the levels and findings every line must get and `lint`'s exit code, before and after the merge, landed as a merge and as a squash commit, with and without the blame cache. They are worked examples of section 5, and as binding as it: every 1.x release gives their results, and its test suite runs them. The rules of section 5 prevail over a case: a case whose expected result contradicts them is a bug of the corpus, corrected by a fix under the three conditions above, with the case's change listed under **Levels**. Every other change of an expected result is a change of levels for 2.0. Adding a case is free: it pins a result that 1.x already gives. A case binds exactly what its file asserts: the levels and findings of each line it lists, the reviewers where it lists them, `lint`'s exit code, before the merge where it has a preview step, landed both ways where it says so, and always with and without a blame cache carried forward from commit to commit. It binds them for the git versions a release is tested with; its histories avoid edits whose owner git's line diff could place differently ([2.5](#2-what-a-result-depends-on)). The corpus decides only what its cases assert; elsewhere the rules of section 5 decide. The rest of the test suite pins no promise.
 
@@ -81,11 +82,15 @@ These rules of [What a valid declaration needs](levels.md#what-a-valid-declarati
 
 ### 4.3 Commit messages and pull request descriptions
 
-A commit message, or a pull request description read as the message of its merge or squash commit, declares with **key lines** or with the **boxes of a template**. The grammar below is normative. A message that doesn't use it declares nothing. A 1.x release may add warnings for text that looks like a declaration but isn't one (as there is one today for `AI-Review-Finding:`); it may not start reading such text as a declaration. A structured form a later release adds is marked as such, so that every unmarked message, landed or not, keeps this grammar.
+A commit message, or a pull request description read as the message of its merge or squash commit, declares with **key lines** or with the **boxes of a template**. The grammar below is normative. A message that doesn't use it declares nothing. A 1.x release may add warnings for text that looks like a declaration but isn't one (as there is one today for `AI-Review-Finding:`); it may not start reading such text as a declaration. A structured form a later release adds is marked as such in the message, and a repository that opts into it ([4.2.3](#42-signofftoml)) names the first commit it applies from, so that every unmarked message, and every message before that commit, keeps this grammar.
 
 **Input.** A commit message is its body: everything after its first line. A pull request description given with `--declare-from` is read whole, as the body of the commit that will land it (its title becomes the subject). Lines break at a line feed only; a carriage return before it is left out, and a lone carriage return breaks no line. The text is UTF-8.
 
-**Text that doesn't count.** The subject line, and lines inside fenced code blocks (```` ``` ```` or `~~~`) and HTML comments (`<!-- … -->`). A fence or comment that is never closed doesn't open one.
+**Text that doesn't count.** The subject line, and lines inside fenced code blocks and HTML comments:
+
+- A fence opens on a line that starts, after any whitespace, with three or more backticks or tildes; a backtick fence whose rest of the line holds a backtick is inline code, not a fence. It closes on a line of the same character, at least as many, and nothing after them but whitespace. Lines in between don't count.
+- A comment opens at `<!--` anywhere on a line except inside inline code (text between matching backticks), and closes at the next `-->`. What it holds doesn't count; on its line, it is replaced by a space, so that the text around it never joins into a key, and a key right after a closing `-->` isn't at the start of its line.
+- A fence or comment that is never closed opens none: its line counts as text.
 
 **Key lines.**
 
@@ -97,7 +102,7 @@ A commit message, or a pull request description read as the message of its merge
 - An axis counts when its level is given: a names line on its own declares nothing.
 - Lines with other keys are ignored.
 - An empty level line next to one of the same key with a level is ignored.
-- The **findings line** is also read in a looser form: after a bullet, emphasis or whitespace, with whitespace before the colon, in any case. Its value may be in emphasis or code and end with `.` or `!`, and counts in lower case. With several findings lines, the most severe counts. Next to an AI review of A1, A2 or A3, a value that isn't one of the five is an error; next to A0 or without an AI review, the line isn't read.
+- The **findings line** is also read in a looser form: after a bullet, emphasis or whitespace, with whitespace before the colon, in any case. Its value may be in emphasis or code and end with `.` or `!`, and counts in lower case. With several findings lines, the most severe counts, and an invalid non-empty value is an error even next to a valid one; an empty one counts only when no other is filled in. Next to an AI review of A1, A2 or A3, a value that isn't one of the five is an error; next to A0 or without an AI review, the line isn't read.
 
 **Template boxes** (the [pull request template](history.md#pull-request-descriptions) of the Industrial Mathematics Group is one; the grammar doesn't depend on its wording):
 
@@ -120,7 +125,7 @@ A commit message, or a pull request description read as the message of its merge
 4. **The only place for later AI reviews.** An AI review recorded after a commit landed goes into a record file, never into `SIGNOFF.toml`, which declares no AI review at all ([4.2.6](#42-signofftoml)). A record file holds no person's review.
 5. The name `attest` gives a new record file, `reviews/<date>-<commit or file>.toml`, is not covered: name it with `--to` if you rely on it.
 6. Record files count only with `[history]`. Without it, the folder's files need no declaration, and nothing else is checked of them.
-7. **Repair.** In 1.x, a wrong landed AI review is cleared by starting fresh ([5.7](#5-how-a-line-is-resolved)), which resets every AI review up to a commit. A 1.x minor release may add a way to withdraw a single record entry or a single commit's own AI review: one a repository opts into, protected like `[history]`, that keeps the original record in history and names the reason.
+7. **Repair.** In 1.x, a wrong landed AI review is cleared by starting fresh ([5.7](#5-how-a-line-is-resolved)), which resets every AI review up to a commit. A 1.x minor release may add a way to withdraw a single record entry or a single commit's own AI review: one a repository opts into, protected like `[history]`, that names the original entry by its file and position, keeps its bytes, and names the reason.
 
 ### 4.5 Static mode and history mode
 
@@ -143,17 +148,20 @@ In history mode, the rules that turn history into the levels of a line are stabl
 7. **Starting fresh.** With `[history] ai-reviews-since`, the AI review of every commit up to that commit of the default branch (its own included) that declares levels is `A0` without findings, whatever its message said or left out, and the record files that commit or an earlier one added count for no line. Generation and human review don't change.
 8. **Lines that haven't landed** are the diff against the newest commit of the default branch that `HEAD` contains, and fail nothing on their own.
 
-**The order of resolution**, for one line, is this; the pages it refers to say each step in full:
+**The order of resolution**, for one line, is this; the rules above and the pages they refer to say each step in full:
 
 | Step | What | Result |
 |---|---|---|
-| 1 | Read each commit's message ([4.3](#43-commit-messages-and-pull-request-descriptions)) | its axes; conflicting levels of one key, or key lines next to ticked boxes, are a problem of that commit |
-| 2 | Apply the `[[commits]]` entries of the owner | its generation and human review replaced; an owner it declares with no AI review is `A0` |
-| 3 | Apply `ai-reviews-since` (5.7) | the owner's AI review is `A0` without findings and without its problems, when the owner is at or before the setting |
-| 4 | Find the owner (5.1, 5.2), or the annotation for a line no commit declares (5.4) | the owner's axes, or the file's annotation |
-| 5 | Add the reviews that cover the line (5.3) | each review level the highest; names by 5.3 |
-| 6 | Work out the findings (5.5) | `F-`, or `F0`–`F3` from the anchor and the reviews after it |
-| 7 | Validate ([4.1](#41-levels-and-names)) | a missing axis (unless a review gives it), an invalid level, or a missing name is an error of the line; the problems of steps 1–3 that remain are its errors too |
+| 0 | Read `SIGNOFF.toml` and the record files | a record file that isn't valid ([4.4.2](#44-the-review-folder)) stops every command (exit code `2`), whatever it covers |
+| 1 | An annotation with `precedence = "override"` matches the file | the annotation declares the line, with A0 and `F-`; the steps below don't apply |
+| 2 | Find the owner (5.1, 5.2) | the commit `git blame --first-parent` gives the line, or none |
+| 3 | Read the owner's message ([4.3](#43-commit-messages-and-pull-request-descriptions)) | its axes, and its problems: conflicting levels of one key, ticked boxes next to key lines, an invalid findings value |
+| 4 | Apply the owner's `[[commits]]` entries, the last entry that gives an axis winning | the axes they give replaced, with the problems of those axes; any entry for the commit clears "ticked boxes next to key lines"; an owner they declare with no AI review is `A0` |
+| 5 | Apply `ai-reviews-since` (5.7) | the owner's AI review is `A0` without findings and without its problems, when the owner is at or before the setting |
+| 6 | An owner that declares nothing (5.4) | the file's annotation, or an error under `undeclared = "error"` or after `require-trailers-since` |
+| 7 | Add the reviews that cover the line (5.3) | each review level the highest; on a tie, the names of the last covering `[[attestations]]` entry of `SIGNOFF.toml` for the human review, of the review recorded last for the AI review |
+| 8 | Work out the findings (5.5) | `F-`, or `F0`–`F3`: the anchor is the review recorded last among the deepest covering reviews that gave findings |
+| 9 | Validate ([4.1](#41-levels-and-names)) | a missing axis (unless a review gives it), an invalid level or a missing name is an error of the line, and so are the problems of steps 3–5 that remain |
 
 ## 6. Commands
 
@@ -171,11 +179,11 @@ The commands `init`, `annotate`, `lint`, `report`, `diff`, `attest`, `correct`, 
 | `3` | An internal error: a bug in aisignoff, with the traceback and where to report it ([D3](#decisions)) | every command |
 | `130` | Interrupted (Ctrl-C), as a shell reports it | every command |
 
-`report`, `diff` and `badge` return `0` when they ran, whatever the declarations are. Where a failure shows: `report --json` in each file's and part's `errors` and in `problems` (what `lint` reports about the repository), and with `--declare-from` in `pull_request.errors`; `diff --json` in `problems`; `badge` counts a failing axis as undeclared or unknown and has no diagnostics. `lint` is the one command whose exit code says whether everything passes.
+`report`, `diff` and `badge` return `0` when they ran, whatever the declarations are. Where a failure shows: `report --json` in each file's and part's `errors` and in `problems` (what `lint` reports about the repository), and with `--declare-from` in `pull_request.errors`; `report --tree --json` in each node's `errors`, in `problems` and in `pull_request.errors`; `diff --json` in its totals (an invalid axis counts as undeclared) and in `problems`, which holds what is wrong with the repository and with the declaration given; `badge` counts a failing axis as undeclared or unknown and has no diagnostics. `lint` is the one command whose exit code says whether everything passes.
 
 ### 6.3 `--json` output, format 1
 
-`report --json`, `report --tree --json` and `diff --json` write an object that starts with `"format": 1` and `"aisignoff"` (the version that wrote it). Format 1 is the keys listed under [JSON output](report.md#json-output) in 1.0.0, with the meaning given there.
+`report --json`, `report --tree --json` and `diff --json` write an object that contains `"format": 1` and `"aisignoff"` (the version that wrote it). Format 1 is the keys listed under [JSON output](report.md#json-output) in 1.0.0, with the meaning given there; a key the reference gives with a condition ("only with `[history]`", "with `--declare-from`", "only where a review gave one") is there only then, every other key always, and a value the reference allows to be `null` may be.
 
 - New keys may appear in any 1.x release. A reader must ignore keys it doesn't know and should check `format`.
 - Removing or renaming a key, or changing its meaning, type or scale, raises `format`, and happens only in 2.0.
@@ -209,7 +217,7 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 | `GH_TOKEN`, `GITHUB_TOKEN` | `pr-body`: the token for GitHub's API when `gh` isn't there | yes |
 | `AISIGNOFF_EFFORT`, `CLAUDE_EFFORT` | `pr-body --model`: the effort to fill in, without `--effort` | yes |
 
-**Platforms.** aisignoff 1.x supports Linux ([D4](#decisions)): its main use is in containers, such as GitHub Actions' runners. It supports the CPython versions that are not past their end of life when the release is made, from 3.11 on. A minor release may drop a Python version past its end of life. The lowest supported git rises only in a minor release, announced one minor release before, when the git version it drops is past the end of life of the oldest Ubuntu LTS release still supported. Other systems may work, but aren't tested, and that includes developers' macOS and Windows machines running the pre-commit hook. CI tests every supported Python version and the lowest supported git (a job in an Ubuntu 22.04 container).
+**Platforms.** aisignoff 1.x supports Linux ([D4](#decisions)): its main use is in containers, such as GitHub Actions' runners. It supports the CPython versions that are not past their end of life when the release is made, from 3.11 on. A minor release may drop a Python version past its end of life. Git 2.34 is the lowest git of 1.0. A later minor release may raise it, after an earlier minor release has announced the new lowest version, once the Ubuntu LTS release that set the old one (22.04 for 2.34) has left Canonical's standard support. A patch release keeps the Python and git versions of its minor release. Other systems may work, but aren't tested, and that includes developers' macOS and Windows machines running the pre-commit hook. CI tests every supported Python version and the lowest supported git (a job in an Ubuntu 22.04 container).
 
 ## 9. What a repository must do
 
@@ -231,7 +239,7 @@ These may change in any release, with an entry under **Changed**:
 - the example workflows and scripts in `examples/`, and the organisation's reusable workflows, which pin their own version;
 - the layout of the TOML that commands write, and the names of record files that `attest` chooses;
 - the guides' text and the model tiers;
-- the gate's policy: the models of a ranking and their tiers, the recognition of model names and of self-checks (best effort), and how the organisation's default is fetched. The gate file's `version` says its format: within one version, the syntax and meaning of the rules a file gives (paths, `min-tier`, `tier-diff`, `min-human`, `min-ai`, the last matching rule counts, `inherit`) stay; new kinds of rules may be added, which a file opts into. The rules are always those of the branch a pull request goes into, and a required default that can't be read stops the check (exit code `2`). None of it applies to what has landed;
+- the gate's policy: the models of a ranking and their tiers, the recognition of model names and of self-checks (best effort), and how the organisation's default is fetched. The gate file's `version` says its format. Format 1 fixes, for the same rules files and the same resolved models, the syntax and evaluation of 1.0: the keys and their defaults, path globs matched as in `SIGNOFF.toml`, the organisation's rules first and the repository's after them with the last matching rule counting, `inherit` and its values, and how `min-tier`, `tier-diff`, `min-human` and `min-ai` judge a declaration. New kinds of rules may be added, which a rules file opts into by using them; a rule a release doesn't know stops the check (exit code `2`). The rules are always those of the branch a pull request goes into, and a required default that can't be read stops the check (exit code `2`). None of it applies to what has landed;
 
 The [known limitations](limitations.md) say what the line model can't express, and where aisignoff is best effort.
 
