@@ -79,9 +79,6 @@ Pick **one** of `signoff-lint.yml` and `signoff-badges.yml`; the others add to e
 - **Version:** `AISIGNOFF_VERSION` pins the release CI installs. Dependabot doesn't see it.
 - **Badge weight:** `WEIGHT: lines` in `signoff-badges.yml` weights each file by its lines.
 
-!!! tip "Industrial Mathematics Group"
-    Repositories of the group use the organisation's ready-made **File-signoff**, **PR-signoff** and **Signoff-Badges** workflows (*Actions → New workflow*, section "By Industrial Mathematics Group") instead of the first two; setup is in the organisation's [SETUP.md](https://github.com/industrial-math/.github/blob/main/SETUP.md). The other examples work next to them.
-
 ## Signoff requests from issues
 
 For people who'd rather not edit TOML or use git, an issue form and a workflow turn plain answers into a pull request, without AI:

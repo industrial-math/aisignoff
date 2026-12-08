@@ -55,7 +55,7 @@ This holds for every result: a level, a name, a finding, and whether plain `lint
 
 ### 4.1 Levels and names
 
-The vocabulary is fixed for 1.x. Its meanings are the definitions of the levels on [Levels and findings](levels.md) as published with 1.0.0 (the level tables and their terms); the examples, the tier guideline and the advice on review reports there are guidance, which may change. The [AI policy](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group, which they follow, binds aisignoff only through these definitions: a change of the policy changes no landed declaration, and one that needs another meaning of a level needs aisignoff 2.0 and a new `SIGNOFF.toml` version.
+The vocabulary is fixed for 1.x. Its meanings are the definitions of the levels on [Levels and findings](levels.md) as published with 1.0.0 (the level tables and their terms); the examples, the tier guideline and the advice on review reports there are guidance, which may change. A repository's or an organisation's own guidelines may ask for more (which reviews, which models), through the gate or their own rules, but never change what a level means; a meaning that changes needs aisignoff 2.0 and a new `SIGNOFF.toml` version.
 
 **What the record proves.** A level is a declaration, and the record shows what was declared and how it resolves. aisignoff checks that declarations are complete and follow the rules; it can't verify who reviewed, how independently, or that a linked report still holds what it held. That rests with the repository's controls: who may push, who must approve changes to `SIGNOFF.toml` and the gate file, and where reports are kept. Results assume that the repository's objects, its configuration and the blame cache are trusted.
 
@@ -104,7 +104,7 @@ A commit message, or a pull request description read as the message of its merge
 - An empty level line next to one of the same key with a level is ignored.
 - The **findings line** is also read in a looser form: after a bullet, emphasis or whitespace, with whitespace before the colon, in any case. Its value may be in emphasis or code and end with `.` or `!`, and counts in lower case. With several findings lines, the most severe counts, and an invalid non-empty value is an error even next to a valid one; an empty one counts only when no other is filled in. Next to an AI review of A1, A2 or A3, a value that isn't one of the five is an error; next to A0 or without an AI review, the line isn't read.
 
-**Template boxes** (the [pull request template](history.md#pull-request-descriptions) of the Industrial Mathematics Group is one; the grammar doesn't depend on its wording):
+**Template boxes** (the [pull request template](history.md#pull-request-descriptions) that `aisignoff template` writes is one; the grammar doesn't depend on its wording):
 
 - A box is a line that starts, after optional indentation, with `-` or `*`, whitespace, `[ ]`, `[x]` or `[X]`, and whitespace. Other list markers (`+`, numbers) aren't boxes.
 - A box's text goes on in the lines right below it, up to a blank line, a heading, a list item, a quote, a key line or the findings line. A model box is read from its own line.

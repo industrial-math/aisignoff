@@ -1,6 +1,6 @@
 # Levels and findings
 
-The levels come from the [AI policy](https://github.com/industrial-math/.github/blob/main/.github/CONTRIBUTING.md#ai-assisted-contributions) of the Industrial Mathematics Group. A declaration gives one level per axis, plus the names behind it.
+This page defines the levels. A declaration gives one level per axis, plus the names behind it. A repository or an organisation may say more in its own contributing guidelines, such as which reviews it expects, but the meaning of a level is the one given here.
 
 ## The three axes
 
