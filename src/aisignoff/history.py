@@ -841,7 +841,10 @@ class History:
             self.problems.append(f"--declare: {short(base)} is in the default branch only through a merge that HEAD "
                                  "doesn't have, so it's unclear which lines are new; check the merge preview (the "
                                  "merge of the change into the default branch, with --base HEAD^1), or merge the "
-                                 "default branch into the change first")
+                                 "default branch into the change first. In CI right after a stacked pull request's "
+                                 "base landed, the merge preview may be out of date (GitHub rebuilds "
+                                 "refs/pull/N/merge lazily): run the check again, or build the preview from the "
+                                 "current base branch")
             self.declared = None
             return landed
         if start != landed and self.is_ancestor(landed, start):

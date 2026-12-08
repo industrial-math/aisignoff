@@ -2,6 +2,10 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.35.3
+
+- **Changed:** when the check before the merge gets a base that is in the default branch only through a merge (a stacked pull request whose base landed), its message says that GitHub's merge preview may be out of date, and how to get a current one. The organisation's PR-signoff workflow builds the preview from the current base branch.
+
 ## 0.35.2
 
 The contract, after a re-read of its revision (GPT Sol), and the fixes it asked for.
