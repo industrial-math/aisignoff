@@ -23,8 +23,7 @@ from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FIN
                     LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
 from .project import Project, ProjectError, weighted_parts
 
-SPEC_URL = ("https://github.com/industrial-math/.github/blob/main/.github/"
-            "CONTRIBUTING.md#ai-assisted-contributions")
+SPEC_URL = "https://www.industrial-mathematics.org/aisignoff/levels/"  # what each level means and requires
 AXIS_INFO = (  # key, short, title, levels, badge file, colour
     (GEN, "G", "Generation", GENERATION, "aisignoff-generation.json", "4063D8"),
     (HUM, "H", "Human review", HUMAN, "aisignoff-human-review.json", "389826"),

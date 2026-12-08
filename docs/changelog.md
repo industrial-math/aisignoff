@@ -2,6 +2,11 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.35.3
+
+- **aisignoff is independent of the group that maintains it.** The docs and the contract no longer refer to the Industrial Mathematics Group's AI policy: the [Levels](levels.md) page defines the levels, and a repository's or organisation's own guidelines may ask for more, never change a level's meaning (contract 4.1). `lint` links to the Levels page, and the pull request template that `aisignoff template` writes points to it. The docs drop the group's workflows tip and template example.
+- **Changed:** when the check before the merge gets a base that is in the default branch only through a merge (a stacked pull request whose base landed), its message says that GitHub's merge preview may be out of date, and how to get a current one. The organisation's PR-signoff workflow builds the preview from the current base branch.
+
 ## 0.35.2
 
 The contract, after a re-read of its revision (GPT Sol), and the fixes it asked for.

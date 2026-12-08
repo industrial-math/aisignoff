@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.35.2"
+      - run: pip install "aisignoff==0.35.3"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -79,9 +79,6 @@ Pick **one** of `signoff-lint.yml` and `signoff-badges.yml`; the others add to e
 - **Version:** `AISIGNOFF_VERSION` pins the release CI installs. Dependabot doesn't see it.
 - **Badge weight:** `WEIGHT: lines` in `signoff-badges.yml` weights each file by its lines.
 
-!!! tip "Industrial Mathematics Group"
-    Repositories of the group use the organisation's ready-made **File-signoff**, **PR-signoff** and **Signoff-Badges** workflows (*Actions → New workflow*, section "By Industrial Mathematics Group") instead of the first two; setup is in the organisation's [SETUP.md](https://github.com/industrial-math/.github/blob/main/SETUP.md). The other examples work next to them.
-
 ## Signoff requests from issues
 
 For people who'd rather not edit TOML or use git, an issue form and a workflow turn plain answers into a pull request, without AI:
@@ -127,7 +124,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.35.2   # the same version as in your workflows
+    rev: v0.35.3   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

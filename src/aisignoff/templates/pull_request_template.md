@@ -15,7 +15,7 @@ Closes #
      the person who opened the PR is the responsible human for whatever created the change.
      Keep the questions as they are.
      Opened by a bot or app account? Add a line "Responsible person: @login" below this comment.
-     See CONTRIBUTING.md, "AI-assisted contributions". -->
+     What each level means: https://www.industrial-mathematics.org/aisignoff/levels/ -->
 
 Generation (tick exactly one: the highest level of any substantial part):
 - [ ] **G0** Written by a human, without AI
