@@ -57,8 +57,8 @@ In history mode:
 | Grows | as fast as a person signs off | add-only, one file per review |
 
 - **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
-- **AI reviews go only into a pull request's description or the review folder.** Those of the review folder count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The findings of a line are anchored at the last review of its deepest level: a review clears them only when it is at least as deep as that anchor, and any later review can raise them, whatever content each saw; each covers only the lines its content had ([The later review counts](reviews.md#the-review-folder)).
-- **With `[history]`, `SIGNOFF.toml` never declares an AI review, not even A0.** `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in every table of it (`[[annotations]]`, `[[commits]]`, `[[attestations]]`), and `annotate`, `init`, `correct` and `attest -H` refuse them. Its AI axis is A0: an annotation's AI review is A0; a `[[commits]]` entry never touches a commit's AI review (a commit whose message gave none has A0); an `[[attestations]]` entry records a person's review only. So a person can never set or change an AI finding, as a record file never holds a person's review; the one exception is `[history] ai-reviews-since`, which resets every AI review up to one commit to A0 and F- ([Starting the AI reviews fresh](reviews.md#starting-fresh)).
+- **AI reviews go only into the review folder:** the review of a change as a `self` record on its branch, a later one in a pull request of its own. They count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The findings of a line are anchored at the last review of its deepest level: a review clears them only when it is at least as deep as that anchor, and any later review can raise them, whatever content each saw; each covers only the lines its content had ([The later review counts](reviews.md#the-review-folder)).
+- **With `[history]`, `SIGNOFF.toml` never declares an AI review, not even A0.** `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in every table of it (`[[annotations]]`, `[[commits]]`, `[[attestations]]`), and `annotate`, `init`, `correct` and `attest -H` refuse them. Its AI axis is A0: an annotation's AI review is A0; a `[[commits]]` entry never touches a commit's AI review (a commit's own AI review is A0); an `[[attestations]]` entry records a person's review only. So a person can never set or change an AI finding, as a record file never holds a person's review; the one exception is `[history] ai-reviews-since`, which resets every AI review up to one commit to A0 and F- ([Starting the AI reviews fresh](reviews.md#starting-fresh)).
 - **Make it hold on GitHub:** give `SIGNOFF.toml` a code owner and require their review, so that a change to it needs a person's approval. aisignoff can't tell who edited a file.
 
 ```text
@@ -76,7 +76,7 @@ In history mode:
 
 ## Declaration keys
 
-Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insensitive), commit messages and pull request descriptions too. With `[history]`, `SIGNOFF.toml` takes the generation and human review keys only, and the AI review keys are for commit messages, pull request descriptions and the record files of the review folder; without it, annotations take all of them:
+Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insensitive), commit messages and pull request descriptions too. With `[history]`, `SIGNOFF.toml` takes the generation and human review keys only, and the AI review keys are for the record files of the review folder (a commit message or pull request description declares generation and human review only); without it, annotations take all of them:
 
 | Key | Value |
 |---|---|
@@ -113,7 +113,7 @@ Line-level declarations from git, described in [How a line gets its levels](hist
 | `enabled` | `true` once the table is there | `true` or `false` |
 | `default-branch` | `origin`'s default branch, else the one GitHub Actions names, else `main` or `master` | the branch whose commits own the lines; one that isn't here is a configuration error |
 | `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
-| `ai-reviews-since` | none | a commit of the default branch, by its full hash (never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to it, its own included, count for nothing (A0, F-), those of commit messages and of record files ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
+| `ai-reviews-since` | none | a commit of the default branch, by its full hash (never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to it, its own included, count for nothing (A0, F-): the record files the folder had by then, `self` records included ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
 | `require-trailers-since` | none | a commit of the default branch, by its full hash: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
 | `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires, and a file that git ignores doesn't count.
@@ -125,7 +125,7 @@ Declares or corrects the declaration of one commit, axis by axis. Needs `[histor
 | Key | Value |
 |---|---|
 | `commit` | the full hash of a commit, required |
-| declaration keys | `AI-Generation`, `Human-Review` (at least one) and their names (`Assisted-by`, `Reviewed-by`), a name only next to its level. Never an AI review: the commit's own AI review stays, or is A0 if its message gave none; a later AI review goes into a record file of the review folder |
+| declaration keys | `AI-Generation`, `Human-Review` (at least one) and their names (`Assisted-by`, `Reviewed-by`), a name only next to its level. Never an AI review: the commit's own AI review is A0; an AI review goes into a record file of the review folder |
 
 [`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.
 

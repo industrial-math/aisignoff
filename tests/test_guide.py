@@ -9,8 +9,9 @@ from aisignoff.guide import MARK_BEGIN, MARK_END
 
 
 @pytest.mark.parametrize("role,must", [
-    ("dev", ["Human-Review:", "AI-Review: A0", "Never declare A1, A2 or A3", "AI-Review-Findings:"]),
-    ("review", ["Read-only", "critical", "major", "minor", "trivial", "AI-Review-Findings:", "F0", "F3", "F-"]),
+    # 0.37.0: the developer declares generation and human review; the reviewer records its review with attest --self
+    ("dev", ["Human-Review:", "AI review: not in the description", "AI-Review-Findings", "no A box"]),
+    ("review", ["Read-only", "critical", "major", "minor", "trivial", "attest --self", "--findings", "F0", "F3", "F-"]),
 ])
 def test_guide_text(role, must):
     text = guide.text(role)

@@ -6,7 +6,7 @@
 |---|---|---|
 | A line's levels | its owner's: the commit that last changed it ([How a line gets its levels](history.md)) | its file's annotation, all three levels |
 | Annotations | the declaration of lines whose commit declares nothing; generation and human review only | the declaration, AI review included |
-| AI reviews | pull request descriptions and the [review folder](reviews.md) | in the annotation (`annotate -a`) |
+| AI reviews | the record files of the [review folder](reviews.md) | in the annotation (`annotate -a`) |
 | `[[commits]]`, `[[attestations]]`, `attest`, `correct` | available | a configuration error, refused |
 | The [gate](gate.md) | on | off: the check of a pull request checks its description's built-in rules only |
 | Results | worked out from git's history | marked *self-declared* in the report, the badges and `--json` (`"mode": "static"`) |

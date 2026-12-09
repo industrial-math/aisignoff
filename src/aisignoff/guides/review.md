@@ -57,28 +57,32 @@ low is minor.
 
 ## Your result
 
-Give these lines, for the author or the person to copy into the pull request description (or the
-commit message) exactly as you wrote them:
+Record your review of a pull request before it lands on the pull request's branch, with your
+report, and nothing else: a record file whose entries are `commit = "self"`, the lines of the
+commit that will land the change:
 
-```
-AI-Review: A2
-AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/pull12.md
-AI-Review-Findings: minor
+```bash
+aisignoff attest --self -a A2 --findings minor --to reviews/pull12.toml \
+    --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/pull12.md"
+git add reviews/pull12.toml reviews/pull12.md   # and commit them to the branch
 ```
 
-- `AI-Review-Findings:` is the highest severity **in this change**, or `none`. A1 gives it too.
-- `AI-Reviewed-by` names your model with its version, vendor and effort, as the section "The gate"
+- `--findings` is the highest severity **in this change**, or `none`. A1 gives it too.
+- `--ai-reviewed-by` names your model with its version, vendor and effort, as the section "The gate"
   below lists them, then how you reviewed; at A2 and A3 also the report, a file the change adds (such
   as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
-- In the template's boxes, tick your level and write the model (and report) after it; the
-  `AI-Review-Findings:` line stays below the boxes.
+- Paths after `--self` limit the record to those files; without them it covers all the change's lines.
+- Never put your review into the description or a commit message: they declare generation and
+  human review only, and the check before the merge fails a description that gives an AI review.
 - That is for a review of a pull request before it lands. For a change that has already landed,
   see the next section.
 
 ## Reviewing a change that has landed: a review pull request
 
 Your review goes into a pull request of its own that only adds files to the review folder. It
-needs no declaration in its description. Record what you reviewed in a new attestation file:
+needs no declaration in its description. Record what you reviewed in a new attestation file, by the
+commit or the file content (never `--self`, which a review pull request can't use: its own commit
+lands no line):
 
 ```bash
 # the lines one pull request landed: its merge or squash commit
@@ -97,8 +101,8 @@ aisignoff attest src/solver.py -a A2 --findings none \
   ones on all their lines when your review is at least as deep as the deepest review of those lines
   (after an A3, only an A3 clears a finding, also one a later A1 raised); any review can add a finding.
 - Commit your report, your evidence and the attestation file, and nothing else: a change that
-  adds a record file and changes anything outside the review folder fails the check before the
-  merge. Put the evidence in a subfolder (`reviews/pr12-evidence/`): only the `.toml` files
+  adds a record of another commit or a file's content and changes anything outside the review
+  folder fails the check before the merge. Put the evidence in a subfolder (`reviews/pr12-evidence/`): only the `.toml` files
   directly in the review folder are read as records, so a `pyproject.toml` of your test project
   is fine there.
 - Name a report your change adds (or a link): an earlier review's report isn't yours.
@@ -118,8 +122,8 @@ Lines no independent review has covered since they last changed are **F-**. A fi
 nothing: the lines show it until a later review finds it fixed, and lines changed after your
 review go back to F-. The last review of the deepest level counts, and every later one can add
 to it: your review clears a finding only when it is at least as deep as the deepest review of the line
-(on the lines its content had). AI reviews go only into a pull request's description
-or record files, never into `SIGNOFF.toml`, which declares no AI review at all. Without `[history]`,
+(on the lines its content had). AI reviews go only into record files, never into a pull request's
+description or `SIGNOFF.toml`, which declare no AI review at all. Without `[history]`,
 record files don't count: a file's AI review is its annotation's in `SIGNOFF.toml`, which a person
 writes; give them your level, reviewer line and findings word.
 

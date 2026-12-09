@@ -9,7 +9,7 @@
 [![AI review](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-ai-review.json)](https://www.industrial-mathematics.org/aisignoff/signoff/)
 ![AI review findings](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-findings.json)
 
-**aisignoff records how each line of a repository was made and checked:** how much an AI generated (G0–G3), how thoroughly a human reviewed it (H0–H3), and how thoroughly an AI reviewed it (A0–A3). Each pull request declares the lines it changes, in its description; `aisignoff lint` checks the declarations in CI, before and after the merge.
+**aisignoff records how each line of a repository was made and checked:** how much an AI generated (G0–G3), how thoroughly a human reviewed it (H0–H3), and how thoroughly an AI reviewed it (A0–A3). Each pull request declares the generation and human review of the lines it changes, in its description, and its AI reviewer records the review in the review folder; `aisignoff lint` checks the declarations in CI, before and after the merge.
 
 It works like [REUSE](https://reuse.software) does for licences, with git's history in place of file headers: the commit that last changed a line declares it, independent AI reviews are recorded in a review folder, and a gate decides which models may write a path and which reviews it needs. The name is meant both ways: the AI signs off, and so does the human ("ai", said in German, sounds like "I"). It's a declaration, not a cryptographic signature.
 
