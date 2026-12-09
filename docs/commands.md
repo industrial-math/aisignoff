@@ -38,13 +38,13 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 |---|---|---|
 | `-g`, `--generation` | G0–G3 | `init`, `annotate`, `correct`, `diff` |
 | `-H`, `--human` | H0–H3 | `init`, `annotate`, `correct`, `attest`, `diff` |
-| `-a`, `--ai` | A0–A3 | `attest`; `diff` (with `[history]`, A0 only); `init` and `annotate` without `[history]` |
+| `-a`, `--ai` | A0–A3 | `attest`; `init` and `annotate` without `[history]` |
 | `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
 | `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
 | `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
 | `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `init` and `annotate` without `[history]` |
 
-With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
+`diff` takes generation and human review only: a change's AI review is recorded in a record file, and without `[history]` the level options leave a changed line's AI review to its annotation. With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
 
 ## Options for pull requests and branches
 
@@ -86,7 +86,7 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` an
 aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV] [--allow-protected-change] | --landed]
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only). A description that gives an AI review (an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by` or `AI-Review-Findings` line) fails: a change's AI review is its `self` records; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
+Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only), or brings a gate file that the next pull requests couldn't use ([The gate](gate.md)). A description that gives an AI review (an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by` or `AI-Review-Findings` line) fails: a change's AI review is its `self` records; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
 
@@ -98,11 +98,11 @@ aisignoff report --tree [--depth N] [--weight files|lines] [--files] [--markdown
 aisignoff report --html PATH [--title TITLE] [--with-source] [--since BASE]
 ```
 
-All forms take the [pull request options](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), and `--weight` needs `--tree`; otherwise they are usage errors. See [Reports](report.md).
+All forms take the [pull request options](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), `--files` with `--json` needs `--tree` (`report --json` lists every file), `--weight` needs `--tree`, and `--title` needs `--html`; otherwise they are usage errors. See [Reports](report.md).
 
 | Option | Effect |
 |---|---|
-| `--files` | one line per file (with `--tree`: every file in the tree) |
+| `--files` | one line per file (with `--tree`: every file in the tree); with `--json`, only with `--tree` |
 | `--json` | machine-readable, with `format` and `aisignoff` |
 | `--tree` | the level mix of each folder |
 | `--depth N` | with `--tree`: folders down to depth `N` |
@@ -117,10 +117,10 @@ All forms take the [pull request options](#options-for-pull-requests-and-branche
 
 ```bash
 aisignoff diff BASE [--depth N | --files] [--markdown | --json]
-               [--declare-from FILE [--author NAME] | -g G -H H -a A [names…]]
+               [--declare-from FILE [--author NAME] | -g G -H H [--assisted-by …] [--reviewed-by …]]
 ```
 
-The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
+The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file; the two together are a usage error. The level options declare generation and human review only: with `[history]`, the change's AI review is that of its record files; without it, they leave a changed line's AI review to its annotation. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
 
 ## attest
 

@@ -119,12 +119,12 @@ Whole repository, by lines:
 
 Like a coverage diff, `diff` shows only what changed since `BASE`: the levels of the added lines, the removed lines (their levels at the base are in `--json`), the attestations the change adds (or entries it changes, with the findings of an A2 or A3 review), and how the repository's shares move. It compares the working tree, so it works before committing, against the merge base of `BASE` and `HEAD`, as GitHub shows a pull request.
 
-Before a pull request is merged, its lines have no landing commit yet. `--declare-from FILE` declares them from its description, as the merge or squash commit will ([details](history.md#lines-that-havent-landed-yet)); the level options (`-g`, `-H`, `-a` and the names) declare them directly. Without either, added lines whose commits say an `AI-Generation` show it, with their reviews undeclared. `signoff-pr-diff.yml` writes this to a pull request's job summary.
+Before a pull request is merged, its lines have no landing commit yet. `--declare-from FILE` declares them from its description, as the merge or squash commit will ([details](history.md#lines-that-havent-landed-yet)); the level options (`-g`, `-H`, `--assisted-by` and `--reviewed-by`) declare their generation and human review directly; with `[history]`, their AI review is that of the change's record files, and without it the options leave it to the annotation. Without either, added lines whose commits say an `AI-Generation` show it, with their reviews undeclared. `signoff-pr-diff.yml` writes this to a pull request's job summary.
 
 | Option | Effect |
 |---|---|
 | `--depth N` | group by folders down to depth `N` (default 1) |
-| `--files` | one row per file |
+| `--files` | one row per file (not with `--depth`) |
 | `--markdown` / `--json` | a Markdown table / everything, machine-readable |
 
 For the same change in the folder report: `aisignoff report --html report.html --with-source --since origin/main`.
@@ -150,11 +150,11 @@ For a repository that declares its changes in pull requests but not its files, `
 
 ## JSON output
 
-`report --json`, `report --tree --json` and `diff --json` contain `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know.
+`report --json`, `report --tree --json` and `diff --json` contain `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know. A key whose values are listed here as a fixed set (`mode`, `type`, the values of `kinds`, the levels and findings) gets a new value only with a feature that a repository opts into with `requires-aisignoff` ([contract 6.3](contract.md#63-json-output-format-1)).
 
 `report --json`, `report --tree --json` and `diff --json` also have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files ([Two modes](signoff-toml.md#two-modes)): self-declared, checked against nothing.
 
-**`report --json`:** `files`, a list with one object per file:
+**`report --json`:** `files`, a list with one object per file, sorted by path:
 
 | Key | Value |
 |---|---|
@@ -173,7 +173,7 @@ Both `report --json` and `report --tree --json` have `problems`: a list of what 
 
 With `--declare-from`, `report --json` and `report --tree --json` also have `pull_request`: `applies` (`false` for a pull request into another branch than the default one, whose description declares nothing), the six level and name keys of what the description declares, with the AI review its `self` records give (the highest of them; `A0` without one), `AI-Review-Findings` (the findings of that record; `null` without one), `source` and `errors` (what [`lint`](pull-requests.md) would report about the description).
 
-**`report --tree --json`:** the root folder, with `name`, `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead.
+**`report --tree --json`:** the root folder, with `name` (`"."` for the root, whatever its folder is called; the folder's or file's name below it), `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead.
 
 A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the file-level keys of `report --json`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]` `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
 
@@ -183,7 +183,7 @@ A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, 
 |---|---|
 | `base`, `base_name`, `base_tip` | the commit compared with (the merge base of `BASE` and `HEAD`), `BASE` as given, and the commit `BASE` names |
 | `files` | how many files changed |
-| `history` | whether lines were resolved from history |
+| `history` | whether lines were resolved from history: `true` where `mode` is `"history"` (both are kept) |
 | `rows` | one per folder (or file with `--files`): `name`, `added`, `removed`, `levels_added`, `levels_removed` (per axis, lines by level) |
 | `total` | the same for the whole change |
 | `attested` | attestations the change adds, or entries it changes: `path` and `blob` for a review of a file, or `commit` and `path` (`null` for every file) for a review of a commit's lines; `levels`; and `findings` for an AI review of A1, A2 or A3 |

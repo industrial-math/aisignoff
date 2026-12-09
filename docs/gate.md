@@ -9,14 +9,33 @@ So a stricter or looser rule, a new model or a model that slips a tier applies t
 
 The gate needs `[history]`: without it, the declarations are [static](files.md), the gate is off, and the check of a pull request checks the description's built-in rules only.
 
-A change to `.github/aisignoff-gate.toml` is checked with the default branch's rules, which it replaces only for the pull requests after it; the check notes it. Give the file a code owner, as `SIGNOFF.toml`.
+A change to `.github/aisignoff-gate.toml` is checked with the default branch's rules, which it replaces only for the pull requests after it; the check notes it. The check also reads the file the change brings, as the next pull requests will read it: one that can't be used (invalid TOML, a key or kind of rule this release doesn't know, another `version`, no catch-all rules) fails the change (exit code `1`), since it would stop the check of every pull request after it. If such a file lands anyway (by a direct commit), the pull request that replaces it by a valid one is checked with its own file, as a note says. Give the file a code owner, as `SIGNOFF.toml`.
 
 ## The rules file
 
 The gate reads two files:
 
 - **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's on `PATH` and signed in, else, when `gh` is missing or fails, with `GH_TOKEN` or `GITHUB_TOKEN`) when the gate has something to judge; in a workflow, pass the job's token as `GH_TOKEN`, as the examples do, since GitHub limits unauthenticated reads sharply. A change there applies to every repository at its next pull request.
-- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, if their vendors are equal or one gives none, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`).
+- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, if their vendors are equal or one gives none, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`). A default that can't be reached for another reason (no network, an answer other than 404) stops the check too, required or not: set `inherit = false` to check without it.
+
+The organisation is the owner that the git remote names (`origin`, else the first remote). On a host other than github.com, its default is read only through `gh` signed in to that host. Without that, there is no default, as for a repository without a remote, and nothing is asked: a repository on GitLab or Forgejo checks with its own file, or with the built-in rules. `inherit = "required"` is an error there (exit code `2`).
+
+| Key | In | Value | Without it |
+|---|---|---|---|
+| `version` | the file | the integer `1` | required |
+| `inherit` | the file | `true`, `false` or `"required"` | `true` |
+| `name` | `[[model]]` | the model's name, as `Assisted-by` and `AI-Reviewed-by` give it | required |
+| `vendor` | `[[model]]` | a string | the entry matches a name of any vendor |
+| `version` | `[[model]]` | a string of numbers and dots: `"6"`, `"6.2"` | the entry matches any version |
+| `tier` | `[[model]]` | a number for every effort, or a table of efforts and numbers | required |
+| `default-effort` | `[[model]]` | one of the efforts of `tier` | the smallest tier counts for a name without an effort |
+| `path` | `[[develop]]`, `[[review]]` | a glob, or a list of globs | required |
+| `min-tier` | `[[develop]]` | a number | `0` |
+| `min-tier`, `tier-diff` | `[[review]]` | a number, or a table of `A1`, `A2` and `A3` and numbers (a level not given needs `0`) | `0` |
+| `min-human` | `[[review]]` | `H0`–`H3` | no minimum |
+| `min-ai` | `[[review]]` | `A0`–`A3` | no minimum |
+
+A file may have any number of `[[model]]`, `[[develop]]` and `[[review]]` tables, and no other key. So a rule with only a `path` lets every model of the ranking write (`[[develop]]`), or asks of an AI review only what `tier-diff = 0` asks: a reviewer of at least the writer's highest tier, and for A2 and A3 another model than the writers (`[[review]]`). With a ranking, a model that it doesn't have fails whatever the rule.
 
 Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"` (the glob written exactly so, alone or in a list of globs; `./**` or `**/*` don't count), so that every file has a rule. A file names a model once: two `[[model]]` entries of one file with the same name and version, and equal vendors or one without a vendor, are a configuration error (exit code `2`). `version` is the integer `1`; a higher number says that the file needs a newer aisignoff, and a key this release doesn't know is refused as a typo or a key of a newer one. Without any `[[model]]` (a repository whose organisation has no default yet), the gate checks only the minimum levels of its rules, and compares model names by their words. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
 

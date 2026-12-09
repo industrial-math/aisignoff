@@ -134,3 +134,5 @@ The hook checks the whole repository, not only the staged files, because an anno
 ## Other CI systems
 
 Anything that runs Python works the same way: install aisignoff, check out the whole history, run `aisignoff lint`, and read the exit code. For your own checks, `aisignoff report --json` gives every file's declaration in a [stable format](compatibility.md).
+
+On a host other than GitHub (GitLab, Forgejo, a server of your own), the check before the merge has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land.

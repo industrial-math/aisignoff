@@ -2,6 +2,15 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.38
+
+1. **A level followed by other whitespace than spaces and tabs is invalid.** A key line's value is read without the spaces and tabs around it, and nothing else: `AI-Generation: G3` followed by a no-break space or a form feed was the level `G3`, and is an invalid level now, also in a landed message, which fails `lint`. List the commits of the default branch that have one with `git rev-list --first-parent HEAD | while read c; do git log -1 --format=%B "$c" | LC_ALL=C.UTF-8 grep -qiP '^(AI-Generation|Human-Review):.*[^\S \t]$' && echo "$c"; done`, and correct each commit with `aisignoff correct REV -g … -H …`, in a pull request that only changes `SIGNOFF.toml`.
+2. **The gate file a change brings is checked.** A pull request whose `.github/aisignoff-gate.toml` isn't valid, or has no catch-all rules together with the organisation's default, fails the check before the merge. A gate file that is already broken on the default branch no longer needs a direct commit: the pull request that replaces it by a valid one passes with its own rules.
+3. **A remote that isn't on github.com** has no organisation's default unless `gh` is signed in to its host. A repository there that set `inherit = false` only to make the check run can drop it; `inherit = "required"` stays an error.
+4. **`diff` has no `-a` and no `--ai-reviewed-by`**, and three combinations that did nothing are usage errors (exit code `2`): `report --title` without `--html`, `report --json --files` without `--tree`, and `diff --files` with `--depth`. Drop the option that did nothing from a workflow that uses one.
+5. **`report --tree --json` names its root `"."`**, not after the checkout's folder. A script that read the root's `name` as the repository's name takes it from elsewhere.
+6. **`requires-aisignoff`** takes `MAJOR.MINOR` or `MAJOR.MINOR.PATCH` without leading zeros or spaces: `"01.2"` and `" 1.2"` are configuration errors now.
+
 ## To 0.37
 
 0.37 records an AI review (A1–A3, its reviewer and its findings) in one place: a record file of the review folder. A commit message or pull request description declares the generation and the human review only, and its AI review is `A0`, as an annotation's is.
