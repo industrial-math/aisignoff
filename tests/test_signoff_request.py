@@ -134,7 +134,8 @@ def test_attest_and_correct_a_commit(checkout):
     assert r.returncode == 0, r.stdout + r.stderr
     toml = (checkout / "work/SIGNOFF.toml").read_text()
     assert "[[attestations]]" not in toml   # each run starts from the default branch
-    assert f'[[commits]]\ncommit = "{commit}"\nAI-Generation = "G1"' in toml
+    full = git(checkout / "work", "rev-parse", "origin/main").strip()   # the request may abbreviate; the entry never does
+    assert f'[[commits]]\ncommit = "{full}"\nAI-Generation = "G1"' in toml
     assert 'Reviewed-by = ["Jane \\"JD\\" Doe"]' in toml
 
     assert "AI-Review" not in toml
