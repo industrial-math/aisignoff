@@ -2246,8 +2246,8 @@ class History:
             if owner and len(owner) < len(AXES) and sha in self.corrections and not self._trailers.get(sha):
                 # the commit says nothing: the entry is all there is, and it doesn't declare the commit
                 who = f"the [[commits]] entry for {who}"
-                advice = ("; give all three levels there, or raise a review on its own with 'aisignoff attest', "
-                          "which needs no declaration of the rest")
+                advice = ("; give both levels there (generation and human review), or raise a review on its own "
+                          "with 'aisignoff attest', which needs no declaration of the rest")
             return self._combine(owner, attested, fb, required, who, advice=advice), False
         # a line that isn't on the default branch yet
         writer = origin[1]

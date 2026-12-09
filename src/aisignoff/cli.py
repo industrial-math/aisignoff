@@ -129,7 +129,7 @@ def _check_complete(values: dict, dynamic: bool = True) -> None:
     never given); without it, an annotation declares all three levels."""
     if dynamic and {AIR, AI_REVIEWED, FINDINGS} & set(values):
         raise UsageError(f"with [history], {FILENAME} never declares an AI review: leave out -a, --ai-reviewed-by and "
-                         "--findings (an AI review is declared in a pull request's description, or recorded with "
+                         "--findings (an AI review is recorded in a record file of the review folder, with "
                          "'aisignoff attest -a')")
     problems = validate(Declaration.from_mapping({AIR: "A0", **values} if dynamic else values,
                                                  source="command line"), gate=True)
@@ -1953,7 +1953,7 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("paths", nargs="+", help="files, directories or glob patterns (quote globs)")
     _add_values(p, required=True, axes="GH")
     p.add_argument("-a", "--ai", choices=AI, help="without [history] only: the AI review level (with "
-                   "[history], an annotation's AI review is A0, and AI reviews come from descriptions and record files)")
+                   "[history], an annotation's AI review is A0, and AI reviews come from record files only)")
     p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="without [history]: repeatable (A1-A3)")
     p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help="without [history]: with -a A1, A2 or A3, the "
                    "highest severity the review found")
