@@ -55,19 +55,20 @@ AI-Generation: G3
 Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
 Human-Review: H1
 Reviewed-by: Jane Doe
-AI-Review: A0
 ```
 
-`aisignoff pr-body` prints the repository's template to fill in. When the pull request lands, its merge or squash commit owns the lines it changed, with these levels ([How a line gets its levels](history.md)).
+A description declares generation and human review only. `aisignoff pr-body` prints the repository's template to fill in. When the pull request lands, its merge or squash commit owns the lines it changed, with these levels ([How a line gets its levels](history.md)).
 
 ## 4. Record a review
 
-An independent AI review of landed code goes into the review folder, in a pull request of its own:
+An independent AI review goes into the review folder. The reviewer of a pull request adds it to the pull request's branch, with the report, before the merge:
 
 ```bash
-aisignoff attest --commit 6686c01 -a A2 --findings minor \
+aisignoff attest --self -a A2 --findings minor --to reviews/pull14.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
 ```
+
+A review of code that has landed goes into a pull request of its own: `aisignoff attest --commit 6686c01 -a A2 …` names the merge or squash commit it reviewed.
 
 A person's review after the merge goes into `SIGNOFF.toml`: `aisignoff attest src/solver.py -H H2 --reviewed-by "Jane Doe"`. See [Reviews](reviews.md).
 

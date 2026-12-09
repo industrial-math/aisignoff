@@ -20,7 +20,7 @@ def repo(tmp_path, monkeypatch):
     (tmp_path / "r").mkdir()
     r = Repo(tmp_path / "r", TOML)
     r.write("f.py", ["x", "y"])
-    # an AI review that breaks a rule (A2 without a reviewer, an invalid findings line)
+    # an AI review that broke a rule in a message (A2 without a reviewer, an invalid findings line): not read (0.37.0)
     r.sha = r.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n"
                      "AI-Review-Findings: high\n")
     r.write("reviews/old.toml", [f'[[attestations]]\ncommit = "{r.sha}"\n' + A1.format(f="critical")])
@@ -39,9 +39,10 @@ def f_py(repo):
     return next(x for x in json.loads(out)["files"] if x["path"] == "f.py")
 
 
-def test_reviews_up_to_the_commit_are_reset_and_their_errors_go(repo):
-    # a broken owner review stays broken whatever is recorded after it: lint fails until the reviews start fresh
-    assert repo.cli("lint")[0] == 1
+def test_reviews_up_to_the_commit_are_reset(repo):
+    # the message's broken review isn't read (0.37.0): the record counts until the reviews start fresh
+    assert repo.cli("lint")[0] == 0
+    assert (f_py(repo)["AI-Review"], f_py(repo)["Findings"]) == ("A1", "F3")
     since(repo, repo.old)
     f = f_py(repo)
     assert (f["AI-Review"], f["Findings"]) == ("A0", "F-")
@@ -49,15 +50,16 @@ def test_reviews_up_to_the_commit_are_reset_and_their_errors_go(repo):
     assert code == 0, out
 
 
-def test_a_broken_owner_review_before_the_commit_needs_no_record(tmp_path, monkeypatch):
+def test_a_reset_self_record_counts_for_nothing(tmp_path, monkeypatch):
     monkeypatch.setenv("AISIGNOFF_NO_CACHE", "1")
     (tmp_path / "s").mkdir()
     r = Repo(tmp_path / "s", TOML)
     r.write("f.py", ["x"])
-    sha = r.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n")
-    assert r.cli("lint")[0] == 1
+    r.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\n' + A1.format(f="major")])
+    sha = r.commit("f\n\n" + D0)
+    assert (f_py(r)["AI-Review"], f_py(r)["Findings"]) == ("A1", "F2")
     since(r, sha)
-    assert r.cli("lint")[0] == 0
+    assert (f_py(r)["AI-Review"], f_py(r)["Findings"]) == ("A0", "F-") and r.cli("lint")[0] == 0
 
 
 def test_reviews_recorded_after_the_commit_count(repo):
@@ -67,8 +69,8 @@ def test_reviews_recorded_after_the_commit_count(repo):
     f = f_py(repo)
     assert (f["AI-Review"], f["Findings"]) == ("A1", "F1")
     repo.write("g.py", ["z"])
-    repo.commit("g\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A1\n"
-                "AI-Reviewed-by: Claude Opus 5 (Anthropic), new session\nAI-Review-Findings: none\n")
+    repo.write("reviews/g.toml", ['[[attestations]]\ncommit = "self"\npath = "g.py"\n' + A1.format(f="none")])
+    repo.commit("g\n\n" + D0)
     code, out = repo.cli("report", "--json")
     g = next(x for x in json.loads(out)["files"] if x["path"] == "g.py")
     assert (g["AI-Review"], g["Findings"]) == ("A1", "F0")

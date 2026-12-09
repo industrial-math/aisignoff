@@ -1,4 +1,4 @@
-description = "A comment that is never closed hides the rest of the message, as GitHub shows it: the AI review after it doesn't count."
+description = "A comment that is never closed hides the rest of the message, as GitHub shows it: the human review after it doesn't count."
 contract = "4.3"
 land = ["merge", "squash"]
 [[step]]
@@ -9,10 +9,10 @@ branch = "pr"
 write = { "g.py" = ["x"] }
 commit = "wip"
 [[step]]
-preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n\n<!-- the reviewer's notes\nAI-Review: A2\nAI-Reviewed-by: GPT-6 (OpenAI), https://example.org/r.md\nAI-Review-Findings: none\n"
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n\n<!-- the reviewer's notes\nHuman-Review: H3\nReviewed-by: Kim\n"
 expect = { "g.py" = ["G2 H1 A0 F-"] }
 [[step]]
 switch = "main"
-land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n\n<!-- the reviewer's notes\nAI-Review: A2\nAI-Reviewed-by: GPT-6 (OpenAI), https://example.org/r.md\nAI-Review-Findings: none\n" }
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n\n<!-- the reviewer's notes\nHuman-Review: H3\nReviewed-by: Kim\n" }
 [expect]
 "g.py" = ["G2 H1 A0 F-"]

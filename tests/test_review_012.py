@@ -36,8 +36,8 @@ def test_an_attestation_of_older_content_raises_the_lines_it_had(repo, capsys):
     r, project = result(repo)
     lines = by_line(r)
     # line 2 was in the checked content and hasn't changed; lines 3 and 9 were written after it
-    assert lines[2].declaration.short() == "G3 H3 A1" and lines[2].kinds == ("commit", "attestation", "commit")
-    assert lines[3].declaration.short() == lines[9].declaration.short() == "G3 H1 A1"
+    assert lines[2].declaration.short() == "G3 H3 A0" and lines[2].kinds == ("commit", "attestation", "commit")
+    assert lines[3].declaration.short() == lines[9].declaration.short() == "G3 H1 A0"
     assert lines[1].declaration.short() == "G0 H3 A0" and project.history_problems == []
 
 
@@ -50,8 +50,8 @@ def test_an_old_attestation_follows_its_lines_through_later_changes(repo, capsys
     lines = (repo / "solver.py").read_text().splitlines()
     (repo / "solver.py").write_text("\n".join(["a new first line", *lines]) + "\n")  # the checked lines move down
     commit(repo, "attest, and a change after it", D("G3", "H0", "A1"))
-    assert levels(repo)[:4] == ["G3 H0 A1", "G0 H3 A0", "G3 H3 A1", "G0 H3 A0"]
-    assert levels(repo)[5] == "G3 H1 A1"  # "later 5": not in the checked content
+    assert levels(repo)[:4] == ["G3 H0 A0", "G0 H3 A0", "G3 H3 A0", "G0 H3 A0"]
+    assert levels(repo)[5] == "G3 H1 A0"  # "later 5": not in the checked content
 
 
 # ------------------------------------------------------------------ M2
@@ -110,7 +110,7 @@ def test_a_pull_requests_report_shows_no_review_its_commits_claim(repo, capsys):
     body = write(repo.parent, "body.md", D("G3", "H1", "A1"))
     code, out = run(repo, capsys, "report", "--tree", "--weight", "lines", "--files", "--declare-from", str(body),
                     "--base", "HEAD^1")
-    assert code == 0 and "H1 10%" in out and "A1 10%" in out and "aren't on the default branch" not in out
+    assert code == 0 and "H1 10%" in out and "A0 100%" in out and "aren't on the default branch" not in out
     assert run(repo, capsys, "report", "--base", "HEAD^1")[0] == 2
 
 
@@ -151,12 +151,12 @@ def test_a_commit_inside_a_pull_request_declares_no_generation(repo):
     hand = commit(repo, "claims to be by hand", "AI-Generation: G0")
     merge(repo, "pr", "Merge pr\n\n" + D("G1", "H2", "A1"))
     lines = by_line(result(repo)[0])
-    assert lines[2].declaration.short() == "G1 H2 A1" and lines[2].kinds[0] == "commit"
-    assert lines[3].declaration.short() == "G1 H2 A1"
+    assert lines[2].declaration.short() == "G1 H2 A0" and lines[2].kinds[0] == "commit"
+    assert lines[3].declaration.short() == "G1 H2 A0"
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{hand}"\nAI-Generation = "G0"\n')
     line = by_line(result(repo)[0])[3]
-    assert line.declaration.short() == "G1 H2 A1" and line.errors == []
+    assert line.declaration.short() == "G1 H2 A0" and line.errors == []
 
 
 # ------------------------------------------------------------------ L1
@@ -171,9 +171,9 @@ def test_a_stale_base_doesnt_declare_the_default_branchs_own_lines(repo):
     from aisignoff.project import Project
     pieces = parse_message(D("G1", "H3", "A2"), "", "the description")[0]
     lines = by_line(next(r for r in Project(repo).results(declared=pieces, base=stale) if r.path == "solver.py"))
-    assert lines[2].declaration.short() == "G3 H1 A1"  # main's own line, although the base given is older
+    assert lines[2].declaration.short() == "G3 H1 A0"  # main's own line, although the base given is older
     # the branch's commit says G3, above the description's G1: an error of the change (0.27.0)
-    assert lines[5].declaration.short() == "G1 H3 A2"
+    assert lines[5].declaration.short() == "G1 H3 A0"
     project = Project(repo)
     project.results(declared=pieces, base=stale, quiet=True)
     assert any("above the G1 of the pull request" in p for p in project.history_problems)
@@ -186,7 +186,7 @@ def test_a_binary_file_keeps_its_levels_through_a_rename(repo, capsys):
     git(repo, "mv", "img.bin", "img2.bin")
     commit(repo, "rename")
     r, _ = result(repo, "img2.bin")
-    assert r.parts[0].declaration.short() == "G3 H1 A1" and r.parts[0].kinds == ("commit",) * 3
+    assert r.parts[0].declaration.short() == "G3 H1 A0" and r.parts[0].kinds == ("commit",) * 3
     write(repo, "img2.bin", "a\0c")
     commit(repo, "change it", D("G0", "H3", "A0"))
     assert result(repo, "img2.bin")[0].parts[0].declaration.short() == "G0 H3 A0"
@@ -244,7 +244,7 @@ def test_the_pull_request_diff_shows_a_todo_on_its_own_axis(repo, capsys):
     body = write(repo.parent, "body.md", AGENT + "\nHuman-Review: TODO")
     code, out = run(repo, capsys, "diff", "main", "--json", "--declare-from", str(body))
     added = json.loads(out)["total"]["levels_added"]
-    assert added == {"AI-Generation": {"G3": 1}, "Human-Review": {"undeclared": 1}, "AI-Review": {"A1": 1},
+    assert added == {"AI-Generation": {"G3": 1}, "Human-Review": {"undeclared": 1}, "AI-Review": {"A0": 1},
                      "Findings": {"F-": 1}}
 
 
@@ -273,7 +273,7 @@ def test_undeclared_commits_that_look_like_pull_requests_are_reported(repo, caps
     edit_lines(repo, [5])
     commit(repo, "Declared (#14)", G3)
     r, project = result(repo)
-    assert shares(r) == {"G0 H2 A0": 9, "G3 H1 A1": 1}
+    assert shares(r) == {"G0 H2 A0": 9, "G3 H1 A0": 1}
     (warning,) = project.history_notes
     assert warning.startswith("2 commit(s) that look like pull requests declare nothing")
     assert "Merge pull request #13" in warning and "(#12)" in warning and "quick fix" not in warning

@@ -1,0 +1,16 @@
+description = "A commit message declares generation and human review only: its AI-Review lines and A boxes are ignored, without an error, and its AI review is A0."
+contract = "4.3 5.1"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "c1"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"] }
+commit = "change"
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\n- [x] **G2** AI-generated\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n- [x] **A3** A different model validated it. Model and report: GPT Sol 6.2 (OpenAI), reviews/r.md\n\nAI-Review: A2\nAI-Reviewed-by: GPT Sol 6.2 (OpenAI), reviews/r.md\nAI-Review-Findings: none\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H1 A0 F-"]

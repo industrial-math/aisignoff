@@ -61,7 +61,7 @@ def test_a_record_with_a_line_separator_in_its_name_is_a_record(repo, tmp_path):
                                          'AI-Reviewed-by = "Claude Opus 6 (Anthropic), new session"\nAI-Review-Findings = "none"'])
     repo.commit("edit and a record")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and "review record" in out
+    assert code == 1 and "names commit" in out and "a change adds only the record of its own review" in out
 
 
 def test_which_files_an_override_covers_is_protected(repo, tmp_path):
@@ -173,12 +173,14 @@ def test_diff_json_and_badges_report_what_lint_reports(repo, tmp_path):
     repo.write("b.py", ["x"])
     repo.commit("b")
     code, out = repo.cli("diff", "main", "--json", "--declare-from", desc(tmp_path, D0.replace("A0", "A2")))
-    assert any("A2 needs AI-Reviewed-by" in p for p in json.loads(out)["problems"])
+    # 0.37.0: a description that gives an AI review is an error that says where it goes
+    assert any("its line 'AI-Review: A2'" in p for p in json.loads(out)["problems"])
     repo.g("switch", "-q", "main")
     repo.write("c.py", ["x"])
     repo.commit("c\n\n" + D0.replace("A0", "A1\nAI-Reviewed-by: Claude Opus 6 (Anthropic), new session\nAI-Review-Findings: high"))
     repo.cli("badge", "--commits", "--out", str(tmp_path / "b"))
-    assert "unknown" in json.loads((tmp_path / "b" / "ai-review.json").read_text())["message"]
+    # 0.37.0: the message's AI review, valid or not, isn't read: the commit's AI review is A0
+    assert json.loads((tmp_path / "b" / "ai-review.json").read_text())["message"] == "A0 100%"
 
 
 def test_the_review_guide_of_a_static_repository_has_no_review_folder_or_gate(tmp_path, monkeypatch):

@@ -23,10 +23,29 @@ def lint(root, *args, capsys):
     return code, capsys.readouterr().out
 
 
+DECLARED = "AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+
+
 def pr(root, tmp_path, text, capsys, *more):
+    """The check before the merge. 0.37.0: TEXT's AI review (A1-A3) is the change's "self" record, which the
+    reviewer adds to the branch; the description declares generation and human review only."""
+    from aisignoff.history import message_ai_review, parse_trailers
     desc = tmp_path.parent / f"{tmp_path.name}-description.md"
-    desc.write_text(text)
-    return lint(root, "--declare-from", str(desc), "--base", "main", "--author", "jane", *more, capsys=capsys)
+    desc.write_text(DECLARED)
+    level = message_ai_review(text)
+    record = root / "reviews" / "self.toml"
+    if level:
+        names = [line.split(":", 1)[1].strip() for line in text.split("\n") if line.startswith("AI-Reviewed-by:")]
+        found = [line.split(":", 1)[1].strip() for line in text.split("\n") if line.startswith("AI-Review-Findings:")]
+        found = [f for f in found if f]
+        write(root, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\nAI-Review = "{level}"\n'
+              f'AI-Reviewed-by = {names[0]!r}\n'.replace("'", '"')
+              + (f'AI-Review-Findings = "{max(found, key=["none", "trivial", "minor", "major", "critical"].index)}"\n'
+                 if found else ""))
+    try:
+        return lint(root, "--declare-from", str(desc), "--base", "main", "--author", "jane", *more, capsys=capsys)
+    finally:
+        record.unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ the report is a file of the change
@@ -71,22 +90,22 @@ def test_a_report_without_a_model_fails(feature, tmp_path, capsys):
 
 
 # ------------------------------------------------------------------ the findings line
-def test_the_findings_line_is_read_for_a1_to_a3(feature, tmp_path, capsys):
-    a1 = ("AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
-          "AI-Review: A1\nAI-Reviewed-by: Claude Opus, new session\n")
+def test_the_findings_are_required_for_a1_to_a3(feature, tmp_path, capsys):
+    a1 = "AI-Review: A1\nAI-Reviewed-by: Claude Opus, new session\n"
     # A1 gives its findings, but needs no report
     for value in ("none", "major"):
         assert pr(feature, tmp_path, a1 + f"AI-Review-Findings: {value}\n", capsys)[0] == 0
-    for value in ("n/a", "-", ""):
-        code, out = pr(feature, tmp_path, a1 + f"AI-Review-Findings: {value}\n", capsys)
-        assert code == 1 and "AI-Review-Findings" in out, value
-    # next to A0 the line isn't read, so a template's "n/a" does no harm
-    a0 = a1.replace("A1\nAI-Reviewed-by: Claude Opus, new session\n", "A0\n")
-    for value in ("n/a", "-", "major", ""):
-        assert pr(feature, tmp_path, a0 + f"AI-Review-Findings: {value}\n", capsys)[0] == 0
+    code, out = pr(feature, tmp_path, a1, capsys)
+    assert code == 1 and "A1 needs a line 'AI-Review-Findings:'" in out
     write(feature, "reviews/new.md", "# this review\n")
-    assert pr(feature, tmp_path, a2("critical", "reviews/new.md") + "AI-Review-Findings: none\n", capsys)[0] == 0
-    assert pr(feature, tmp_path, a2("minor", "reviews/new.md") + "AI-Review-Findings:\n", capsys)[0] == 0
+    assert pr(feature, tmp_path, a2("critical", "reviews/new.md"), capsys)[0] == 0
+    # a description's findings line says where AI reviews go now (0.37.0); left empty, it is an older template's
+    desc = tmp_path.parent / "d.md"
+    desc.write_text(DECLARED + "AI-Review-Findings: n/a\n")
+    code, out = lint(feature, "--declare-from", str(desc), "--base", "main", "--author", "jane", capsys=capsys)
+    assert code == 1 and "its AI-Review-Findings line" in out
+    desc.write_text(DECLARED + "AI-Review-Findings:\n")
+    assert lint(feature, "--declare-from", str(desc), "--base", "main", "--author", "jane", capsys=capsys)[0] == 0
 
 
 # ------------------------------------------------------------------ .git-blame-ignore-revs
@@ -155,9 +174,10 @@ def test_self_check_words(text, self_check):
 # ------------------------------------------------------------------ the open items of the first round
 
 
-def test_a_misspelt_findings_line_in_a_landed_commit_is_a_note(repo, capsys):
+def test_a_review_in_a_landed_commit_message_is_a_note(repo, capsys):
+    # 0.37.0: not read, and said once (the note about a misspelt findings line went with the findings of messages)
     write(repo, "reviews/r.md", "# review\n")
     commit(repo, "typo", a2("none").replace("AI-Review-Findings: none", "AI-Review-Finding: major"))
     code, out = lint(repo, capsys=capsys)
-    assert code == 0 and "has a line 'AI-Review-Finding: major' that looks like 'AI-Review-Findings:'" in out
+    assert code == 0 and "name an AI review in their message" in out
     assert lint(repo, "--strict", capsys=capsys)[0] == 0  # a note, never a failure (0.28.0)

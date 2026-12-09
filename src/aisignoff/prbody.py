@@ -41,7 +41,6 @@ FALLBACK = """## What does this change?
 AI-Generation:
 Human-Review:
 Reviewed-by:
-AI-Review: A0
 Assisted-by:
 """
 

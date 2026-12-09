@@ -243,7 +243,9 @@ def test_a_code_change_cant_add_a_review_record(repo, tmp_path):
     repo.commit("change and self-attest")
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("self", DECL, tmp_path)
-    assert code == 1 and "the change adds the review record reviews/self.toml and also changes solver.py" in out, out
+    # 0.37.0: a change adds only the record of its own review, commit = "self"
+    assert code == 1 and "reviews/self.toml [[attestations]] entry 1 names the content of solver.py, and the change " \
+        "also changes solver.py" in out, out
 
 
 def test_toml_evidence_in_a_subfolder_isnt_a_record_file(repo):

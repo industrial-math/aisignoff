@@ -45,7 +45,10 @@ def landed(repo):
     """solver.py: lines 3-5 landed with an A2 review that found a major problem."""
     write(repo, "reviews/r.md", "# review\n")
     edit_lines(repo, [3, 4, 5])
-    sha = commit(repo, "AI change, reviewed", REVIEWED)
+    # its review, recorded with it (0.37.0: a "self" record, never its message)
+    write(repo, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
+          'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/r.md"\nAI-Review-Findings = "major"\n')
+    sha = commit(repo, "AI change, reviewed", UNREVIEWED)
     return repo, sha
 
 

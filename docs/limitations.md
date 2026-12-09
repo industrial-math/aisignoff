@@ -53,4 +53,4 @@ Other input is refused where aisignoff can detect it, and best effort otherwise.
 
 ## Commits with an old template
 
-A commit that landed with the pull request template of an earlier `SIGNOFF.toml` format is read with today's boxes, by their labels: its A1 box ("its own work") reads as today's A1, by the models that wrote the change as a new session, and its A2 box ("new session") ticked without a model as an A2 that names no reviewer, which `lint` fails. With `[history]`, `SIGNOFF.toml` can't correct an AI review, and a later review doesn't repair one that breaks a rule: start the AI reviews fresh with [`ai-reviews-since`](reviews.md#starting-fresh) at a commit after it, and record new reviews.
+The AI review a landed commit message declared before 0.37 (an `AI-Review` line or the A boxes of the template) isn't read: those lines are A0 until a record file covers them. [To 0.37](migrating.md#to-037) says how to record them once.

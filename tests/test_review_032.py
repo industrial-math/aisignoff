@@ -55,7 +55,7 @@ def test_a_recorded_review_replaces_an_owner_review_that_breaks_any_rule_of_the_
     repo.write("f.py", ["x"])
     sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A0\n"
                       "AI-Reviewed-by: GPT Sol 6 (OpenAI), r.md\n")
-    assert repo.cli("lint")[0] == 1
+    assert repo.cli("lint")[0] == 0  # 0.37.0: a message's AI review isn't read, so it breaks no rule
     repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{sha}"\n' + A1.format(f="none")])
     repo.commit("review\n\n" + D0)
     assert part(repo, "f.py", "AI-Review", "Findings") == [[[[1, 1]], "A1", "F0"]]

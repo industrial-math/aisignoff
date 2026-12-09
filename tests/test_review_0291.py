@@ -57,7 +57,8 @@ def test_a_folder_moved_under_an_old_setting_keeps_the_order_of_the_reviews(repo
 
 
 # ---------------------------------------------------------------- the description's review counts last
-def test_the_descriptions_ai_review_counts_after_the_reviews_that_have_landed(repo, tmp_path):
+def test_the_changes_own_review_counts_after_the_reviews_that_have_landed(repo, tmp_path):
+    # 0.37.0: the change's review is its "self" record, recorded by the commit that lands it
     r = Repo(repo, "version = 4\n[history]\nenabled = true\n")
     r.write("f.py", ["def f():", "    return 1"])
     r.commit("add f\n\n" + DECL)
@@ -70,10 +71,11 @@ def test_the_descriptions_ai_review_counts_after_the_reviews_that_have_landed(re
     r.g("switch", "-qc", "pr")
     r.write("f.py", ["def f():", "    return 1"])  # back to the content the landed review saw
     r.write("pr-review.md", ["critical"])
+    r.write("reviews/pr.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
+                                'AI-Reviewed-by = "GPT Sol 6.2 (OpenAI), pr-review.md"\nAI-Review-Findings = "critical"'])
     r.commit("restore f")
     desc = tmp_path / "d.md"
-    desc.write_text(DECL.replace("AI-Review: A0", "AI-Review: A2\nAI-Reviewed-by: GPT Sol 6.2 (OpenAI), pr-review.md")
-                    + "AI-Review-Findings: critical\n")
+    desc.write_text(DECL)
     assert findings(r, "--declare-from", str(desc), "--base", "main")[1] == "F3"  # as after the merge
 
 

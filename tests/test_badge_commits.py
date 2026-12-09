@@ -50,7 +50,8 @@ def test_counts_boxes_lines_and_old_values_as_lint_reads_them(tmp_path):
     # 0.29: the values of the policies before count as lint reads them: "AI-Review: A-" and "AI-Verification" are no
     # levels, and H2 without Reviewed-by breaks a hard rule, so those axes are unknown
     assert found["ai-human-review.json"] == "H1 33% · unknown 67%"
-    assert found["ai-review.json"].startswith("A0 33%") and "unknown 67%" in found["ai-review.json"]
+    # 0.37.0: a message declares no AI review: every declared commit is A0 without a "self" record of its own
+    assert found["ai-review.json"] == "A0 100%"
 
 
 def test_highest_ticked_human_review_counts(tmp_path):
@@ -96,14 +97,20 @@ def repo_with(tmp_path, toml=None):
 def test_landed_reviews_are_counted_by_the_hard_rules_only(tmp_path):
     """0.27.0: whether a reviewer is a self-check or the writing model is judged before the merge, never in
     history; a commit that has landed counts as it declares, and an AI review that names no reviewer as unknown."""
+    # 0.37.0: a change's AI review is that of the "self" records its commit adds; a message's isn't read
     root = repo_with(tmp_path)
-    commit(root, "self-check", SELF_CHECK)
+    declared = SELF_CHECK.split("AI-Review:")[0]
+    write(root, "reviews/1.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A1"\nAI-Reviewed-by = '
+          '"Claude Opus (Anthropic), self-check by the generating session"\n')
+    commit(root, "self-check", declared)
     write(root, "b.txt", "b\n")
-    commit(root, "same model", SELF_CHECK.replace("AI-Review: A1", "AI-Review: A2")
-           .replace("self-check by the generating session", "new session, reviews/r.md"))
+    write(root, "reviews/2.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A2"\nAI-Reviewed-by = '
+          '"Claude Opus (Anthropic), new session, reviews/r.md"\n')
+    commit(root, "same model", declared)
     write(root, "c.txt", "c\n")
-    commit(root, "no reviewer", "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: R\nAI-Review: A2\n")
-    assert badges(root, tmp_path)["ai-review.json"] == "A1 34% · A2 33% · unknown 33%"  # shares rounded to 100
+    commit(root, "a review in the message", "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: R\nAI-Review: A2\n")
+    found = badges(root, tmp_path)["ai-review.json"]
+    assert found.startswith("A0 3") and "A1 3" in found and "A2 3" in found and "unknown" not in found, found
 
 
 def test_conflicting_levels_are_unknown_and_reported(tmp_path, capsys):

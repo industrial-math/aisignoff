@@ -68,8 +68,10 @@ def test_a_revert_to_reviewed_content_counts_after_the_earlier_review(repo):
     repo.write("f.txt", ["a", "B"])
     repo.commit("edit\n\n" + DECL)
     repo.write("f.txt", ["a", "b"])
-    repo.commit("revert\n\nAI-Generation: G1\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Dev\n"
-                "AI-Review: A1\nAI-Reviewed-by: Claude Opus (Anthropic), new session\nAI-Review-Findings: critical\n")
+    # the revert's own review, recorded with it (0.37.0: a "self" record, never its message)
+    repo.write("reviews/revert.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A1"\nAI-Reviewed-by = '
+                                       '"Claude Opus (Anthropic), new session"\nAI-Review-Findings = "critical"'])
+    repo.commit("revert\n\nAI-Generation: G1\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Dev\n")
     assert levels(repo, "f.txt")[1] == "G1 H1 A2 F3"  # the critical finding isn't hidden by the older review
 
 
@@ -124,9 +126,11 @@ def test_an_a2_reviewer_that_names_no_model_is_an_error(repo, tmp_path):
     repo.g("switch", "-qc", "feature")
     repo.write("f.txt", ["x"])
     repo.commit("x")
+    # the change's review: its "self" record (0.37.0)
+    repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
+                                     'AI-Reviewed-by = "Anthropic, https://example.org/r"\nAI-Review-Findings = "none"'])
     desc = tmp_path / "d.md"
-    desc.write_text(DECL.replace("AI-Review: A0", "AI-Review: A2") +
-                    "AI-Reviewed-by: Anthropic, https://example.org/r\nAI-Review-Findings: none\n")
+    desc.write_text(DECL)
     code, out = repo.cli("lint", "--declare-from", str(desc))
     assert code == 1 and "names no model" in out
 
@@ -274,10 +278,11 @@ def test_model_boxes_count_after_the_last_generation_box():
 
 def test_a_key_line_below_a_box_isnt_part_of_it():
     text = ("- [x] **G3** x\n- [x] **Claude Opus** (Anthropic)\n  version 5.5\n- [x] **H1** x\n"
-            "- [x] **A3** Model and report: GPT Sol (OpenAI), https://example.org/r\nAI-Review-Findings: none\n")
+            "- [x] **Other:** GPT Sol (OpenAI)\nAssisted-by: x\n")
     pieces = parse_checkboxes(text, "Dev", "PR")
-    assert pieces[0].names == ("Claude Opus (Anthropic)",)
-    assert pieces[2].names == ("GPT Sol (OpenAI), https://example.org/r",)
+    assert pieces[0].names == ("Claude Opus (Anthropic)",)  # the Other box after H1 names no model
+    text = "- [x] **G3** x\n- [x] **Other:** GPT Sol (OpenAI)\nAssisted-by: x\n- [x] **H1** x\n"
+    assert parse_checkboxes(text, "Dev", "PR")[0].names == ("GPT Sol (OpenAI)",)
 
 
 def test_the_findings_value_is_normalised():
