@@ -366,6 +366,9 @@ def _declared(args):
     # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
     # and becomes the findings level of the lines the change lands
     pieces, both = parse_message(text, name, "the pull request description")
+    from .history import unread_names
+    problems = problems + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
+                           "the boxes, or declare with key lines only" for key in unread_names(text)]
     from .pullrequest import is_bot
     human = pieces.get(1)
     if human is not None and any(is_bot(n) for n in human.names):

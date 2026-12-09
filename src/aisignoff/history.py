@@ -326,11 +326,13 @@ def pieces_from_values(values: dict, source: str, kind: str) -> dict[int, Piece]
     return out
 
 
-_FENCE = re.compile(r"^\s*(```+|~~~+)")
+# a fence: at most three spaces before it (four are an indented code line), as in CommonMark 0.31
+_FENCE = re.compile(r"^ {0,3}(```+|~~~+)")
 _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)\s*$")
 
 
-_CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
+# inline code: a run of backticks (a whole run, not part of a longer one) up to the next run of the same length
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
 def _git_lines(text: str) -> list[str]:
@@ -344,47 +346,74 @@ def _git_lines(text: str) -> list[str]:
 
 
 def _prose_lines(text: str) -> list[str]:
-    """The lines of a message outside fenced code blocks and HTML comments: a template or an
-    example quoted in a message declares nothing. A backtick line whose info string has a
-    backtick (inline code at the start of a line) opens no block, as in CommonMark, and a
-    `<!--` inside inline code opens no comment. A block or comment that is never closed isn't
-    one: its opening line counts as text, the blocks before it stay blocks (so a stray fence
-    or comment can neither hide the declaration after it nor make a quoted example count)."""
-    plain: set[int] = set()  # openers that are never closed
-    while True:
-        out, opener = _prose_pass(_git_lines(text), plain)
-        if opener is None:
-            return out
-        plain.add(opener)
-
-
-def _prose_pass(lines: list[str], plain: set[int]) -> tuple[list[str], int | None]:
-    out, fence, comment, opened = [], None, False, None
-    for n, line in enumerate(lines):
+    """The lines of a message that count, as GitHub shows them (CommonMark 0.31 for these constructs): a template or
+    an example quoted in a message declares nothing. A line in a fenced or an indented code block becomes an empty
+    line (so it ends the text of a box above it), and an HTML comment is left out. A backtick line whose info string
+    has a backtick (inline code at the start of a line) opens no block, and a `<!--` inside inline code opens no
+    comment. A fence or a comment that is never closed hides the rest of the message (as GitHub shows a fence, and a
+    comment that opens at the start of a line: one rule wherever it opens).
+    Deliberately simpler than CommonMark: a line indented by four columns or more never counts, also where
+    CommonMark would read it as the continuation of a paragraph or as part of a list item."""
+    out, fence, comment = [], None, False
+    for line in _git_lines(text):
         if comment:
-            if "-->" not in line:
+            j = line.find("-->")  # it closes the comment wherever it is: inside a comment there is no inline code
+            if j < 0:
                 continue
-            comment, line = False, " " + line.split("-->", 1)[1]  # a space where it was: no key at the start
-        m = _FENCE.match(line) if n not in plain else None
-        if fence:
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line.strip()[len(m.group(1)):]:
+            # a space where it was: no key at the start; and the rest of the line starts no block
+            comment, line = False, " " + line[j + 3:]
+        elif fence:
+            m = _FENCE.match(line)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip(" \t"):
                 fence = None
+            out.append("")
             continue
-        if m and not (m.group(1)[0] == "`" and "`" in line.strip()[len(m.group(1)):]):
-            fence, opened = m.group(1), n
+        elif _indented(line):
+            out.append("")
             continue
-        if n not in plain:
-            rest = _CODE_SPAN.sub(lambda c: "\0" * len(c.group(0)), line)  # code spans hold no comment
-            while "<!--" in rest:  # a comment, also one opened mid-line
-                i = rest.index("<!--")
-                j = rest.find("-->", i + 4)
-                if j >= 0:
-                    # a space where the comment was: removing it never joins the text around it into a key
-                    line, rest = line[:i] + " " + line[j + 3:], rest[:i] + " " + rest[j + 3:]
-                else:
-                    line, rest, comment, opened = line[:i], rest[:i], True, n
+        else:
+            m = _FENCE.match(line)
+            if m and not (m.group(1)[0] == "`" and "`" in line[m.end():]):
+                fence = m.group(1)
+                out.append("")
+                continue
+        line, comment = _without_comments(line)
         out.append(line)
-    return out, opened if (fence or comment) else None
+    return out
+
+
+def _indented(line: str) -> bool:
+    """A line of an indented code block: text after four columns or more of spaces and tabs (a tab reaches the next
+    tab stop of four). Other whitespace isn't indentation, and a line of spaces and tabs only is blank."""
+    column = 0
+    for c in line:
+        if c == " ":
+            column += 1
+        elif c == "\t":
+            column += 4 - column % 4
+        else:
+            return column >= 4
+    return False
+
+
+def _without_comments(line: str) -> tuple[str, bool]:
+    """A line with each HTML comment replaced by a space (removing it never joins the text around it into a key),
+    and whether a comment opens on it that it doesn't close. A comment is `<!-->`, `<!--->`, or `<!--` up to the next
+    `-->`; one that starts inside inline code (which starts before it) isn't one."""
+    at = 0
+    while (i := line.find("<!--", at)) >= 0:
+        span = _CODE_SPAN.search(line, at)
+        if span and span.start() < i:
+            at = span.end()
+            continue
+        if line.startswith(("<!-->", "<!--->"), i):
+            end = line.index(">", i) + 1
+        elif (end := line.find("-->", i + 4)) >= 0:
+            end += 3
+        else:
+            return line[:i], True
+        line, at = line[:i] + " " + line[end:], i + 1
+    return line, False
 
 
 def parse_trailers(text: str, source: str) -> dict[int, Piece]:
@@ -418,7 +447,7 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
             for i, (level, n) in enumerate(AXES) if level in levels}
 
 
-_BOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*)$")
+_BOX = re.compile(r"^ {0,3}[-*]\s+\[([ xX])\]\s+(.*)$")  # four spaces: an indented code line (_prose_lines)
 _BOX_LEVEL = re.compile(r"^\*\*([GHA][0-3])\*\*")
 # a model box: **Name** (Vendor), and the tuning of the gate's ranking after it: [effort=high] (0.28.0)
 _BOX_MODEL = re.compile(r"^\*\*([^*:]+)\*\*\s*(\([^()]*\))?\s*(\[[^\[\]]*\])?$")
@@ -429,12 +458,15 @@ _BOX_OTHER = re.compile(r"^\*\*Other:\*\*\s*(.*)$")
 _NOT_WRAPPED = re.compile(r"^(?:[A-Za-z][\w-]*:|\s*(?:[-*+]\s+)?[*_]*" + FINDINGS + r"[*_]*\s*:)", re.I)
 
 
-_LIST_ITEM = re.compile(r"^\s*\d+[.)](\s|$)")  # a numbered list item starts something of its own
+# a line that starts a block of its own in CommonMark, so it doesn't continue the box above it: a heading, a list
+# item, a quote or a thematic break. Not any line that starts with "#", "*" or "-": "**GPT-6** (OpenAI)" wraps
+_BLOCK_START = re.compile(r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+][ \t]|[0-9]+[.)][ \t]|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$)")
 
 
 def _boxes(text: str) -> list[tuple[bool, str, str]]:
     """The checkbox items of a Markdown text: (ticked, text with wrapped lines joined, the box's own line).
-    A key line or the findings line right below a box isn't a wrapped line of it."""
+    A box's text ends at a blank line (a code block is one, _prose_lines), a block of its own, a key line or the
+    findings line."""
     items: list[list] = []
     joinable = False
     for line in _prose_lines(text):
@@ -442,8 +474,7 @@ def _boxes(text: str) -> list[tuple[bool, str, str]]:
         if m:
             items.append([m.group(1) != " ", m.group(2).strip(), m.group(2).strip()])
             joinable = True
-        elif joinable and line.strip() and not line.lstrip().startswith(("#", "-", "*", "+", ">")) \
-                and not _LIST_ITEM.match(line) and not _NOT_WRAPPED.match(line):
+        elif joinable and line.strip() and not _BLOCK_START.match(line) and not _NOT_WRAPPED.match(line):
             items[-1][1] += " " + line.strip()
         else:
             joinable = False
@@ -588,6 +619,23 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
             and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
         merged[0] = from_boxes[0]  # of two generations the highest: the check of a branch compares it
     return merged, both
+
+
+def unread_names(body: str) -> list[str]:
+    """The names keys (Assisted-by, Reviewed-by, AI-Reviewed-by) of the filled-in key lines of a message that ticks
+    level boxes, where no key line gives the level of their axis: the boxes declare that axis, so parse_message
+    doesn't read the line. The check before the merge reports them; in history they stay ignored (a landed message
+    never becomes invalid by a new check)."""
+    if not any(ticked and _BOX_LEVEL.match(item) for ticked, item, _ in _boxes(body)):
+        return []
+    given = parse_trailers(body, "")
+    found = []
+    for line in _prose_lines(body):
+        m = _KEY_LINE.match(line)
+        key = canonical_key(m.group(1)) if m and m.group(2) else None
+        if key in LIST_KEYS and key not in found and not any(n == key and i in given for i, (_, n) in enumerate(AXES)):
+            found.append(key)
+    return found
 
 
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")

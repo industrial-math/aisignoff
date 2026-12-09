@@ -32,7 +32,7 @@ Reviewed-by: Jane Doe
 AI-Review: A0
 ```
 
-- **Anywhere in the body**, at the start of a line; not the subject line, and not in fenced code blocks or HTML comments, so a message can quote an example.
+- **Anywhere in the body**, at the start of a line; not the subject line, and not in code blocks or HTML comments, so a message can quote an example. As on GitHub, a line indented by four spaces is code, and a code block or comment that is never closed hides the rest of the message.
 - **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). An empty level line (`Human-Review:`) declares nothing.
 - **An axis counts when its level is there.** A name on its own (a plain `Reviewed-by:` trailer) declares nothing. Two different levels for one key are an error.
 - **An owner declares all three axes or none.** A message that gives some but not all is an error, not the annotation, unless a review gives the missing axis.
@@ -61,9 +61,9 @@ AI-Review-Findings: none
 |---|---|---|
 | Generation | the ticked `**G…**` box; more than one is an error | the ticked model boxes between the generation and the human review boxes, and the text after `**Other:**` |
 | Human review | the highest ticked `**H…**` box | the pull request's author (`lint --author`), or for a pull request opened by a bot, its `Responsible person: @login` |
-| AI review | the highest ticked `**A…**` box, or A0 when none is ticked | the text after `Model:` in that box; A1 without it names the models that wrote the change, as a new session |
+| AI review | the highest ticked `**A…**` box, or A0 when none is ticked | the text after the word `Model` and the next colon in that box (`Model:`, `Model and report:`); A1 without it names the models that wrote the change, as a new session |
 
-A group of boxes with none ticked declares nothing. Use one form per description: ticked level boxes next to "Key: value" lines are an error. `aisignoff pr-body` prints the repository's template, with a model's box ticked and its effort filled in (`--model`, `--effort`).
+G or H boxes with none ticked declare nothing; A boxes with none ticked are A0. So a template left as it is declares A0 only, which is an error (a partial declaration), not the annotation. Use one form per description: ticked level boxes next to "Key: value" level lines are an error, and before the merge, so is an `Assisted-by`, `Reviewed-by` or `AI-Reviewed-by` line next to them without the level line of its axis: the boxes declare, and the line isn't read. `aisignoff pr-body` prints the repository's template, with a model's box ticked and its effort filled in (`--model`, `--effort`).
 
 On GitHub, a merge commit's author is whoever clicked *Merge*, not the pull request's author: with ticked boxes, the human review is then theirs. Correct it with `[[commits]]` if that wasn't the reviewer, or use "Key: value" lines.
 
