@@ -2,6 +2,22 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.37.0
+
+An AI review is recorded in one place: a record file of the review folder. [Upgrading](migrating.md#to-037) says what a repository has to do.
+
+- **Breaking: messages and descriptions declare generation and human review only.** Their AI review is A0, as an annotation's is. `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` lines and the A boxes in landed messages are ignored, and one `lint` note counts them: lines whose only AI review was their commit's message read A0 and F- until it is recorded ([the migration](migrating.md#to-037)).
+- **New: `commit = "self"` in a record file** names the commit that lands the file: a pull request's merge or squash commit, and before the merge the change under check. The reviewer of a change adds the record and its report to the change's branch (`aisignoff attest --self`), and the gate judges the change's AI review, its reviewer and `min-ai` from these records. A change without one is A0.
+- **Breaking: which pull request adds which record.** A change (anything outside the review folder) may add record files whose entries are all `commit = "self"`; a pull request that only adds to the review folder may not use `self`. Before, a change could add no record file.
+- **Breaking: the check before the merge fails a description that gives an AI review:** an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by` or `AI-Review-Findings` line. An A0 box and `AI-Review: A0` are ignored, so open pull requests with the older template pass.
+- **Breaking: a message declares both axes or none.** The AI review is no axis of a message any more: "declares levels, but no AI-Review" is gone, and a message with only `AI-Review: A0` declares nothing and takes the file-level declaration. Key lines next to ticked boxes concern generation and human review only, which a `[[commits]]` entry settles.
+- **Changed: reviews are ordered as records only.** The owner's review and its place before the records of its commit are gone. `ai-reviews-since` resets the record files added up to its commit, `self` ones included.
+- **Breaking: `badge --commits`** counts a change's AI review from the `self` records its commit added. `diff -a` above A0 is refused with `[history]`.
+- **Changed: the pull request template** that `aisignoff template` writes, and `pr-body`'s fallback, have no AI review section; the guides tell the developer to declare generation and human review, and the reviewer to add a `self` record. The signoff request workflow declares no AI review.
+- **New: `examples/migrate-ai-reviews.py`** writes the AI reviews that landed messages declared into one record file, once. The migrated reviews count as recorded by the commit that adds the file, so where a line has several reviews, its findings level can differ from before.
+- **The contract:** 4.2.6, 4.3, 4.4, 4.5 and section 5 with its table follow: no AI review in the grammar of messages, `self`, the two kinds of pull request, and the order of reviews without the owner's.
+- **The conformance corpus:** five cases (60 to 64) for `self` records and the ignored message review. Cases 11, 23, 24, 27, 42 and 57 give the same results from `self` records; 18, 51 and 55 changed with the rules they pinned (a partial declaration, the reviewer of an A box, an AI review two forms give differently).
+
 ## 0.36.0
 
 The fixes of an independent review of the draft 1.0 contract (Claude Fable 5.2, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-09-v0.35.3-contract-fable.md)). [Upgrading](migrating.md#to-036) says what a repository has to do.
