@@ -143,3 +143,23 @@ def test_a_description_with_both_forms_fails_only_where_they_differ(repo, tmp_pa
     desc.write_text(alike.replace("AI-Review: A0", "AI-Review: A1"))
     code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
     assert code == 1 and "gives AI-Review differently" in out and "AI-Generation differently" not in out, out
+
+
+# ---------------------------------------------------------------- 4. history mode without a work tree
+def test_lint_strict_fails_on_the_fallback_to_the_annotations(tmp_path, monkeypatch, capsys):
+    from aisignoff.cli import main
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    d = tmp_path / "export"
+    d.mkdir()
+    (d / "SIGNOFF.toml").write_text('version = 4\n[history]\nenabled = true\n\n[[annotations]]\npath = "**"\n'
+                                    'AI-Generation = "G0"\nHuman-Review = "H3"\nReviewed-by = "Jane"\n')
+    (d / "code.txt").write_text("x\n")
+    assert main(["--root", str(d), "lint"]) == 0
+    out = capsys.readouterr()
+    # one warning, with the others on stdout (not also on stderr)
+    assert "! [history] is enabled, but this is a directory outside a git work tree" in out.out and not out.err
+    assert main(["--root", str(d), "lint", "--strict"]) == 1
+    assert "✗ [history] is enabled" in capsys.readouterr().out
+    # the commands that don't show warnings still say it
+    assert main(["--root", str(d), "report"]) == 0
+    assert "warning: [history] is enabled" in capsys.readouterr().err

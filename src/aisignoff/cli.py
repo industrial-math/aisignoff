@@ -446,9 +446,10 @@ def _landed_chain(project: Project) -> list[str]:
     return (_git_out(project.root, "rev-list", "--first-parent", tip) or "").split()
 
 
-def _history_results(project: Project, args):
+def _history_results(project: Project, args, quiet: bool = False):
     """The results as lint and report see them: with the change that hasn't landed declared from
-    --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed)."""
+    --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed). QUIET: the caller
+    shows the warnings (lint)."""
     if args.base and args.declare_from is not None:
         _load_base_rules(project, args)
     declared = _declared(args)
@@ -468,7 +469,7 @@ def _history_results(project: Project, args):
         raise UsageError("--allow-protected-change needs --base")
     project.landed = args.landed
     try:
-        return project.results(declared=declared, base=base)
+        return project.results(declared=declared, base=base, quiet=quiet)
     except ProjectError as e:
         raise UsageError(str(e))
 
@@ -790,7 +791,7 @@ def cmd_lint(args) -> int:
     _default_base(project, args)
     if args.declare_from is not None and project.config.path is None:
         return _description_only(project, args)
-    results = _history_results(project, args)
+    results = _history_results(project, args, quiet=True)  # its warnings are shown below, with the others
     if not results:
         print(f"✗ no files found below {project.root}")
         return 1

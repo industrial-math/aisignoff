@@ -107,4 +107,4 @@ aisignoff finds the default branch as `origin`'s default branch, else the one Gi
 - **Binary and empty files and symlinks** are one unit, counted as one line, owned by the commit that last changed them (the ignore-revs file doesn't apply to them). A text file after a binary version of it follows git's line diff.
 - **Moved lines** belong to the commit that moved them; a renamed file keeps its owners.
 - **Pull requests into another branch** declare nothing: the pull request that lands their lines on the default branch does. In a stacked pull request merged into its base, the base's description declares everything.
-- **Outside a git work tree,** history mode falls back to the annotations, with a warning, and the results are marked like static mode's.
+- **Outside a git work tree,** history mode falls back to the annotations, with a warning (which `lint --strict` fails on), and the results are marked like static mode's.

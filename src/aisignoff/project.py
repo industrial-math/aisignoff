@@ -181,9 +181,12 @@ class Project:
             raise ProjectError(f"[history] is enabled, but this is a {reason}: the lines can't be worked out one by "
                                "one without the whole history")
         if reason:
+            # a warning like the others, which lint shows and lint --strict fails on (contract 6.2); the commands that
+            # don't show warnings say it on stderr
+            warning = f"[history] is enabled, but this is a {reason}; using the file-level declarations"
+            self.history_warnings = [warning]
             if not quiet:
-                print(f"warning: [history] is enabled, but this is a {reason}; using the file-level declarations",
-                      file=sys.stderr)
+                print(f"warning: {warning}", file=sys.stderr)
             settings = self.config.history
             required = ("require-trailers-since" if settings.require_trailers_since is not None
                         else 'undeclared = "error"' if settings.undeclared == "error" else None)
