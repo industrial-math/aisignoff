@@ -211,7 +211,10 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     """The [[attestations]] of the record files in the review folder, by path: its *.toml files.
     Those of its subfolders are evidence (the test project of an A3 review, a config), never read:
     one that looks like a record file is noted, since it counts for nothing there."""
-    folder = root / config.review_dir if config.review_dir else None
+    from .history import fs_name, git_name
+    # the folder's name as the file system takes it, the names found there as git gives them: the same files and
+    # names in every locale
+    folder = root / fs_name(config.review_dir) if config.review_dir else None
     if folder is None:
         return []
     # the folder and its records are files of their own: through a symbolic link, a change outside the
@@ -219,14 +222,14 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     for part in [folder, *folder.relative_to(root).parents][:-1]:
         if (root / part if not part.is_absolute() else part).is_symlink():
             raise ConfigError(f"the review folder {config.review_dir}/ is (inside) a symbolic link, "
-                              f"{(root / part).relative_to(root).as_posix()}: it must be a folder of the repository, "
+                              f"{git_name((root / part).relative_to(root).as_posix())}: it must be a folder of the repository, "
                               "so that a change outside it can't rewrite the reviews it keeps")
     if not folder.is_dir():
         return []
     tracked = _not_ignored(root, folder)
     out = []
     for file in sorted(folder.rglob("*.toml")):
-        name = file.relative_to(root).as_posix()
+        name = git_name(file.relative_to(root).as_posix())
         if tracked is not None and name not in tracked:
             continue  # ignored by git: a file of this machine only, which no other run sees
         if file.parent == folder and file.is_symlink():

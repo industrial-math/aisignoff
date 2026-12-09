@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -9,7 +10,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import FILENAME, Config, load
-from .model import Declaration, validate
+from .history import fs_name, git_name
+from .model import Declaration, printable, validate
 
 ALWAYS_SKIPPED = {FILENAME}
 
@@ -45,14 +47,31 @@ def list_files(root: Path) -> list[str]:
             raise ProjectError(f"git ls-files failed: {message}")
         names = sorted({n for n in out.decode("utf-8", "surrogateescape").split("\0") if n})
         # a file below a symlinked folder isn't one of the repository's: git doesn't track through links
-        return [n for n in names if ((root / n).is_file() or (root / n).is_symlink())
-                and not any((root / Path(*Path(n).parts[:k])).is_symlink() for k in range(1, len(Path(n).parts)))]
+        return [n for n in names if _in_work_tree(root, n)
+                and not any((root / fs_name(n)).parents[k].is_symlink() for k in range(len(Path(n).parts) - 1))]
     found = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if d != ".git"]
         for f in filenames:
-            found.append(Path(dirpath, f).relative_to(root).as_posix())
+            # a name as git would give it, whatever the file system encoding: the same in every locale
+            found.append(git_name(Path(dirpath, f).relative_to(root).as_posix()))
     return sorted(found)
+
+
+def _in_work_tree(root: Path, name: str) -> bool:
+    """Whether a file git lists is in the work tree as a file or a symlink. One deleted there (not staged yet) isn't,
+    nor is a folder (a submodule); a file that is there but can't be looked at is an error, never left out."""
+    try:
+        mode = os.lstat(root / fs_name(name)).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return False  # deleted in the work tree, or a folder above it replaced by a file
+    except OSError as e:
+        raise ProjectError(f"{printable(name)} can't be read: {e.strerror or e}") from e
+    if stat.S_ISDIR(mode):
+        return False  # a submodule, or a file replaced by a folder
+    if stat.S_ISREG(mode) or stat.S_ISLNK(mode):
+        return True
+    raise ProjectError(f"{printable(name)} is neither a file nor a symbolic link, which git can't track")
 
 
 @dataclass
@@ -71,10 +90,11 @@ def line_count(root: Path, path: str) -> int:
     """Lines of a file. Binary and empty files and symlinks count as one line (one unit, as in
     [history]); a file that is gone (deleted, not committed yet) as zero. A last line without a newline counts.
     A file that is there but can't be read is an error: its lines would be missing from every total."""
-    if (root / path).is_symlink():
+    full = root / fs_name(path)
+    if full.is_symlink():
         return 1
     try:
-        data = (root / path).read_bytes()
+        data = full.read_bytes()
     except FileNotFoundError:
         return 0
     except OSError as e:

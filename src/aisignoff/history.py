@@ -213,6 +213,25 @@ def _event_default_branch() -> list[str]:
     return [branch] if isinstance(branch, str) and branch else []
 
 
+def fs_name(name: str) -> str:
+    """A name as git gives it (its bytes read as UTF-8, other bytes as surrogates: the form every name has here) as
+    the file system takes it in this process, whose encoding may not be UTF-8 (a C or Latin-1 locale): the same
+    bytes, so that a file git lists is the file that is opened."""
+    return os.fsdecode(name.encode("utf-8", "surrogateescape"))
+
+
+def git_name(name: str) -> str:
+    """The reverse of fs_name: a name as the file system gave it (a folder walked, a path on the command line), in
+    the form git gives it."""
+    return os.fsencode(name).decode("utf-8", "surrogateescape")
+
+
+def git_args(args) -> list:
+    """git's arguments, each name as the bytes git gave it, whatever the file system encoding (which would encode a
+    name in its own way, or not at all)."""
+    return [a.encode("utf-8", "surrogateescape") if isinstance(a, str) else a for a in args]
+
+
 def _subcommand(args) -> str:
     """The git command of ARGS, for messages: the first word that isn't an option or the value of -c."""
     return next((a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "-c")), "")
@@ -220,7 +239,7 @@ def _subcommand(args) -> str:
 
 def _git(root: Path, *args: str, check: bool = True, stdin: bytes | None = None) -> str | None:
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, input=stdin)
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, input=stdin)
     except FileNotFoundError:
         raise HistoryError("git is not installed")
     if r.returncode != 0:
@@ -233,7 +252,7 @@ def _git(root: Path, *args: str, check: bool = True, stdin: bytes | None = None)
 def _git_bytes(root: Path, *args: str, stdin: bytes | None = None) -> bytes | None:
     """git's output as bytes (a blob's content); None if it fails."""
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, input=stdin)
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, input=stdin)
     except FileNotFoundError:
         raise HistoryError("git is not installed")
     return r.stdout if r.returncode == 0 else None
@@ -241,7 +260,7 @@ def _git_bytes(root: Path, *args: str, stdin: bytes | None = None) -> bytes | No
 
 def _git_error(root: Path, *args: str) -> str:
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True)
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True)
     except FileNotFoundError:
         return ""
     return r.stderr.decode("utf-8", "replace") if r.returncode else ""
@@ -250,14 +269,14 @@ def _git_error(root: Path, *args: str) -> str:
 def present(root: Path, path: str) -> bool:
     """Whether the work tree has this file as git tracks it: a file, or a symlink, which git keeps
     as its target text whether or not the target exists (never follow it)."""
-    full = root / path
+    full = root / fs_name(path)
     return full.is_symlink() or full.is_file()
 
 
 def hash_file(root: Path, path: str) -> str | None:
     """The blob git would store for the work tree's file: for a symlink, the blob of its target
     text, as git stores it (hash-object would read what it points to, or fail when that's missing)."""
-    full = root / path
+    full = root / fs_name(path)
     if full.is_symlink():
         try:
             target = os.fsencode(os.readlink(full))
@@ -814,7 +833,8 @@ class History:
         self._hashes: dict[str, str | None] = {}  # see _hash
         self._units: dict[str, str] | None = None  # see _unit_owners
         self._units_lock = threading.Lock()
-        self._top = Path((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n") or self.root)
+        self._top = Path(fs_name((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n"))
+                         or self.root)
         self.attestations = self._load_attestations()
 
     # ------------------------------------------------------------ the default branch
@@ -1071,7 +1091,7 @@ class History:
                     not (self.root / ".git-blame-ignore-revs").is_file():
                 return []
             name = ".git-blame-ignore-revs"
-        path = self.root / name
+        path = self.root / fs_name(name)
         if path.is_symlink():
             # a link could point at any file outside the project (or in .git), whose lines
             # would be named in the problems below
@@ -2008,7 +2028,7 @@ class History:
             if content is not None:
                 return content
         try:
-            return (self.root / path).read_bytes()
+            return (self.root / fs_name(path)).read_bytes()
         except OSError:
             return b""
 
@@ -2026,7 +2046,7 @@ class History:
     def line_origins(self, path: str, writers: bool = False) -> list[tuple]:
         """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
         that isn't on the default branch."""
-        if (self.root / path).is_symlink():  # one unit, as git sees it (never read what it points to)
+        if (self.root / fs_name(path)).is_symlink():  # one unit, as git sees it (never read what it points to)
             return [self._unit_origin(path)]
         data = self._stored(path)
         if not data or b"\x00" in data[:BINARY_PROBE]:

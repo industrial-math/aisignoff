@@ -205,3 +205,48 @@ def test_a_nul_in_a_record_file_is_a_configuration_error(repo):
                                   'AI-Reviewed-by = "M\\u0000"', 'AI-Review-Findings = "none"'])
     code, out = repo.cli("lint")
     assert code == 2 and "reviews/r.toml: 'attestations[1].AI-Reviewed-by' holds a NUL character" in out, out
+
+
+# ---------------------------------------------------------------- 16. file names under another file system encoding
+def _run(d, *args, env=None):
+    import os
+    import subprocess
+    import sys
+    r = subprocess.run([sys.executable, "-m", "aisignoff", *args], cwd=d, capture_output=True,
+                       env={**os.environ, **(env or {})})
+    return r.returncode, r.stdout, r.stderr
+
+
+@pytest.mark.parametrize("args", [("lint",), ("report", "--json"), ("report", "--tree", "--json"),
+                                  ("diff", "HEAD~1", "--json")])
+def test_a_non_ascii_name_gives_the_same_result_under_any_locale(tmp_path, args):
+    d = tmp_path / "repo"
+    d.mkdir()
+    repo = Repo(d, HIST.replace("[history]\n", '[history]\nundeclared = "error"\n'))
+    repo.write("café.txt", ["undeclared"])
+    repo.write("reviews/ü.md", ["a report"])
+    repo.commit("add café.txt, declaring nothing")
+    default = _run(d, *args)
+    ascii_fs = _run(d, *args, env={"PYTHONUTF8": "0", "LC_ALL": "C", "LANG": "C"})
+    assert default[0] == ascii_fs[0] and default[1] == ascii_fs[1], (default, ascii_fs)
+    if args[0] != "diff":  # diff's totals name no file
+        assert b"caf\xc3\xa9.txt" in default[1]  # UTF-8 output, whatever the locale
+    if args == ("lint",):
+        assert default[0] == 1
+
+
+def test_a_listed_file_that_cant_be_looked_at_is_an_error(repo, tmp_path):
+    import os
+    repo.write("locked/f.txt", ["x"])
+    repo.write("gone.txt", ["y"])
+    repo.commit("files\n\n" + DECL)
+    (repo.d / "gone.txt").unlink()  # deleted in the work tree, not staged: left out, as before
+    assert repo.cli("lint")[0] == 0
+    os.chmod(repo.d / "locked", 0)
+    try:
+        if os.access(repo.d / "locked", os.R_OK | os.X_OK):
+            pytest.skip("running as a user that permissions don't stop")
+        code, out = repo.cli("lint")
+    finally:
+        os.chmod(repo.d / "locked", 0o755)
+    assert code == 2 and "locked/f.txt can't be read" in out, out

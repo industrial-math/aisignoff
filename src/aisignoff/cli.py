@@ -18,6 +18,7 @@ from pathlib import Path
 from . import __version__, guide
 from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
+from .history import fs_name, git_name
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
                     GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, UNREVIEWED, Declaration, counted_findings, counted_level,
                     LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
@@ -531,7 +532,7 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
         if rel == FILENAME:
             continue
         if project.config.is_excluded(rel):
-            if before is None or before.is_excluded(rel) or not (project.root / rel).exists():
+            if before is None or before.is_excluded(rel) or not (project.root / fs_name(rel)).exists():
                 continue
             # excluded by this change: judged as the branch it goes into would judge it
         else:
@@ -813,7 +814,7 @@ def cmd_lint(args) -> int:
         print(f"{'✗' if args.strict else '!'} {printable(warning)}")
 
     static = []
-    folder = project.root / project.config.review_dir if project.config.review_dir else None
+    folder = project.root / fs_name(project.config.review_dir) if project.config.review_dir else None
     if not project.config.history.enabled and folder is not None and folder.is_dir() \
             and any(f.is_file() for f in folder.glob("*.toml")):
         static.append(f"the record files of the review folder ({project.config.review_dir}/) count only with "
@@ -1028,7 +1029,7 @@ def _pattern(root: Path, arg: str) -> str:
         rel = os.path.relpath(full, root_real)
         if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
             raise UsageError(f"{arg} is outside the project root {root}")
-        rel = Path(rel).as_posix()
+        rel = git_name(Path(rel).as_posix())  # a name as git gives it, as SIGNOFF.toml holds it
         if os.path.isdir(full) and not os.path.islink(full):
             return "**" if rel == "." else escape(rel) + "/**"
         return escape(rel)
@@ -1036,8 +1037,8 @@ def _pattern(root: Path, arg: str) -> str:
         raise UsageError(f"{arg} does not exist (quote glob patterns)")
     if os.path.isabs(arg) or ".." in Path(arg).parts:
         raise UsageError(f"glob {arg!r}: use a pattern relative to the current directory, without '..'")
-    pattern = arg.removeprefix("./")
-    cwd_rel = os.path.relpath(os.path.realpath(os.getcwd()), root_real)
+    pattern = git_name(arg.removeprefix("./"))
+    cwd_rel = git_name(os.path.relpath(os.path.realpath(os.getcwd()), root_real))
     if cwd_rel == ".." or cwd_rel.startswith(".." + os.sep):
         return pattern  # working outside the project: globs are relative to the root
     if cwd_rel != ".":
@@ -1102,7 +1103,7 @@ def _review_target(project: Project, name: str) -> Path:
         target = Path.cwd() / target
     target = target.resolve()
     try:
-        rel = target.relative_to(project.root).as_posix()
+        rel = git_name(target.relative_to(project.root).as_posix())
     except ValueError:
         raise UsageError(f"{name} is outside the project root {project.root}")
     if not project.config.is_record_file(rel):
@@ -1115,7 +1116,7 @@ def _review_target(project: Project, name: str) -> Path:
         from .history import git_env
         # without GIT_LITERAL_PATHSPECS, with which check-ignore doesn't apply the ignore rules' patterns
         env = {k: v for k, v in git_env().items() if k != "GIT_LITERAL_PATHSPECS"}
-        ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", rel],
+        ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", fs_name(rel)],
                                  capture_output=True, env=env).returncode == 0
     except OSError:
         ignored = False
@@ -1130,7 +1131,7 @@ def _new_record_name(project: Project, what: str) -> Path:
     import datetime
     import re
     stem = f"{datetime.date.today().isoformat()}-{re.sub(r'[^A-Za-z0-9._-]+', '-', what)[:40].strip('-') or 'record'}"
-    folder = project.root / project.config.review_dir
+    folder = project.root / fs_name(project.config.review_dir)
     target, n = folder / f"{stem}.toml", 1
     while target.exists():
         n += 1
@@ -1191,10 +1192,10 @@ def cmd_annotate(args) -> int:
 # ---------------------------------------------------------------- attest
 def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
     import subprocess
-    from .history import GIT, git_env
+    from .history import GIT, git_args, git_env
     try:
         # surrogateescape: a commit message or a file name in another encoding, as the history reads them
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, text=True,
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, text=True,
                            encoding="utf-8", errors="surrogateescape")
     except FileNotFoundError:
         raise UsageError("git is not installed")
@@ -1285,7 +1286,7 @@ def cmd_attest(args) -> int:
         rel = os.path.relpath(_real(arg), str(root))
         if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
             raise UsageError(f"{arg} is outside the project root {root}")
-        rel = "" if rel == "." else Path(rel).as_posix()
+        rel = "" if rel == "." else git_name(Path(rel).as_posix())  # as git names it, as project.files() does
         if os.path.isdir(arg) and not os.path.islink(arg):
             found = sorted(f for f in files if not rel or f.startswith(rel + "/"))
             if not found:
@@ -1484,7 +1485,7 @@ def cmd_gc(args) -> int:
     if text is not None:
         write_text(project.config.path, text)
     for f in files:
-        (project.root / f).unlink()
+        (project.root / fs_name(f)).unlink()
     print(f"Deleted {len(own)} entr{'y' if len(own) == 1 else 'ies'} of {FILENAME} and {len(files)} record file(s). "
           "Their levels are unchanged; git history keeps them.")
     return 0
