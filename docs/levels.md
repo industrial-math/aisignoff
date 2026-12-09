@@ -102,7 +102,7 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 | Level | Meaning |
 |---|---|
 | **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed, or since [`ai-reviews-since`](reviews.md#starting-fresh) reset its reviews. The default |
-| **F0** Reviewed, nothing open | The last review of the line's deepest level, and every review after it, found nothing, or only trivial findings |
+| **F0** Reviewed, nothing open | The last review of the deepest level that gave findings, and every review after it, found nothing, or only trivial findings |
 | **F1** Minor finding open | The worst finding since that review is minor |
 | **F2** Major finding open | The worst finding since that review is major |
 | **F3** Critical finding open | The worst finding since that review is critical |
@@ -111,7 +111,7 @@ The findings are a state of the code, not of the pull request:
 
 - **A review sets the lines it covered:** the commit that lands a change with an A1–A3 review gives its findings to the lines it lands; a record file to the lines it covers. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
 - **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)).
-- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the deepest review of the line ([How reviews combine](reviews.md#how-reviews-combine)).
+- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the deepest review of the line that gave findings ([How reviews combine](reviews.md#how-reviews-combine)).
 - A review of A1–A3 without a findings line leaves the findings as they were; an owner without one leaves the lines it lands at F-.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
@@ -130,7 +130,7 @@ Before the merge, the check of a pull request (`lint --declare-from`, and the li
 - **A self-check is A0.** A1–A3 whose `AI-Reviewed-by` names only a self-check, the same session or the generating session.
 - **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or no model at all (`Anthropic, reviews/pull12.md`). A new session of a model that wrote the content is A1.
 
-These two checks judge words: they compare model names by their words, without vendors, providers and tools (`Claude Opus 5.5 (Amazon Bedrock)`, `Cursor (Claude Opus)` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, `Claude Fable` doesn't), and look for words that name a self-check. That recognises common ways of naming models and sessions, not all of them, and a release may recognise more. So they are applied only at the gate, before the merge: `lint` never judges the words of a declaration that has landed again, and a release that recognises more never makes it fail on history it accepted (0.27.0). aisignoff can't verify who reviewed: `AI-Reviewed-by` is a declaration. It doesn't check tiers either: whether a reviewer is capable, and whether a review was context-free, stays with the people who declare it.
+These two checks judge words: they compare model names by their words, without vendors, providers and tools (`Claude Opus 5.5 (Amazon Bedrock)`, `Cursor (Claude Opus)` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, `Claude Fable` doesn't), and look for words that name a self-check. That recognises common ways of naming models and sessions, not all of them, and a release may recognise more. So they are applied only at the gate, before the merge: `lint` never judges the words of a declaration that has landed again, and a release that recognises more never makes it fail on history it accepted (0.27.0). aisignoff can't verify who reviewed: `AI-Reviewed-by` is a declaration. `lint` of what has landed doesn't check tiers either, and whether a review was context-free stays with the people who declare it. The [gate](gate.md) checks the reviewer's tier before the merge, by the ranking of the repository and its organisation.
 
 No level of generation requires an AI review by itself. A repository that wants one sets a [minimum](gate.md#minimum-levels). The [findings](#findings-f0-to-f3) are never a minimum: they are shown, and block nothing.
 

@@ -181,6 +181,13 @@ def _same(a: str | None, b: str | None) -> bool:
     return (a or "").casefold().split() == (b or "").casefold().split()
 
 
+def same_entry(a: Model, b: Model) -> bool:
+    """Two ranking entries are the same model: the same name and version (compared as the names of Assisted-by
+    are), and the same vendor, or one of them gives none. A repository's entry replaces the organisation's one."""
+    return (_same(a.name, b.name) and a.version == b.version
+            and (not a.vendor or not b.vendor or _same(a.vendor, b.vendor)))
+
+
 def find(gate: Gate, named: Named) -> Model | None:
     """The ranking's entry for a named model: the same name (and vendor, where both give one), and the most
     specific version that the named version starts with."""
@@ -303,16 +310,20 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise GateError(f"{source}: invalid TOML: {e}") from e
+    version = data.get("version")
+    if isinstance(version, int) and not isinstance(version, bool) and version > FORMAT:
+        raise GateError(f"{source}: 'version = {version}' needs a newer aisignoff than this one")
+    if isinstance(version, bool) or not isinstance(version, int) or version != FORMAT:
+        raise GateError(f"{source}: 'version = {FORMAT}' (the integer) is required")
     unknown = set(data) - TOP_KEYS
     if unknown:
-        raise GateError(f"{source}: unknown key(s) {', '.join(sorted(unknown))} (use {', '.join(sorted(TOP_KEYS))})")
-    if data.get("version") != FORMAT:
-        raise GateError(f"{source}: 'version = {FORMAT}' is required")
+        from .config import NEWER
+        raise GateError(f"{source}: unknown key(s) {', '.join(sorted(unknown))} ({NEWER}; "
+                        f"this version knows {', '.join(sorted(TOP_KEYS))})")
     inherit = data.get("inherit", True)
     if not isinstance(inherit, bool) and inherit != "required":
         raise GateError(f"{source}: 'inherit' must be true, false or \"required\"")
     gate = Gate(sources=[source])
-    seen: set = set()
     for n, m in enumerate(_tables(data, "model", source), start=1):
         where = f"{source} [[model]] {n}"
         _keys(m, MODEL_KEYS, where)
@@ -338,10 +349,10 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
         model = Model(name.strip(), vendor.strip() if vendor else None,
                       tuple(int(x) for x in version.split(".")) if version else None, tiers, where,
                       default.lower() if default else None)
-        key = (model.name.casefold(), (model.vendor or "").casefold(), model.version)
-        if key in seen:
-            raise GateError(f"{where}: {model.label()} is in the ranking twice: each version has one tier")
-        seen.add(key)
+        if any(same_entry(model, x) for x in gate.models):
+            raise GateError(f"{where}: {model.label()} is in the ranking twice: each version has one tier "
+                            "(entries with the same name and version are the same model, unless both give a "
+                            "different vendor)")
         gate.models.append(model)
     for kind, keys in (("develop", DEVELOP_KEYS), ("review", REVIEW_KEYS)):
         for n, r in enumerate(_tables(data, kind, source), start=1):
@@ -396,9 +407,8 @@ def merge(org: Gate | None, repo: Gate | None) -> Gate:
         if g is None:
             continue
         for m in g.models:
-            # the same model is the same name, vendor and version: the repository's replaces the organisation's
-            key = (m.name.casefold(), (m.vendor or "").casefold(), m.version)
-            out.models = [x for x in out.models if (x.name.casefold(), (x.vendor or "").casefold(), x.version) != key] + [m]
+            # the repository's entry replaces the organisation's of the same model (same_entry), whatever vendor
+            out.models = [x for x in out.models if not same_entry(x, m)] + [m]
         out.develop += g.develop
         out.review += g.review
         out.sources += g.sources
