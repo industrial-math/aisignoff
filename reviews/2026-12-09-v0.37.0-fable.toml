@@ -1,0 +1,10 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:
+# a later review goes into a new file.
+version = 1
+
+[[attestations]]
+path = "docs/contract.md"
+blob = "275c22984231b74527d9763daf4895a17b9a66e9"
+AI-Review = "A1"
+AI-Reviewed-by = ["Claude Fable 5.2 (Anthropic) [effort=medium], three new sessions without the generating conversation, compiled by the session that merged the change, reviews/2026-12-09-v0.37.0-fable.md"]
+AI-Review-Findings = "major"
