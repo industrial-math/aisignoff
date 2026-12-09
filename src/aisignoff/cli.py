@@ -350,7 +350,7 @@ def _declared(args):
         return Declaration.from_mapping(values, "declared for this change") if values else None
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    from .history import parse_message, with_findings
+    from .history import form_conflicts, parse_message, with_findings
     try:
         if args.declare_from != "-":
             # as bytes, as git stores a message: no newline translation (a lone carriage return breaks no line)
@@ -366,6 +366,8 @@ def _declared(args):
     # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
     # and becomes the findings level of the lines the change lands
     pieces, both = parse_message(text, name, "the pull request description")
+    # key lines next to ticked boxes: an error of each axis they give differently, as in history
+    pieces = form_conflicts(pieces, both, text, name, "the pull request description")
     from .pullrequest import is_bot
     human = pieces.get(1)
     if human is not None and any(is_bot(n) for n in human.names):
@@ -379,8 +381,7 @@ def _declared(args):
                                f"person, @{name} (found: {', '.join(human.names)})"]
     pr = _pr(args)
     pieces, pr.findings = with_findings(pieces, text)
-    pieces = {i: dataclasses.replace(p, kind="declared", problems=p.problems + ((both,) if both else ()))
-              for i, p in pieces.items()}
+    pieces = {i: dataclasses.replace(p, kind="declared") for i, p in pieces.items()}
     pr.pieces, pr.problems, pr.notes, pr.read = pieces, problems, notes, True
     return pieces
 

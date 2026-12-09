@@ -439,7 +439,9 @@ def test_squash_commit_with_checkboxes_declares_its_lines(repo):
     edit_lines(repo, [5], text="again")
     commit(repo, TEMPLATE.format(a2=" ", model=""), "Human-Review: H2\nReviewed-by: Max")  # both: one or the other
     r, project = result(repo)
-    assert any(e.startswith("line 5:") and "both as trailers and as ticked checkboxes" in e for e in r.errors)
+    # an error of the axis the two forms give differently (0.36)
+    assert any(e.startswith("line 5:") and "gives Human-Review differently as key lines (H2 by Max) and as ticked "
+               "boxes (H1 by T <t@example.com>)" in e for e in r.errors), r.errors
 
 
 def test_a_branch_commit_says_generation_and_the_merge_the_reviews(repo):

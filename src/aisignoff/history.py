@@ -551,11 +551,43 @@ def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece],
     recognised by its name, which lint doesn't judge in history)."""
     from .pullrequest import is_bot, reviewer
     name = author.split(" <", 1)[0].strip()
-    if not is_bot(name):
-        return parse_message(body, author, source)
-    who, problems, _ = reviewer(body, name)
-    # without a usable Responsible person line, the author as written
-    return parse_message(body, author if problems else who, source)
+    if is_bot(name):
+        who, problems, _ = reviewer(body, name)
+        author = author if problems else who  # without a usable Responsible person line, the author as written
+    pieces, both = parse_message(body, author, source)
+    return form_conflicts(pieces, both, body, author, source), both
+
+
+def _form(piece: Piece) -> tuple:
+    """What a piece declares, to compare two forms: its level and its names (repeated names count once)."""
+    return piece.level, frozenset(piece.names)
+
+
+def _form_text(piece: Piece) -> str:
+    return piece.level + (f" by {'; '.join(piece.names)}" if piece.names else "")
+
+
+def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author: str,
+                   source: str) -> dict[int, Piece]:
+    """PIECES of a message that has key lines and ticked level boxes (BOTH: parse_message says so), with the problem of
+    each axis that the two forms both give, but differently: by its level or its names. It is an error of that axis
+    only: a [[commits]] entry that gives the axis settles it, each axis on its own. An axis the two forms give alike,
+    or that only one of them gives, is declared. An AI review that they give differently stays an error, since no entry
+    gives an AI review; [history] ai-reviews-since resets it, as it resets every AI review problem."""
+    if not both:
+        return pieces
+    lines, boxes = parse_trailers(body, source), parse_checkboxes(body, author.strip(), source)
+    out = dict(pieces)
+    for i, (level, _) in enumerate(AXES):
+        a, b = lines.get(i), boxes.get(i)
+        if a is None or b is None or _form(a) == _form(b) or i not in out:
+            continue
+        fix = (f"use one of them, or settle it with a [[commits]] entry that gives {level}" if i < 2 else
+               "use one of them; no [[commits]] entry settles an AI review, [history] ai-reviews-since resets it")
+        out[i] = replace(out[i], problems=out[i].problems + (
+            f"{source} gives {level} differently as key lines ({_form_text(a)}) and as ticked boxes "
+            f"({_form_text(b)}): {fix}",))
+    return out
 
 
 def with_findings(pieces: dict[int, Piece], body: str) -> tuple[dict[int, Piece], str | None]:
@@ -720,7 +752,6 @@ class History:
         self.subjects: dict[str, str] = {}
         self.parents: dict[str, list[str]] = {}
         self._trailers: dict[str, dict[int, Piece]] = {}
-        self._both: dict[str, str] = {}  # commits with trailers and checkboxes: the problem
         self._reverts: dict[str, str] = {}  # commit -> the commit its message says it reverts
         self._ancestor: dict[tuple[str, str], bool] = {}
         self._noted: set[str] = set()
@@ -898,7 +929,7 @@ class History:
         self.subjects[sha] = subject.strip()
         self.parents[sha] = parents.split()
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, both = parse_landed(body, author, self.describe(sha))
+        pieces, _ = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
         # the findings of the review travel with the AI review: they become the findings level of the lines this commit
         # lands (a commit without them leaves its lines at F-)
         self._trailers[sha], value = with_findings(pieces, body)
@@ -914,8 +945,6 @@ class History:
                                           f"'{FINDINGS}:' but isn't, so it isn't read and its lines stay at F-; "
                                           "a review recorded in the review folder ('aisignoff attest --commit') gives "
                                           "them"))
-        if both:
-            self._both[sha] = both
         revert, pr = REVERT.search(body), REVERT_PR.search(body)
         if revert:
             self._reverts[sha] = short(revert.group(1))
@@ -1100,8 +1129,6 @@ class History:
             out = _git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, check=False) or ""
             self._remember(*(_records(out) or [(sha, "", "", "", "")])[0])
         pieces = dict(self._trailers[sha])
-        if sha in self._both and sha not in self.corrections:
-            pieces = {i: replace(p, problems=p.problems + (self._both[sha],)) for i, p in pieces.items()}
         pieces.update(self.corrections.get(sha, {}))
         if sha in self.corrections and 2 not in pieces:
             # a [[commits]] entry declares a commit whose message gave no AI review: SIGNOFF.toml never declares

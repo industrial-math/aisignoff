@@ -86,4 +86,7 @@ def test_badge_commits_counts_a_message_with_both_forms_as_unknown(repo, tmp_pat
     assert repo.cli("lint")[0] == 1
     code, out = repo.cli("badge", "--commits", "--out", str(tmp_path / "b"))
     assert code == 0, out
-    assert "unknown" in json.loads((tmp_path / "b" / "ai-generation.json").read_text())["message"]
+    # 0.36: unknown on the axes the two forms give differently (the human review: Jane, and the author Dev), as lint
+    # reads them; the generation they give alike counts
+    assert "unknown" in json.loads((tmp_path / "b" / "ai-human-review.json").read_text())["message"]
+    assert "unknown" not in json.loads((tmp_path / "b" / "ai-generation.json").read_text())["message"]

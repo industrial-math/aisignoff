@@ -60,11 +60,13 @@ def test_trailers_and_boxes_both_count_until_a_correction_settles_it(repo):
     r, _ = result(repo)
     line = by_line(r)[1]
     assert line.declaration.short() == "G3 H2 A1"  # boxes give G3 and A1, the trailer H2
-    assert any("both as trailers and as ticked checkboxes" in e for e in line.errors)
+    # an error of the human review only, which the two forms give differently (0.36)
+    assert [e for e in line.errors if "differently" in e] and all("Human-Review differently" in e
+                                                                   for e in line.errors if "differently" in e)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Max"\n')
     r, _ = result(repo)
-    assert not any("both" in e for e in r.errors)
+    assert not any("differently" in e for e in r.errors)
 
 
 # ------------------------------------------------------------------ precedence

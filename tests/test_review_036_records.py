@@ -63,3 +63,83 @@ def test_the_commands_write_the_full_hash(repo):
     assert code == 0, out
     assert f'commit = "{sha}"' in (repo.d / "SIGNOFF.toml").read_text()
     assert repo.cli("lint")[0] == 0
+
+
+# ---------------------------------------------------------------- 3. key lines next to ticked boxes
+BOXES = ("- [x] **G3** AI-autonomous\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n"
+         "- [ ] **A1** A new AI session\n- [x] **A3** A different model, deeper. Model and report: GPT Sol 6.2 (OpenAI), "
+         "reviews/r.md\n\nAI-Review-Findings: none\n")
+KEYS = ("\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+        "AI-Review: A1\nAI-Reviewed-by: Claude Opus 6 (Anthropic), new session\n")
+
+
+def errors(repo, name="f.py"):
+    from aisignoff.project import Project
+    return [e for e in {r.path: r for r in Project(repo.d).results(quiet=True)}[name].errors]
+
+
+def test_an_entry_settles_only_the_axes_it_gives(repo):
+    repo.write("reviews/r.md", ["report"])
+    repo.write("f.py", ["a"])
+    sha = repo.commit("both forms\n\n" + BOXES + KEYS)
+    found = errors(repo)
+    assert {a for a in ("AI-Generation", "Human-Review", "AI-Review") if any(f"gives {a} differently" in e
+                                                                              for e in found)} == \
+        {"AI-Generation", "Human-Review", "AI-Review"}, found
+    with open(repo.d / "SIGNOFF.toml", "a") as fh:
+        fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
+    repo.commit("settle the human review\n\n" + DECL)
+    found = errors(repo)
+    assert not any("Human-Review differently" in e for e in found)
+    assert any("AI-Generation differently" in e for e in found) and any("AI-Review differently" in e for e in found)
+    assert repo.cli("lint")[0] == 1
+    with open(repo.d / "SIGNOFF.toml", "a") as fh:
+        fh.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Generation = "G3"\nAssisted-by = "Claude Opus 6 (Anthropic)"\n')
+    repo.commit("settle the generation\n\n" + DECL)
+    found = errors(repo)
+    # no entry gives an AI review, so none settles one the two forms give differently
+    assert [e for e in found if "differently" in e] and all("AI-Review differently" in e for e in found
+                                                            if "differently" in e)
+    (repo.d / "SIGNOFF.toml").write_text((repo.d / "SIGNOFF.toml").read_text().replace(
+        'default-branch = "main"\n', f'default-branch = "main"\nai-reviews-since = "{sha}"\n'))
+    repo.commit("start the AI reviews fresh\n\n" + DECL)
+    code, out = repo.cli("lint")
+    assert code == 0, out
+
+
+def test_axes_the_two_forms_give_alike_are_declared(repo, tmp_path):
+    # G3 with the same model, and A0 (no A box ticked) as the key line says; only the human review differs (the
+    # boxes' is by the author)
+    alike = ("- [x] **G3** AI-autonomous\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n"
+             "- [ ] **A1** A new AI session\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\n"
+             "Human-Review: H1\nReviewed-by: Max\nAI-Review: A0\n")
+    repo.write("f.py", ["a"])
+    sha = repo.commit("alike\n\n" + alike)
+    found = [e for e in errors(repo) if "differently" in e]
+    assert len(found) == 1 and "Human-Review differently" in found[0], found
+    code, out = repo.cli("badge", "--commits", "--out", str(tmp_path / "b"))
+    assert code == 0, out
+    import json
+    assert "unknown" not in json.loads((tmp_path / "b" / "ai-generation.json").read_text())["message"]
+    assert "unknown" in json.loads((tmp_path / "b" / "ai-human-review.json").read_text())["message"]
+    with open(repo.d / "SIGNOFF.toml", "a") as fh:
+        fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H1"\nReviewed-by = "Max"\n')
+    repo.commit("settle\n\n" + DECL)
+    code, out = repo.cli("lint")
+    assert code == 0, out
+
+
+def test_a_description_with_both_forms_fails_only_where_they_differ(repo, tmp_path):
+    repo.g("switch", "-qc", "pr")
+    repo.write("g.py", ["x"])
+    repo.commit("g")
+    alike = ("- [x] **G3** AI-autonomous\n- [x] **Claude Opus 5.5** (Anthropic)\n- [x] **H1** I ran the tests\n"
+             "- [ ] **A1** A new AI session\n\nAI-Generation: G3\nAssisted-by: Claude Opus 5.5 (Anthropic)\n"
+             "AI-Review: A0\n")
+    desc = tmp_path / "d.md"
+    desc.write_text(alike)
+    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
+    assert code == 0, out
+    desc.write_text(alike.replace("AI-Review: A0", "AI-Review: A1"))
+    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
+    assert code == 1 and "gives AI-Review differently" in out and "AI-Generation differently" not in out, out
