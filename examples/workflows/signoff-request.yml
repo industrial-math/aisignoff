@@ -343,14 +343,15 @@ jobs:
           summary += [f"**@{REQUESTER}: check the diff above, then tick your human review below** (at least H0; a "
                       "\"take responsibility\" box too, if the template has one). The AI declaration of this pull request "
                       "describes this change to `SIGNOFF.toml`, not the files it declares"
-                      + (f": G1 and A0, since {ASSISTANT} turned your words into the answers and no other AI session "
-                         "reviewed them" if ASSISTANT else "") + ". The signoff check passes only once you have ticked.", ""]
+                      + (f": G1, since {ASSISTANT} turned your words into the answers" if ASSISTANT else "")
+                      + ". The signoff check passes only once you have ticked.", ""]
           summary = "\n".join(summary)
 
           tpl = template()
           if tpl is None:
-              declared = (f"AI-Generation: G1\nAssisted-by: {ASSISTANT}\nHuman-Review: \nAI-Review: A0\n" if ASSISTANT else
-                          "AI-Generation: G0\nHuman-Review: \nAI-Review: A0\n")
+              # generation and human review: a description declares no AI review (aisignoff 0.37)
+              declared = (f"AI-Generation: G1\nAssisted-by: {ASSISTANT}\nHuman-Review: \n" if ASSISTANT else
+                          "AI-Generation: G0\nHuman-Review: \n")
               pr_body = (summary + f"\nCloses #{NUMBER}\n\n{declared}"
                          f"Reviewed-by: @{REQUESTER}\n\nResponsible person: @{REQUESTER}\n")  # the requester signs off the PR
           else:
@@ -361,8 +362,8 @@ jobs:
                                         count=1, flags=re.M | re.I)
               if not closes:
                   pr_body = pr_body.replace(summary, summary + f"\nCloses #{NUMBER}\n", 1)
-              # no AI session reviewed the change: A0, where the template has a box for it
-              for level in ("G1" if ASSISTANT else "G0", "A0"):
+              # the generation; an older template's A boxes are left as they are (a description declares no AI review)
+              for level in ("G1" if ASSISTANT else "G0",):
                   pr_body = re.sub(rf"^([-*]) \[ \] \*\*{level}\*\*", rf"\1 [x] **{level}**", pr_body,
                                    count=1, flags=re.M)
               if ASSISTANT:   # an AI turned the requester's words into the answers: G1 and its model
