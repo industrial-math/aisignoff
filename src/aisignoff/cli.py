@@ -849,6 +849,11 @@ def cmd_report(args) -> int:
         raise UsageError("--depth needs --tree")
     if args.depth is not None and args.depth < 0:
         raise UsageError("--depth must be 0 or more")
+    if args.weight and not args.tree:
+        raise UsageError("--weight needs --tree")
+    if args.html and args.json and not args.tree:
+        raise UsageError("--html writes no JSON: add --tree to print the tree as JSON as well")
+    args.weight = args.weight or "files"
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
     project = _open(args.root)
@@ -1699,11 +1704,14 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="aisignoff", description="Declare and check AI generation (G0-G3), "
+    # only full option names: a new option in a later release must not make a prefix that a workflow uses ambiguous
+    parser = argparse.ArgumentParser(allow_abbrev=False, prog="aisignoff", description="Declare and check AI generation (G0-G3), "
                                      "human review (H0-H3) and AI review (A0-A3) of the files in a repository.")
     parser.add_argument("--version", action="version", version=f"aisignoff {__version__}")
     parser.add_argument("--root", default=".", help="project root containing SIGNOFF.toml (default: .)")
     sub = parser.add_subparsers(dest="command", required=True)
+    _add_parser = sub.add_parser
+    sub.add_parser = lambda *a, **k: _add_parser(*a, allow_abbrev=False, **k)
 
     p = sub.add_parser("init", help=f"create {FILENAME}")
     _add_values(p, required=False, axes="GHA")
@@ -1728,7 +1736,7 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--tree", action="store_true", help="the level mix of each folder (with --files: and each file)")
     p.add_argument("--markdown", action="store_true", help="with --tree: a Markdown table, e.g. for a CI job summary")
     p.add_argument("--depth", type=int, metavar="N", help="with --tree: show folders down to depth N")
-    p.add_argument("--weight", choices=["files", "lines"], default="files", help="with --tree: what the shares count")
+    p.add_argument("--weight", choices=["files", "lines"], help="with --tree: what the shares count (default files)")
     p.add_argument("--html", metavar="PATH", help="write an interactive folder report (a single HTML file)")
     p.add_argument("--title", help="title of the HTML report (default: the repository or folder name)")
     p.add_argument("--with-source", action="store_true",
