@@ -12,6 +12,7 @@ The levels of a line are those of the commit that last changed it on the default
 - **Whitespace.** With `ignore-whitespace` (the default), a change that only changes whitespace keeps a line's owner, levels and reviews. Where indentation has meaning (Python, YAML, Makefiles), that keeps the levels of code whose meaning changed: set `ignore-whitespace = false` in `[history]` for such repositories.
 - **Reformatting commits.** The commits of the ignore-revs file pass the lines they changed back to the commits before them, with their levels and reviews, whatever they changed. `lint` warns about listed commits that declare levels, are merges or look like pull requests. List only commits that reformat.
 - **Only the landing commit declares.** The merge or squash commit of a pull request declares all its lines. The commits on the branch declare nothing, so a pull request declares the highest generation of anything in it. Before the merge, the check fails a branch commit that says a higher `AI-Generation` than the description.
+- **A merge that skips pull requests.** The default branch must move only by the hosting service landing a pull request (a merge or squash commit onto the branch's tip), or by a commit made on its tip directly (the protected settings). A merge pushed from a clone, whose first parent isn't the branch's previous tip, gives the lines of the pull requests it skips to itself, with the levels it declares (none: G0 H0 A0 F-). aisignoff doesn't detect it and doesn't support it: let the hosting service do the merge, and protect the default branch against pushes.
 - **git's line diff.** Another git version can give lines next to an edit to another commit. Pin git in CI if that matters (a container image does).
 
 ## Static declarations are self-declared
@@ -34,9 +35,9 @@ aisignoff can't verify who reviewed, or how. `AI-Reviewed-by` and `Reviewed-by` 
 
 The result after the merge counts. The check before the merge works out the same lines from a diff against the default branch, and these cases can differ from the result after the merge:
 
-- binary, empty and symlinked files, and files that git converts (`working-tree-encoding`, Git LFS);
+- binary and empty files and symbolic links (one unit each), and files that git converts (`working-tree-encoding`, Git LFS);
 - renames with heavy edits, which git's diff and `git blame` may pair differently;
-- content that isn't committed yet under a clean filter that is defined on one machine only.
+- content that isn't committed yet is read as git would store it with the repository's own configuration: a clean filter or line-ending setting that only the user's or the system's configuration defines (as `git lfs install` writes it by default) is not applied, so a review recorded for such a file may not cover the committed content, which is the safe way round.
 
 ## Supported environment
 
