@@ -62,7 +62,9 @@ def test_report_options_that_do_something_still_work(repo, tmp_path):
     assert repo.cli("report", "--html", str(tmp_path / "r.html"), "--title", "x")[0] == 0
 
 
-def test_the_root_of_the_tree_json_is_named_dot(repo, tmp_path):
+def test_the_root_of_the_tree_json_is_named_dot(repo, tmp_path, monkeypatch):
+    for name in ("GITHUB_REPOSITORY", "GITHUB_SHA", "GITHUB_SERVER_URL"):   # CI's: the page would take its title from them
+        monkeypatch.delenv(name, raising=False)
     code, out = repo.cli("report", "--tree", "--json")
     assert code == 0 and json.loads(out)["name"] == ".", out
     html = tmp_path / "r.html"
