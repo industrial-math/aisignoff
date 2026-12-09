@@ -244,12 +244,10 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
                                     f"file: record files go directly into {config.review_dir}/")
             continue
         try:
-            text = file.read_text(encoding="utf-8")
-        except UnicodeDecodeError as e:
-            raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
+            data = file.read_bytes()
         except OSError as e:
             raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
-        out += parse_record_file(text, name, root)
+        out += read_record_file(data, name, root)
     return out
 
 
@@ -272,6 +270,16 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
 
 
 RECORD_VERSION = 1  # the format of the record files of the review folder
+
+
+def read_record_file(data: bytes, name: str, root: Path | None = None) -> list[Attestation]:
+    """A record file from its bytes: the one reading of whether it can be read, for the loader and for the check
+    before the merge, which lets a change delete a landed record file that can't be read."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
+    return parse_record_file(text, name, root)
 
 
 def parse_record_file(text: str, name: str, root: Path | None = None) -> list[Attestation]:

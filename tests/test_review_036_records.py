@@ -163,3 +163,22 @@ def test_lint_strict_fails_on_the_fallback_to_the_annotations(tmp_path, monkeypa
     # the commands that don't show warnings still say it
     assert main(["--root", str(d), "report"]) == 0
     assert "warning: [history] is enabled" in capsys.readouterr().err
+
+
+# ---------------------------------------------------------------- 18. a record file that isn't UTF-8
+def test_a_pull_request_may_delete_a_record_file_that_isnt_utf8(repo, tmp_path):
+    repo.write("a.txt", ["one"])
+    sha = repo.commit("a\n\n" + DECL)
+    (repo.d / "reviews").mkdir()
+    (repo.d / "reviews/r.toml").write_bytes(b"# caf\xe9\n[[attestations]]\ncommit = \"" + sha.encode() +
+                                            b"\"\nAI-Review = \"A1\"\nAI-Reviewed-by = \"M\"\nAI-Review-Findings = \"none\"\n")
+    repo.commit("a record that landed past the check")
+    code, out = repo.cli("lint")
+    assert code == 2 and "reviews/r.toml: not UTF-8 text" in out, out
+    repo.g("switch", "-qc", "del")
+    repo.g("rm", "-q", "reviews/r.toml")
+    repo.commit("delete it")
+    desc = tmp_path / "d.md"
+    desc.write_text("Deletes a record file that can't be read.\n")
+    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--author", "Dev")
+    assert code == 0 and "only deletes record files" in out, out

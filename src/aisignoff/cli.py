@@ -724,16 +724,18 @@ def _dead_record_file(project: Project, base: str | None):
     history = project.history
     if history is None or not base:
         return None
-    from .config import parse_record_file
+    from .config import read_record_file
+    from .history import _git_bytes
 
     def dead(path: str) -> bool:
         if not project.config.is_record_file(path):
             return False  # evidence in a subfolder, never read: add-only like every other file there
-        text = _git_out(project.root, "show", f"{base}:./{path}", strip=False)
-        if text is None:
+        data = _git_bytes(project.root, "show", f"{base}:./{path}")
+        if data is None:
             return False
         try:
-            attestations = parse_record_file(text, path)
+            # read as the loader reads it, from the bytes: what stops every command on the default branch may go
+            attestations = read_record_file(data, path)
         except ConfigError:
             # a record file the default branch can't read (an invalid file that landed past the check) records
             # nothing, and stops every command there: deleting it is the one way to repair that
