@@ -39,6 +39,7 @@ from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, Dec
 
 UNCOMMITTED = "0" * 40
 _REV_LIKE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/^~@{}-]{0,79}")  # a hash, tag or branch, as an entry names one
+_FULL_HASH = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")  # a full object name: SHA-1, or SHA-256
 REVERT = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.M)
 # GitHub's Revert button: the pull request's description, and the subject of its commits
 REVERT_PR = re.compile(r"^Reverts ([\w.-]+/[\w.-]+#\d+)", re.M)
@@ -115,7 +116,7 @@ def _user_safe_directories() -> list[str]:
 
 
 def git_env() -> dict[str, str]:
-    """The environment for git: English messages, since a few of them are read (ambiguous hashes), and
+    """The environment for git: English messages, which are passed on in errors, and
     none of the configuration of the user or the machine, so that only the repository's own counts."""
     # GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and no configuration from the environment: another diff
     # algorithm, rename limit, log encoding, ignore-revs file, ... of one machine can't change the levels.
@@ -180,14 +181,13 @@ def branch_tip(root: Path, names: list[str]) -> str | None:
 
 
 def commit_of_hash(root: Path, rev: str) -> str | None:
-    """The commit whose id is REV or starts with it (7 or more hex digits), None if none or several. A hash is an
-    object's, never a ref's: a tag or branch that happens to look like one (abcdef0) could move, and take the levels
-    with it. Every hash that SIGNOFF.toml, a record file or the ignore-revs file stores is read this way."""
-    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", rev or ""):
+    """The commit whose full hash is REV, None if there is none. Every hash that SIGNOFF.toml, a record file or the
+    ignore-revs file stores is a full one (the configuration refuses an abbreviation) and is read this way: as an
+    object's name, never a ref's, since a tag or branch with such a name could move and take the levels with it."""
+    if not _FULL_HASH.fullmatch(rev or ""):
         return None
-    found = (_git(root, "rev-parse", f"--disambiguate={rev.lower()}", check=False) or "").split()
-    commits = [o for o in found if (_git(root, "cat-file", "-t", o, check=False) or "").strip() == "commit"]
-    return commits[0] if len(commits) == 1 else None
+    rev = rev.lower()
+    return rev if (_git(root, "cat-file", "-t", rev, check=False) or "").strip() == "commit" else None
 
 
 def default_tip(root: Path, setting: str | None) -> str | None:
@@ -933,7 +933,7 @@ class History:
     def _resolve(self, rev: str) -> str | None:
         """The commit REV names, None if none; asked once per run (refs don't move while it runs)."""
         if rev not in self._resolved:
-            if re.fullmatch(r"[0-9a-fA-F]{7,64}", rev):
+            if _FULL_HASH.fullmatch(rev):
                 self._resolved[rev] = commit_of_hash(self.root, rev)
             else:
                 out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
@@ -967,9 +967,7 @@ class History:
             sha = self._resolve(entry.commit)
             where = f"{entry.filename} [[commits]] entry {entry.index}"
             if sha is None:
-                err = _git_error(self.root, "rev-parse", "--verify", f"{entry.commit}^{{commit}}")
-                what = "is ambiguous; give more digits" if "ambiguous" in err else "is not a commit of this repository"
-                self.problems.append(f"{where}: {entry.commit} {what}")
+                self.problems.append(f"{where}: {entry.commit} is not a commit of this repository")
                 continue
             if sha not in self.order and not self.is_ancestor(sha, "HEAD"):
                 self.problems.append(f"{where}: {entry.commit} is not in the history of HEAD (rebased or "
@@ -1015,7 +1013,7 @@ class History:
                 found = [e for e in validate(d) if keys & set(error_axes(e))]
             errors = [e for e in found if not e.startswith("missing ")]
             for error in errors:
-                self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
+                self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({short(entry.commit)}): {error}")
 
     def _files_of(self, sha: str, held: bool = False) -> list[str]:
         """The files of today that commit SHA of the default branch changed, by their names now: each followed through
@@ -1066,7 +1064,14 @@ class History:
             rev = line.split("#", 1)[0].strip()
             if not rev:
                 continue
-            sha = self._resolve(rev) if re.fullmatch(r"[0-9a-fA-F]{7,64}", rev) else None  # a hash, never a name
+            if re.fullmatch(r"[0-9a-fA-F]{4,63}", rev) and not _FULL_HASH.fullmatch(rev):
+                # git blame itself takes only full hashes from the file: an abbreviation would stop it
+                from .config import full_name_of
+                found = full_name_of(self.root, rev)
+                raise HistoryError(f"{name} line {number}: {rev} is abbreviated: a full commit hash is required (40 hex "
+                                   f"digits, or 64 in a SHA-256 repository); 'git rev-parse {rev}' prints it"
+                                   + (f": here that is {found}" if found else ""))
+            sha = self._resolve(rev) if _FULL_HASH.fullmatch(rev) else None  # a hash, never a name
             if sha is None:
                 # only something that looks like a revision is repeated: never a line of another kind of file
                 shown = rev if _REV_LIKE.fullmatch(rev) else "the entry"

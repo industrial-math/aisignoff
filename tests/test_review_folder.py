@@ -130,7 +130,7 @@ def test_lint_checks_the_record_of_an_attestation_file(landed, capsys):
     # landed: its report is the gate's to check, when the record is added, not lint's (0.28.0)
     assert code == 0 and "review report" not in out
     write(repo, "reviews/second.md", "# second review\n")
-    write(repo, "reviews/third.toml", attestation("1234567"))
+    write(repo, "reviews/third.toml", attestation("1234567" * 5 + "12345"))
     commit(repo, "a review of no commit")
     code, out = lint(repo, capsys)
     assert code == 1 and "isn't a commit of the default branch's history" in out

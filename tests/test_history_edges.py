@@ -233,7 +233,7 @@ def test_unresolvable_ignore_revs_entry_is_a_problem_not_uncommitted(repo, capsy
     commit(repo, "config", G3)
     edit_lines(repo, [7])
     commit(repo, "no trailers")
-    write(repo, ".git-blame-ignore-revs", "# reformatting\ndeadbeef\n")
+    write(repo, ".git-blame-ignore-revs", "# reformatting\n" + "deadbeef" * 5 + "\n")
     r, project = result(repo)
     assert any("deadbeef" in p for p in project.history_problems)
     assert any("declares no AI-Generation" in e for e in r.errors)  # still checked
@@ -242,9 +242,14 @@ def test_unresolvable_ignore_revs_entry_is_a_problem_not_uncommitted(repo, capsy
 
 
 def test_ignore_revs_with_an_abbreviated_hash(repo):
+    # git blame takes only full hashes from the file, and so does aisignoff (0.36): an abbreviation is a configuration
+    # error that names the full hash
     edit_lines(repo, [2])
     sha = commit(repo, "reformat", G3)
     write(repo, ".git-blame-ignore-revs", sha[:10] + "\n")
+    with pytest.raises(ProjectError, match=f"line 1: {sha[:10]} is abbreviated: .*here that is {sha}"):
+        result(repo)
+    write(repo, ".git-blame-ignore-revs", sha + "\n")
     r, project = result(repo)
     assert project.history_problems == []
     assert shares(r) == {"G0 H2 A0": 10}  # the reformatting commit is skipped

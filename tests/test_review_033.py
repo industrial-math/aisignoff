@@ -48,7 +48,8 @@ def test_a_reset_record_may_be_deleted_also_after_the_review_folder_moved(repo, 
 @pytest.mark.parametrize("value", ["main", "HEAD", "v1.0", "abc12"])
 def test_the_since_settings_take_a_commit_hash_only(tmp_path, key, value):
     (tmp_path / "SIGNOFF.toml").write_text(TOML + f'{key} = "{value}"\n')
-    with pytest.raises(ConfigError, match="at least 7 hex digits"):
+    # a full hash since 0.36: an abbreviation ("abc12") is named as one
+    with pytest.raises(ConfigError, match="is abbreviated" if value == "abc12" else "full hash of a commit"):
         load(tmp_path)
 
 

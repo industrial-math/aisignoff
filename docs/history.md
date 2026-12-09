@@ -79,7 +79,7 @@ The history of the default branch isn't rewritten, so a missing or wrong declara
 
 ```toml
 [[commits]]
-commit = "6686c01"           # at least 7 hex digits
+commit = "6686c01ab3f2e4d5c7a8b9e0f1d2c3b4a5968778"   # the full hash (git rev-parse 6686c01)
 Human-Review = "H2"          # reviewed after the merge
 Reviewed-by = "Jane Doe"
 ```

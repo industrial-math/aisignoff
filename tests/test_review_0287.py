@@ -110,7 +110,7 @@ def test_the_cache_works_in_a_folder_that_isnt_ascii_under_the_c_locale(tmp_path
 
 # ---------------------------------------------------------------- 6. repository problems in report --json
 def test_report_json_lists_the_problems_lint_fails_on(repo):
-    repo.write("reviews/bad.toml", ['[[attestations]]\ncommit = "1234567"\nAI-Review = "A1"\n'
+    repo.write("reviews/bad.toml", ['[[attestations]]\ncommit = "1234567890123456789012345678901234567890"\nAI-Review = "A1"\n'
                                     'AI-Reviewed-by = ["Reviewer"]\nAI-Review-Findings = "none"'])
     repo.commit("a record of no commit")
     assert repo.cli("lint")[0] == 1

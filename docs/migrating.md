@@ -2,6 +2,35 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.36
+
+0.36 requires full commit hashes (40 hex digits, or 64 in a SHA-256 repository) wherever a commit is stored: `commit` of `[[commits]]` and `[[attestations]]` in `SIGNOFF.toml` and in record files, `[history] require-trailers-since` and `ai-reviews-since`, and the entries of the ignore-revs file. An abbreviation is a configuration error (exit code `2`) that names the full hash. Run `aisignoff report` before and after: the levels don't change.
+
+1. **Expand the abbreviations,** with one command per kind of file, run in the repository (each replaces an abbreviation by the full hash of the one commit that starts with it, and leaves anything else as it is):
+    - `SIGNOFF.toml`:
+
+        ```sh
+        perl -i -pe 's{^(\s*(?:commit|require-trailers-since|ai-reviews-since)\s*=\s*")([0-9a-fA-F]{4,39})"}{chomp(my $f = `git rev-parse --verify --quiet $2^{commit}`); $1 . (index($f, lc $2) == 0 ? $f : $2) . "\""}e' SIGNOFF.toml
+        ```
+
+    - the record files of the review folder (`reviews/` here):
+
+        ```sh
+        perl -i -pe 's{^(\s*commit\s*=\s*")([0-9a-fA-F]{4,39})"}{chomp(my $f = `git rev-parse --verify --quiet $2^{commit}`); $1 . (index($f, lc $2) == 0 ? $f : $2) . "\""}e' reviews/*.toml
+        ```
+
+    - the ignore-revs file:
+
+        ```sh
+        perl -i -pe 's{^(\s*)([0-9a-fA-F]{4,39})\b}{chomp(my $f = `git rev-parse --verify --quiet $2^{commit}`); $1 . (index($f, lc $2) == 0 ? $f : $2)}e' .git-blame-ignore-revs
+        ```
+
+    `aisignoff lint` then names any abbreviation that is left (one that no commit or several commits start with). Commit the change to the default branch directly, before or with raising the pin: while the default branch has an abbreviation, the check of a pull request stops with exit code `2`, and a pull request may not edit a record file. An edit of a record file in place keeps its place in the order of recording.
+2. **Scripts that write entries by hand** write the full hash (`git rev-parse REV`). `attest` and `correct` take whatever git resolves and write the full hash, as before.
+3. **`lint --strict` fails on the fallback to the annotations** (history mode without a git work tree, or without git), as on every other warning; the warning is now on standard output with the others. Plain `lint` is unchanged.
+4. **A message with key lines and ticked level boxes** that differ on an axis is an error on that axis only, and a `[[commits]]` entry settles only the axes it gives ([Correcting a commit](history.md#correcting-a-commit)). An entry that gives only the human review no longer clears a generation the two forms give differently; and an AI review they give differently stays an error, which only [`ai-reviews-since`](reviews.md#starting-fresh) clears. Add the missing axes to the entry.
+5. **Raise the pin** to 0.36.
+
 ## To 0.33
 
 0.33 removes the `TODO` placeholder. Run `aisignoff report` before and after.

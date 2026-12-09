@@ -71,7 +71,7 @@ A review isn't a property of a line, as its generation is: it can always be done
 
 ```toml
 [history]
-ai-reviews-since = "3f9c2a1e"   # a commit hash of the default branch
+ai-reviews-since = "3f9c2a1e0b7d4c6a8e9f1b2c3d4e5f6a7b8c9d0e"   # a commit of the default branch, by its full hash
 ```
 
 - Every AI review recorded up to that commit, its own included, counts for nothing: those of commit messages and descriptions, and the record files the folder had by then. Their lines are A0 and F-, and their errors go with them.

@@ -307,7 +307,7 @@ def test_a_review_claimed_inside_a_pull_request_doesnt_count(repo, capsys):
     capsys.readouterr()
     assert main(["--root", str(repo), "lint", "--strict"]) == 0
     with open(repo / "SIGNOFF.toml", "a") as f:  # a correction of the commit inside: only generation would count
-        f.write(f'\n[[commits]]\ncommit = "{sha[:7]}"\nHuman-Review = "H3"\nReviewed-by = "Jane Doe"\n')
+        f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H3"\nReviewed-by = "Jane Doe"\n')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G3 H0 A1"
     assert sum("inside a pull request" in p for p in project.history_problems) == 1  # 0.30: an error

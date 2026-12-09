@@ -14,7 +14,7 @@ G0 = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
 
 @pytest.mark.parametrize("table", [
     '[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\nReviewed-by = "J"\n',
-    '[[commits]]\ncommit = "abcdef1"\nHuman-Review = "H1"\nReviewed-by = "J"\n',
+    '[[commits]]\ncommit = "' + "abcdef1" * 5 + 'abcde"\nHuman-Review = "H1"\nReviewed-by = "J"\n',
     '[[attestations]]\npath = "a.py"\nblob = "' + "0" * 40 + '"\nHuman-Review = "H1"\nReviewed-by = "J"\n',
 ])
 @pytest.mark.parametrize("ai", ['AI-Review = "A0"\n', 'AI-Review = "A2"\nAI-Reviewed-by = "M"\n',

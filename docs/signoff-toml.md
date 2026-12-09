@@ -20,13 +20,13 @@ Reviewed-by = "Jane Doe"
 enabled = true
 default-branch = "main"
 undeclared = "baseline"
-require-trailers-since = "1a2b3c4"
-ai-reviews-since = "3f9c2a1"
+require-trailers-since = "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d"
+ai-reviews-since = "3f9c2a1e0b7d4c6a8e9f1b2c3d4e5f6a7b8c9d0e"
 ignore-whitespace = true
 ignore-revs-file = ".git-blame-ignore-revs"
 
 [[commits]]
-commit = "6686c01"
+commit = "6686c01ab3f2e4d5c7a8b9e0f1d2c3b4a5968778"
 Human-Review = "H2"
 Reviewed-by = "Jane Doe"
 
@@ -36,6 +36,8 @@ blob = "3f1c9e0d5b6a7c8e9f0a1b2c3d4e5f6a7b8c9d0e"
 Human-Review = "H2"
 Reviewed-by = "Jane Doe"
 ```
+
+Every commit hash the file stores is a full one (40 hex digits, or 64 in a SHA-256 repository), and so is every hash of a record file and of the ignore-revs file: an abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). An abbreviation would name another commit once another object with the same digits is in a clone. The commands take whatever git resolves and write the full hash.
 
 ## Two modes
 
@@ -109,10 +111,10 @@ Line-level declarations from git, described in [How a line gets its levels](hist
 | `enabled` | `true` once the table is there | `true` or `false` |
 | `default-branch` | `origin`'s default branch, else the one GitHub Actions names, else `main` or `master` | the branch whose commits own the lines; one that isn't here is a configuration error |
 | `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
-| `ai-reviews-since` | none | a commit of the default branch, by its hash (at least 7 hex digits; never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to it, its own included, count for nothing (A0, F-), those of commit messages and of record files ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
-| `require-trailers-since` | none | a commit of the default branch, by its hash (at least 7 hex digits): `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
+| `ai-reviews-since` | none | a commit of the default branch, by its full hash (never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to it, its own included, count for nothing (A0, F-), those of commit messages and of record files ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
+| `require-trailers-since` | none | a commit of the default branch, by its full hash: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
-| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are commit hashes (7 or more hex digits, never a branch or tag), and a file that git ignores doesn't count.
+| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires, and a file that git ignores doesn't count.
 
 ## `[[commits]]`
 
@@ -120,7 +122,7 @@ Declares or corrects the declaration of one commit, axis by axis. Needs `[histor
 
 | Key | Value |
 |---|---|
-| `commit` | a commit hash, at least 7 hex digits, required |
+| `commit` | the full hash of a commit, required |
 | declaration keys | `AI-Generation`, `Human-Review` (at least one) and their names (`Assisted-by`, `Reviewed-by`), a name only next to its level. Never an AI review: the commit's own AI review stays, or is A0 if its message gave none; a later AI review goes into a record file of the review folder |
 
 [`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.
@@ -134,7 +136,7 @@ Raises the reviews of one file, as of the content that was checked, or of the li
 | Key | Value |
 |---|---|
 | `blob` | the full git blob hash of the checked content: the entry covers the whole file as it was then. Give `blob` or `commit` |
-| `commit` | a commit of the default branch (at least 7 hex digits; `attest` writes the full hash): the entry covers the lines it landed and that are still there ([The lines of one commit](reviews.md#what-a-review-covers)) |
+| `commit` | a commit of the default branch, by its full hash (`attest` writes it): the entry covers the lines it landed and that are still there ([The lines of one commit](reviews.md#what-a-review-covers)) |
 | `path` | the path of one file (no glob): required with `blob`; optional with `commit`, which without it covers the commit's lines in every file |
 | `Human-Review`, `Reviewed-by` | in `SIGNOFF.toml`: a person's review, the only review an entry there gives |
 | `AI-Review`, `AI-Reviewed-by` | in a record file of the review folder: an AI review of A1, A2 or A3 |
