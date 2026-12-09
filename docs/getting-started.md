@@ -68,6 +68,8 @@ aisignoff attest --self -a A2 --findings minor --to reviews/pull14.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
 ```
 
+The record is the review of the branch as it is when it is committed: a later push to the files it covers fails the check until the reviewer records a second round in the same entry (`attest --self … --update last`, [A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
+
 A review of code that has landed goes into a pull request of its own: `aisignoff attest --commit 6686c01 -a A2 …` names the merge or squash commit it reviewed.
 
 A person's review after the merge goes into `SIGNOFF.toml`: `aisignoff attest src/solver.py -H H2 --reviewed-by "Jane Doe"`. See [Reviews](reviews.md).

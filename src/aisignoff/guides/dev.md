@@ -91,9 +91,11 @@ generation of the whole change in the description.
 ## After an independent review
 
 - The reviewer reports and changes nothing; the fixes are yours, in this change or a later one.
-- Lines you change after a review go back to F- (unreviewed) until the next review. That is
-  expected: don't declare the old review for the new lines. You never clear a finding: the next
-  review, at least as deep as the deepest review of those lines, attests your fix and the change it fixed.
+- A fix pushed to the same pull request after its review makes the review's record stale: the
+  check before the merge fails until the reviewer reviews the change again and records the new
+  round. Lines changed by a later pull request go back to F- (unreviewed) until a review covers
+  them. Either way, don't declare the old review for the new lines. You never clear a finding: the
+  next review, at least as deep as the deepest review of those lines, records your fix.
 - A review with findings is still mergeable. A finding is recorded and shown, never a threshold.
 
 ## Check before you push

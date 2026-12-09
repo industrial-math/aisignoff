@@ -1271,14 +1271,18 @@ class History:
             if not self.commit_pieces(sha) and PULL_REQUEST.search(self.subjects.get(sha, "")):
                 out.append(f"{name} lists {self.describe(sha)}, which looks like a pull request: blame gives the lines "
                            "it changed to the commits before it, with their levels. List only commits that reformat")
-        if any(not self.ai_reviews_reset(sha) for sha in self._message_reviews):
-            # the AI reviews messages gave before 0.37.0 read as A0: say so once, with where they go now
-            found = sorted((sha for sha in self._message_reviews if not self.ai_reviews_reset(sha)),
-                           key=lambda sha: -self.order.get(sha, 0))
+        # the AI reviews messages gave before 0.37.0 aren't read: say so once, with where they go now, for the commits
+        # that no record entry names yet (the migration records them by their hash)
+        from .config import SELF
+        named = {self._resolve(a.commit) for a in self.config.review_attestations if a.commit and a.commit != SELF}
+        named |= {t.scope for a, _key, t in self.attestation_keys if a.commit == SELF}
+        found = sorted((sha for sha in self._message_reviews if not self.ai_reviews_reset(sha) and sha not in named),
+                       key=lambda sha: -self.order.get(sha, 0))
+        if found:
             out.append(f"{len(found)} landed commit(s) name an AI review in their message (newest: "
                        f"{self.describe(found[0])}), which isn't read: an AI review is recorded in a record file of the "
-                       "review folder, and those lines are A0. To keep them, record them once with "
-                       "examples/migrate-ai-reviews.py (see 'To 0.37' in the upgrading guide)")
+                       "review folder. To record them, see examples/migrate-ai-reviews.py ('To 0.37' in the upgrading "
+                       "guide)")
         # commits up to require-trailers-since are accepted as they are
         silent = [sha for sha in set(self._silent) if self.since is None or self.order.get(sha, 0) > self.since]
         if silent:
@@ -2248,8 +2252,8 @@ class History:
             if owner and len(owner) < len(AXES) and sha in self.corrections and not self._trailers.get(sha):
                 # the commit says nothing: the entry is all there is, and it doesn't declare the commit
                 who = f"the [[commits]] entry for {who}"
-                advice = ("; give all three levels there, or raise a review on its own with 'aisignoff attest', "
-                          "which needs no declaration of the rest")
+                advice = ("; give both levels there (generation and human review), or raise a review on its own "
+                          "with 'aisignoff attest', which needs no declaration of the rest")
             return self._combine(owner, attested, fb, required, who, advice=advice), False
         # a line that isn't on the default branch yet
         writer = origin[1]

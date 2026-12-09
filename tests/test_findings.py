@@ -117,6 +117,8 @@ def test_an_attestation_is_a_review_of_the_whole_file(landed, capsys, monkeypatc
     assert main(["--root", str(landed), "attest", "solver.py", "-a", "A1", "--findings", "none",
                  "--ai-reviewed-by", "Claude Opus, new session"]) == 0
     assert findings(landed) == ["F1"] * 10
+    # recorded, so that the next review is a review of its own, not a second round of this one (0.38.0)
+    commit(landed, "attest again", UNREVIEWED.replace("G3\nAssisted-by: Claude Opus (Anthropic)", "G0"))
     # another review at the A2's depth can
     assert main(["--root", str(landed), "attest", "solver.py", "-a", "A2", "--findings", "none",
                  "--ai-reviewed-by", "GPT Terra (OpenAI), reviews/again.md"]) == 0
