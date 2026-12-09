@@ -867,9 +867,12 @@ class History:
         self._gate = False  # see gate_rules: not read yet
         self._gate_lock = threading.Lock()
         if not landed and os.environ.get("GITHUB_REF", "").startswith(QUEUE_REF):
+            # one workflow command for the pull request's run and the queue's: in the queue's, HEAD is the commit
+            # that lands, whose own message declares, so a description given with --declare-from isn't applied
             self.landed = True
             self.notes.append("this is a merge queue's run: HEAD is checked as the commit that lands on the "
-                              "default branch")
+                              "default branch" + ("; the description given with --declare-from isn't applied"
+                                                  if self._declared_given else ""))
         # the newest commit of the default branch that HEAD contains: what is landed
         self.base = self._find_base(base)
         self._load_chain()
