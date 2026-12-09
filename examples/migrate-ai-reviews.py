@@ -12,10 +12,18 @@ read it, and writes one record file, `<review folder>/<date>-migrated-ai-reviews
 it skipped (declarations that 0.36 read as invalid), and changes nothing else. Commits at or before
 `[history] ai-reviews-since` are skipped: their reviews were reset.
 
+The migrated reviews are recorded now, so they count after every review recorded before. Where a record file of the
+folder, added after a commit, already reviews that commit's lines again (an entry that names the commit, or the
+content of a file it changed), the commit's entry is written without `AI-Review-Findings`: such an entry keeps its
+level and reviewer and leaves the findings of its lines as they were, so that a finding the later review cleared
+stays cleared. The script says so for each commit. It refuses to write when a record file of the folder already has
+an entry for one of the commits (a second run, or a later review of that commit), and names them; `--force` writes
+anyway, those entries without findings.
+
 Run it on an up-to-date clone of the default branch, read the file, and open a review pull request with it (see
 "To 0.37" in the upgrading guide). Standard library only; Python 3.11 or later and git.
 
-    python3 migrate-ai-reviews.py [--root DIR] [--branch NAME] [--to FILE] [--dry-run]
+    python3 migrate-ai-reviews.py [--root DIR] [--branch NAME] [--to FILE] [--dry-run] [--force]
 """
 from __future__ import annotations
 
@@ -260,6 +268,31 @@ def default_branch(root: Path, setting: str | None) -> str:
     sys.exit(f"no default branch found (tried {', '.join(names)}): name it with --branch")
 
 
+def later_records(root: Path, tip: str, folder: str, order: dict[str, int]) -> list[tuple[str, int, list[dict]]]:
+    """(name, the ordinal of the first-parent commit that added it, its entries) of each record file of the review
+    folder on the default branch."""
+    names = git(root, "ls-tree", "-z", "--name-only", f"{tip}", "--", f"{folder}/", check=False).split("\0")
+    out = []
+    for name in names:
+        if not name.endswith(".toml") or "/" in name[len(folder) + 1:]:
+            continue
+        added = git(root, "log", "--first-parent", "--diff-filter=A", "--no-renames", "-1", "--format=%H", tip, "--",
+                    name, check=False).strip()
+        try:
+            entries = tomllib.loads(git(root, "show", f"{tip}:./{name}")).get("attestations", [])
+        except tomllib.TOMLDecodeError:
+            continue  # aisignoff refuses it: lint says so
+        out.append((name, order.get(added, 0), [e for e in entries if isinstance(e, dict)]))
+    return out
+
+
+def changed_files(root: Path, sha: str) -> set[str]:
+    """The files a commit of the default branch changed, against its first parent."""
+    out = git(root, "diff-tree", "--root", "--no-commit-id", "--name-only", "-r", "-z", "--relative", "-m",
+              "--first-parent", sha, check=False)
+    return {name for name in out.split("\0") if name}
+
+
 def toml_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)  # JSON's escapes are TOML's for a basic string
 
@@ -272,6 +305,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--to", metavar="FILE", help="the record file to write (default: "
                         "<review folder>/<date>-migrated-ai-reviews.toml)")
     parser.add_argument("--dry-run", action="store_true", help="only print what would be written and skipped")
+    parser.add_argument("--force", action="store_true", help="write also when a record file already has an entry for "
+                        "one of the commits (those entries are written without findings)")
     args = parser.parse_args(argv)
     root = Path(args.root)
     try:
@@ -315,9 +350,37 @@ def main(argv: list[str] | None = None) -> int:
         entries.append((sha, subject, level, names, findings))
     target = Path(args.to) if args.to else \
         root / folder / f"{datetime.date.today().isoformat()}-migrated-ai-reviews.toml"
+    # the records of the folder that review a commit's lines again after it: the migrated entry, recorded now, would
+    # come after them and reopen a finding they cleared, so it leaves the findings as they are
+    order = {sha: n for n, (sha, _s, _m) in enumerate(reversed(commits), 1)}
+    records = later_records(root, tip, folder, order)
+    already: dict[str, list[str]] = {}
+    later: dict[str, str] = {}
+    for sha, _subject, _level, _names, _findings in entries:
+        files = None
+        for name, at, record in records:
+            for n, e in enumerate(record, 1):
+                if str(e.get("commit", "")).lower() == sha:
+                    already.setdefault(sha, []).append(f"{name} entry {n}")
+                    later.setdefault(sha, name)
+                elif at > order[sha] and e.get("blob") and "commit" not in e:
+                    files = changed_files(root, sha) if files is None else files
+                    if e.get("path") in files:
+                        later.setdefault(sha, name)
+    if already and not args.force:
+        for sha, where in already.items():
+            print(f"{sha[:12]} has an entry already: {', '.join(where)}")
+        refused = (f"{len(already)} commit(s) have a record entry already (a second run, or a later review of the "
+                   "commit), so nothing is written. Pass --force to record them anyway, without findings")
+        if not args.dry_run:
+            sys.exit(refused)
+        print(refused)
+    entries = [(sha, subject, level, names, None if sha in later else findings)
+               for sha, subject, level, names, findings in entries]
     for sha, subject, level, names, findings in entries:
         print(f"{'would record' if args.dry_run else 'recorded'} {sha[:12]} {level}"
-              + (f" ({findings})" if findings else " (no findings given)") + f": {subject[:60]}")
+              + (f" without findings: {later[sha]}, recorded after it, reviews its lines again and keeps its findings"
+                 if sha in later else f" ({findings})" if findings else " (no findings given)") + f": {subject[:60]}")
     for sha, subject, why in skipped:
         print(f"skipped {sha[:12]}: {why}: {subject[:60]}")
     if before_reset:
