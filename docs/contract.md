@@ -86,11 +86,12 @@ A commit message, or a pull request description read as the message of its merge
 
 **Input.** A commit message is its body: everything after its first line. A pull request description given with `--declare-from` is read whole, as the body of the commit that will land it (its title becomes the subject). Lines break at a line feed only; a carriage return before it is left out, and a lone carriage return breaks no line. The text is UTF-8.
 
-**Text that doesn't count.** The subject line, and lines inside fenced code blocks and HTML comments:
+**Text that doesn't count.** The subject line, code blocks and HTML comments. What counts is what a reader sees as ordinary text on GitHub: these rules follow CommonMark 0.31 for fenced code blocks, indented code lines, inline code and comments, and differ from it only where noted.
 
-- A fence opens on a line that starts, after any whitespace, with three or more backticks or tildes; a backtick fence whose rest of the line holds a backtick is inline code, not a fence. It closes on a line of the same character, at least as many, and nothing after them but whitespace. Lines in between don't count.
-- A comment opens at `<!--` anywhere on a line except inside inline code (text between matching backticks), and closes at the next `-->`. What it holds doesn't count; on its line, it is replaced by a space, so that the text around it never joins into a key, and a key right after a closing `-->` isn't at the start of its line.
-- A fence or comment that is never closed opens none: its line counts as text.
+- A fence opens on a line that starts with at most three spaces, then three or more backticks or tildes. A tab or any other whitespace before them makes it no fence. A backtick fence whose rest of the line holds a backtick is inline code, not a fence. It closes on a line that starts with at most three spaces, then the same character, at least as many, and nothing after them but spaces and tabs. The fences and the lines in between don't count.
+- A line indented by four columns or more of spaces and tabs (a tab reaches the next tab stop of four) is a line of code and doesn't count: no key line, box, findings line or `Responsible person` line is read on it. Unlike CommonMark, this holds also where such a line would continue a paragraph or a list item: the code doesn't read lists, quotes or lazy continuation lines. A line of spaces and tabs only is blank.
+- A comment opens at `<!--` anywhere on a line, except inside inline code (a run of backticks up to the next run of the same length) that starts before it. `<!-->` and `<!--->` are complete, empty comments; any other comment closes at the next `-->`, wherever it is, also between backticks (a comment holds no inline code). What it holds doesn't count; on its line, it is replaced by a space, so that the text around it never joins into a key, and a key right after a comment isn't at the start of its line. Whether a line opens a fence is decided before its comments are removed, so the text after a `-->` opens none. Unlike CommonMark, this is one rule for a comment at the start of a line and one within it.
+- A fence or comment that is never closed hides everything after it, to the end of the message, as GitHub shows a fence and a comment that opens at the start of a line.
 
 **Key lines.**
 
@@ -106,8 +107,8 @@ A commit message, or a pull request description read as the message of its merge
 
 **Template boxes** (the [pull request template](history.md#pull-request-descriptions) that `aisignoff template` writes is one; the grammar doesn't depend on its wording):
 
-- A box is a line that starts, after optional indentation, with `-` or `*`, whitespace, `[ ]`, `[x]` or `[X]`, and whitespace. Other list markers (`+`, numbers) aren't boxes.
-- A box's text goes on in the lines right below it, up to a blank line, a heading, a list item, a quote, a key line or the findings line. A model box is read from its own line.
+- A box is a line that starts, after at most three spaces (four are a line of code), with `-` or `*`, whitespace, `[ ]`, `[x]` or `[X]`, and whitespace. Other list markers (`+`, numbers) aren't boxes.
+- A box's text goes on in the lines right below it, up to a line that starts, after at most three spaces, a block of its own: a heading (`#` to `######`, then a space, a tab or the end of the line), a list item (`-`, `*` or `+`, or digits and `.` or `)`, then a space or a tab), a quote (`>`) or a thematic break (three or more of one of `-`, `*`, `_`, with spaces or tabs between them and nothing else); or up to a blank line, a fence, a line of code, a key line or the findings line. A line that only starts with such a character, such as `**GPT-6** (OpenAI)` or `#7`, goes on with the box. A model box is read from its own line.
 - A **level box** has the level in bold as the first thing after the box: `**G2**`, `**H1**`, `**A0**`.
 - **Generation:** exactly one ticked G box; two are an error. G boxes that are there with none ticked declare nothing: the generation is missing.
 - **Assisted-by:** the ticked boxes between the last G box and the first H box whose bold text has no colon, written `**Name** (Vendor)`, and the text after a ticked `**Other:**`.

@@ -32,7 +32,7 @@ Reviewed-by: Jane Doe
 AI-Review: A0
 ```
 
-- **Anywhere in the body**, at the start of a line; not the subject line, and not in fenced code blocks or HTML comments, so a message can quote an example.
+- **Anywhere in the body**, at the start of a line; not the subject line, and not in code blocks or HTML comments, so a message can quote an example. As on GitHub, a line indented by four spaces is code, and a code block or comment that is never closed hides the rest of the message.
 - **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). An empty level line (`Human-Review:`) declares nothing.
 - **An axis counts when its level is there.** A name on its own (a plain `Reviewed-by:` trailer) declares nothing. Two different levels for one key are an error.
 - **An owner declares all three axes or none.** A message that gives some but not all is an error, not the annotation, unless a review gives the missing axis.

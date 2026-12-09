@@ -1,0 +1,10 @@
+description = "A template quoted in a commit message as an indented code block declares nothing: the lines take the annotation."
+contract = "4.3 5.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "f.py" = ["a", "b"] }
+commit = "Ask for the model in the template\n\nA filled-in template now looks like this:\n\n    - [x] **G3** AI-autonomous\n    - [x] **Claude Opus 6** (Anthropic)\n    - [x] **H2** I read every line\n    - [x] **A2** A different model checked it. Model and report: GPT-6 (OpenAI), https://example.org/r.md\n\n\tAI-Review-Findings: none\n"
+[expect]
+"f.py" = ["G0 H1 A0 F-", "G0 H0 A0 F-"]
