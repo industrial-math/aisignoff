@@ -63,8 +63,10 @@ def test_a_commits_entry_declares_an_undeclared_commit_without_an_ai_review(repo
 
 def test_a_correction_never_touches_the_ai_review_of_the_commit(repo):
     repo.write("a.py", ["x"])
-    sha = repo.commit("a\n\n" + G0.replace("AI-Review: A0", "AI-Review: A1\nAI-Reviewed-by: M, new session\n"
-                                           "AI-Review-Findings: major"))
+    # the commit's review, recorded with it (0.37.0: "self" records, never its message)
+    repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A1"\n'
+                                     'AI-Reviewed-by = "M, new session"\nAI-Review-Findings = "major"'])
+    sha = repo.commit("a\n\n" + G0)
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "J"\n')
     code, out = repo.cli("report", "--json")
@@ -87,16 +89,17 @@ def test_the_commands_that_write_signoff_toml_take_no_ai_review(repo, command):
     assert not re.search(r"^AI-Review", (repo.d / "SIGNOFF.toml").read_text(), re.M)
 
 
-def test_an_owners_ai_review_that_names_no_reviewer_is_settled_by_starting_fresh(repo):
+def test_an_ai_review_a_message_gives_without_a_reviewer_is_ignored(repo):
+    # 0.37.0: not read, so no error (before, lint failed until [history] ai-reviews-since)
     repo.write("a.py", ["x"])
     sha = repo.commit("a\n\n" + G0.replace("AI-Review: A0", "AI-Review: A2"))  # a box ticked without a model
-    assert repo.cli("lint")[0] == 1
+    assert repo.cli("lint")[0] == 0
     repo.write("reviews/r.md", ["report"])
     code, out = repo.cli("attest", "--commit", sha, "-a", "A1", "--findings", "none",
                          "--ai-reviewed-by", "GPT Sol 6.2 (OpenAI), new session", "--to", "reviews/r.toml")
     assert code == 0, out
     repo.commit("a review of it")
-    assert repo.cli("lint")[0] == 1  # a later review doesn't repair it (0.33.1)
+    assert repo.cli("lint")[0] == 0
     (repo.d / "SIGNOFF.toml").write_text((repo.d / "SIGNOFF.toml").read_text() + f'ai-reviews-since = "{sha}"\n')
     repo.commit("start the AI reviews fresh")
     assert repo.cli("lint")[0] == 0

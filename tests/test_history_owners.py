@@ -12,7 +12,7 @@ from test_history import G3, commit, edit_lines, git, repo, result, shares  # no
 from test_history_edges import TEMPLATE, nested  # noqa: F401
 from test_history_precedence import D, by_line, merge
 
-AGENT = "AI-Generation: G3\nAssisted-by: M\nAI-Review: A1\nAI-Reviewed-by: M"  # the human review comes later
+AGENT = "AI-Generation: G3\nAssisted-by: M"  # the human review comes later
 
 
 def lint(repo, capsys, *args):
@@ -63,28 +63,33 @@ def test_lint_checks_the_description_of_a_pull_request_into_the_default_branch(r
     commit(repo, "the review report")
     git(repo, "checkout", "-q", "--detach", "main")
     git(repo, "merge", "-q", "--no-ff", "pr", "-m", "preview")
-    body = write(repo.parent, "body.md", TEMPLATE.format(a2="x", model="GPT Sol (OpenAI), reviews/pull7.md")
-                 + "\nAI-Review-Findings: none\n")
+    # the template with its A boxes unticked: a description declares no AI review (0.37.0)
+    body = write(repo.parent, "body.md", TEMPLATE.replace("- [x] **A1**", "- [ ] **A1**").format(a2=" ", model=""))
     code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane", "--base", "HEAD^1")
     assert code == 0 and "All files are declared" in out
+    body.write_text(TEMPLATE.format(a2="x", model="GPT Sol (OpenAI), reviews/pull7.md") + "\nAI-Review-Findings: none\n")
+    code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane", "--base", "HEAD^1")
+    assert code == 1 and "its ticked A1, A2 box" in out and "its AI-Review-Findings line" in out, out
     assert lint(repo, capsys, "--declare-from", str(body))[0] == 1  # the template names nobody for the review
     body.write_text(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""))  # the template, not filled in
     code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane")
-    assert code == 1 and "missing Human-Review" in out
+    assert code == 1 and "it declares nothing" in out
     body.write_text("Just a description.\n")  # nothing declared at all
     code, out = lint(repo, capsys, "--declare-from", str(body))
     assert code == 1 and "declares no Human-Review (required for a pull request into the default branch)" in out
     assert lint(repo, capsys, "--base", "main")[0] == 2 and lint(repo, capsys, "--author", "x")[0] == 2
 
 
-def test_an_unfilled_template_or_an_empty_level_line_is_not_a_fallback(repo):
+def test_an_unfilled_template_or_empty_level_lines_declare_nothing(repo):
+    # 0.37.0: the A0 of an unticked template or of an "AI-Review: A0" line is no declaration of the commit any more
+    # (before, it was one that left out generation and human review, an error): its lines take the file level
     edit_lines(repo, [2])
     commit(repo, "Merged with the template untouched (#3)", TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""))
     edit_lines(repo, [3])
     commit(repo, "Level lines left empty", "AI-Generation:\nHuman-Review:\nAI-Review: A0")
     lines = by_line(result(repo)[0])
     for n in (2, 3):
-        assert lines[n].declaration.short() == "-- -- A0" and any("but no AI-Generation" in e for e in lines[n].errors)
+        assert lines[n].declaration.short() == "G0 H2 A0" and lines[n].errors == []
 
 
 def test_undeclared_error_requires_every_commit_of_the_default_branch_to_declare(repo, capsys):
@@ -143,11 +148,11 @@ def test_a_squashed_pull_request_whose_commits_live_on_in_the_next_one(repo):
     git(repo, "merge", "-q", "--no-ff", "main", "-m", "Merge branch 'main' into b")
     r, _ = result(repo)
     lines = by_line(r)
-    assert lines[2].declaration.short() == "G3 H1 A1" and not lines[2].advisory  # main's line, as on main
+    assert lines[2].declaration.short() == "G3 H1 A0" and not lines[2].advisory  # main's line, as on main
     assert lines[6].declaration.short() == "G0 -- --" and lines[6].advisory and r.errors == []
     merge(repo, "b", "Merge B\n\n" + D("G3", "H2", "A2"))
     lines = by_line(result(repo)[0])
-    assert [lines[n].declaration.short() for n in (1, 2, 6)] == ["G0 H2 A0", "G3 H1 A1", "G3 H2 A2"]
+    assert [lines[n].declaration.short() for n in (1, 2, 6)] == ["G0 H2 A0", "G3 H1 A0", "G3 H2 A0"]
 
 
 def test_renamed_binary_empty_and_new_files_of_a_change(repo, capsys):
@@ -203,7 +208,7 @@ def test_a_project_below_the_top_of_the_repository_follows_a_rename(nested, caps
     write(root, "b.py", "0\n1\ntwo\n")
     commit(nested, "rename and change", D("G0", "H3", "A0"))
     r, project = result(root, "b.py")
-    assert [by_line(r)[n].declaration.short() for n in (1, 2, 3)] == ["G0 H3 A0", "G0 H2 A0", "G3 H1 A1"]
+    assert [by_line(r)[n].declaration.short() for n in (1, 2, 3)] == ["G0 H3 A0", "G0 H2 A0", "G3 H1 A0"]
     assert project.history_problems == []
 
 

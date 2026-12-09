@@ -39,7 +39,8 @@ def test_the_tree_json_has_the_pull_request(repo, tmp_path):
     repo.commit("b")
     code, out = repo.cli("report", "--tree", "--json", "--declare-from", desc(tmp_path, D0.replace("A0", "A2")),
                          "--base", "main")
-    assert code == 0 and any("A2 needs AI-Reviewed-by" in e for e in json.loads(out)["pull_request"]["errors"])
+    # 0.37.0: a description that gives an AI review is an error that says where AI reviews go
+    assert code == 0 and any("its line 'AI-Review: A2'" in e for e in json.loads(out)["pull_request"]["errors"])
 
 
 def test_diff_json_lists_the_repositorys_problems(repo):
@@ -53,8 +54,10 @@ def test_diff_json_lists_the_repositorys_problems(repo):
     assert any("deadbeef" in p for p in json.loads(out)["problems"]), out
 
 
-def test_an_invalid_findings_value_is_an_error_next_to_a_valid_one(repo):
+def test_findings_lines_of_a_landed_message_arent_read(repo):
+    # 0.37.0: a message gives no AI review, so its findings lines, valid or not, aren't read (before, an invalid one
+    # next to a valid one was an error)
     repo.write("f.py", ["x"])
     repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A1\n"
                 "AI-Reviewed-by: Claude Opus 6 (Anthropic), new session\nAI-Review-Findings: none\nAI-Review-Findings: wat\n")
-    assert repo.cli("lint")[0] == 1
+    assert repo.cli("lint")[0] == 0

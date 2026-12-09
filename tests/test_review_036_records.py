@@ -83,26 +83,21 @@ def test_an_entry_settles_only_the_axes_it_gives(repo):
     repo.write("f.py", ["a"])
     sha = repo.commit("both forms\n\n" + BOXES + KEYS)
     found = errors(repo)
+    # 0.37.0: the "both forms" rule concerns generation and human review only; a message gives no AI review
     assert {a for a in ("AI-Generation", "Human-Review", "AI-Review") if any(f"gives {a} differently" in e
                                                                               for e in found)} == \
-        {"AI-Generation", "Human-Review", "AI-Review"}, found
+        {"AI-Generation", "Human-Review"}, found
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
     repo.commit("settle the human review\n\n" + DECL)
     found = errors(repo)
     assert not any("Human-Review differently" in e for e in found)
-    assert any("AI-Generation differently" in e for e in found) and any("AI-Review differently" in e for e in found)
+    assert any("AI-Generation differently" in e for e in found)
     assert repo.cli("lint")[0] == 1
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{sha}"\nAI-Generation = "G3"\nAssisted-by = "Claude Opus 6 (Anthropic)"\n')
     repo.commit("settle the generation\n\n" + DECL)
-    found = errors(repo)
-    # no entry gives an AI review, so none settles one the two forms give differently
-    assert [e for e in found if "differently" in e] and all("AI-Review differently" in e for e in found
-                                                            if "differently" in e)
-    (repo.d / "SIGNOFF.toml").write_text((repo.d / "SIGNOFF.toml").read_text().replace(
-        'default-branch = "main"\n', f'default-branch = "main"\nai-reviews-since = "{sha}"\n'))
-    repo.commit("start the AI reviews fresh\n\n" + DECL)
+    assert not [e for e in errors(repo) if "differently" in e]
     code, out = repo.cli("lint")
     assert code == 0, out
 
@@ -140,9 +135,9 @@ def test_a_description_with_both_forms_fails_only_where_they_differ(repo, tmp_pa
     desc.write_text(alike)
     code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
     assert code == 0, out
-    desc.write_text(alike.replace("AI-Review: A0", "AI-Review: A1"))
+    desc.write_text(alike.replace("AI-Generation: G3", "AI-Generation: G2"))
     code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
-    assert code == 1 and "gives AI-Review differently" in out and "AI-Generation differently" not in out, out
+    assert code == 1 and "gives AI-Generation differently" in out and "Human-Review differently" not in out, out
 
 
 # ---------------------------------------------------------------- 4. history mode without a work tree

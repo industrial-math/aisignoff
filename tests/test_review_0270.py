@@ -105,8 +105,9 @@ def test_a_feature_waiting_for_its_description_fails_nothing(repo):
 # ---------------------------------------------------------------- 9. the file-level findings in JSON
 def test_the_file_level_findings_are_those_of_the_largest_part(repo):
     repo.write("f.py", ["keep", "more"])
-    repo.commit("base\n\n" + G0.replace("AI-Review: A0", "AI-Review: A1\nAI-Reviewed-by: GPT Sol (OpenAI)\n"
-                                         "AI-Review-Findings: critical"))
+    repo.write("reviews/base.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A1"\n'
+                                     'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Findings = "critical"'])
+    repo.commit("base\n\n" + G0)
     repo.write("f.py", ["keep", "more", "new"])
     repo.commit("missing reviewer\n\n" + G0.replace("A0", "A2"))
     code, out = repo.cli("report", "--json")

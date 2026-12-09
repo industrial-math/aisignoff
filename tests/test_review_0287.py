@@ -53,7 +53,9 @@ def test_a_review_of_a_merged_branchs_content_covers_only_its_lines(tmp_path, mo
     (tmp_path / "r").mkdir()
     repo = Repo(tmp_path / "r", CONFIG)
     repo.write("code.txt", ["original line", "second original line"])
-    repo.commit("Initial\n\n" + G0.replace("A0", "A1") + "\nAI-Reviewed-by: First reviewer\nAI-Review-Findings: critical")
+    repo.write("reviews/initial.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A1"\n'
+                                        'AI-Reviewed-by = "First reviewer"\nAI-Review-Findings = "critical"'])
+    repo.commit("Initial\n\n" + G0)
     repo.g("switch", "-qc", "topic")
     repo.write("code.txt", ["original line", "side draft line"])
     checked = repo.commit("Side version\n\n" + G0)
@@ -84,14 +86,15 @@ def test_a_merge_of_the_changes_own_at_its_tip_is_checked(repo, tmp_path):
 
 
 # ---------------------------------------------------------------- 4. "Models ...:" names no reviewer
-def test_a_word_that_starts_with_model_names_no_reviewer(tmp_path, monkeypatch):
+def test_an_a_box_with_models_in_a_landed_message_is_ignored(tmp_path, monkeypatch):
+    # 0.37.0: an A box declares nothing, so "Models ...:" is neither a reviewer nor an error
     monkeypatch.setenv("AISIGNOFF_NO_CACHE", "1")
     (tmp_path / "r").mkdir()
     repo = Repo(tmp_path / "r", CONFIG)
     repo.write("code.txt", ["x"])
     repo.commit("Boxes\n\n- [x] **G0** Written by a human\n- [x] **H1** I ran the tests\n"
                 "- [x] **A2** Models supported: example\n\nAI-Review-Findings: none\n")
-    assert repo.cli("lint")[0] == 1
+    assert repo.cli("lint")[0] == 0
 
 
 # ---------------------------------------------------------------- 5. the cache under the C locale

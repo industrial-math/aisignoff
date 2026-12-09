@@ -32,9 +32,8 @@ Format::
     [[attestations]]                     # or the lines one commit landed (and still has)
     commit = "<full commit hash>"
     path = "src/solver.py"               # optional with commit: all its files
-    AI-Review = "A2"
-    AI-Reviewed-by = "GPT Sol (OpenAI), reviews/pull12.md"
-    AI-Review-Findings = "minor"
+    Human-Review = "H1"
+    Reviewed-by = "Jane Doe"
 
     [review]
     dir = "reviews"                      # optional: the review folder (default reviews)
@@ -42,8 +41,9 @@ Format::
 SIGNOFF.toml is the file a person signs off: the rules, the annotations, a person's reviews and
 the corrections of a commit. The review folder holds the AI reviews: their reports, the evidence
 of A3, and record files (*.toml) with [[attestations]] tables that give an AI review (A1-A3) and
-its findings, nothing else. It needs no declaration, and a change may only add files to it (or delete a record file that
-no longer covers any line).
+its findings, nothing else; an entry there may name commit = "self", the commit that adds its file (the review of
+a change, added to it before the merge). It needs no declaration, and a change may only add files to it (or delete a
+record file that no longer covers any line).
 """
 from __future__ import annotations
 
@@ -69,6 +69,9 @@ HISTORY_KEYS = ("enabled", "require-trailers-since", "ai-reviews-since", "ignore
                 "default-branch", "undeclared")
 UNDECLARED = ("baseline", "error")
 _HEX = set("0123456789abcdef")
+# commit = "self" in a record file: the commit of the default branch's first-parent history that adds the file (a pull
+# request's merge or squash commit; before the merge, the change under check)
+SELF = "self"
 
 
 class ConfigError(Exception):
@@ -469,6 +472,9 @@ def _commits(data: dict, name: str, root: Path | None = None) -> list[CommitEntr
     for i, table in enumerate(_tables(data, "commits", name), start=1):
         where = f"{name} [[commits]] entry {i}"
         commit = table.get("commit")
+        if commit == SELF:
+            raise ConfigError(f"{where}: commit = \"{SELF}\" is for the record files of the review folder only: a "
+                              "[[commits]] entry names its commit by its full hash")
         _check_full_hash(commit, f"{where}: 'commit'", root)
         values = _parse_values(table, ("commit",), where)
         _no_ai_review(values, where, name)
@@ -479,11 +485,18 @@ def _commits(data: dict, name: str, root: Path | None = None) -> list[CommitEntr
 
 def _attestations(data: dict, name: str, signoff: bool = False, root: Path | None = None) -> list[Attestation]:
     """The [[attestations]] tables of a file: each a file as of its checked content (path and
-    blob), or the lines one commit landed (commit, and optionally the path of one file)."""
+    blob), or the lines one commit landed (commit, and optionally the path of one file). In a record
+    file, commit = "self" names the commit that adds the file."""
     out = []
     for i, table in enumerate(_tables(data, "attestations", name), start=1):
         where = f"{name} [[attestations]] entry {i}"
         apath, blob, commit = table.get("path"), table.get("blob"), table.get("commit")
+        if commit == SELF and signoff:
+            raise ConfigError(f"{where}: commit = \"{SELF}\" is for the record files of the review folder only (the "
+                              "review of the change that adds the file): name a commit by its full hash")
+        if commit == SELF and blob is not None:
+            raise ConfigError(f"{where}: commit = \"{SELF}\" covers the lines of the change that adds the file: it "
+                              "goes without 'blob'")
         if (blob is None) == (commit is None):
             raise ConfigError(f"{where}: give 'blob' (the whole file, as of the checked content) or 'commit' "
                               "(the lines that commit landed), not both")
@@ -498,14 +511,14 @@ def _attestations(data: dict, name: str, signoff: bool = False, root: Path | Non
                                   "(no leading or trailing '/', no '.', '..' or empty segments)")
         if blob is not None and not is_full_hash(blob):
             raise ConfigError(f"{where}: 'blob' must be the full git blob hash of the checked content")
-        if commit is not None:
+        if commit is not None and commit != SELF:
             _check_full_hash(commit, f"{where}: 'commit'", root)
         values = _parse_values(table, ("path", "blob", "commit"), where)
         if signoff:
             _no_ai_review(values, where, name)
         _check_axes(values, where)
         out.append(Attestation(index=i, path=apath, blob=blob.lower() if blob else None, values=values,
-                               filename=name, commit=commit.lower() if commit else None))
+                               filename=name, commit=commit.lower() if commit and commit != SELF else commit))
     return out
 
 

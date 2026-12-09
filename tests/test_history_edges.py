@@ -112,8 +112,8 @@ def test_diff_and_since_start_from_the_merge_base(repo, capsys, tmp_path_factory
     commit(repo, "main moves on")
     git(repo, "checkout", "-q", "feature")
     capsys.readouterr()
-    assert main(["--root", str(repo), "diff", "main", "--files", "--json", "-g", "G3", "-H", "H1", "-a", "A1",
-                 "--assisted-by", "M", "--reviewed-by", "P", "--ai-reviewed-by", "M"]) == 0
+    assert main(["--root", str(repo), "diff", "main", "--files", "--json", "-g", "G3", "-H", "H1",
+                 "--assisted-by", "M", "--reviewed-by", "P"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert {r["name"] for r in data["rows"]} == {"solver.py"}  # other.py isn't this branch's change
     assert data["total"]["added"] == 1 and data["total"]["removed"] == 1
@@ -195,7 +195,7 @@ def test_with_source_never_embeds_what_a_symlink_points_to(repo, tmp_path_factor
     files = {c["name"]: c for c in report_data(out)["tree"]["children"]}
     assert files["gitcfg"]["source_skipped"] == "symlink"
     r, _ = result(repo, "gitcfg")
-    assert shares(r) == {"G3 H1 A1": 1}  # one unit, declared by its commit
+    assert shares(r) == {"G3 H1 A0": 1}  # one unit, declared by its commit
     assert line_count(repo, "outside") == 1
 
 
@@ -340,9 +340,10 @@ def test_declare_from_reads_a_pull_request_description(repo, tmp_path_factory, c
     levels = added("Intro, mentioning Human-Review: H3 in prose\r\n\r\n```\nAI-Review: A3\n```\n\n"
                    "AI-Generation: G3\nAssisted-by: M\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A1\n"
                    "AI-Reviewed-by: M\n\nCo-authored-by: B <b@x>\n")
-    assert levels == {"AI-Generation": {"G3": 1}, "Human-Review": {"H1": 1}, "AI-Review": {"A1": 1}, "Findings": {"F-": 1}}
+    # a description's AI review is A0 (0.37.0): its AI-Review line isn't read
+    assert levels == {"AI-Generation": {"G3": 1}, "Human-Review": {"H1": 1}, "AI-Review": {"A0": 1}, "Findings": {"F-": 1}}
     levels = added(TEMPLATE.format(a2=" ", model=""), "--author", "jane")  # the template: the author reviewed
-    assert levels == {"AI-Generation": {"G3": 1}, "Human-Review": {"H1": 1}, "AI-Review": {"A1": 1}, "Findings": {"F-": 1}}
+    assert levels == {"AI-Generation": {"G3": 1}, "Human-Review": {"H1": 1}, "AI-Review": {"A0": 1}, "Findings": {"F-": 1}}
     # a TODO in the description is what will land: the line isn't declared yet
     levels = added("AI-Generation: G3\nAssisted-by: M\nHuman-Review: TODO\nAI-Review: A1\nAI-Reviewed-by: M\n")
     assert levels["Human-Review"] == {"undeclared": 1}
@@ -408,22 +409,17 @@ and left a record. Model, and where the record is:
 def test_parse_checkboxes():
     from aisignoff.history import parse_checkboxes
     pieces = parse_checkboxes(TEMPLATE.format(a2=" ", model=""), "Jane <j@x>", "commit abc")
-    assert {i: p.level for i, p in pieces.items()} == {0: "G3", 1: "H1", 2: "A1"}
+    # the A boxes of this older template declare nothing (0.37.0)
+    assert {i: p.level for i, p in pieces.items()} == {0: "G3", 1: "H1"}
     assert pieces[0].names == ("Claude Opus (Anthropic)", "Some Model 2")
     assert pieces[1].names == ("Jane <j@x>",)
-    assert pieces[2].names[0] == "Claude Opus (Anthropic), new session without the generating conversation"
-    # a different model has to be named: the models that wrote it can't be it
-    unnamed = parse_checkboxes(TEMPLATE.format(a2="x", model=""), "J", "c")
-    assert unnamed[2].level == "A2" and unnamed[2].names == ()
     # the highest ticked human review box counts, whether or not the ones below are ticked
     gap = parse_checkboxes(TEMPLATE.replace("- [x] **H0**", "- [ ] **H0**").format(a2=" ", model=""), "J", "c")[1]
     assert (gap.level, gap.problems) == ("H1", ())
-    pieces = parse_checkboxes(TEMPLATE.format(a2="x", model="GPT Sol (OpenAI), fresh session"), "J", "c")
-    assert pieces[2].level == "A2" and pieces[2].names == ("GPT Sol (OpenAI), fresh session",)
     assert parse_checkboxes("Fix\n\n- [x] done\n- [ ] **Breaking change**\n", "J", "c") == {}
-    # the template is there, but nothing is ticked: not filled in, which lint reports like a TODO
-    empty = parse_checkboxes(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""), "J", "c")
-    assert {i: p.level for i, p in empty.items()} == {2: "A0"}
+    # the template is there, but nothing is ticked: not filled in, it declares nothing (its unticked A boxes no
+    # longer give an A0, 0.37.0)
+    assert parse_checkboxes(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""), "J", "c") == {}
     two = parse_checkboxes("- [x] **G2** a\n- [x] **G3** b\n- [x] **Claude Opus** (Anthropic)\n", "J", "c")
     assert two[0].level == "G3" and two[0].problems
 
@@ -432,8 +428,8 @@ def test_squash_commit_with_checkboxes_declares_its_lines(repo):
     edit_lines(repo, [2, 3])
     commit(repo, TEMPLATE.format(a2=" ", model=""))
     r, project = result(repo)
-    assert shares(r) == {"G0 H2 A0": 8, "G3 H1 A1": 2} and r.errors == []
-    part = next(p for p in r.parts if p.declaration.short() == "G3 H1 A1")
+    assert shares(r) == {"G0 H2 A0": 8, "G3 H1 A0": 2} and r.errors == []
+    part = next(p for p in r.parts if p.declaration.short() == "G3 H1 A0")
     assert part.declaration.reviewed_by == ("T <t@example.com>",)
     assert "pull request checkboxes" in part.declaration.source
     edit_lines(repo, [5], text="again")
@@ -458,14 +454,14 @@ def test_a_branch_commit_says_generation_and_the_merge_the_reviews(repo):
         "Merge feature\n\n" + TEMPLATE.format(a2="x", model="GPT Sol (OpenAI), fresh session"))
     r, _ = result(repo)
     by_line = {n: p for p in r.parts for a, b in p.runs for n in range(a, b + 1)}
-    assert by_line[4].declaration.short() == "G3 H1 A2" and by_line[4].kinds[0] == "commit"
+    assert by_line[4].declaration.short() == "G3 H1 A0" and by_line[4].kinds[0] == "commit"
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{hand}"\nAI-Generation = "G0"\n')
     r, _ = result(repo)
     by_line = {n: p for p in r.parts for a, b in p.runs for n in range(a, b + 1)}
-    assert by_line[4].declaration.short() == "G3 H1 A2" and by_line[4].errors == []
+    assert by_line[4].declaration.short() == "G3 H1 A0" and by_line[4].errors == []
     assert by_line[4].kinds == ("commit", "commit", "commit")
-    assert by_line[9].declaration.short() == "G3 H1 A2"
+    assert by_line[9].declaration.short() == "G3 H1 A0"
     assert any("which declares nothing" in p for p in result(repo)[1].history_problems)  # 0.30: an error
 
 

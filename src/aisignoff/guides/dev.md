@@ -15,23 +15,24 @@ per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review
   Name every model that wrote a substantial part.
 - **Human review: not yours.** Leave it to the person who reviews: `Human-Review:` empty (or the
   H boxes of the template unticked). Never tick H0-H3 and never write a `Reviewed-by` yourself.
-- **AI review: A0.** Your own tests, rereading and self-checks are part of generating, not a
-  review. Never declare A1, A2 or A3 for a review you did, and never declare one that hasn't
-  happened yet.
+- **AI review: not in the description.** A description declares generation and human review only;
+  its AI review is A0. Your own tests, rereading and self-checks are part of generating, not a
+  review. An independent reviewer records its review in the review folder, never you.
 
 ## What you never write
 
-- **Findings.** `AI-Review-Findings:` belongs to an independent reviewer. Leave it empty. When a
-  review has happened, copy its result exactly as the reviewer gave it: the level (A1-A3), the
-  `AI-Reviewed-by` text and the findings word. Never lower, guess or reword a finding.
+- **An AI review or its findings.** No `AI-Review`, `AI-Reviewed-by` or `AI-Review-Findings` line
+  and no A box: the check before the merge fails a description that gives one. The reviewer adds
+  its record and report to the branch itself; never edit, lower or reword them.
 - **Review records for yourself:** no `aisignoff attest`, no `[[commits]]` entry and no annotation
   that raises Human-Review. With `[history]`, `SIGNOFF.toml` never holds an AI review, not even A0.
 - **`SIGNOFF.toml`: never.** It is the file a person signs off: the rules, a person's reviews and
   the generations only a person can give. Without `[history]`, give the person the `annotate`
   command for your files instead (see below).
 - **The review folder** (`reviews/` unless `[review] dir` says otherwise): never modify or delete a
-  file there, and never add a record file to it. It holds the reviewers' records; the check before
-  the merge fails a change that edits one, or that adds a record file next to other changes.
+  file there, and never add a record file to it. It holds the reviewers' records (a reviewer adds
+  the record of your change to your branch); the check before the merge fails a change that edits
+  one.
 
 ## When a landed commit is declared wrong
 
@@ -51,7 +52,6 @@ person responsible which commit it is and what you think it should say.
 ```
 AI-Generation: G3
 Human-Review:
-AI-Review: A0
 Assisted-by: Claude Opus 5.5 (Anthropic) [effort=high]
 ```
 

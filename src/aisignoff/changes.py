@@ -3,18 +3,21 @@
 a pull request description. `aisignoff badge --commits` counts them, for repositories that declare changes
 but not files (no SIGNOFF.toml needed).
 
-Where the repository has a SIGNOFF.toml, its [[commits]] corrections count. Commits are counted by the hard rules only, as
-lint reads history: an AI review that names no reviewer, an axis with conflicting levels in one message, or a
-level that isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change
-is judged before the merge, never here."""
+Where the repository has a SIGNOFF.toml, its [[commits]] corrections count. A message declares generation and human
+review only: a change's AI review is that of the record files the commit added to the review folder with commit =
+"self" (the review of the change, added to it before the merge), the highest of them, else A0 (0.37.0). Commits are
+counted by the hard rules only, as lint reads history: an axis with conflicting levels in one message, or a level that
+isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change is judged before
+the merge, never here."""
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import load
-from .history import History, HistoryError, _git, commit_of_hash, default_tip, combine, _records, check_git, parse_landed, Piece, pieces_from_values, short
+from .history import (History, HistoryError, _git, _git_bytes, _level_value, commit_of_hash, default_tip, combine, _records,
+                      check_git, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
@@ -89,6 +92,35 @@ def _check_settings(root: Path, config) -> None:
         if not since or since not in chain:
             raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
 
+def self_reviews(root: Path, rev: str, folder: str) -> dict[str, Piece]:
+    """Commit -> its AI review from the "self" entries of the record files it added to the review folder FOLDER (as
+    SIGNOFF.toml names it now): the highest of them. A record file moved with the folder isn't added by the commit
+    that moves it: it is deleted with the same content in the same commit. A record file that can't be read counts
+    for nothing here (lint reports it)."""
+    from .config import SELF, ConfigError, read_record_file
+    if not folder:
+        return {}
+    out = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD", "--no-renames", "--raw",
+               "--no-abbrev", "-z", "--relative", "--format=%x1e%H", rev, check=False) or ""
+    found: dict[str, Piece] = {}
+    for sha, changes in log_changes(out):
+        gone = {old for status, old, _new, _paths in changes if status == "D"}
+        for status, _old, new, paths in changes:
+            name = paths[0] if paths else ""
+            if status != "A" or new in gone or not name.endswith(".toml") or not name.startswith(folder + "/") \
+                    or "/" in name[len(folder) + 1:]:
+                continue
+            try:
+                entries = read_record_file(_git_bytes(root, "cat-file", "blob", new) or b"", name)
+            except ConfigError:
+                continue
+            for a in entries:
+                piece = pieces_from_values(a.values, name, "attestation").get(2) if a.commit == SELF else None
+                if piece is not None and _level_value(piece.level) >= _level_value(found.get(sha, piece).level):
+                    found[sha] = piece
+    return found
+
+
 def count(root: Path, rev: str = "HEAD") -> Changes:
     """The declarations of the commits on the first-parent history of `rev`. Commits without a generation
     level (from before the policy) are not counted."""
@@ -101,6 +133,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)
+    reviews = self_reviews(root, rev, config.review_dir)
     log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
     since = config.history.ai_reviews_since if config.history.enabled else None
     since = commit_of_hash(root, since) if since else None
@@ -109,21 +142,11 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
         pieces, _ = parse_landed(body, author, f"commit {short(sha)}")  # with the axes its two forms give differently
-        ai_piece = pieces.get(2)
-        if ai_piece is not None:
-            # an invalid findings line is an error of the AI review, as lint reads it
-            from .history import findings_line
-            from .model import findings_problems
-            bad = findings_problems(ai_piece.level, findings_line(body))
-            if bad:
-                pieces[2] = replace(ai_piece, problems=ai_piece.problems + tuple(bad))
-        if sha in corrections:
-            pieces = {**pieces, **corrections[sha]}
-            if 2 not in pieces:  # as in history: a corrected commit whose message gave no AI review is A0 (0.31.0)
-                pieces[2] = Piece("A0", (), f"{config.path.name if config.path else 'SIGNOFF.toml'} [[commits]] "
-                                  f"{short(sha)} (A0)", "commit")
-        if sha in reset and pieces:  # [history] ai-reviews-since: reset, as in history
-            pieces[2] = Piece("A0", (), f"commit {short(sha)}: AI review before [history] ai-reviews-since", "commit")
+        # generation and human review from the message and its corrections; the AI review A0, raised by the change's
+        # own records unless [history] ai-reviews-since reset them, as in history
+        pieces = with_owner_ai({**pieces, **corrections.get(sha, {})}, f"commit {short(sha)}")
+        if pieces and sha in reviews and sha not in reset:
+            pieces[2] = reviews[sha]
         g = _level(pieces.get(0), GENERATION)
         if pieces.get(0) is None:
             continue  # no generation level at all: a commit from before the policy

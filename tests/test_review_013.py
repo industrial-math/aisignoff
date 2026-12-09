@@ -23,7 +23,7 @@ def test_a_correction_of_an_old_commit_counts_at_once(repo, capsys):
                 'Assisted-by = "Model A"\nReviewed-by = "Jane"\n')
     commit(repo, "the first commit was AI-assisted after all", HAND)
     after = levels(repo)
-    assert after[0] == "G1 H2 A0" and after[1] == "G3 H1 A1"
+    assert after[0] == "G1 H2 A0" and after[1] == "G3 H1 A0"
     assert lint(repo, capsys)[0] == 0
 
 
@@ -46,9 +46,9 @@ def test_a_personal_ignore_revs_file_doesnt_change_the_levels(repo, capsys, monk
     (other / "revs").write_text(style + "\n")
     (other / "gitconfig").write_text(f"[blame]\n\tignoreRevsFile = {other / 'revs'}\n")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(other / "gitconfig"))
-    assert levels(repo)[1] == "G3 H1 A1"
+    assert levels(repo)[1] == "G3 H1 A0"
     monkeypatch.delenv("GIT_CONFIG_GLOBAL")
-    assert levels(repo)[1] == "G3 H1 A1"
+    assert levels(repo)[1] == "G3 H1 A0"
     assert lint(repo, capsys)[0] == 0
 
 
@@ -102,7 +102,7 @@ def test_a_branch_commit_that_says_only_its_generation_declares_nothing(repo, ca
     commit(repo, "agent", "AI-Generation: G3")
     merge(repo, "pr", "Merge pull request #5\n\n" + D("G1", "H2", "A1"))
     lines = by_line(result(repo)[0])
-    assert lines[2].declaration.short() == "G1 H2 A1" and lines[2].declaration.assisted_by == ("M",)
+    assert lines[2].declaration.short() == "G1 H2 A0" and lines[2].declaration.assisted_by == ("M",)
     assert lint(repo, capsys)[0] == 0
 
 

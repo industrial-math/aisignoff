@@ -110,10 +110,12 @@ def test_a_correction_follows_the_file_through_a_rename(repo, tmp_path):
 def test_a_self_check_gives_no_tier(repo, tmp_path):
     repo.g("switch", "-qc", "pr")
     repo.write("src/s.py", ["x"])
+    # the change's review: its "self" record (0.37.0)
+    repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A1"\nAI-Reviewed-by = '
+                                     '["Claude Opus 6 (Anthropic) [effort=high], self-check", '
+                                     '"Claude Sonnet 6 (Anthropic), new session"]\nAI-Review-Findings = "none"'])
     repo.commit("s")
-    text = D0.replace("AI-Review: A0", "AI-Review: A1\nAI-Reviewed-by: Claude Opus 6 (Anthropic) [effort=high], self-check\n"
-                      "AI-Reviewed-by: Claude Sonnet 6 (Anthropic), new session\nAI-Review-Findings: none")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D0), "--base", "main")
     assert code == 1 and "tier" in out, out
 
 

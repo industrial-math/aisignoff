@@ -14,8 +14,8 @@ from test_aisignoff import write
 
 BASE_TOML = ('version = 4\n\n[history]\nenabled = true\n\n[[annotations]]\npath = "**"\n'
              'AI-Generation = "G0"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
-G3 = ("AI-Generation: G3\nHuman-Review: H1\nAI-Review: A1\nAssisted-by: Model A\n"
-      "AI-Reviewed-by: Model A, new session\nReviewed-by: Jane\n")
+# a message declares generation and human review only (0.37.0)
+G3 = "AI-Generation: G3\nHuman-Review: H1\nAssisted-by: Model A\nReviewed-by: Jane\n"
 
 
 def git(root, *args):
@@ -70,7 +70,7 @@ def test_lines_take_the_declaration_of_their_commit(repo):
     edit_lines(repo, [3, 4, 5])
     sha = commit(repo, "AI rewrite", G3)
     r, _ = result(repo)
-    assert shares(r) == {"G0 H2 A0": 7, "G3 H1 A1": 3}
+    assert shares(r) == {"G0 H2 A0": 7, "G3 H1 A0": 3}
     ai = next(p for p in r.parts if p.declaration.generation == "G3")
     assert ai.runs == [[3, 5]] and ai.declaration.source.startswith(f"commit {sha[:7]}")
     assert ai.declaration.assisted_by == ("Model A",)
@@ -82,12 +82,12 @@ def test_an_attestation_reviews_the_whole_file_but_not_later_changes(repo):
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-H", "H2", "--reviewed-by", "Pascal"]) == 0
     commit(repo, "attest solver.py")
     r, _ = result(repo)
-    assert shares(r) == {"G0 H2 A0": 7, "G3 H2 A1": 3}  # generation stays, the review is raised
+    assert shares(r) == {"G0 H2 A0": 7, "G3 H2 A0": 3}  # generation stays, the review is raised
     assert any(p.declaration.reviewed_by == ("Pascal",) for p in r.parts)
     edit_lines(repo, [9])
     commit(repo, "one more AI line", G3)
     r, _ = result(repo)
-    assert shares(r) == {"G0 H2 A0": 6, "G3 H2 A1": 3, "G3 H1 A1": 1}
+    assert shares(r) == {"G0 H2 A0": 6, "G3 H2 A0": 3, "G3 H1 A0": 1}
 
 
 def test_an_attestation_before_its_commit_covers_the_working_tree(repo):
@@ -116,7 +116,7 @@ def test_attest_at_an_earlier_commit(repo):
     commit(repo, "AI", G3)
     main(["--root", str(repo), "attest", str(repo / "solver.py"), "--at", first, "-H", "H3", "--reviewed-by", "P"])
     r, _ = result(repo)
-    assert shares(r) == {"G0 H3 A0": 8, "G3 H1 A1": 2}
+    assert shares(r) == {"G0 H3 A0": 8, "G3 H1 A0": 2}
 
 
 def test_attest_needs_a_level_and_no_todo(repo, capsys):
@@ -133,7 +133,7 @@ def test_commits_entry_corrects_a_commit(repo):
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
     r, _ = result(repo)
-    assert r.errors == [] and shares(r) == {"G0 H2 A0": 9, "G3 H2 A1": 1}
+    assert r.errors == [] and shares(r) == {"G0 H2 A0": 9, "G3 H2 A0": 1}
 
 
 def test_merge_commit_declares_the_branch_and_its_commits_override(repo):
@@ -150,11 +150,11 @@ def test_merge_commit_declares_the_branch_and_its_commits_override(repo):
     r, _ = result(repo)
     by_line = {n: p for p in r.parts for a, b in p.runs for n in range(a, b + 1)}
     # the merge (the pull request) declares its lines; a commit inside can't lower the generation
-    assert by_line[6].declaration.short() == "G3 H3 A1" and by_line[6].kinds == ("commit", "commit", "commit")
+    assert by_line[6].declaration.short() == "G3 H3 A0" and by_line[6].kinds == ("commit", "commit", "commit")
     # a branch commit without a declaration takes the merge's (the pull request's) levels
-    assert by_line[8].declaration.short() == "G3 H3 A1" and by_line[8].kinds == ("commit", "commit", "commit")
+    assert by_line[8].declaration.short() == "G3 H3 A0" and by_line[8].kinds == ("commit", "commit", "commit")
     # main's own commit since the branch point, and lines from before it, aren't the merge's
-    assert by_line[1].declaration.short() == "G3 H1 A1"
+    assert by_line[1].declaration.short() == "G3 H1 A0"
     assert by_line[2].declaration.short() == "G0 H2 A0"
 
 
@@ -190,13 +190,14 @@ def test_override_annotations_and_binary_files(repo):
     project = Project(repo)
     by_path = {r.path: r for r in project.results()}
     assert by_path["vendor/lib.py"].parts is None and by_path["vendor/lib.py"].declaration.human == "H0"
-    assert shares(by_path["image.png"]) == {"G3 H1 A1": 1}
+    assert shares(by_path["image.png"]) == {"G3 H1 A0": 1}
 
 
 def test_trailers():
     pieces = parse_trailers("AI-Generation: G2\nReviewed-by: Jane\nAssisted-by: M\nai-review: A1\n", "commit x")
-    assert set(pieces) == {0, 2}  # Reviewed-by without Human-Review declares nothing
-    assert pieces[0].names == ("M",) and pieces[2].names == ()
+    # Reviewed-by without Human-Review declares nothing; an AI-Review line is no part of a message (0.37.0)
+    assert set(pieces) == {0}
+    assert pieces[0].names == ("M",)
     conflict = parse_trailers("AI-Generation: G2\nAI-Generation: G3\n", "commit x")
     assert conflict[0].problems
     assert format_runs([[1, 3], [5, 5]]) == "lines 1-3, 5" and format_runs([[4, 4]]) == "line 4"
@@ -281,14 +282,13 @@ def test_diff_declare_fills_uncommitted_lines(repo, capsys):
     base = git(repo, "rev-parse", "HEAD")
     edit_lines(repo, [1])  # not committed: no trailers yet, as in a pull request before the merge
     capsys.readouterr()
-    assert main(["--root", str(repo), "diff", base, "--json", "-g", "G2", "--assisted-by", "M",
-                 "-a", "A1", "--ai-reviewed-by", "M"]) == 0
+    assert main(["--root", str(repo), "diff", base, "--json", "-g", "G2", "--assisted-by", "M"]) == 0
     data = json.loads(capsys.readouterr().out)
     # a declaration that leaves out an axis doesn't take it from the file: it is missing
     assert data["total"]["levels_added"]["Human-Review"] == {"undeclared": 1}
     assert data["total"]["levels_added"]["AI-Generation"] == {"G2": 1}  # the axes that are given are shown
     assert main(["--root", str(repo), "diff", base, "--json", "-g", "G2", "--assisted-by", "M", "-H", "H1",
-                 "--reviewed-by", "R", "-a", "A1", "--ai-reviewed-by", "M"]) == 0
+                 "--reviewed-by", "R"]) == 0
     data = json.loads(capsys.readouterr().out)
     assert data["total"]["levels_added"]["AI-Generation"] == {"G2": 1}
     assert data["total"]["levels_added"]["Human-Review"] == {"H1": 1}

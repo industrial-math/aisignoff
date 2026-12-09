@@ -1,0 +1,14 @@
+description = "A change that adds a record of anything but itself (a commit by its hash, or a file's content) fails before the merge: such a review goes into a pull request of its own."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "c1"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"], "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+commit = "change, and a review of an earlier commit"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G3 H1 A2 F1", "G2 H2 A0 F-"] }

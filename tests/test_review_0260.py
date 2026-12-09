@@ -73,9 +73,12 @@ def test_a_reviewer_line_without_a_model_next_to_the_writing_model_isnt_a2(repo,
     repo.g("switch", "-qc", "feature")
     repo.write("f.txt", ["x"])
     repo.commit("x")
+    # the change's review: its "self" record (0.37.0)
+    repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A2"\nAI-Reviewed-by = '
+                                     '["Claude Opus 5.5, new session", "Anthropic, https://example.org/r"]\n'
+                                     'AI-Review-Findings = "none"'])
     desc = tmp_path / "d.md"
-    desc.write_text(DECL.replace("AI-Review: A0", "AI-Review: A2") + "AI-Reviewed-by: Claude Opus 5.5, new session\n"
-                    "AI-Reviewed-by: Anthropic, https://example.org/r\nAI-Review-Findings: none\n")
+    desc.write_text(DECL)
     code, out = repo.cli("lint", "--declare-from", str(desc))
     assert code == 1 and "names only models that wrote it" in out
 

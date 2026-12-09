@@ -56,7 +56,7 @@ def test_the_since_settings_take_a_commit_hash_only(tmp_path, key, value):
 def test_a_commit_before_the_reset_without_an_ai_review_is_a0(repo):
     repo.write("f.py", ["x"])
     sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n")
-    assert repo.cli("lint")[0] == 1
+    assert repo.cli("lint")[0] == 0  # 0.37.0: a message that declares both axes has the AI review A0
     (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{sha}"\n')
     repo.commit("start fresh\n\n" + D0)
     code, out = repo.cli("lint")
