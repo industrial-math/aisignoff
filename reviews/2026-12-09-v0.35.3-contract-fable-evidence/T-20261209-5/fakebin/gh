@@ -1,0 +1,8 @@
+#!/bin/bash
+# fake gh: answers only "gh api ... repos/<owner>/.github/contents/aisignoff/gate.toml" from $FAKE_ORG_GATE
+for a in "$@"; do last="$a"; done
+if [[ "$1" == "api" && "$last" == repos/*/.github/contents/aisignoff/gate.toml ]]; then
+  if [[ -n "$FAKE_ORG_GATE" && -f "$FAKE_ORG_GATE" ]]; then cat "$FAKE_ORG_GATE"; exit 0; fi
+  echo "gh: Not Found (HTTP 404)" >&2; exit 1
+fi
+echo "fake gh: unsupported $*" >&2; exit 1
