@@ -2,6 +2,35 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.36.0
+
+The fixes of an independent review of the draft 1.0 contract (Claude Fable 5.2, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-09-v0.35.3-contract-fable.md)). [Upgrading](migrating.md#to-036) says what a repository has to do.
+
+- **Breaking: full commit hashes.** `commit` in `[[commits]]` and `[[attestations]]` (in `SIGNOFF.toml` and in record files), `require-trailers-since`, `ai-reviews-since` and the entries of the ignore-revs file must be full hashes (40 hex digits, or 64). An abbreviation is a configuration error (exit code `2`) whose message names the full hash. An abbreviation depended on every commit object of the clone, also one in no branch, and a record file can't be corrected afterwards.
+- **Breaking: messages are read as GitHub shows them (CommonMark).**
+  - A comment or a fenced block that is never closed hides the rest of the message; it counted as text.
+  - A fence has at most three spaces before it, and a line indented by four columns or more is code and never declares: a template quoted that way in a commit message declared.
+  - `<!-->` and `<!--->` are empty comments, and a `-->` between backticks closes a comment.
+  - A fenced block or a code line ends the text of a box. A wrapped line that only starts with `*`, `#` or `-` (`**GPT-6** (OpenAI)`) continues it. A box is indented by at most three spaces.
+  - A landed message that relied on the old reading can give other levels.
+- **Breaking: key lines next to ticked boxes.** A message with both is an error only on the axes that both forms give differently, by level or by names. A `[[commits]]` entry settles the axes it gives, each on its own: before, any entry for the commit cleared the error, and the key lines' AI review counted. An AI review the two forms give differently stays an error until `ai-reviews-since` resets it.
+- **Breaking (the check before the merge): a names line next to ticked boxes fails.** `lint --declare-from` reports an `Assisted-by`, `Reviewed-by` or `AI-Reviewed-by` line that the boxes leave unread. In history it stays ignored.
+- **Breaking: `lint --strict` without a work tree** fails on the warning that history mode falls back to the annotations, as on every other warning. Plain `lint` is unchanged.
+- **Breaking: only full option names.** An abbreviation such as `--decl` is a usage error (exit code `2`), so that a new option never makes one ambiguous.
+- **Breaking: options that did nothing are usage errors** (exit code `2`): `report --html PATH --json` without `--tree` (it printed no JSON) and `report --weight` without `--tree`.
+- **Breaking (the gate file):** `version` must be the integer `1`. Two `[[model]]` entries of one file with the same name and version are a configuration error unless both name a different vendor.
+- **Fixed: the gate.** A repository's `[[model]]` entry replaces the organisation's of the same name and version also when only one of them names a vendor; the organisation's tier stayed in force. `version = 2` says that it needs a newer aisignoff, and an unknown key is named as a typo or a key of a newer aisignoff.
+- **Fixed: file names under a file system encoding that isn't UTF-8.** Files with non-ASCII names were left out of every result there (`lint` passed without them). A listed file that can't be looked at is an error (exit code `2`), never skipped.
+- **Fixed:** a pull request may delete a landed record file that isn't UTF-8, as one that can't be read. A NUL in a string of `SIGNOFF.toml` or of a record file is a configuration error (exit code `2`), not an internal error.
+- **The contract:**
+  - **The default branch (9):** it moves only by the hosting service landing a pull request, or by a commit on its tip. A merge pushed from a clone whose first parent isn't the branch's previous tip gives the lines of the pull requests it skips to itself; aisignoff doesn't detect that.
+  - **The grammar (4.3)** states the CommonMark rules and where the code is simpler, which lines are level lines, and exactly which word `Model` names the reviewer.
+  - **Inputs (2, 8):** uncommitted content is read with the repository's own configuration, so a filter that only the user's configuration defines isn't applied. The table of variables names what the gate reads (`gh`, the tokens). The preview's exceptions are the same list as the known limitations'.
+  - **The baseline (3)** includes the reference pages that other sections name, and says how a difference between a page and the code is fixed. 1.6 names what CI tests.
+  - **The gate (10):** the catch-all rule is the literal `path = "**"`; which `[[model]]` entry counts between the two files belongs to format 1.
+- **Docs:** `report.md` describes `kinds` and `diff`'s `note` as the code gives them. `commands.md`: `template` has no `--model`, `init` takes the AI review options, the folders of `badge --out` and `guide --skills`. `levels.md` names the anchor as the deepest review that gave findings. The gate's tier guideline counts a higher tier as more capable, as the ranking does. `reviews.md` names the reviewer of a tie of human reviews as the contract's table does.
+- **The conformance corpus:** eleven cases (48 to 58) pin the grammar's rules, key lines next to boxes, the tie of human reviews, a landed record without findings and several entries for one commit.
+
 ## 0.35.3
 
 - **aisignoff is independent of the group that maintains it.** The docs and the contract no longer refer to the Industrial Mathematics Group's AI policy: the [Levels](levels.md) page defines the levels, and a repository's or organisation's own guidelines may ask for more, never change a level's meaning (contract 4.1). `lint` links to the Levels page, and the pull request template that `aisignoff template` writes points to it. The docs drop the group's workflows tip and template example.
