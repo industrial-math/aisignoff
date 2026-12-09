@@ -51,7 +51,7 @@ For each line and each review axis:
 
 1. **The level is the highest** of the owner's and those of the reviews that cover the line. A review never lowers a level.
 2. **The findings are anchored at the deepest review.** Of the AI reviews of A1–A3 that gave findings and cover the line, the *anchor* is the one recorded last at the highest level. The line shows the most severe finding of the anchor and of every review recorded after it.
-3. **On a tie of levels,** the names shown are those of the review recorded last.
+3. **On a tie of levels,** the names shown for the AI review are those of the review recorded last. For the human review, they are those of the last covering `[[attestations]]` entry of `SIGNOFF.toml`, by its position in the file (an attestation's before the owner's), whenever each entry was added.
 
 Reviews count in the order they were recorded: a record file by the commit of the default branch that added it (a file moved with the review folder keeps its place), the owner's review at the owner's commit, and the reviews of a change that hasn't landed last. Records added in one commit count by the path of their file, each file's entries in their order, after the owner's review of that commit.
 
