@@ -361,7 +361,9 @@ def with_owner_ai(pieces: dict[int, Piece], source: str, kind: str = "commit") -
 
 # a fence: at most three spaces before it (four are an indented code line), as in CommonMark 0.31
 _FENCE = re.compile(r"^ {0,3}(```+|~~~+)")
-_KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)\s*$")
+# a key line: the key, and the value without the spaces and tabs around it. No other whitespace is trimmed (contract
+# 4.3): a no-break space or a form feed after a level is part of the value, which is then no level
+_KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)[ \t]*$")
 
 
 # inline code: a run of backticks (a whole run, not part of a longer one) up to the next run of the same length
@@ -865,9 +867,13 @@ class History:
         self._gate = False  # see gate_rules: not read yet
         self._gate_lock = threading.Lock()
         if not landed and os.environ.get("GITHUB_REF", "").startswith(QUEUE_REF):
+            # one workflow command for the pull request's run and the queue's: in the queue's, HEAD is the commit
+            # that lands, whose own message declares, so a description given with --declare-from is checked on its
+            # own but isn't applied to the lines
             self.landed = True
             self.notes.append("this is a merge queue's run: HEAD is checked as the commit that lands on the "
-                              "default branch")
+                              "default branch" + ("; the description given with --declare-from is checked on its own, "
+                                                  "not applied to the lines" if self._declared_given else ""))
         # the newest commit of the default branch that HEAD contains: what is landed
         self.base = self._find_base(base)
         self._load_chain()

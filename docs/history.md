@@ -32,7 +32,7 @@ Reviewed-by: Jane Doe
 ```
 
 - **Anywhere in the body**, at the start of a line; not the subject line, and not in code blocks or HTML comments, so a message can quote an example. As on GitHub, a line indented by four spaces is code, and a code block or comment that is never closed hides the rest of the message.
-- **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). An empty level line (`Human-Review:`) declares nothing.
+- **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). A value is read without the spaces and tabs around it, and nothing else is trimmed: `G3` followed by a no-break space is invalid. An empty level line (`Human-Review:`) declares nothing.
 - **An axis counts when its level is there.** A name on its own (a plain `Reviewed-by:` trailer) declares nothing. Two different levels for one key are an error.
 - **An owner declares both axes or none.** A message that gives one but not the other is an error, not the annotation, unless a review gives the missing axis.
 - **No AI review.** A message's AI review is A0. `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` lines and A boxes aren't read in history (`lint` notes how many landed commits name one: see [To 0.37](migrating.md#to-037)); before the merge, any of them but an A0 is an error of the description. An AI review is recorded in a [record file](reviews.md) of the review folder.

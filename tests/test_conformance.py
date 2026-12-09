@@ -21,3 +21,17 @@ def test_the_corpus_covers_section_5():
     pinned = {tomllib.loads(c.read_text(encoding="utf-8")).get("contract", "") for c in runner.cases()}
     for section in ("5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"):
         assert any(p == section or p.startswith(section + " ") for p in pinned), f"no case pins contract {section}"
+
+
+def test_every_case_file_has_its_line_in_the_manifest():
+    """tests/conformance/cases.sha256 marks the state of the corpus the contract binds (section 3): adding a case adds
+    a line, and changing the line of an existing case changes the baseline, which needs a fix under section 3 with a
+    Levels entry in the changelog, or 2.0. scripts/corpus_manifest.py writes it."""
+    import importlib.util
+    script = Path(__file__).resolve().parent.parent / "scripts" / "corpus_manifest.py"
+    spec = importlib.util.spec_from_file_location("corpus_manifest", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    problems = module.problems()
+    assert not problems, "\n".join(problems) + f"\n{module.RULE}. Write the manifest with: " \
+                                               "python scripts/corpus_manifest.py"

@@ -30,7 +30,10 @@ merge with lint --declare-from: its expect and lint go next to it.
     "f.py" = ["Jane"]
 
 Every case is also checked with a blame cache carried forward from commit to commit (each commit warms it), which
-must give the same result as no cache.
+must give the same result as no cache. aisignoff runs without the environment variables of the contract's section 8
+that can change a result (a merge queue's GITHUB_REF, an event's default branch, a token for the organisation's
+default), so that the results don't depend on the CI run that checks them. A key the runner doesn't know, and an
+expect or lint in a step without preview, are errors of the case: they would otherwise be checked by nothing.
 """
 from __future__ import annotations
 
@@ -45,6 +48,28 @@ from pathlib import Path
 CASES = Path(__file__).parent / "cases"
 AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
 NAMES = {"reviewers": "AI-Reviewed-by", "reviewed-by": "Reviewed-by"}  # [expect] tables of names, and their key
+CASE_KEYS = {"description", "contract", "land", "step", "expect"}
+STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch", "commit", "sync", "land_pr", "label",
+             "preview", "expect", "lint"}
+LAND_PR_KEYS = {"branch", "message"}
+# section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
+# the runner itself, per run)
+CLEARED = ("GITHUB_REF", "GITHUB_EVENT_PATH", "GH_TOKEN", "GITHUB_TOKEN", "AISIGNOFF_NO_CACHE")
+
+
+def check_case(spec: dict, name: str) -> list[str]:
+    """What the runner can't read in a case: a key it doesn't know, and an expectation it would ignore."""
+    out = [f"{name}: unknown key {k!r} (the runner knows {', '.join(sorted(CASE_KEYS))})"
+           for k in sorted(set(spec) - CASE_KEYS)]
+    for n, s in enumerate(spec.get("step", []), 1):
+        out += [f"{name} step {n}: unknown key {k!r} (a step has {', '.join(sorted(STEP_KEYS))})"
+                for k in sorted(set(s) - STEP_KEYS)]
+        out += [f"{name} step {n}: {k!r} goes with preview, which this step hasn't: it would be checked by nothing"
+                for k in ("expect", "lint") if k in s and "preview" not in s]
+        if "land_pr" in s:
+            out += [f"{name} step {n}: unknown key {k!r} in land_pr (it has {', '.join(sorted(LAND_PR_KEYS))})"
+                    for k in sorted(set(s["land_pr"]) - LAND_PR_KEYS)]
+    return out
 
 
 def cases() -> list[Path]:
@@ -88,8 +113,7 @@ class Built:
         return re.sub(r"\{([A-Za-z0-9_-]+)\}", lambda m: self.labels.get(m.group(1), m.group(0)), text)
 
     def cli(self, *args: str, cache: bool = False) -> tuple[int, str]:
-        env = {**os.environ}
-        env.pop("AISIGNOFF_NO_CACHE", None)
+        env = {k: v for k, v in os.environ.items() if k not in CLEARED}
         if not cache:
             env["AISIGNOFF_NO_CACHE"] = "1"
         r = subprocess.run([sys.executable, "-m", "aisignoff", "--root", str(self.root), *args], capture_output=True,
@@ -190,8 +214,10 @@ class Built:
 def run(case: Path, root: Path, land: str) -> list[str]:
     """Build CASE in ROOT (landing its pull requests by LAND) and return what differs from its expectations."""
     spec = tomllib.loads(case.read_text(encoding="utf-8"))
+    problems = check_case(spec, case.stem)
+    if problems:
+        return problems
     built = Built(root, land)
-    problems: list[str] = []
     for n, s in enumerate(spec.get("step", []), 1):
         built.step(s, problems, f"{case.stem} [{land}] step {n}")
     built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")

@@ -178,9 +178,29 @@ class Unreachable(Exception):
     """GitHub couldn't be asked: no network, no gh and not github.com, or an error other than 404."""
 
 
+class NotSignedIn(Unreachable):
+    """The host isn't github.com, and gh isn't signed in to it: nothing can ask it, so no request is made. The gate
+    takes this as "no organisation's default"; pr-body falls back to the built-in template."""
+
+
+def gh_signed_in(host: str) -> bool:
+    """Whether gh is installed and signed in to HOST, as its own configuration says (no request is made)."""
+    if not shutil.which("gh"):
+        return False
+    try:
+        # prints the token, which is read here only to be dropped: its exit code is the answer
+        r = subprocess.run(["gh", "auth", "token", "--hostname", host], capture_output=True, timeout=TIMEOUT)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
 def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
     """GET /repos/REPO/contents/PATH: the file itself (RAW) or the listing of a folder. With gh where
-    it's installed and signed in (private repositories, GitHub Enterprise), else directly."""
+    it's installed and signed in (private repositories, GitHub Enterprise), else directly. A host other than
+    github.com is asked only through gh signed in to it (NotSignedIn otherwise)."""
+    if host != "github.com" and not gh_signed_in(host):
+        raise NotSignedIn(f"{host} isn't github.com, and gh isn't signed in to it")
     endpoint = f"repos/{repo}/contents/{urllib.parse.quote(path)}".rstrip("/")
     accept = "application/vnd.github.raw" if raw else "application/vnd.github+json"
     if shutil.which("gh"):
@@ -199,7 +219,7 @@ def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
             if re.search(rb"\(HTTP 404\)", r.stderr) or re.search(rb'"message"\s*:\s*"Not Found"', r.stdout):
                 return None
     if host != "github.com":
-        raise Unreachable(f"can't reach {host} without gh signed in to it")
+        raise Unreachable(f"gh, signed in to {host}, couldn't read it")
     req = urllib.request.Request(f"https://api.github.com/{endpoint}", headers={"Accept": accept,
                                  "User-Agent": "aisignoff"})
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")

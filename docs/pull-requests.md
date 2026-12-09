@@ -22,7 +22,7 @@ The [example workflows](ci.md#example-workflows) run it on every pull request, a
 - **Records are add-only:** a pull request can't remove or move a `[[commits]]` or `[[attestations]]` entry that still covers lines, or modify, delete or rename a file of the [review folder](reviews.md#the-review-folder). It may delete records that cover no line.
 - **Annotation changes are judged by what they declare:** every file that `SIGNOFF.toml` declares differently after the change is checked with the gate's rules for its path, on generation and human review. A `[[commits]]` correction is checked on the axes it sets, with the rules of the files its commit's lines are in.
 
-The gate's rules are those of the branch the pull request goes into, as it is now, never the pull request's own. A change to the gate file is noted, and applies from the next pull request on.
+The gate's rules are those of the branch the pull request goes into, as it is now, never the pull request's own. A change to the gate file is noted, and applies from the next pull request on; a gate file that the next pull requests couldn't use fails the change. If the branch's own gate file can't be used, the pull request that replaces it by a valid one is checked with its own ([The gate](gate.md)).
 
 ## Kinds of pull requests
 
@@ -54,4 +54,4 @@ Pass the description through an environment variable, never by inserting `${{ �
 
 ## Merge queues
 
-Add `merge_group:` to the workflow's triggers. A merge queue checks out the commit that will land, with its final message. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed; elsewhere, pass `--landed`. This last check needs no description: it catches a description that declares something invalid. A description left empty fails it only with `undeclared = "error"` or `require-trailers-since`; otherwise its lines take the annotations, as any commit that declares nothing.
+Add `merge_group:` to the workflow's triggers. A merge queue checks out the commit that will land, with its final message. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed, so one workflow command serves both runs: in the queue's run, a description given with `--declare-from` is checked on its own but not applied to the lines, and a note says so. Elsewhere, pass `--landed`. This last check needs no description: it catches a description that declares something invalid. A description left empty fails it only with `undeclared = "error"` or `require-trailers-since`; otherwise its lines take the annotations, as any commit that declares nothing.

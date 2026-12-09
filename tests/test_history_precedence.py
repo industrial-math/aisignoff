@@ -343,7 +343,9 @@ def test_diff_declare_on_the_branch_resolves_as_the_merge_will(repo, capsys):
     data = json.loads(capsys.readouterr().out)
     assert data["total"]["levels_added"]["Human-Review"] == {"H2": 1}  # the PR's review, TODO yields
     assert data["total"]["levels_added"]["AI-Review"] == {"A0": 1}  # its record files give an AI review (0.37.0)
-    assert main(["--root", str(repo), "diff", base, "--json", *declare, "-a", "A2", "--ai-reviewed-by", "N"]) == 2
+    with pytest.raises(SystemExit) as stop:  # diff has no AI review options (0.38.0): a usage error
+        main(["--root", str(repo), "diff", base, "--json", *declare, "-a", "A2", "--ai-reviewed-by", "N"])
+    assert stop.value.code == 2
 
 
 def test_inline_code_hides_nothing_and_an_unclosed_fence_hides_the_rest():

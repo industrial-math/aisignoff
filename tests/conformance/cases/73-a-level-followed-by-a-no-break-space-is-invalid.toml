@@ -1,0 +1,20 @@
+description = "A key line's value is the text after the colon without the spaces and tabs around it: a level followed by spaces and a tab is the level, a level followed by a no-break space is an invalid level, before the merge and landed."
+contract = "4.3"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation:\tG3 \t\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1  \nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"] }
+commit = "change"
+[[step]]
+preview = "AI-Generation: G2\u00A0\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2\u00A0 H1 A0 F-"] }
+lint = 1
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\u00A0\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2\u00A0 H1 A0 F-"]
+lint = 1

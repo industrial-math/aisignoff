@@ -366,9 +366,14 @@ def _check_required_version(required, name: str) -> None:
     """requires-aisignoff = "1.2": the oldest aisignoff that understands this file."""
     if required is None:
         return
-    want = _version_tuple(required) if isinstance(required, str) else None
-    if want is None:
-        raise ConfigError(f"{name}: '{REQUIRES}' must be a version such as \"1.2\" or \"1.2.3\"")
+    # MAJOR.MINOR or MAJOR.MINOR.PATCH, each 0 or a number without leading zeros, in ASCII digits and nothing around
+    # them (contract 4.2.3): "01.2" or " 1.2" could be read as 1.2 or as a typo, so it is neither
+    m = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*))?", required, re.ASCII) \
+        if isinstance(required, str) else None
+    if m is None:
+        raise ConfigError(f"{name}: '{REQUIRES}' must be a version such as \"1.2\" or \"1.2.3\" (numbers without "
+                          "leading zeros, nothing else)")
+    want = tuple(int(g or 0) for g in m.groups())
     have = _version_tuple(re.split(r"[^\d.]", __version__, maxsplit=1)[0].rstrip("."))
     if have is not None and have < want:
         raise ConfigError(f"{name} needs aisignoff {required} or later ({REQUIRES}), and this is {__version__}: "

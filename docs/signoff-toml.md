@@ -71,7 +71,7 @@ In history mode:
 | Key | Value |
 |---|---|
 | `version` | `4`, required. A higher version is of a newer aisignoff, and a configuration error that says so. An earlier one (`1` to `3`) is a configuration error too: see [Upgrading](migrating.md) |
-| `requires-aisignoff` | the oldest aisignoff that understands this file, such as `"0.22"` or `"1.2.3"`: an older one stops with a configuration error that names this release, instead of an unknown key. Set it when the file uses a key that a release added |
+| `requires-aisignoff` | the oldest aisignoff that understands this file, such as `"0.22"` or `"1.2.3"` (`MAJOR.MINOR` or `MAJOR.MINOR.PATCH`, numbers without leading zeros, nothing around them): an older one stops with a configuration error that names this release, instead of an unknown key. Set it when the file uses a key that a release added |
 | `exclude` | a glob or list of globs: files that need no declaration |
 
 ## Declaration keys

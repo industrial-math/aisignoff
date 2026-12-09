@@ -692,6 +692,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 "level, so its description needs no declaration")
     else:
         problems += [f"the pull request description: {p}" for p in pr.problems]
+    gate_rules = None
     if not review_only:
         from .gate import load as load_gate
         # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
@@ -704,6 +705,7 @@ def _pull_request(project: Project, args) -> dict | None:
                      for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]
         if gate_rules is not None:
+            out["notes"] += [n for n in gate_rules.notes if n not in out["notes"]]
             before = rules.config if rules is not None else None
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
                          if p not in problems]
@@ -725,12 +727,33 @@ def _pull_request(project: Project, args) -> dict | None:
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
     if dynamic and base and _git_out(project.root, "diff", "--name-only", base, "--", ".github/aisignoff-gate.toml"):
+        problems += [p for p in _gate_change_problems(project) if p not in problems]
         # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
-        # rules it replaces, and the next pull requests by its own
-        out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request is "
-                            "checked with the default branch's, the next ones with the new rules")
+        # rules it replaces, and the next pull requests by its own (unless the rules it replaces can't be used: then
+        # by its own, as gate.load notes)
+        if not (gate_rules is not None and gate_rules.notes):
+            out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request "
+                                "is checked with the default branch's, the next ones with the new rules")
     out["problems"] = problems
     return out
+
+
+def _gate_change_problems(project: Project) -> list[str]:
+    """The gate file a change brings, read as the next pull requests will read it: invalid, or without the catch-all
+    rules, it would stop the check of every one of them (exit code 2), so it is an error of this change. A default of
+    the organisation that can't be read stops this check too (GateError)."""
+    from .gate import FILE, DefaultUnreadable, GateError, change_file, rules
+    text = change_file(project.root)
+    if text is None:
+        return []  # deleted: the organisation's default, or the built-in rules, apply after it
+    try:
+        rules(project.root, text)
+    except DefaultUnreadable:
+        raise
+    except GateError as e:
+        return [f"the change's {FILE} can't be used as the gate's rules ({e}): once landed, it would stop the check "
+                "of every pull request"]
+    return []
 
 
 def _dead_record_file(project: Project, base: str | None):
@@ -872,6 +895,10 @@ def cmd_report(args) -> int:
         raise UsageError("--weight needs --tree")
     if args.html and args.json and not args.tree:
         raise UsageError("--html writes no JSON: add --tree to print the tree as JSON as well")
+    if args.title is not None and not args.html:
+        raise UsageError("--title needs --html: it is the title of the HTML report")
+    if args.files and args.json and not args.tree:
+        raise UsageError("report --json lists every file already: --files goes with --tree there")
     args.weight = args.weight or "files"
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
@@ -1535,16 +1562,15 @@ def cmd_diff(args) -> int:
     from . import diff
     if args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
-    if args.depth < 0:
+    if args.files and args.depth is not None:
+        raise UsageError("give --files or --depth, not both: --files gives one row per file")
+    if args.depth is not None and args.depth < 0:
         raise UsageError("--depth must be 0 or more")
     project = _open(args.root)
-    if project.config.history.enabled and (args.ai not in (None, "A0") or args.ai_reviewed_by):
-        raise UsageError("with [history], a change declares generation and human review only: its AI review is "
-                         "recorded in a record file of the review folder ('aisignoff attest --self'), which the change "
-                         "adds")
     declared = _declared(args)
     try:
-        data = diff.compute(project, args.base, declared, depth=args.depth, by_file=args.files)
+        data = diff.compute(project, args.base, declared, depth=1 if args.depth is None else args.depth,
+                            by_file=args.files)
     except (diff.DiffError, ProjectError) as e:
         raise UsageError(str(e))
     if args.json:
@@ -1822,19 +1848,18 @@ def _main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("diff", help="declarations of the lines changed since a commit")
     p.add_argument("base", help="the commit, branch or tag to compare with, e.g. origin/main")
     p.add_argument("--files", action="store_true", help="one row per file instead of per folder")
-    p.add_argument("--depth", type=int, default=1, metavar="N", help="group by folders down to depth N (default 1)")
+    p.add_argument("--depth", type=int, metavar="N", help="group by folders down to depth N (default 1)")
     p.add_argument("--markdown", action="store_true", help="a Markdown table, e.g. for a CI job summary")
     p.add_argument("--json", action="store_true", help="machine-readable output")
-    g = p.add_argument_group("declaring the change", "levels for changed lines that carry no declaration of their "
-                             "own yet, e.g. from the pull request's template")
+    g = p.add_argument_group("declaring the change", "the generation and human review of changed lines that carry no "
+                             "declaration of their own yet, e.g. from the pull request's template (an AI review is "
+                             "recorded in a record file; without [history], it is the annotation's)")
     g.add_argument("-g", "--generation", choices=GENERATION)
     g.add_argument("-H", "--human", choices=HUMAN)
-    g.add_argument("-a", "--ai", choices=AI)
     g.add_argument("--assisted-by", action="append", metavar="TOOL")
     g.add_argument("--reviewed-by", action="append", metavar="PERSON")
-    g.add_argument("--ai-reviewed-by", action="append", metavar="MODEL")
     _add_declare_from(g)
-    p.set_defaults(func=cmd_diff)
+    p.set_defaults(func=cmd_diff, ai=None, ai_reviewed_by=None)
 
 
     p = sub.add_parser("badge", help="write shields.io endpoint JSON files")
