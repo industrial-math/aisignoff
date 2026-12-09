@@ -26,6 +26,8 @@ merge with lint --declare-from: its expect and lint go next to it.
     mode = "history"                 # optional: report --json's mode
     [expect.reviewers]               # optional: each line's AI-Reviewed-by, joined with "; " ("" for none)
     "f.py" = ["", "GPT Sol 6.2 (OpenAI), reviews/r.md"]
+    [expect.reviewed-by]             # optional: each line's Reviewed-by, the same way
+    "f.py" = ["Jane"]
 
 Every case is also checked with a blame cache carried forward from commit to commit (each commit warms it), which
 must give the same result as no cache.
@@ -42,6 +44,7 @@ from pathlib import Path
 
 CASES = Path(__file__).parent / "cases"
 AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
+NAMES = {"reviewers": "AI-Reviewed-by", "reviewed-by": "Reviewed-by"}  # [expect] tables of names, and their key
 
 
 def cases() -> list[Path]:
@@ -166,16 +169,18 @@ class Built:
             at = f"{where}{' (cache)' if cache else ''}"
             files, data = self.lines(args, cache=cache)
             for path, want in expect.items():
-                if path in ("lint", "mode", "reviewers"):
+                if path in ("lint", "mode", *NAMES):
                     continue
                 got = files.get(path)
                 if got != want:
                     problems.append(f"{at}: {path}: expected {want}, got {got}")
-            if "reviewers" in expect:
-                names, _ = self.lines(args, cache=cache, key="AI-Reviewed-by")
-                for path, want in expect["reviewers"].items():
+            for table, key in NAMES.items():
+                if table not in expect:
+                    continue
+                names, _ = self.lines(args, cache=cache, key=key)
+                for path, want in expect[table].items():
                     if names.get(path) != want:
-                        problems.append(f"{at}: {path} reviewers: expected {want}, got {names.get(path)}")
+                        problems.append(f"{at}: {path} {table}: expected {want}, got {names.get(path)}")
             if "mode" in expect and data.get("mode") != expect["mode"]:
                 problems.append(f"{at}: mode: expected {expect['mode']}, got {data.get('mode')}")
             code, out = self.cli("lint", *args, cache=cache)

@@ -77,7 +77,7 @@ def test_static_mode_doesnt_read_the_review_folder(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- a wrong landed record can be deleted
 def test_a_change_may_delete_a_record_that_names_nothing(repo, tmp_path):
-    repo.write("reviews/old.toml", ['[[attestations]]\ncommit = "deadbee"\nAI-Review = "A1"\n'
+    repo.write("reviews/old.toml", ['[[attestations]]\ncommit = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"\nAI-Review = "A1"\n'
                                     'AI-Reviewed-by = "M, new session"\nAI-Review-Findings = "none"'])
     repo.commit("old\n\n" + D0)
     assert repo.cli("lint")[0] == 1

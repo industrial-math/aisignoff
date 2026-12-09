@@ -1,0 +1,16 @@
+description = "On a tie of human reviews, the names are those of the last covering [[attestations]] entry of SIGNOFF.toml by its position in the file, not of the one added last."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+label = "c1"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[[attestations]]", "path = \"f.py\"", "blob = \"{blob:c1:f.py}\"", "Human-Review = \"H3\"", "Reviewed-by = \"Old Reviewer\""] }
+commit = "Old Reviewer attests f.py\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[[attestations]]", "path = \"f.py\"", "blob = \"{blob:c1:f.py}\"", "Human-Review = \"H3\"", "Reviewed-by = \"New Reviewer\"", "[[attestations]]", "path = \"f.py\"", "blob = \"{blob:c1:f.py}\"", "Human-Review = \"H3\"", "Reviewed-by = \"Old Reviewer\""] }
+commit = "New Reviewer attests f.py, written above\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H3 A0 F-"]
+[expect.reviewed-by]
+"f.py" = ["Old Reviewer"]

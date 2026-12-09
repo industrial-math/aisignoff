@@ -108,7 +108,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     for sha, _parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, both = parse_landed(body, author, f"commit {short(sha)}")
+        pieces, _ = parse_landed(body, author, f"commit {short(sha)}")  # with the axes its two forms give differently
         ai_piece = pieces.get(2)
         if ai_piece is not None:
             # an invalid findings line is an error of the AI review, as lint reads it
@@ -130,10 +130,6 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         # a generation that is declared but isn't a level ("g3") is unknown; the other axes still count
         if sha in corrections:
             out.corrected += 1
-        if both:
-            out.problems.append(both)
-            if sha not in corrections:  # as lint reads it: both forms in one message are an error of every axis
-                pieces = {i: replace(pc, problems=pc.problems + (both,)) for i, pc in pieces.items()}
         human, ai = pieces.get(1), pieces.get(2)
         h, a = _level(human, HUMAN), _level(ai, AI)
         # conflicting levels for one axis in one message: that axis is unknown

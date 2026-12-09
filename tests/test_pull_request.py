@@ -205,17 +205,17 @@ def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):
     target = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "-q", "-b", "feature")
     bad = COMMIT_ENTRY.replace('Assisted-by = ["Model A"]\n', "").replace('"A1"', '"A0"')  # G3 without its model
-    write(repo, "SIGNOFF.toml", (repo / "SIGNOFF.toml").read_text() + bad.format(c=target[:7]))
+    write(repo, "SIGNOFF.toml", (repo / "SIGNOFF.toml").read_text() + bad.format(c=target))
     commit(repo, "correct the commit")
     code, out = lint(repo, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 1, out
     assert f"[[commits]] entry 1 ({target[:7]})" in out and "Assisted-by" in out
     good = COMMIT_ENTRY.replace('"G3"', '"G2"').replace('"H0"', '"H1"').replace('"A1"', '"A0"')
-    write(repo, "SIGNOFF.toml", BASE_TOML + good.format(c=target[:7]))
+    write(repo, "SIGNOFF.toml", BASE_TOML + good.format(c=target))
     commit(repo, "a valid correction")
     assert lint(repo, tmp_path, FILLED, "--author", "jane")[0] == 0
     # a partial entry is checked together with the commit's own message: G1 without a model breaks a built-in rule
-    write(repo, "SIGNOFF.toml", BASE_TOML + f'\n[[commits]]\ncommit = "{target[:7]}"\nAI-Generation = "G1"\n')
+    write(repo, "SIGNOFF.toml", BASE_TOML + f'\n[[commits]]\ncommit = "{target}"\nAI-Generation = "G1"\n')
     commit(repo, "partial")
     capsys.readouterr()
     code, out = main(["--root", str(repo), "lint"]), capsys.readouterr().out

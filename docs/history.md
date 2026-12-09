@@ -79,7 +79,7 @@ The history of the default branch isn't rewritten, so a missing or wrong declara
 
 ```toml
 [[commits]]
-commit = "6686c01"           # at least 7 hex digits
+commit = "6686c01ab3f2e4d5c7a8b9e0f1d2c3b4a5968778"   # the full hash (git rev-parse 6686c01)
 Human-Review = "H2"          # reviewed after the merge
 Reviewed-by = "Jane Doe"
 ```
@@ -87,6 +87,7 @@ Reviewed-by = "Jane Doe"
 - **Generation and human review only,** whole axes: at least one level, and a name only next to its level. It replaces those axes of the commit's message, for every line the commit owns.
 - **Never the AI review.** A commit keeps the AI review its message declared; one whose message gave none is A0 once an entry declares it. A later AI review is [recorded in the review folder](reviews.md).
 - **The owner only:** for a pull request, its merge or squash commit. An entry for a commit inside a pull request is an error, and `correct` refuses one.
+- **Key lines next to ticked boxes.** A message that has both is an error on each axis that both give differently, by level or names (an axis they give alike, or that only one gives, is declared). An entry settles the axes it gives, each on its own: one that gives only the human review leaves a generation the two forms give differently in error. An AI review they give differently stays an error, since no entry gives an AI review; [starting the AI reviews fresh](reviews.md#starting-fresh) at the commit or after it clears it.
 - A correction is a person's word. An agent that finds a wrong declaration tells a person.
 
 ## Lines that haven't landed yet
@@ -106,4 +107,4 @@ aisignoff finds the default branch as `origin`'s default branch, else the one Gi
 - **Binary and empty files and symlinks** are one unit, counted as one line, owned by the commit that last changed them (the ignore-revs file doesn't apply to them). A text file after a binary version of it follows git's line diff.
 - **Moved lines** belong to the commit that moved them; a renamed file keeps its owners.
 - **Pull requests into another branch** declare nothing: the pull request that lands their lines on the default branch does. In a stacked pull request merged into its base, the base's description declares everything.
-- **Outside a git work tree,** history mode falls back to the annotations, with a warning, and the results are marked like static mode's.
+- **Outside a git work tree,** history mode falls back to the annotations, with a warning (which `lint --strict` fails on), and the results are marked like static mode's.

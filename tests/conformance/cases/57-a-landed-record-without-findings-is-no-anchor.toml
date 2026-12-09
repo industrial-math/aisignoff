@@ -1,0 +1,14 @@
+description = "A landed record without findings counts with its level and is no anchor: a later, shallower review that gives findings clears those of the owner's shallower review."
+contract = "5.5"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A1\nAI-Reviewed-by: Claude Opus 6 (Anthropic), new session\nAI-Review-Findings: critical\n"
+label = "c1"
+[[step]]
+write = { "reviews/r.md" = ["report"], "reviews/1.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A3\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\""] }
+commit = "a deep review without findings, landed directly\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+write = { "reviews/2.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Terra 6 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"none\""] }
+commit = "a review that finds nothing\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H1 A3 F0"]

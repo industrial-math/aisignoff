@@ -131,7 +131,7 @@ def test_commits_entry_corrects_a_commit(repo):
     r, _ = result(repo)
     assert any("TODO" in e for e in r.errors) and r.errors[0].startswith("line 2: ")
     with open(repo / "SIGNOFF.toml", "a") as f:
-        f.write(f'\n[[commits]]\ncommit = "{sha[:7]}"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
+        f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
     r, _ = result(repo)
     assert r.errors == [] and shares(r) == {"G0 H2 A0": 9, "G3 H2 A1": 1}
 
@@ -222,9 +222,9 @@ def test_history_falls_back_outside_git_and_in_shallow_clones(tmp_path_factory, 
 def test_config_validation(tmp_path):
     bad = {
         '[history]\nenabled = "yes"\n': "'enabled' must be true or false",
-        '[[commits]]\ncommit = "xyz"\nHuman-Review = "H1"\n': "commit hash",
-        '[[commits]]\ncommit = "abcd123"\nReviewed-by = "J"\n': "declare at least one level",
-        '[[commits]]\ncommit = "abcd"\nHuman-Review = "H1"\n': "at least 7 hex digits",
+        '[[commits]]\ncommit = "xyz"\nHuman-Review = "H1"\n': "full hash of a commit",
+        '[[commits]]\ncommit = "' + "a" * 40 + '"\nReviewed-by = "J"\n': "declare at least one level",
+        '[[commits]]\ncommit = "abcd123"\nHuman-Review = "H1"\n': "is abbreviated: a full commit hash is required",
         '[[attestations]]\npath = "a/*.py"\nblob = "' + "a" * 40 + '"\nHuman-Review = "H1"\n': "no glob",
         '[[attestations]]\npath = "a.py"\nblob = "abc"\nHuman-Review = "H1"\n': "full git blob hash",
         '[[attestations]]\npath = "a.py"\nblob = "' + "a" * 40 + '"\nHuman-Review = "H9"\n': "invalid Human-Review",

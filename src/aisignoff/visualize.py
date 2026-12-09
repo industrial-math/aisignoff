@@ -55,11 +55,12 @@ def _source(root: Path, path: str) -> tuple[str | None, str | None]:
     """(text, None) of a text file, or (None, why it isn't embedded)."""
     # never what a symlink points to, the file's own or a folder's on the way to it: that may be outside the
     # project, or in .git
-    parts = Path(path).parts
-    if any((root / Path(*parts[:n])).is_symlink() for n in range(1, len(parts) + 1)):
+    from .history import fs_name
+    full = root / fs_name(path)
+    if full.is_symlink() or any(full.parents[k].is_symlink() for k in range(len(Path(path).parts) - 1)):
         return None, "symlink"
     try:
-        data = (root / path).read_bytes()
+        data = full.read_bytes()
     except OSError:
         return None, "unreadable"
     if b"\x00" in data[:16384]:

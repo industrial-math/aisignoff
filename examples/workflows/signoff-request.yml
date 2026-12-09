@@ -232,8 +232,13 @@ jobs:
           if kind == "commit":
               if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
                   problems.append(f'Write the commit hash (at least 7 hex digits) under "{F_COMMIT}".')
-              elif run("git", "cat-file", "-e", f"{commit}^{{commit}}", check=False).returncode:
-                  problems.append(f"There is no commit `{commit}` in this repository.")
+              else:
+                  # SIGNOFF.toml stores the full hash; an abbreviation is the commit whose hash starts with it, never a
+                  # tag or branch of that name
+                  full = run("git", "rev-parse", "--verify", "-q", f"{commit}^{{commit}}", check=False).stdout.strip()
+                  if not full.startswith(commit.lower()):
+                      problems.append(f"There is no commit `{commit}` in this repository (or several start with it).")
+                  commit = full
               if paths:
                   problems.append(f'A commit correction takes no paths; leave "{F_PATHS}" empty.')
               if not (gen or human):

@@ -78,7 +78,7 @@ def test_a_signoff_toml_of_a_newer_aisignoff_says_so(tmp_path):
 @pytest.mark.parametrize("setting, message", [
     ('default-branch = "trunk"', "no branch trunk"),
     ('ignore-revs-file = "nope"', "nope does not exist"),
-    ('require-trailers-since = "0000000"', "not a commit of the default branch"),
+    ('require-trailers-since = "' + "0" * 40 + '"', "not a commit of the default branch"),
 ])
 @pytest.mark.parametrize("command", [["lint"], ["report"], ["badge", "--out", "b"]])
 def test_a_setting_that_names_nothing_stops_every_command(repo, capsys, setting, message, command):
