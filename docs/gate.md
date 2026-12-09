@@ -15,10 +15,10 @@ A change to `.github/aisignoff-gate.toml` is checked with the default branch's r
 
 The gate reads two files:
 
-- **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's signed in, else with `GH_TOKEN` or `GITHUB_TOKEN`) when the gate has something to judge; in a workflow, pass the job's token as `GH_TOKEN`, as the examples do, since GitHub limits unauthenticated reads sharply. A change there applies to every repository at its next pull request.
-- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`).
+- **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's on `PATH` and signed in, else, when `gh` is missing or fails, with `GH_TOKEN` or `GITHUB_TOKEN`) when the gate has something to judge; in a workflow, pass the job's token as `GH_TOKEN`, as the examples do, since GitHub limits unauthenticated reads sharply. A change there applies to every repository at its next pull request.
+- **The repository's own**, `.github/aisignoff-gate.toml`, as the default branch has it now (its tip, not where the change forked from it): a pull request is checked against the rules it goes into, not the ones it brings, also when they were tightened after it forked. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, if their vendors are equal or one gives none, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable: GitHub answers 404 also for a file the token may not read, so without `"required"` a 404 means "no default", and with it the check stops (exit code `2`).
 
-Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"`, so that every file has a rule. Without any `[[model]]` (a repository whose organisation has no default yet), the gate checks only the minimum levels of its rules, and compares model names by their words. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
+Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"` (the glob written exactly so, alone or in a list of globs; `./**` or `**/*` don't count), so that every file has a rule. A file names a model once: two `[[model]]` entries of one file with the same name and version, and equal vendors or one without a vendor, are a configuration error (exit code `2`). `version` is the integer `1`; a higher number says that the file needs a newer aisignoff, and a key this release doesn't know is refused as a typo or a key of a newer one. Without any `[[model]]` (a repository whose organisation has no default yet), the gate checks only the minimum levels of its rules, and compares model names by their words. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
 
 ```toml
 version = 1
@@ -132,13 +132,13 @@ The agents' guides (`aisignoff guide --role dev` and `--role review`) list the g
 
 ## Model tiers as a guideline
 
-A guideline as of November 2026, with names only; the gate's [ranking](#the-ranking) replaces it, by version and effort: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
+A guideline as of November 2026, with names only. A higher tier is a more capable model, as in the ranking; the gate's [ranking](#the-ranking) replaces it, by version and effort: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
 
 | Tier | Claude (Anthropic) | ChatGPT (OpenAI) | Capable reviewer for |
 |---|---|---|---|
-| 1 | Fable, Mythos | Astra | everything |
-| 2 | Opus | Sol | content written by tier 2 to 4, and G0 |
-| 3 | Sonnet | Terra | content written by tier 3 or 4 |
-| 4 | Haiku | Luna | content written by tier 4 |
+| 4 | Fable, Mythos | Astra | everything |
+| 3 | Opus | Sol | content written by tier 1 to 3, and G0 |
+| 2 | Sonnet | Terra | content written by tier 1 or 2 |
+| 1 | Haiku | Luna | content written by tier 1 |
 
 The rows pair each vendor's lineup by position, its most capable model first, not by a benchmark. With several models in `Assisted-by`, the highest one counts.

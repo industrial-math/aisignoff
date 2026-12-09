@@ -19,7 +19,7 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | [`pr-body`](#pr-body) | print the pull request template to fill in |
 | [`template`](#template) | write the pull request template with the model boxes of the gate's ranking |
 
-**Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version.
+**Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version. Options are given by their full names (`--declare-from`, not `--decl`): an abbreviation is a usage error (exit code `2`). The short forms are `-g`, `-H` and `-a`, and `--option=value` works.
 
 **Exit codes:**
 
@@ -38,13 +38,13 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 |---|---|---|
 | `-g`, `--generation` | G0–G3 | `init`, `annotate`, `correct`, `diff` |
 | `-H`, `--human` | H0–H3 | `init`, `annotate`, `correct`, `attest`, `diff` |
-| `-a`, `--ai` | A0–A3 | `attest`, `diff`; `annotate` without `[history]` |
+| `-a`, `--ai` | A0–A3 | `attest`, `diff`; `init` and `annotate` without `[history]` |
 | `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
 | `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
 | `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
-| `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `annotate` without `[history]` |
+| `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `init` and `annotate` without `[history]` |
 
-With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `annotate` takes `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
+With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
 
 ## Options for pull requests and branches
 
@@ -56,7 +56,7 @@ With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `c
 | `--author NAME` | with `--declare-from`: who the human review of a ticked template is by |
 | `--base REV` | with `--declare-from`: the branch the pull request goes into (default: the default branch). If that isn't the default branch, the description declares nothing |
 | `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
-| `--allow-protected-change` | `lint` only, with `--base`: let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`), or remove it, or change the entries of the blame ignore file; `lint` notes what it alters |
+| `--allow-protected-change` | `lint` only, with `--declare-from` (`--base` is then the default branch unless given): let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`), or remove it, or change the entries of the blame ignore file; `lint` notes what it alters |
 
 `lint --declare-from` also checks the description on its own, the gate's rules of the base branch apply, and a change to the protected settings fails: see [Checking the pull request description](pull-requests.md).
 
@@ -83,12 +83,12 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` an
 ## lint
 
 ```bash
-aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--allow-protected-change]] | --landed]
+aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV] [--allow-protected-change] | --landed]
 ```
 
 Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only). It also fails on a commit message with an invalid `AI-Review-Findings:` line; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
 
-`--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge. What the words of history suggest (reverts, commits that look like pull requests, a misspelt findings line) is a note, which `--strict` doesn't fail on.
+`--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, a misspelt findings line) is a note, which `--strict` doesn't fail on.
 
 ## report
 
@@ -98,7 +98,7 @@ aisignoff report --tree [--depth N] [--weight files|lines] [--files] [--markdown
 aisignoff report --html PATH [--title TITLE] [--with-source] [--since BASE]
 ```
 
-All forms take the [pull request options](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. See [Reports](report.md).
+All forms take the [pull request options](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), and `--weight` needs `--tree`; otherwise they are usage errors. See [Reports](report.md).
 
 | Option | Effect |
 |---|---|
@@ -130,7 +130,7 @@ aisignoff attest PATHS -a A --findings SEVERITY --ai-reviewed-by … [--at REV] 
 aisignoff attest [PATHS] --commit REV -a A --findings SEVERITY --ai-reviewed-by … [--to reviews/FILE.toml]
 ```
 
-Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `-a A0` is refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](reviews.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. Needs `[history]`: without it, `attest` is refused (exit code `2`). See [Raising a review](reviews.md#what-a-review-covers).
+Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `-a A0` is refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` attests the files as they were at commit `REV`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given or, without any, in all of them. `REV` takes whatever git resolves (an abbreviated hash, a branch, `HEAD~2`), as with `--at`; the entry stores the commit's full hash. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](reviews.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. Needs `[history]`: without it, `attest` is refused (exit code `2`). See [Raising a review](reviews.md#what-a-review-covers).
 
 ## correct
 
@@ -138,7 +138,7 @@ Writes one `[[attestations]]` entry per file, with the git blob hash of its cont
 aisignoff correct REV [-g G] [-H H] [names…]
 ```
 
-Appends a `[[commits]]` entry for the commit `REV` to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit that declared none is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
+Appends a `[[commits]]` entry for the commit `REV` (whatever git resolves; the entry stores its full hash) to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit that declared none is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
 
 ## gc
 
@@ -155,7 +155,7 @@ aisignoff badge [--out DIR] [--weight files|lines] [--landed]
 aisignoff badge --commits [--out DIR] [--markdown]
 ```
 
-Writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json` into `DIR` (default `badges`), as UTF-8. See [Badges](report.md#badges).
+Writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json` into `DIR` (default `badges`), as UTF-8. `DIR` is relative to the current directory, not to `--root`. See [Badges](report.md#badges).
 
 With `--commits`, it counts changes instead of files: the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as the check before the merge reads a pull request description, the ticked boxes of the template or "Key: value" lines. It writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, needs no `SIGNOFF.toml`, and skips commits without a generation level (from before the declarations). A human or AI review that a commit leaves out counts as `unknown`. Where the repository has a `SIGNOFF.toml`, its [`[[commits]]` entries](history.md#correcting-a-commit) count. Either way, commits are counted by the hard rules only, as `lint` reads history: an axis that breaks a hard rule (an AI review of A1–A3 that names no reviewer, H2 without `Reviewed-by`), a level that isn't one (`g3`), and an axis with conflicting levels in one message count as `unknown` (the conflict with a warning); the rest counts as declared. The values of the earlier policies, `AI-Verification: V0`–`V3` and `AI-Review: A-`, are read as `lint` reads them: they aren't levels, so that axis is `unknown`. Whether a reviewer is a self-check or a model that wrote the change is judged before the merge, never here. In a shallow clone it stops with exit code `2`: it would count only the commits at hand. `--markdown` prints a summary for a CI job summary. The organisation's *Signoff-Badges* workflow runs it.
 
@@ -173,7 +173,7 @@ Prints a one-page brief for an AI agent, so that it doesn't have to read the doc
 - **dev:** which generation level and `Assisted-by` to declare, that human review is left empty for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
 - **review:** that the review must be context-free and read-only, how to tell A1, A2 and A3 apart, what to check, the two lists of findings and the [severity scale](levels.md#severity), the lines to give (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), and how the result becomes F0–F3.
 
-`--agents-md` adds the section between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, or brings an existing one up to date, and leaves the rest of the file as it is. `--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md`: each tells the agent to run the command and carries the same text as a fallback for where aisignoff isn't installed. Rerun it after an upgrade.
+`--agents-md` adds the section between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, or brings an existing one up to date, and leaves the rest of the file as it is. `--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md` into `.claude/skills` of `--root`, or into `DIR`, which is relative to the current directory, not to `--root`: each tells the agent to run the command and carries the same text as a fallback for where aisignoff isn't installed. Rerun it after an upgrade.
 
 ## pr-body
 
@@ -203,6 +203,8 @@ A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub A
 
 The [developer's guide](#guide) tells an agent to start its pull request description from this command.
 
+With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A model without a box goes into the box **Other:** (several of them separated by commas, as an `Assisted-by` value lists them), and in the "Key: value" fallback into the `Assisted-by` line.
+
 ## template
 
 ```bash
@@ -211,5 +213,3 @@ aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md
 ```
 
 Writes aisignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking. It needs a ranking: `.github/aisignoff-gate.toml`, or the organisation's default.
-
-With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A model without a box goes into the box **Other:** (several of them separated by commas, as an `Assisted-by` value lists them), and in the "Key: value" fallback into the `Assisted-by` line.

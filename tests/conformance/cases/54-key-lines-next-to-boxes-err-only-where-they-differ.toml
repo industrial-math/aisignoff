@@ -1,0 +1,12 @@
+description = "Key lines next to ticked level boxes: an axis the two forms give alike is declared, one they give differently (here the human review's names) is an error that a [[commits]] entry giving that axis settles."
+contract = "4.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\n- [x] **G3** AI-autonomous\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n- [ ] **A1** A new AI session\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Max\nAI-Review: A0\n"
+label = "c1"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[[commits]]", "commit = \"{c1}\"", "Human-Review = \"H1\"", "Reviewed-by = \"Max\""] }
+commit = "settle the human review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[expect]
+"f.py" = ["G3 H1 A0 F-"]
+lint = 0

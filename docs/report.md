@@ -167,7 +167,7 @@ For a repository that declares its changes in pull requests but not its files, `
 | `errors` | list of problems (empty when valid); with `[history]`, those of all parts, each with its lines |
 | `parts` | only with `[history]`: a list of runs of lines with one declaration |
 
-Each part has the six level and name keys above, `Findings` (and `AI-Review-Findings` where given), `source`, `errors`, `lines` (how many), `runs` (a list of `[first, last]` pairs of line numbers, one per run of consecutive lines), `kinds` (an object with one key per axis: where it comes from: `commit` (the line's owner), `branch` (a commit of the change that hasn't landed), `attestation`, `file` (the annotation), `declared` (the description given with `--declare-from`), `required` (nothing, where a declaration is required: an error) or `null`) and `advisory` (`true` for lines that haven't landed and wait for their pull request).
+Each part has the six level and name keys above, `Findings` (and `AI-Review-Findings` where given), `source`, `errors`, `lines` (how many), `runs` (a list of `[first, last]` pairs of line numbers, one per run of consecutive lines), `kinds` (an object with one key per axis: where it comes from: `commit` (the line's owner), `branch` (a commit of the change that hasn't landed), `attestation`, `file` (the annotation), `declared` (the description given with `--declare-from`), `required` (nothing gives it where a declaration is needed: the part has an error for it, but not when its lines wait for their pull request, whose description is to give it) or `null` (nothing, and none is needed: a file that no annotation matches has `null` and the error "no declaration")) and `advisory` (`true` for lines that haven't landed and wait for their pull request).
 
 Both `report --json` and `report --tree --json` have `problems`: a list of what `lint` reports about the repository rather than a file (a record that names a commit that doesn't exist, an entry that is wrong), empty when there is none. A consumer that publishes the levels checks it as well as the files' `errors`: `lint` fails on either.
 
@@ -189,7 +189,7 @@ A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, 
 | `attested` | attestations the change adds, or entries it changes: `path` and `blob` for a review of a file, or `commit` and `path` (`null` for every file) for a review of a commit's lines; `levels`; and `findings` for an AI review of A1, A2 or A3 |
 | `before`, `after` | the repository's shares by lines, per axis and level, in percent (0 to 100) |
 | `problems` | what is wrong with the repository (as in `report --json`) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
-| `notes`, `note` | messages for the reader |
+| `notes`, `note` | messages for the reader (`note` is `null` when there is none) |
 
 `lint` has no JSON output: its result is its exit code (0, 1, 2 or 3).
 

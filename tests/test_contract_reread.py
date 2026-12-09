@@ -44,7 +44,7 @@ def test_the_tree_json_has_the_pull_request(repo, tmp_path):
 
 def test_diff_json_lists_the_repositorys_problems(repo):
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
-        fh.write('\n[[commits]]\ncommit = "deadbeef"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
+        fh.write('\n[[commits]]\ncommit = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeef"\nHuman-Review = "H2"\nReviewed-by = "Jane"\n')
     repo.commit("a correction of no commit\n\n" + D0)
     repo.g("switch", "-qc", "pr")
     repo.write("b.py", ["x"])

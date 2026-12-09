@@ -18,6 +18,7 @@ from pathlib import Path
 from . import __version__, guide
 from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
+from .history import fs_name, git_name
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
                     GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, UNREVIEWED, Declaration, counted_findings, counted_level,
                     LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
@@ -350,7 +351,7 @@ def _declared(args):
         return Declaration.from_mapping(values, "declared for this change") if values else None
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    from .history import parse_message, with_findings
+    from .history import form_conflicts, parse_message, with_findings
     try:
         if args.declare_from != "-":
             # as bytes, as git stores a message: no newline translation (a lone carriage return breaks no line)
@@ -366,6 +367,11 @@ def _declared(args):
     # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
     # and becomes the findings level of the lines the change lands
     pieces, both = parse_message(text, name, "the pull request description")
+    from .history import unread_names
+    problems = problems + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
+                           "the boxes, or declare with key lines only" for key in unread_names(text)]
+    # key lines next to ticked boxes: an error of each axis they give differently, as in history
+    pieces = form_conflicts(pieces, both, text, name, "the pull request description")
     from .pullrequest import is_bot
     human = pieces.get(1)
     if human is not None and any(is_bot(n) for n in human.names):
@@ -379,8 +385,7 @@ def _declared(args):
                                f"person, @{name} (found: {', '.join(human.names)})"]
     pr = _pr(args)
     pieces, pr.findings = with_findings(pieces, text)
-    pieces = {i: dataclasses.replace(p, kind="declared", problems=p.problems + ((both,) if both else ()))
-              for i, p in pieces.items()}
+    pieces = {i: dataclasses.replace(p, kind="declared") for i, p in pieces.items()}
     pr.pieces, pr.problems, pr.notes, pr.read = pieces, problems, notes, True
     return pieces
 
@@ -445,9 +450,10 @@ def _landed_chain(project: Project) -> list[str]:
     return (_git_out(project.root, "rev-list", "--first-parent", tip) or "").split()
 
 
-def _history_results(project: Project, args):
+def _history_results(project: Project, args, quiet: bool = False):
     """The results as lint and report see them: with the change that hasn't landed declared from
-    --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed)."""
+    --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed). QUIET: the caller
+    shows the warnings (lint)."""
     if args.base and args.declare_from is not None:
         _load_base_rules(project, args)
     declared = _declared(args)
@@ -467,7 +473,7 @@ def _history_results(project: Project, args):
         raise UsageError("--allow-protected-change needs --base")
     project.landed = args.landed
     try:
-        return project.results(declared=declared, base=base)
+        return project.results(declared=declared, base=base, quiet=quiet)
     except ProjectError as e:
         raise UsageError(str(e))
 
@@ -529,7 +535,7 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
         if rel == FILENAME:
             continue
         if project.config.is_excluded(rel):
-            if before is None or before.is_excluded(rel) or not (project.root / rel).exists():
+            if before is None or before.is_excluded(rel) or not (project.root / fs_name(rel)).exists():
                 continue
             # excluded by this change: judged as the branch it goes into would judge it
         else:
@@ -722,16 +728,18 @@ def _dead_record_file(project: Project, base: str | None):
     history = project.history
     if history is None or not base:
         return None
-    from .config import parse_record_file
+    from .config import read_record_file
+    from .history import _git_bytes
 
     def dead(path: str) -> bool:
         if not project.config.is_record_file(path):
             return False  # evidence in a subfolder, never read: add-only like every other file there
-        text = _git_out(project.root, "show", f"{base}:./{path}", strip=False)
-        if text is None:
+        data = _git_bytes(project.root, "show", f"{base}:./{path}")
+        if data is None:
             return False
         try:
-            attestations = parse_record_file(text, path)
+            # read as the loader reads it, from the bytes: what stops every command on the default branch may go
+            attestations = read_record_file(data, path)
         except ConfigError:
             # a record file the default branch can't read (an invalid file that landed past the check) records
             # nothing, and stops every command there: deleting it is the one way to repair that
@@ -789,7 +797,7 @@ def cmd_lint(args) -> int:
     _default_base(project, args)
     if args.declare_from is not None and project.config.path is None:
         return _description_only(project, args)
-    results = _history_results(project, args)
+    results = _history_results(project, args, quiet=True)  # its warnings are shown below, with the others
     if not results:
         print(f"✗ no files found below {project.root}")
         return 1
@@ -809,7 +817,7 @@ def cmd_lint(args) -> int:
         print(f"{'✗' if args.strict else '!'} {printable(warning)}")
 
     static = []
-    folder = project.root / project.config.review_dir if project.config.review_dir else None
+    folder = project.root / fs_name(project.config.review_dir) if project.config.review_dir else None
     if not project.config.history.enabled and folder is not None and folder.is_dir() \
             and any(f.is_file() for f in folder.glob("*.toml")):
         static.append(f"the record files of the review folder ({project.config.review_dir}/) count only with "
@@ -849,6 +857,11 @@ def cmd_report(args) -> int:
         raise UsageError("--depth needs --tree")
     if args.depth is not None and args.depth < 0:
         raise UsageError("--depth must be 0 or more")
+    if args.weight and not args.tree:
+        raise UsageError("--weight needs --tree")
+    if args.html and args.json and not args.tree:
+        raise UsageError("--html writes no JSON: add --tree to print the tree as JSON as well")
+    args.weight = args.weight or "files"
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
     project = _open(args.root)
@@ -1024,7 +1037,7 @@ def _pattern(root: Path, arg: str) -> str:
         rel = os.path.relpath(full, root_real)
         if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
             raise UsageError(f"{arg} is outside the project root {root}")
-        rel = Path(rel).as_posix()
+        rel = git_name(Path(rel).as_posix())  # a name as git gives it, as SIGNOFF.toml holds it
         if os.path.isdir(full) and not os.path.islink(full):
             return "**" if rel == "." else escape(rel) + "/**"
         return escape(rel)
@@ -1032,8 +1045,8 @@ def _pattern(root: Path, arg: str) -> str:
         raise UsageError(f"{arg} does not exist (quote glob patterns)")
     if os.path.isabs(arg) or ".." in Path(arg).parts:
         raise UsageError(f"glob {arg!r}: use a pattern relative to the current directory, without '..'")
-    pattern = arg.removeprefix("./")
-    cwd_rel = os.path.relpath(os.path.realpath(os.getcwd()), root_real)
+    pattern = git_name(arg.removeprefix("./"))
+    cwd_rel = git_name(os.path.relpath(os.path.realpath(os.getcwd()), root_real))
     if cwd_rel == ".." or cwd_rel.startswith(".." + os.sep):
         return pattern  # working outside the project: globs are relative to the root
     if cwd_rel != ".":
@@ -1098,7 +1111,7 @@ def _review_target(project: Project, name: str) -> Path:
         target = Path.cwd() / target
     target = target.resolve()
     try:
-        rel = target.relative_to(project.root).as_posix()
+        rel = git_name(target.relative_to(project.root).as_posix())
     except ValueError:
         raise UsageError(f"{name} is outside the project root {project.root}")
     if not project.config.is_record_file(rel):
@@ -1111,7 +1124,7 @@ def _review_target(project: Project, name: str) -> Path:
         from .history import git_env
         # without GIT_LITERAL_PATHSPECS, with which check-ignore doesn't apply the ignore rules' patterns
         env = {k: v for k, v in git_env().items() if k != "GIT_LITERAL_PATHSPECS"}
-        ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", rel],
+        ignored = subprocess.run(["git", "-C", str(project.root), "check-ignore", "-q", "--", fs_name(rel)],
                                  capture_output=True, env=env).returncode == 0
     except OSError:
         ignored = False
@@ -1126,7 +1139,7 @@ def _new_record_name(project: Project, what: str) -> Path:
     import datetime
     import re
     stem = f"{datetime.date.today().isoformat()}-{re.sub(r'[^A-Za-z0-9._-]+', '-', what)[:40].strip('-') or 'record'}"
-    folder = project.root / project.config.review_dir
+    folder = project.root / fs_name(project.config.review_dir)
     target, n = folder / f"{stem}.toml", 1
     while target.exists():
         n += 1
@@ -1187,10 +1200,10 @@ def cmd_annotate(args) -> int:
 # ---------------------------------------------------------------- attest
 def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
     import subprocess
-    from .history import GIT, git_env
+    from .history import GIT, git_args, git_env
     try:
         # surrogateescape: a commit message or a file name in another encoding, as the history reads them
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, text=True,
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, text=True,
                            encoding="utf-8", errors="surrogateescape")
     except FileNotFoundError:
         raise UsageError("git is not installed")
@@ -1281,7 +1294,7 @@ def cmd_attest(args) -> int:
         rel = os.path.relpath(_real(arg), str(root))
         if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
             raise UsageError(f"{arg} is outside the project root {root}")
-        rel = "" if rel == "." else Path(rel).as_posix()
+        rel = "" if rel == "." else git_name(Path(rel).as_posix())  # as git names it, as project.files() does
         if os.path.isdir(arg) and not os.path.islink(arg):
             found = sorted(f for f in files if not rel or f.startswith(rel + "/"))
             if not found:
@@ -1480,7 +1493,7 @@ def cmd_gc(args) -> int:
     if text is not None:
         write_text(project.config.path, text)
     for f in files:
-        (project.root / f).unlink()
+        (project.root / fs_name(f)).unlink()
     print(f"Deleted {len(own)} entr{'y' if len(own) == 1 else 'ies'} of {FILENAME} and {len(files)} record file(s). "
           "Their levels are unchanged; git history keeps them.")
     return 0
@@ -1699,11 +1712,14 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="aisignoff", description="Declare and check AI generation (G0-G3), "
+    # only full option names: a new option in a later release must not make a prefix that a workflow uses ambiguous
+    parser = argparse.ArgumentParser(allow_abbrev=False, prog="aisignoff", description="Declare and check AI generation (G0-G3), "
                                      "human review (H0-H3) and AI review (A0-A3) of the files in a repository.")
     parser.add_argument("--version", action="version", version=f"aisignoff {__version__}")
     parser.add_argument("--root", default=".", help="project root containing SIGNOFF.toml (default: .)")
     sub = parser.add_subparsers(dest="command", required=True)
+    _add_parser = sub.add_parser
+    sub.add_parser = lambda *a, **k: _add_parser(*a, allow_abbrev=False, **k)
 
     p = sub.add_parser("init", help=f"create {FILENAME}")
     _add_values(p, required=False, axes="GHA")
@@ -1728,7 +1744,7 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--tree", action="store_true", help="the level mix of each folder (with --files: and each file)")
     p.add_argument("--markdown", action="store_true", help="with --tree: a Markdown table, e.g. for a CI job summary")
     p.add_argument("--depth", type=int, metavar="N", help="with --tree: show folders down to depth N")
-    p.add_argument("--weight", choices=["files", "lines"], default="files", help="with --tree: what the shares count")
+    p.add_argument("--weight", choices=["files", "lines"], help="with --tree: what the shares count (default files)")
     p.add_argument("--html", metavar="PATH", help="write an interactive folder report (a single HTML file)")
     p.add_argument("--title", help="title of the HTML report (default: the repository or folder name)")
     p.add_argument("--with-source", action="store_true",

@@ -60,11 +60,13 @@ def test_trailers_and_boxes_both_count_until_a_correction_settles_it(repo):
     r, _ = result(repo)
     line = by_line(r)[1]
     assert line.declaration.short() == "G3 H2 A1"  # boxes give G3 and A1, the trailer H2
-    assert any("both as trailers and as ticked checkboxes" in e for e in line.errors)
+    # an error of the human review only, which the two forms give differently (0.36)
+    assert [e for e in line.errors if "differently" in e] and all("Human-Review differently" in e
+                                                                   for e in line.errors if "differently" in e)
     with open(repo / "SIGNOFF.toml", "a") as f:
         f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H2"\nReviewed-by = "Max"\n')
     r, _ = result(repo)
-    assert not any("both" in e for e in r.errors)
+    assert not any("differently" in e for e in r.errors)
 
 
 # ------------------------------------------------------------------ precedence
@@ -307,7 +309,7 @@ def test_a_review_claimed_inside_a_pull_request_doesnt_count(repo, capsys):
     capsys.readouterr()
     assert main(["--root", str(repo), "lint", "--strict"]) == 0
     with open(repo / "SIGNOFF.toml", "a") as f:  # a correction of the commit inside: only generation would count
-        f.write(f'\n[[commits]]\ncommit = "{sha[:7]}"\nHuman-Review = "H3"\nReviewed-by = "Jane Doe"\n')
+        f.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H3"\nReviewed-by = "Jane Doe"\n')
     r, project = result(repo)
     assert by_line(r)[2].declaration.short() == "G3 H0 A1"
     assert sum("inside a pull request" in p for p in project.history_problems) == 1  # 0.30: an error
@@ -341,11 +343,12 @@ def test_diff_declare_on_the_branch_resolves_as_the_merge_will(repo, capsys):
     assert data["total"]["levels_added"]["AI-Review"] == {"A2": 1}
 
 
-def test_unclosed_fences_and_inline_code_hide_nothing():
+def test_inline_code_hides_nothing_and_an_unclosed_fence_hides_the_rest():
     tr = D("G3", "H1", "A1")
-    for body in (f"```aisignoff diff``` shows the change\n\n{tr}\n",  # inline code, not a fence
-                 f"Text\n```\nan unclosed block\n\n{tr}\n"):  # never closed: not a block
-        assert {i: p.level for i, p in parse_trailers(body, "c").items()} == {0: "G3", 1: "H1", 2: "A1"}, body
+    body = f"```aisignoff diff``` shows the change\n\n{tr}\n"  # inline code, not a fence
+    assert {i: p.level for i, p in parse_trailers(body, "c").items()} == {0: "G3", 1: "H1", 2: "A1"}, body
+    # never closed, the block runs to the end of the message, as GitHub shows it (text until the 1.0 contract review)
+    assert parse_trailers(f"Text\n```\nan unclosed block\n\n{tr}\n", "c") == {}
     assert parse_trailers("See <!-- a note\nAI-Generation: G3\n--> done\n", "c") == {}
 
 
@@ -409,10 +412,12 @@ def test_an_attestation_fills_the_landing_todo(repo, capsys):
     assert line.declaration.short() == "G3 H2 A1" and line.errors == []
 
 
-def test_comments_in_code_spans_and_unclosed_comments_hide_nothing():
+def test_comments_in_code_spans_hide_nothing_and_unclosed_comments_hide_the_rest():
     tr = D("G3", "H1", "A1")
-    for body in (f"Skip `<!--` comments in PR bodies.\n\n{tr}\n", f"Text\n<!-- never closed\n\n{tr}\n"):
-        assert {i: p.level for i, p in parse_trailers(body, "c").items()} == {0: "G3", 1: "H1", 2: "A1"}, body
+    body = f"Skip `<!--` comments in PR bodies.\n\n{tr}\n"
+    assert {i: p.level for i, p in parse_trailers(body, "c").items()} == {0: "G3", 1: "H1", 2: "A1"}, body
+    # never closed, the comment runs to the end of the message, as GitHub shows it (text until the 1.0 contract review)
+    assert parse_trailers(f"Text\n<!-- never closed\n\n{tr}\n", "c") == {}
 
 
 def test_a_stray_fence_keeps_earlier_blocks_closed():

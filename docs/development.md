@@ -16,6 +16,8 @@ aisignoff declares its own AI use with aisignoff: each pull request fills in the
 
 `tests/conformance/cases/` holds the worked examples of the 1.0 contract (section 3): each `.toml` file builds a small history step by step (the format is at the top of `tests/conformance/runner.py`) and says which levels and findings each line must get, and `lint`'s exit code. `tests/test_conformance.py` runs every case, landed as a merge and as a squash commit where the case says so, and once more from a warm blame cache. A case pins a result for all of 1.x: add one for every rule a change settles; change an expected result only for a fix under the contract's section 3, with the changelog's **Levels** entry.
 
+CI runs the whole test suite on every supported CPython version, and once with the lowest supported git (2.34, in an Ubuntu 22.04 container). The other jobs use the git of GitHub's current Ubuntu runner image.
+
 ## Documentation
 
 The documentation is built with [Zensical](https://zensical.org), from the Markdown files in `docs/`. The page order, theme and Markdown extensions are set in `zensical.toml`.

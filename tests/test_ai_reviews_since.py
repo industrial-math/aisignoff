@@ -97,6 +97,6 @@ def test_the_setting_names_a_commit_of_the_default_branch(repo, tmp_path):
     (repo.d / "SIGNOFF.toml").write_text(TOML + 'ai-reviews-since = ""\n')
     with pytest.raises(ConfigError, match="ai-reviews-since"):
         load(repo.d)
-    (repo.d / "SIGNOFF.toml").write_text(TOML + 'ai-reviews-since = "deadbeef"\n')
+    (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{"deadbeef" * 5}"\n')
     code, out = repo.cli("lint")
-    assert code == 2 and "ai-reviews-since: deadbeef is not a commit of the default branch" in out
+    assert code == 2 and f"ai-reviews-since: {'deadbeef' * 5} is not a commit of the default branch" in out

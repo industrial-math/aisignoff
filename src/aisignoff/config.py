@@ -16,10 +16,10 @@ Format::
     enabled = true
     default-branch = "main"              # optional: the branch whose commits own the lines
     undeclared = "baseline"              # optional: "error" if every commit there must declare its lines
-    require-trailers-since = "1a2b3c4"   # optional: commits after this one must declare their lines
+    require-trailers-since = "<full hash>"  # optional: commits after this one must declare their lines
 
     [[commits]]                          # corrects or adds the declaration of a commit
-    commit = "1a2b3c4"
+    commit = "<full commit hash>"        # every stored commit hash is a full one (40 or 64 hex digits)
     Human-Review = "H2"
     Reviewed-by = "Jane Doe"
 
@@ -30,7 +30,7 @@ Format::
     Reviewed-by = "Jane Doe"
 
     [[attestations]]                     # or the lines one commit landed (and still has)
-    commit = "1a2b3c4"
+    commit = "<full commit hash>"
     path = "src/solver.py"               # optional with commit: all its files
     AI-Review = "A2"
     AI-Reviewed-by = "GPT Sol (OpenAI), reviews/pull12.md"
@@ -211,7 +211,10 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     """The [[attestations]] of the record files in the review folder, by path: its *.toml files.
     Those of its subfolders are evidence (the test project of an A3 review, a config), never read:
     one that looks like a record file is noted, since it counts for nothing there."""
-    folder = root / config.review_dir if config.review_dir else None
+    from .history import fs_name, git_name
+    # the folder's name as the file system takes it, the names found there as git gives them: the same files and
+    # names in every locale
+    folder = root / fs_name(config.review_dir) if config.review_dir else None
     if folder is None:
         return []
     # the folder and its records are files of their own: through a symbolic link, a change outside the
@@ -219,14 +222,14 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     for part in [folder, *folder.relative_to(root).parents][:-1]:
         if (root / part if not part.is_absolute() else part).is_symlink():
             raise ConfigError(f"the review folder {config.review_dir}/ is (inside) a symbolic link, "
-                              f"{(root / part).relative_to(root).as_posix()}: it must be a folder of the repository, "
+                              f"{git_name((root / part).relative_to(root).as_posix())}: it must be a folder of the repository, "
                               "so that a change outside it can't rewrite the reviews it keeps")
     if not folder.is_dir():
         return []
     tracked = _not_ignored(root, folder)
     out = []
     for file in sorted(folder.rglob("*.toml")):
-        name = file.relative_to(root).as_posix()
+        name = git_name(file.relative_to(root).as_posix())
         if tracked is not None and name not in tracked:
             continue  # ignored by git: a file of this machine only, which no other run sees
         if file.parent == folder and file.is_symlink():
@@ -244,12 +247,10 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
                                     f"file: record files go directly into {config.review_dir}/")
             continue
         try:
-            text = file.read_text(encoding="utf-8")
-        except UnicodeDecodeError as e:
-            raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
+            data = file.read_bytes()
         except OSError as e:
             raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
-        out += parse_record_file(text, name)
+        out += read_record_file(data, name, root)
     return out
 
 
@@ -274,7 +275,17 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
 RECORD_VERSION = 1  # the format of the record files of the review folder
 
 
-def parse_record_file(text: str, name: str) -> list[Attestation]:
+def read_record_file(data: bytes, name: str, root: Path | None = None) -> list[Attestation]:
+    """A record file from its bytes: the one reading of whether it can be read, for the loader and for the check
+    before the merge, which lets a change delete a landed record file that can't be read."""
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
+    return parse_record_file(text, name, root)
+
+
+def parse_record_file(text: str, name: str, root: Path | None = None) -> list[Attestation]:
     """A record file of the review folder: [[attestations]] tables, each an independent AI review
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
     of a commit go into SIGNOFF.toml."""
@@ -282,6 +293,7 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{name}: invalid TOML: {e}") from e
+    _refuse_nul(data, name)
     if "requires-aisignoff" in data:
         raise ConfigError(f"{name}: requires-aisignoff goes at the top of {FILENAME}, not into a record file, which "
                           "holds [[attestations]] tables only")
@@ -298,7 +310,7 @@ def parse_record_file(text: str, name: str) -> list[Attestation]:
         raise ConfigError(f"{name}: unknown key(s) {', '.join(sorted(set(data) - {'attestations'}))} ({NEWER}, "
                           f"{__version__}): a record file in the review folder holds [[attestations]] tables only "
                           f"(a [[commits]] entry is a person's correction: it goes into {FILENAME})")
-    entries = _attestations(data, name)
+    entries = _attestations(data, name, root=root)
     if not entries:
         raise ConfigError(f"{name}: a record file in the review folder needs [[attestations]] tables")
     for a in entries:
@@ -360,8 +372,26 @@ def _check_required_version(required, name: str) -> None:
                           "upgrade aisignoff, or pin the release the repository's workflows use")
 
 
+def _refuse_nul(value, name: str, where: str = "") -> None:
+    """No string of the file, key or value, holds a NUL: it can't be in a path, a branch name or a hash, and a name
+    needs none. One check for every key, so that no value reaches git or the file system with one."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            at = f"{where}.{k}" if where else k
+            if "\0" in k:
+                raise ConfigError(f"{name}: the key {at!r} holds a NUL character, which no key or value may hold")
+            _refuse_nul(v, name, at)
+    elif isinstance(value, list):
+        for i, v in enumerate(value, start=1):
+            _refuse_nul(v, name, f"{where}[{i}]")
+    elif isinstance(value, str) and "\0" in value:
+        raise ConfigError(f"{name}: '{where}' holds a NUL character, which no key or value may hold")
+
+
 def parse(data: dict, path: Path) -> Config:
     name = path.name
+    _refuse_nul(data, name)
+    root = path.parent if path.is_absolute() else None  # the repository, to name the full hash of an abbreviation
 
     version = data.get("version")
     if type(version) is int and 0 < version < VERSION:
@@ -379,7 +409,7 @@ def parse(data: dict, path: Path) -> Config:
     for p in exclude:
         compile_glob(p)
 
-    history = _parse_history(data.get("history"), name)
+    history = _parse_history(data.get("history"), name, root)
     annotations = []
     raw = data.get("annotations", [])
     if not isinstance(raw, list) or not all(isinstance(t, dict) for t in raw):
@@ -421,8 +451,8 @@ def parse(data: dict, path: Path) -> Config:
             if table in data:
                 raise ConfigError(f"{name}: [[{table}]] needs [history] (line-level declarations from git history); "
                                   "without it, files are declared by their [[annotations]] alone")
-    commits = _commits(data, name)
-    attestations = _attestations(data, name, signoff=True)
+    commits = _commits(data, name, root)
+    attestations = _attestations(data, name, signoff=True, root=root)
     for a in attestations:
         where = f"{name} [[attestations]] entry {a.index}"
         if {GEN, ASSISTED} & set(a.values):
@@ -434,14 +464,12 @@ def parse(data: dict, path: Path) -> Config:
                   review_dir=review_dir)
 
 
-def _commits(data: dict, name: str) -> list[CommitEntry]:
+def _commits(data: dict, name: str, root: Path | None = None) -> list[CommitEntry]:
     out = []
     for i, table in enumerate(_tables(data, "commits", name), start=1):
         where = f"{name} [[commits]] entry {i}"
         commit = table.get("commit")
-        if not isinstance(commit, str) or not _is_hex(commit, 7):
-            # 7 digits at least, as for attestations: a shorter one becomes ambiguous as the history grows
-            raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
+        _check_full_hash(commit, f"{where}: 'commit'", root)
         values = _parse_values(table, ("commit",), where)
         _no_ai_review(values, where, name)
         _check_axes(values, where)
@@ -449,7 +477,7 @@ def _commits(data: dict, name: str) -> list[CommitEntry]:
     return out
 
 
-def _attestations(data: dict, name: str, signoff: bool = False) -> list[Attestation]:
+def _attestations(data: dict, name: str, signoff: bool = False, root: Path | None = None) -> list[Attestation]:
     """The [[attestations]] tables of a file: each a file as of its checked content (path and
     blob), or the lines one commit landed (commit, and optionally the path of one file)."""
     out = []
@@ -468,10 +496,10 @@ def _attestations(data: dict, name: str, signoff: bool = False) -> list[Attestat
                 # hash of something outside it
                 raise ConfigError(f"{where}: 'path' must be the path of one file, relative to the project root "
                                   "(no leading or trailing '/', no '.', '..' or empty segments)")
-        if blob is not None and (not isinstance(blob, str) or not _is_hex(blob, 40) or len(blob) not in (40, 64)):
+        if blob is not None and not is_full_hash(blob):
             raise ConfigError(f"{where}: 'blob' must be the full git blob hash of the checked content")
-        if commit is not None and (not isinstance(commit, str) or not _is_hex(commit, 7)):
-            raise ConfigError(f"{where}: 'commit' must be a commit hash (at least 7 hex digits)")
+        if commit is not None:
+            _check_full_hash(commit, f"{where}: 'commit'", root)
         values = _parse_values(table, ("path", "blob", "commit"), where)
         if signoff:
             _no_ai_review(values, where, name)
@@ -481,8 +509,35 @@ def _attestations(data: dict, name: str, signoff: bool = False) -> list[Attestat
     return out
 
 
-def _is_hex(s: str, minimum: int) -> bool:
-    return len(s) >= minimum and set(s.lower()) <= _HEX
+def is_full_hash(s) -> bool:
+    """Whether S is a full object name: 40 hex digits, or 64 in a SHA-256 repository."""
+    return isinstance(s, str) and len(s) in (40, 64) and set(s.lower()) <= _HEX
+
+
+def _check_full_hash(value, what: str, root: Path | None) -> None:
+    """A stored commit hash is a full one: an abbreviation names a commit only as long as no other object of the clone
+    shares its digits, so the same file could give other levels in another clone (or later in this one)."""
+    if is_full_hash(value):
+        return
+    if not isinstance(value, str) or not value or not set(value.lower()) <= _HEX:
+        raise ConfigError(f"{what} must be the full hash of a commit (40 hex digits, or 64 in a SHA-256 repository)")
+    found = full_name_of(root, value) if root is not None and 4 <= len(value) < 64 else None
+    raise ConfigError(f"{what} = \"{value}\" is abbreviated: a full commit hash is required (40 hex digits, or 64 in "
+                      f"a SHA-256 repository); 'git rev-parse {value}' prints it"
+                      + (f": here that is {found}" if found else ""))
+
+
+def full_name_of(root: Path, abbreviation: str) -> str | None:
+    """The full hash of the one commit git resolves ABBREVIATION to, for a message; None if none or several."""
+    import subprocess
+    from .history import git_env
+    try:
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"{abbreviation}^{{commit}}"],
+                           capture_output=True, text=True, env=git_env())
+    except OSError:
+        return None
+    out = r.stdout.strip()
+    return out if r.returncode == 0 and is_full_hash(out) and out.startswith(abbreviation.lower()) else None
 
 
 def _tables(data: dict, key: str, name: str) -> list:
@@ -542,7 +597,7 @@ def _check_axes(values: dict, where: str) -> None:
         raise ConfigError(f"{where}: {FINDINGS} without {AIR}")
 
 
-def _parse_history(table, name: str) -> HistorySettings:
+def _parse_history(table, name: str, root: Path | None = None) -> HistorySettings:
     if table is None:
         return HistorySettings()
     where = f"{name} [history]"
@@ -555,8 +610,8 @@ def _parse_history(table, name: str) -> HistorySettings:
     since, ai_since = table.get("require-trailers-since"), table.get("ai-reviews-since")
     for key, value in (("require-trailers-since", since), ("ai-reviews-since", ai_since)):
         # a commit hash, never a branch or tag: a name that moves would mean another commit after the merge
-        if value is not None and (not isinstance(value, str) or not _is_hex(value, 7)):
-            raise ConfigError(f"{where}: '{key}' must be a commit hash of the default branch (at least 7 hex digits)")
+        if value is not None:
+            _check_full_hash(value, f"{where}: '{key}'", root)
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
@@ -571,6 +626,7 @@ def _parse_history(table, name: str) -> HistorySettings:
     undeclared = table.get("undeclared", "baseline")
     if undeclared not in UNDECLARED:
         raise ConfigError(f"{where}: 'undeclared' must be one of {', '.join(UNDECLARED)}")
+    since, ai_since = (v.lower() if v else v for v in (since, ai_since))
     return HistorySettings(enabled=enabled, require_trailers_since=since, ai_reviews_since=ai_since, ignore_revs_file=revs,
                            ignore_whitespace=whitespace, default_branch=branch,
                            undeclared=undeclared)

@@ -87,7 +87,8 @@ def test_a_hash_is_never_a_tag(repo):
     repo.write(".git-blame-ignore-revs", ["abcdef0"])
     repo.commit("revs\n\n" + D0)
     code, out = repo.cli("lint")
-    assert code == 1 and "is not a commit" in out
+    # a full hash is required (0.36), and the hint never names the commit of the tag
+    assert code == 2 and "abcdef0 is abbreviated" in out and fmt not in out, out
 
 
 def test_a_correction_follows_the_file_through_a_rename(repo, tmp_path):

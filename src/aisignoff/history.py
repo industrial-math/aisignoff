@@ -39,6 +39,7 @@ from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, Dec
 
 UNCOMMITTED = "0" * 40
 _REV_LIKE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/^~@{}-]{0,79}")  # a hash, tag or branch, as an entry names one
+_FULL_HASH = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")  # a full object name: SHA-1, or SHA-256
 REVERT = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.M)
 # GitHub's Revert button: the pull request's description, and the subject of its commits
 REVERT_PR = re.compile(r"^Reverts ([\w.-]+/[\w.-]+#\d+)", re.M)
@@ -115,7 +116,7 @@ def _user_safe_directories() -> list[str]:
 
 
 def git_env() -> dict[str, str]:
-    """The environment for git: English messages, since a few of them are read (ambiguous hashes), and
+    """The environment for git: English messages, which are passed on in errors, and
     none of the configuration of the user or the machine, so that only the repository's own counts."""
     # GIT_CONFIG_GLOBAL, GIT_CONFIG_NOSYSTEM and no configuration from the environment: another diff
     # algorithm, rename limit, log encoding, ignore-revs file, ... of one machine can't change the levels.
@@ -180,14 +181,13 @@ def branch_tip(root: Path, names: list[str]) -> str | None:
 
 
 def commit_of_hash(root: Path, rev: str) -> str | None:
-    """The commit whose id is REV or starts with it (7 or more hex digits), None if none or several. A hash is an
-    object's, never a ref's: a tag or branch that happens to look like one (abcdef0) could move, and take the levels
-    with it. Every hash that SIGNOFF.toml, a record file or the ignore-revs file stores is read this way."""
-    if not re.fullmatch(r"[0-9a-fA-F]{7,64}", rev or ""):
+    """The commit whose full hash is REV, None if there is none. Every hash that SIGNOFF.toml, a record file or the
+    ignore-revs file stores is a full one (the configuration refuses an abbreviation) and is read this way: as an
+    object's name, never a ref's, since a tag or branch with such a name could move and take the levels with it."""
+    if not _FULL_HASH.fullmatch(rev or ""):
         return None
-    found = (_git(root, "rev-parse", f"--disambiguate={rev.lower()}", check=False) or "").split()
-    commits = [o for o in found if (_git(root, "cat-file", "-t", o, check=False) or "").strip() == "commit"]
-    return commits[0] if len(commits) == 1 else None
+    rev = rev.lower()
+    return rev if (_git(root, "cat-file", "-t", rev, check=False) or "").strip() == "commit" else None
 
 
 def default_tip(root: Path, setting: str | None) -> str | None:
@@ -213,6 +213,25 @@ def _event_default_branch() -> list[str]:
     return [branch] if isinstance(branch, str) and branch else []
 
 
+def fs_name(name: str) -> str:
+    """A name as git gives it (its bytes read as UTF-8, other bytes as surrogates: the form every name has here) as
+    the file system takes it in this process, whose encoding may not be UTF-8 (a C or Latin-1 locale): the same
+    bytes, so that a file git lists is the file that is opened."""
+    return os.fsdecode(name.encode("utf-8", "surrogateescape"))
+
+
+def git_name(name: str) -> str:
+    """The reverse of fs_name: a name as the file system gave it (a folder walked, a path on the command line), in
+    the form git gives it."""
+    return os.fsencode(name).decode("utf-8", "surrogateescape")
+
+
+def git_args(args) -> list:
+    """git's arguments, each name as the bytes git gave it, whatever the file system encoding (which would encode a
+    name in its own way, or not at all)."""
+    return [a.encode("utf-8", "surrogateescape") if isinstance(a, str) else a for a in args]
+
+
 def _subcommand(args) -> str:
     """The git command of ARGS, for messages: the first word that isn't an option or the value of -c."""
     return next((a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] != "-c")), "")
@@ -220,7 +239,7 @@ def _subcommand(args) -> str:
 
 def _git(root: Path, *args: str, check: bool = True, stdin: bytes | None = None) -> str | None:
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, input=stdin)
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, input=stdin)
     except FileNotFoundError:
         raise HistoryError("git is not installed")
     if r.returncode != 0:
@@ -233,7 +252,7 @@ def _git(root: Path, *args: str, check: bool = True, stdin: bytes | None = None)
 def _git_bytes(root: Path, *args: str, stdin: bytes | None = None) -> bytes | None:
     """git's output as bytes (a blob's content); None if it fails."""
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True, input=stdin)
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, input=stdin)
     except FileNotFoundError:
         raise HistoryError("git is not installed")
     return r.stdout if r.returncode == 0 else None
@@ -241,7 +260,7 @@ def _git_bytes(root: Path, *args: str, stdin: bytes | None = None) -> bytes | No
 
 def _git_error(root: Path, *args: str) -> str:
     try:
-        r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True)
+        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True)
     except FileNotFoundError:
         return ""
     return r.stderr.decode("utf-8", "replace") if r.returncode else ""
@@ -250,14 +269,14 @@ def _git_error(root: Path, *args: str) -> str:
 def present(root: Path, path: str) -> bool:
     """Whether the work tree has this file as git tracks it: a file, or a symlink, which git keeps
     as its target text whether or not the target exists (never follow it)."""
-    full = root / path
+    full = root / fs_name(path)
     return full.is_symlink() or full.is_file()
 
 
 def hash_file(root: Path, path: str) -> str | None:
     """The blob git would store for the work tree's file: for a symlink, the blob of its target
     text, as git stores it (hash-object would read what it points to, or fail when that's missing)."""
-    full = root / path
+    full = root / fs_name(path)
     if full.is_symlink():
         try:
             target = os.fsencode(os.readlink(full))
@@ -326,11 +345,13 @@ def pieces_from_values(values: dict, source: str, kind: str) -> dict[int, Piece]
     return out
 
 
-_FENCE = re.compile(r"^\s*(```+|~~~+)")
+# a fence: at most three spaces before it (four are an indented code line), as in CommonMark 0.31
+_FENCE = re.compile(r"^ {0,3}(```+|~~~+)")
 _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)\s*$")
 
 
-_CODE_SPAN = re.compile(r"(`+)(?!`).*?(?<!`)\1(?!`)")
+# inline code: a run of backticks (a whole run, not part of a longer one) up to the next run of the same length
+_CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
 def _git_lines(text: str) -> list[str]:
@@ -344,47 +365,74 @@ def _git_lines(text: str) -> list[str]:
 
 
 def _prose_lines(text: str) -> list[str]:
-    """The lines of a message outside fenced code blocks and HTML comments: a template or an
-    example quoted in a message declares nothing. A backtick line whose info string has a
-    backtick (inline code at the start of a line) opens no block, as in CommonMark, and a
-    `<!--` inside inline code opens no comment. A block or comment that is never closed isn't
-    one: its opening line counts as text, the blocks before it stay blocks (so a stray fence
-    or comment can neither hide the declaration after it nor make a quoted example count)."""
-    plain: set[int] = set()  # openers that are never closed
-    while True:
-        out, opener = _prose_pass(_git_lines(text), plain)
-        if opener is None:
-            return out
-        plain.add(opener)
-
-
-def _prose_pass(lines: list[str], plain: set[int]) -> tuple[list[str], int | None]:
-    out, fence, comment, opened = [], None, False, None
-    for n, line in enumerate(lines):
+    """The lines of a message that count, as GitHub shows them (CommonMark 0.31 for these constructs): a template or
+    an example quoted in a message declares nothing. A line in a fenced or an indented code block becomes an empty
+    line (so it ends the text of a box above it), and an HTML comment is left out. A backtick line whose info string
+    has a backtick (inline code at the start of a line) opens no block, and a `<!--` inside inline code opens no
+    comment. A fence or a comment that is never closed hides the rest of the message (as GitHub shows a fence, and a
+    comment that opens at the start of a line: one rule wherever it opens).
+    Deliberately simpler than CommonMark: a line indented by four columns or more never counts, also where
+    CommonMark would read it as the continuation of a paragraph or as part of a list item."""
+    out, fence, comment = [], None, False
+    for line in _git_lines(text):
         if comment:
-            if "-->" not in line:
+            j = line.find("-->")  # it closes the comment wherever it is: inside a comment there is no inline code
+            if j < 0:
                 continue
-            comment, line = False, " " + line.split("-->", 1)[1]  # a space where it was: no key at the start
-        m = _FENCE.match(line) if n not in plain else None
-        if fence:
-            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line.strip()[len(m.group(1)):]:
+            # a space where it was: no key at the start; and the rest of the line starts no block
+            comment, line = False, " " + line[j + 3:]
+        elif fence:
+            m = _FENCE.match(line)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip(" \t"):
                 fence = None
+            out.append("")
             continue
-        if m and not (m.group(1)[0] == "`" and "`" in line.strip()[len(m.group(1)):]):
-            fence, opened = m.group(1), n
+        elif _indented(line):
+            out.append("")
             continue
-        if n not in plain:
-            rest = _CODE_SPAN.sub(lambda c: "\0" * len(c.group(0)), line)  # code spans hold no comment
-            while "<!--" in rest:  # a comment, also one opened mid-line
-                i = rest.index("<!--")
-                j = rest.find("-->", i + 4)
-                if j >= 0:
-                    # a space where the comment was: removing it never joins the text around it into a key
-                    line, rest = line[:i] + " " + line[j + 3:], rest[:i] + " " + rest[j + 3:]
-                else:
-                    line, rest, comment, opened = line[:i], rest[:i], True, n
+        else:
+            m = _FENCE.match(line)
+            if m and not (m.group(1)[0] == "`" and "`" in line[m.end():]):
+                fence = m.group(1)
+                out.append("")
+                continue
+        line, comment = _without_comments(line)
         out.append(line)
-    return out, opened if (fence or comment) else None
+    return out
+
+
+def _indented(line: str) -> bool:
+    """A line of an indented code block: text after four columns or more of spaces and tabs (a tab reaches the next
+    tab stop of four). Other whitespace isn't indentation, and a line of spaces and tabs only is blank."""
+    column = 0
+    for c in line:
+        if c == " ":
+            column += 1
+        elif c == "\t":
+            column += 4 - column % 4
+        else:
+            return column >= 4
+    return False
+
+
+def _without_comments(line: str) -> tuple[str, bool]:
+    """A line with each HTML comment replaced by a space (removing it never joins the text around it into a key),
+    and whether a comment opens on it that it doesn't close. A comment is `<!-->`, `<!--->`, or `<!--` up to the next
+    `-->`; one that starts inside inline code (which starts before it) isn't one."""
+    at = 0
+    while (i := line.find("<!--", at)) >= 0:
+        span = _CODE_SPAN.search(line, at)
+        if span and span.start() < i:
+            at = span.end()
+            continue
+        if line.startswith(("<!-->", "<!--->"), i):
+            end = line.index(">", i) + 1
+        elif (end := line.find("-->", i + 4)) >= 0:
+            end += 3
+        else:
+            return line[:i], True
+        line, at = line[:i] + " " + line[end:], i + 1
+    return line, False
 
 
 def parse_trailers(text: str, source: str) -> dict[int, Piece]:
@@ -418,7 +466,7 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
             for i, (level, n) in enumerate(AXES) if level in levels}
 
 
-_BOX = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s+(.*)$")
+_BOX = re.compile(r"^ {0,3}[-*]\s+\[([ xX])\]\s+(.*)$")  # four spaces: an indented code line (_prose_lines)
 _BOX_LEVEL = re.compile(r"^\*\*([GHA][0-3])\*\*")
 # a model box: **Name** (Vendor), and the tuning of the gate's ranking after it: [effort=high] (0.28.0)
 _BOX_MODEL = re.compile(r"^\*\*([^*:]+)\*\*\s*(\([^()]*\))?\s*(\[[^\[\]]*\])?$")
@@ -429,12 +477,15 @@ _BOX_OTHER = re.compile(r"^\*\*Other:\*\*\s*(.*)$")
 _NOT_WRAPPED = re.compile(r"^(?:[A-Za-z][\w-]*:|\s*(?:[-*+]\s+)?[*_]*" + FINDINGS + r"[*_]*\s*:)", re.I)
 
 
-_LIST_ITEM = re.compile(r"^\s*\d+[.)](\s|$)")  # a numbered list item starts something of its own
+# a line that starts a block of its own in CommonMark, so it doesn't continue the box above it: a heading, a list
+# item, a quote or a thematic break. Not any line that starts with "#", "*" or "-": "**GPT-6** (OpenAI)" wraps
+_BLOCK_START = re.compile(r"^ {0,3}(?:#{1,6}(?:[ \t]|$)|[-*+][ \t]|[0-9]+[.)][ \t]|>|([-*_])(?:[ \t]*\1){2,}[ \t]*$)")
 
 
 def _boxes(text: str) -> list[tuple[bool, str, str]]:
     """The checkbox items of a Markdown text: (ticked, text with wrapped lines joined, the box's own line).
-    A key line or the findings line right below a box isn't a wrapped line of it."""
+    A box's text ends at a blank line (a code block is one, _prose_lines), a block of its own, a key line or the
+    findings line."""
     items: list[list] = []
     joinable = False
     for line in _prose_lines(text):
@@ -442,8 +493,7 @@ def _boxes(text: str) -> list[tuple[bool, str, str]]:
         if m:
             items.append([m.group(1) != " ", m.group(2).strip(), m.group(2).strip()])
             joinable = True
-        elif joinable and line.strip() and not line.lstrip().startswith(("#", "-", "*", "+", ">")) \
-                and not _LIST_ITEM.match(line) and not _NOT_WRAPPED.match(line):
+        elif joinable and line.strip() and not _BLOCK_START.match(line) and not _NOT_WRAPPED.match(line):
             items[-1][1] += " " + line.strip()
         else:
             joinable = False
@@ -551,11 +601,43 @@ def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece],
     recognised by its name, which lint doesn't judge in history)."""
     from .pullrequest import is_bot, reviewer
     name = author.split(" <", 1)[0].strip()
-    if not is_bot(name):
-        return parse_message(body, author, source)
-    who, problems, _ = reviewer(body, name)
-    # without a usable Responsible person line, the author as written
-    return parse_message(body, author if problems else who, source)
+    if is_bot(name):
+        who, problems, _ = reviewer(body, name)
+        author = author if problems else who  # without a usable Responsible person line, the author as written
+    pieces, both = parse_message(body, author, source)
+    return form_conflicts(pieces, both, body, author, source), both
+
+
+def _form(piece: Piece) -> tuple:
+    """What a piece declares, to compare two forms: its level and its names (repeated names count once)."""
+    return piece.level, frozenset(piece.names)
+
+
+def _form_text(piece: Piece) -> str:
+    return piece.level + (f" by {'; '.join(piece.names)}" if piece.names else "")
+
+
+def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author: str,
+                   source: str) -> dict[int, Piece]:
+    """PIECES of a message that has key lines and ticked level boxes (BOTH: parse_message says so), with the problem of
+    each axis that the two forms both give, but differently: by its level or its names. It is an error of that axis
+    only: a [[commits]] entry that gives the axis settles it, each axis on its own. An axis the two forms give alike,
+    or that only one of them gives, is declared. An AI review that they give differently stays an error, since no entry
+    gives an AI review; [history] ai-reviews-since resets it, as it resets every AI review problem."""
+    if not both:
+        return pieces
+    lines, boxes = parse_trailers(body, source), parse_checkboxes(body, author.strip(), source)
+    out = dict(pieces)
+    for i, (level, _) in enumerate(AXES):
+        a, b = lines.get(i), boxes.get(i)
+        if a is None or b is None or _form(a) == _form(b) or i not in out:
+            continue
+        fix = (f"use one of them, or settle it with a [[commits]] entry that gives {level}" if i < 2 else
+               "use one of them; no [[commits]] entry settles an AI review, [history] ai-reviews-since resets it")
+        out[i] = replace(out[i], problems=out[i].problems + (
+            f"{source} gives {level} differently as key lines ({_form_text(a)}) and as ticked boxes "
+            f"({_form_text(b)}): {fix}",))
+    return out
 
 
 def with_findings(pieces: dict[int, Piece], body: str) -> tuple[dict[int, Piece], str | None]:
@@ -588,6 +670,23 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
             and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
         merged[0] = from_boxes[0]  # of two generations the highest: the check of a branch compares it
     return merged, both
+
+
+def unread_names(body: str) -> list[str]:
+    """The names keys (Assisted-by, Reviewed-by, AI-Reviewed-by) of the filled-in key lines of a message that ticks
+    level boxes, where no key line gives the level of their axis: the boxes declare that axis, so parse_message
+    doesn't read the line. The check before the merge reports them; in history they stay ignored (a landed message
+    never becomes invalid by a new check)."""
+    if not any(ticked and _BOX_LEVEL.match(item) for ticked, item, _ in _boxes(body)):
+        return []
+    given = parse_trailers(body, "")
+    found = []
+    for line in _prose_lines(body):
+        m = _KEY_LINE.match(line)
+        key = canonical_key(m.group(1)) if m and m.group(2) else None
+        if key in LIST_KEYS and key not in found and not any(n == key and i in given for i, (_, n) in enumerate(AXES)):
+            found.append(key)
+    return found
 
 
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
@@ -720,7 +819,6 @@ class History:
         self.subjects: dict[str, str] = {}
         self.parents: dict[str, list[str]] = {}
         self._trailers: dict[str, dict[int, Piece]] = {}
-        self._both: dict[str, str] = {}  # commits with trailers and checkboxes: the problem
         self._reverts: dict[str, str] = {}  # commit -> the commit its message says it reverts
         self._ancestor: dict[tuple[str, str], bool] = {}
         self._noted: set[str] = set()
@@ -783,7 +881,8 @@ class History:
         self._hashes: dict[str, str | None] = {}  # see _hash
         self._units: dict[str, str] | None = None  # see _unit_owners
         self._units_lock = threading.Lock()
-        self._top = Path((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n") or self.root)
+        self._top = Path(fs_name((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n"))
+                         or self.root)
         self.attestations = self._load_attestations()
 
     # ------------------------------------------------------------ the default branch
@@ -898,7 +997,7 @@ class History:
         self.subjects[sha] = subject.strip()
         self.parents[sha] = parents.split()
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, both = parse_landed(body, author, self.describe(sha))
+        pieces, _ = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
         # the findings of the review travel with the AI review: they become the findings level of the lines this commit
         # lands (a commit without them leaves its lines at F-)
         self._trailers[sha], value = with_findings(pieces, body)
@@ -914,8 +1013,6 @@ class History:
                                           f"'{FINDINGS}:' but isn't, so it isn't read and its lines stay at F-; "
                                           "a review recorded in the review folder ('aisignoff attest --commit') gives "
                                           "them"))
-        if both:
-            self._both[sha] = both
         revert, pr = REVERT.search(body), REVERT_PR.search(body)
         if revert:
             self._reverts[sha] = short(revert.group(1))
@@ -933,7 +1030,7 @@ class History:
     def _resolve(self, rev: str) -> str | None:
         """The commit REV names, None if none; asked once per run (refs don't move while it runs)."""
         if rev not in self._resolved:
-            if re.fullmatch(r"[0-9a-fA-F]{7,64}", rev):
+            if _FULL_HASH.fullmatch(rev):
                 self._resolved[rev] = commit_of_hash(self.root, rev)
             else:
                 out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
@@ -967,9 +1064,7 @@ class History:
             sha = self._resolve(entry.commit)
             where = f"{entry.filename} [[commits]] entry {entry.index}"
             if sha is None:
-                err = _git_error(self.root, "rev-parse", "--verify", f"{entry.commit}^{{commit}}")
-                what = "is ambiguous; give more digits" if "ambiguous" in err else "is not a commit of this repository"
-                self.problems.append(f"{where}: {entry.commit} {what}")
+                self.problems.append(f"{where}: {entry.commit} is not a commit of this repository")
                 continue
             if sha not in self.order and not self.is_ancestor(sha, "HEAD"):
                 self.problems.append(f"{where}: {entry.commit} is not in the history of HEAD (rebased or "
@@ -1015,7 +1110,7 @@ class History:
                 found = [e for e in validate(d) if keys & set(error_axes(e))]
             errors = [e for e in found if not e.startswith("missing ")]
             for error in errors:
-                self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({entry.commit}): {error}")
+                self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({short(entry.commit)}): {error}")
 
     def _files_of(self, sha: str, held: bool = False) -> list[str]:
         """The files of today that commit SHA of the default branch changed, by their names now: each followed through
@@ -1044,7 +1139,7 @@ class History:
                     not (self.root / ".git-blame-ignore-revs").is_file():
                 return []
             name = ".git-blame-ignore-revs"
-        path = self.root / name
+        path = self.root / fs_name(name)
         if path.is_symlink():
             # a link could point at any file outside the project (or in .git), whose lines
             # would be named in the problems below
@@ -1066,7 +1161,14 @@ class History:
             rev = line.split("#", 1)[0].strip()
             if not rev:
                 continue
-            sha = self._resolve(rev) if re.fullmatch(r"[0-9a-fA-F]{7,64}", rev) else None  # a hash, never a name
+            if re.fullmatch(r"[0-9a-fA-F]{4,63}", rev) and not _FULL_HASH.fullmatch(rev):
+                # git blame itself takes only full hashes from the file: an abbreviation would stop it
+                from .config import full_name_of
+                found = full_name_of(self.root, rev)
+                raise HistoryError(f"{name} line {number}: {rev} is abbreviated: a full commit hash is required (40 hex "
+                                   f"digits, or 64 in a SHA-256 repository); 'git rev-parse {rev}' prints it"
+                                   + (f": here that is {found}" if found else ""))
+            sha = self._resolve(rev) if _FULL_HASH.fullmatch(rev) else None  # a hash, never a name
             if sha is None:
                 # only something that looks like a revision is repeated: never a line of another kind of file
                 shown = rev if _REV_LIKE.fullmatch(rev) else "the entry"
@@ -1095,8 +1197,6 @@ class History:
             out = _git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, check=False) or ""
             self._remember(*(_records(out) or [(sha, "", "", "", "")])[0])
         pieces = dict(self._trailers[sha])
-        if sha in self._both and sha not in self.corrections:
-            pieces = {i: replace(p, problems=p.problems + (self._both[sha],)) for i, p in pieces.items()}
         pieces.update(self.corrections.get(sha, {}))
         if sha in self.corrections and 2 not in pieces:
             # a [[commits]] entry declares a commit whose message gave no AI review: SIGNOFF.toml never declares
@@ -1976,7 +2076,7 @@ class History:
             if content is not None:
                 return content
         try:
-            return (self.root / path).read_bytes()
+            return (self.root / fs_name(path)).read_bytes()
         except OSError:
             return b""
 
@@ -1994,7 +2094,7 @@ class History:
     def line_origins(self, path: str, writers: bool = False) -> list[tuple]:
         """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
         that isn't on the default branch."""
-        if (self.root / path).is_symlink():  # one unit, as git sees it (never read what it points to)
+        if (self.root / fs_name(path)).is_symlink():  # one unit, as git sees it (never read what it points to)
             return [self._unit_origin(path)]
         data = self._stored(path)
         if not data or b"\x00" in data[:BINARY_PROBE]:

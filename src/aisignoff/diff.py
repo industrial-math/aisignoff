@@ -7,6 +7,7 @@ own SIGNOFF.toml (and its history), exactly as 'aisignoff report' did there.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import tempfile
 import threading
@@ -15,7 +16,7 @@ from pathlib import Path
 
 from .model import (AI, AIR, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN, GENERATION, HUM, HUMAN, Declaration,
                     axis_level, printable, unset, validate)
-from .history import BINARY_PROBE, GIT, _subcommand, comparable, git_env
+from .history import BINARY_PROBE, GIT, _subcommand, comparable, fs_name, git_args, git_env
 from .project import FileResult, Project, line_count
 
 AXES = ((GEN, "Generation", GENERATION), (HUM, "Human review", HUMAN), (AIR, "AI review", AI),
@@ -27,7 +28,7 @@ class DiffError(Exception):
 
 
 def _git(root: Path, *args: str, check: bool = True) -> str:
-    r = subprocess.run([*GIT, "-C", str(root), *args], env=git_env(), capture_output=True)
+    r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True)
     if r.returncode != 0 and check:
         raise DiffError(f"git {_subcommand(args)} failed: {r.stderr.decode('utf-8', 'replace').strip()}")
     return r.stdout.decode("utf-8", "surrogateescape") if r.returncode == 0 else ""
@@ -167,10 +168,11 @@ def _blob_units(root: Path, blobs) -> dict[str, tuple[int, bool]]:
 
 def _file_is_binary(root: Path, path: str) -> bool:
     """Whether a file of the work tree is binary, as the history tells (a symlink isn't read)."""
-    if (root / path).is_symlink():
+    full = root / fs_name(path)
+    if full.is_symlink():
         return False
     try:
-        with open(root / path, "rb") as f:
+        with open(full, "rb") as f:
             return b"\x00" in f.read(BINARY_PROBE)
     except OSError:
         return False
@@ -411,9 +413,9 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
     prefix = _git(root, "rev-parse", "--show-prefix", check=False).rstrip("\n")  # root below the top of the repo
     with tempfile.TemporaryDirectory(prefix="aisignoff-base-") as tmp:
         top = Path(tmp) / "base"
-        where = top / prefix if prefix else top
-        # no post-checkout hooks: reading BASE must not run the repository's code
-        _git(root, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "--quiet", str(top), sha)
+        where = top / fs_name(prefix) if prefix else top
+        # no post-checkout hooks: reading BASE must not run the repository's code. A path of the file system, as bytes
+        _git(root, "-c", "core.hooksPath=/dev/null", "worktree", "add", "--detach", "--quiet", os.fsencode(top), sha)
         try:
             base_project = Project(where)
             # as the base's own report: by its SIGNOFF.toml, with its commit as the default branch's
@@ -427,7 +429,7 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
         else:
             note = None
         finally:
-            _git(root, "worktree", "remove", "--force", str(top), check=False)
+            _git(root, "worktree", "remove", "--force", os.fsencode(top), check=False)
     base_map = {r.path: r for r in base_results}
 
     # with -w as the history resolves lines: a whitespace-only change keeps its line's owner, so it isn't added

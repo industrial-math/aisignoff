@@ -1,0 +1,17 @@
+description = "A fenced block ends a box's text: the line after it is no part of the box, so an A1 box without a model names the models that wrote the change."
+contract = "4.3"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
+[[step]]
+branch = "pr"
+write = { "g.py" = ["x"] }
+commit = "wip"
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\n- [x] **G3** AI-autonomous\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n- [x] **A1** A new session checked it. Model, if not one of the above:\n```\n$ pytest\n```\nGPT-6 (OpenAI) ran the tests too.\n\nAI-Review-Findings: none\n" }
+[expect]
+"g.py" = ["G3 H1 A1 F0"]
+[expect.reviewers]
+"g.py" = ["Claude Opus 6 (Anthropic), new session without the generating conversation"]
