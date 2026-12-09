@@ -82,7 +82,7 @@ def test_option_prefixes_are_refused(repo):
 
 def test_full_short_and_equals_forms_work(repo):
     assert repo.cli("lint", "--strict")[0] == 0
-    assert repo.cli("diff", "HEAD", "-g", "G0", "-H", "H0", "-a", "A0")[0] == 0
+    assert repo.cli("diff", "HEAD", "-g", "G0", "-H", "H0")[0] == 0
     assert repo.cli("diff", "HEAD", "--generation=G0")[0] == 0
     assert repo.cli("badge", "--out=badges", "--weight=lines")[0] == 0
     assert repo.cli("report", "--tree", "--weight=lines", "--depth=1")[0] == 0

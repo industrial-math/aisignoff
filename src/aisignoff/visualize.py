@@ -127,7 +127,9 @@ def _build_tree(root: Path, results) -> dict:
     level, with invalid or missing declarations counted as 'undeclared' (as the badges do).
     Folders with a single subfolder and no files are merged ("a/b"), as file browsers do.
     """
-    top = _new_dir(Path(root).name or ".", "")
+    # the root is "." whatever the checkout's folder is called, which is no input of a result (contract 2.1); the
+    # HTML report shows its title there instead
+    top = _new_dir(".", "")
     for r in results:
         parts = r.path.split("/")
         weighted = {w: weighted_parts(Path(root), r, w) for w in WEIGHTS}

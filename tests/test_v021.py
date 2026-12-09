@@ -20,7 +20,7 @@ def line_levels(root, path, capsys):
     capsys.readouterr()
     with pytest.MonkeyPatch.context() as m:
         m.setenv("AISIGNOFF_NO_CACHE", "1")
-        assert main(["--root", str(root), "report", "--json", "--files"]) == 0
+        assert main(["--root", str(root), "report", "--json"]) == 0
     data = json.loads(capsys.readouterr().out)
     f = next(f for f in data["files"] if f["path"] == path)
     out = {}

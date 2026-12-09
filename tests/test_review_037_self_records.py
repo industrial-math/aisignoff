@@ -224,4 +224,4 @@ def test_badge_commits_counts_a_change_by_its_self_records(repo, tmp_path):
 def test_diff_refuses_an_ai_review_on_the_command_line_with_history(repo):
     code, out = repo.cli("diff", "main", "-g", "G3", "--assisted-by", "M", "-H", "H1", "--reviewed-by", "Dev",
                          "-a", "A1")
-    assert code == 2 and "attest --self" in out, out
+    assert code == 2 and "unrecognized arguments: -a A1" in out, out  # no such option of diff (0.38.0)
