@@ -1,10 +1,11 @@
 """The grammar of messages follows CommonMark (review of the 1.0 contract at 0.35.3, findings 2, 13 and 20): what
 GitHub hides (a comment) or shows as code (a fenced or an indented code block) never declares, a fenced block ends a
-box's text, and a box's text ends only at a line that starts a block of its own."""
+box's text, a box's text ends only at a line that starts a block of its own, and before the merge a names line next to
+ticked level boxes, which isn't read, is an error."""
 import pytest
 
 from aisignoff.gate import merge, parse, template
-from aisignoff.history import _boxes, _prose_lines, findings_line, parse_message, parse_trailers
+from aisignoff.history import _boxes, _prose_lines, findings_line, parse_message, parse_trailers, unread_names
 from aisignoff.pullrequest import responsible_person
 from test_gate import CATCH_ALL, RANKING
 from test_review_018 import Repo, no_ci  # noqa: F401
@@ -170,3 +171,60 @@ def test_a_line_that_only_starts_with_a_marker_goes_on_with_the_box(line):
                                   "   - GPT-6", "Note: GPT-6", "AI-Review-Findings: none", "**AI-Review-Findings:** none"])
 def test_a_block_of_its_own_ends_a_box(line):
     assert ai_review(f"{TEMPLATE}\n{line}\n") == ("A2", ())
+
+
+# ---------------------------------------------------------------- names lines next to ticked boxes (finding 13)
+def test_names_lines_next_to_ticked_level_boxes_are_found():
+    body = f"{TEMPLATE} GPT-6 (OpenAI), r.md\nReviewed-by: Jane\nAI-Reviewed-by: X\nassisted-by: Y\nReviewed-by: K\n"
+    assert unread_names(body) == ["Reviewed-by", "AI-Reviewed-by", "Assisted-by"]
+    assert unread_names(body + "Human-Review: H1\n") == ["AI-Reviewed-by", "Assisted-by"]  # read with its level
+    assert unread_names(f"{TEMPLATE}\nAI-Reviewed-by:\n") == []  # left empty: declares nothing
+    assert unread_names("- [ ] **G3** x\n- [ ] **H1** y\nReviewed-by: Jane\n") == []  # no ticked box: lines declare
+    assert unread_names(f"{TEMPLATE}\n```\nReviewed-by: Jane\n```\n") == []  # not in code
+
+
+TOML = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
+        'Reviewed-by = "Jane"\n[history]\nenabled = true\n')
+BOXES = ("- [x] **G3** AI-autonomous\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n"
+         "- [x] **A1** A new session checked it. Model, if not one of the above:\n\nAI-Review-Findings: none\n")
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.setenv("AISIGNOFF_NO_CACHE", "1")
+    (tmp_path / "r").mkdir()
+    r = Repo(tmp_path / "r", TOML)
+    r.write("a.py", ["a"])
+    r.commit("init\n\n" + D0 + "AI-Review: A0\n")
+    return r
+
+
+def test_a_names_line_next_to_ticked_boxes_fails_before_the_merge(repo, tmp_path):
+    repo.g("switch", "-qc", "pr")
+    repo.write("b.py", ["b"])
+    repo.commit("change")
+    d = tmp_path / "d.md"
+    d.write_text(BOXES)
+    code, out = repo.cli("lint", "--declare-from", str(d), "--author", "jane", "--base", "main")
+    assert code == 0, out
+    d.write_text(BOXES + "AI-Reviewed-by: GPT-6 (OpenAI)\n")
+    code, out = repo.cli("lint", "--declare-from", str(d), "--author", "jane", "--base", "main")
+    assert code == 1 and "its AI-Reviewed-by line isn't read next to ticked level boxes" in out, out
+
+
+def test_a_names_line_next_to_ticked_boxes_stays_ignored_in_history(repo):
+    repo.write("b.py", ["b"])
+    repo.commit("Feature (#2)\n\n" + BOXES + "AI-Reviewed-by: GPT-6 (OpenAI)\n")
+    code, out = repo.cli("lint")
+    assert code == 0, out
+
+
+# ---------------------------------------------------------------- the word Model (finding 13, third bullet)
+@pytest.mark.parametrize("text, names", [
+    ("**A2** Model and report: GPT-6 (OpenAI), r.md", ("GPT-6 (OpenAI), r.md",)),
+    ("**A2** Model-based check by GPT-6. Notes: looked fine", ("looked fine",)),  # Model-based has the word
+    ("**A2** Models: GPT-6", ()), ("**A2** MODEL: GPT-6", ()), ("**A2** _Model_: GPT-6", ()),
+    ("**A2** Model: ", ()), ("**A2** a Model and then: GPT-6: r.md", ("GPT-6: r.md",)),
+])
+def test_the_reviewer_is_the_text_after_the_first_colon_after_the_word_model(text, names):
+    assert ai_review(f"- [x] **G0** x\n- [x] **H1** y\n- [x] {text}\n") == ("A2", names)

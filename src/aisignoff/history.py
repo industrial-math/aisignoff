@@ -621,6 +621,22 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
     return merged, both
 
 
+def unread_names(body: str) -> list[str]:
+    """The names keys (Assisted-by, Reviewed-by, AI-Reviewed-by) of the filled-in key lines of a message that ticks
+    level boxes, where no key line gives the level of their axis: the boxes declare that axis, so parse_message
+    doesn't read the line. The check before the merge reports them; in history they stay ignored (a landed message
+    never becomes invalid by a new check)."""
+    if not any(ticked and _BOX_LEVEL.match(item) for ticked, item, _ in _boxes(body)):
+        return []
+    given = parse_trailers(body, "")
+    found = []
+    for line in _prose_lines(body):
+        m = _KEY_LINE.match(line)
+        key = canonical_key(m.group(1)) if m and m.group(2) else None
+        if key in LIST_KEYS and key not in found and not any(n == key and i in given for i, (_, n) in enumerate(AXES)):
+            found.append(key)
+    return found
+
 
 _SHA = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64})$")
 
