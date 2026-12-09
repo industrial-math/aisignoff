@@ -31,14 +31,13 @@ def record(repo, sha, name="r.toml"):
 # ---------------------------------------------------------------- errors of a landed AI review a record clears
 @pytest.mark.parametrize("ai", ["AI-Review: A1\nAI-Reviewed-by: M, new session\nAI-Review-Findings: high\n",
                                 "AI-Review: A1\nAI-Review: A2\nAI-Reviewed-by: M, r.md\nAI-Review-Findings: none\n"])
-def test_a_landed_ai_review_that_breaks_a_rule_is_settled_by_starting_fresh(repo, ai):
+def test_a_landed_ai_review_that_broke_a_rule_in_a_message_is_ignored(repo, ai):
+    # 0.37.0: a message declares no AI review, so the one it gave, broken or not, is neither read nor an error (before,
+    # lint failed until [history] ai-reviews-since started the reviews fresh)
     repo.write("f.py", ["x"])
     sha = repo.commit("f\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n" + ai)
-    assert repo.cli("lint")[0] == 1
+    assert repo.cli("lint")[0] == 0
     record(repo, sha)
-    assert repo.cli("lint")[0] == 1  # a later review doesn't repair it (0.33.1)
-    (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{sha}"\n')
-    repo.commit("start the AI reviews fresh\n\n" + D0)
     code, out = repo.cli("lint")
     assert code == 0, out
 
@@ -47,7 +46,7 @@ def test_two_ticked_generations_are_a_problem_of_the_generation_only(repo):
     body = ("PR\n\n- [ ] **G2** x\n- [x] **G3** y\n- [x] **G2** z\n- [x] **Claude Opus 5** (Anthropic)\n"
             "- [x] **H1** ran\n- [x] **A1** A new AI session, without the generating conversation, checked. Model: M, new session\n")
     pieces = parse_checkboxes(body, "Jane <j@x>", "c")
-    assert pieces[0].problems and not pieces[1].problems and not pieces[2].problems
+    assert pieces[0].problems and not pieces[1].problems and 2 not in pieces
     repo.write("f.py", ["x"])
     sha = repo.commit(body + "\nAI-Review-Findings: none\n")
     with open(repo.d / "SIGNOFF.toml", "a") as fh:

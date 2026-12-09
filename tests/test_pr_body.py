@@ -196,7 +196,7 @@ def test_fallback_declaration_parses_as_a_declaration():
         "Assisted-by:\n", "Assisted-by: Claude Opus 5.5 (Anthropic)\n")
     pieces = parse_trailers(filled, "test")
     assert [(p.level, p.names, p.problems) for p in pieces.values()] == [
-        ("G3", ("Claude Opus 5.5 (Anthropic)",), ()), ("A0", (), ())]  # the human review is left empty
+        ("G3", ("Claude Opus 5.5 (Anthropic)",), ())]  # the human review is left empty; it has no AI review (0.37.0)
 
 
 ORG_TEMPLATE = """## What does this PR change?

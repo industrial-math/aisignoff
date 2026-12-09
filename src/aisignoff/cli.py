@@ -351,7 +351,7 @@ def _declared(args):
         return Declaration.from_mapping(values, "declared for this change") if values else None
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    from .history import form_conflicts, parse_message, with_findings
+    from .history import form_conflicts, message_ai_review_problems, parse_message, with_owner_ai
     try:
         if args.declare_from != "-":
             # as bytes, as git stores a message: no newline translation (a lone carriage return breaks no line)
@@ -364,12 +364,13 @@ def _declared(args):
     from .pullrequest import reviewer
     text = text.replace("\r\n", "\n")
     name, problems, notes = reviewer(text, args.author or "")
-    # the check before the merge. Its "AI-Review-Findings:" line is checked with the review report (_pull_request),
-    # and becomes the findings level of the lines the change lands
+    # the check before the merge. The description declares generation and human review; its AI review is A0, which
+    # the "self" records the change adds raise (0.37.0): what it gives of an AI review is an error
     pieces, both = parse_message(text, name, "the pull request description")
     from .history import unread_names
     problems = problems + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
                            "the boxes, or declare with key lines only" for key in unread_names(text)]
+    problems = problems + message_ai_review_problems(text)
     # key lines next to ticked boxes: an error of each axis they give differently, as in history
     pieces = form_conflicts(pieces, both, text, name, "the pull request description")
     from .pullrequest import is_bot
@@ -384,8 +385,8 @@ def _declared(args):
         problems = problems + [f"the pull request was opened by {args.author}: Reviewed-by names the responsible "
                                f"person, @{name} (found: {', '.join(human.names)})"]
     pr = _pr(args)
-    pieces, pr.findings = with_findings(pieces, text)
-    pieces = {i: dataclasses.replace(p, kind="declared") for i, p in pieces.items()}
+    pieces = with_owner_ai({i: dataclasses.replace(p, kind="declared") for i, p in pieces.items()},
+                           "the pull request description", "declared")
     pr.pieces, pr.problems, pr.notes, pr.read = pieces, problems, notes, True
     return pieces
 
@@ -398,7 +399,6 @@ class _PullRequest:
     pieces: dict = dataclasses.field(default_factory=dict)  # axis -> Piece
     problems: list = dataclasses.field(default_factory=list)
     notes: list = dataclasses.field(default_factory=list)
-    findings: str | None = None  # its "AI-Review-Findings:" line as written
     rules: object = None  # pullrequest.BaseRules of --base
     merge_base: str | None = None
 
@@ -628,13 +628,13 @@ def _pull_request(project: Project, args) -> dict | None:
     if args.declare_from is None:
         return None
     from .history import combine
-    from .pullrequest import description_problems, review_folder_changes, review_problems
+    from .pullrequest import description_problems, review_folder_changes, self_review
     pr = _pr(args)
     if not pr.read:
         _declared(args)
     rules = pr.rules
-    declaration = combine([pr.pieces.get(i) for i in range(3)])
-    out = {"applies": True, "declaration": declaration, "problems": [], "notes": list(pr.notes)}
+    out = {"applies": True, "declaration": combine([pr.pieces.get(i) for i in range(3)]), "problems": [],
+           "notes": list(pr.notes)}
     if project.history is not None and project.history.declared is None:
         out["applies"] = False  # it doesn't go into the default branch: the pull request that lands it there declares it
         if rules is not None and rules.config is not None and rules.changed \
@@ -653,15 +653,30 @@ def _pull_request(project: Project, args) -> dict | None:
     folder = (review_folder_changes(project.root, base, project.config.review_dir, _dead_record_file(project, base),
                                     base_dir) if dynamic else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
-    records = [p for p in folder.added if project.config.is_record_file(p)]
-    if records and folder.outside:
-        # a change's own AI review is declared in its description, with its findings: a record file
-        # next to the content would raise the change's lines without a review the check can see
+    from .config import SELF
+    added = set(folder.added)
+    records = [a for a in project.config.review_attestations if a.filename in added]
+    if folder.outside:
+        # a change records only its own review, commit = "self", added to it by its reviewer: a review of anything
+        # else goes into a pull request of its own, which lands no line that the record could be mistaken for
         more = f" and {len(folder.outside) - 1} more" if len(folder.outside) > 1 else ""
-        problems.append(f"the change adds the review record {records[0]} and also changes {folder.outside[0]}{more}: "
-                        "a review record goes into a pull request of its own, which only adds files to the review "
-                        f"folder ({project.config.review_dir}/). The AI review of this change is declared in its "
-                        "description")
+        for a in records:
+            if a.commit != SELF:
+                problems.append(f"{a.filename} [[attestations]] entry {a.index} names "
+                                f"{'the content of ' + a.path if a.blob else 'commit ' + a.commit[:12]}, and the "
+                                f"change also changes {folder.outside[0]}{more}: a change adds only the record of its "
+                                f"own review (commit = \"{SELF}\"); a review of other content goes into a pull request "
+                                f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
+    else:
+        for a in records:
+            if a.commit == SELF:
+                problems.append(f"{a.filename} [[attestations]] entry {a.index} names commit = \"{SELF}\", but this "
+                                "pull request only adds files to the review folder, so the commit that lands it lands "
+                                "no line: name the commit it reviewed by its full hash ('aisignoff attest --commit')")
+    # the change's AI review as a whole, as its description's A box gave it before 0.37.0: the highest of its "self"
+    # records (A0 without one), judged with the description against the gate's rules for "**"
+    pr.pieces = {**pr.pieces, 2: self_review(records, pr.pieces.get(2))} if 2 in pr.pieces else pr.pieces
+    declaration = out["declaration"] = combine([pr.pieces.get(i) for i in range(3)])
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
         # attests is in its attestation files, which lint checks with the others
@@ -688,10 +703,6 @@ def _pull_request(project: Project, args) -> dict | None:
         problems += [f"the pull request description: {p}"
                      for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]
-        if dynamic:
-            problems += [f"the pull request description: {p}" for p in
-                         review_problems(project.root, pr.pieces.get(2), pr.findings,
-                                         _change_files(project, base))]
         if gate_rules is not None:
             before = rules.config if rules is not None else None
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
@@ -901,7 +912,7 @@ def cmd_report(args) -> int:
             pr = _pull_request(project, args)
             if pr is not None:  # as report --json: what the description declares, and what is wrong with it
                 out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
-                                       "AI-Review-Findings": _pr(args).findings or None, "errors": pr["problems"]}
+                                       "AI-Review-Findings": pr["declaration"].findings, "errors": pr["problems"]}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         elif args.markdown:
             print(visualize.render_markdown(tree, args.weight, args.depth, args.files))
@@ -921,7 +932,7 @@ def cmd_report(args) -> int:
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
             out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
-                                   "AI-Review-Findings": _pr(args).findings or None, "errors": pr["problems"]}
+                                   "AI-Review-Findings": pr["declaration"].findings, "errors": pr["problems"]}
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
     if args.files:
@@ -1253,8 +1264,11 @@ def cmd_attest(args) -> int:
             raise UsageError("; ".join(found))
     if args.at and args.commit:
         raise UsageError("give --at (whole files, as of a commit) or --commit (the lines a commit landed), not both")
-    if not args.paths and not args.commit:
-        raise UsageError("give the files to attest, or --commit")
+    if args.self and (args.at or args.commit or HUM in values):
+        raise UsageError("--self records the AI review of the change on this branch (-a), the lines of the commit that "
+                         "lands it: it goes without --at, --commit and -H")
+    if not args.paths and not args.commit and not args.self:
+        raise UsageError("give the files to attest, --commit or --self")
     target_file = None
     if AIR in values and HUM in values:
         raise UsageError(f"an AI review goes into a record file of the review folder, never into {FILENAME} (0.27.0): "
@@ -1266,7 +1280,8 @@ def cmd_attest(args) -> int:
             raise UsageError('an AI review is recorded in the review folder, and [review] dir is "": record it in '
                              'a pull request description instead, or set a review folder')
         what = (_git_out(root, "rev-parse", "--short=7", "--verify", "--quiet", f"{args.commit}^{{commit}}") or args.commit
-                if args.commit else Path(args.paths[0]).stem if args.paths else "review")
+                if args.commit else (_git_out(root, "symbolic-ref", "--short", "-q", "HEAD") or "self")
+                if args.self else Path(args.paths[0]).stem if args.paths else "review")
         args.to = str(_new_record_name(project, what))
     if args.to:
         target_file = _review_target(project, args.to)
@@ -1309,7 +1324,13 @@ def cmd_attest(args) -> int:
         # the reviewer, as the gate's ranking names models (the writers are history), by the rules of the files it
         # reviewed: those given, else the ones the commit changed, as the check before the merge judges each line
         paths: list = list(chosen)
-        if not paths and sha:
+        if not paths and args.self:
+            # the files the change on this branch adds or modifies, as the check before the merge judges its lines
+            from .history import default_tip
+            tip = default_tip(root, project.config.history.default_branch)
+            changed = _git_out(root, "diff", "--name-only", "--relative", "-z", tip, strip=False) if tip else ""
+            paths = [f for f in (changed or "").split("\0") if f in files]
+        elif not paths and sha:
             changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--relative", "-z",
                                f"{sha}^", sha, strip=False) or ""
             paths = [f for f in changed.split("\0") if f in files]
@@ -1324,6 +1345,16 @@ def cmd_attest(args) -> int:
                              "attestation can't raise; change the annotation instead (aisignoff annotate)")
 
     block = []
+    if args.self:
+        for rel in chosen or [None]:
+            block += ["", "[[attestations]]", 'commit = "self"']
+            block += [f"path = {_toml_str(rel)}"] if rel else []
+            block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
+        target = _write_review(root, target_file, block)
+        scope = f"{len(chosen)} file(s)" if chosen else "all its files"
+        print(f"Recorded the {values[AIR]} review of this change ({scope}) in {_shown(root, target)}: commit it to the "
+              "pull request's branch with the report")
+        return 0
     if sha:
         for rel in chosen or [None]:
             block += ["", "[[attestations]]", f'commit = "{sha}"']
@@ -1507,6 +1538,10 @@ def cmd_diff(args) -> int:
     if args.depth < 0:
         raise UsageError("--depth must be 0 or more")
     project = _open(args.root)
+    if project.config.history.enabled and (args.ai not in (None, "A0") or args.ai_reviewed_by):
+        raise UsageError("with [history], a change declares generation and human review only: its AI review is "
+                         "recorded in a record file of the review folder ('aisignoff attest --self'), which the change "
+                         "adds")
     declared = _declared(args)
     try:
         data = diff.compute(project, args.base, declared, depth=args.depth, by_file=args.files)
@@ -1519,10 +1554,6 @@ def cmd_diff(args) -> int:
             from .history import combine as _combine_pieces
             d = declared if isinstance(declared, Declaration) else _combine_pieces([declared.get(i) for i in range(3)])
             found = list(_pr(args).problems) + validate(d, gate=True)
-            if args.declare_from is not None and project.config.history.enabled:
-                # its findings line and, for A2 and A3, its report, as the check before the merge reads them
-                from .pullrequest import review_problems
-                found += review_problems(project.root, _pr(args).pieces.get(2), _pr(args).findings, None)
             problems = [f"the declaration of the change: {printable(e)}" for e in dict.fromkeys(found)]
         # and what lint reports about the repository (a record that points nowhere, a setting)
         problems += [printable(x) for x in project.history_problems]
@@ -1771,6 +1802,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--at", metavar="REV", help="attest the files as they were at this commit instead")
     p.add_argument("--commit", metavar="REV", help="attest only the lines this commit of the default branch landed "
                    "(a pull request's merge or squash commit), not the whole files")
+    p.add_argument("--self", action="store_true", help="record the AI review (-a) of the change on this branch, before "
+                   "the merge: commit = \"self\", the lines of the commit that lands it (in the files given, or all)")
     p.add_argument("--to", metavar="FILE", help="for an AI review (-a only): the new record file in the review folder, "
                    "such as reviews/pull12.toml (default: <date>-<commit or file>.toml); a person's review (-H) goes "
                    "into SIGNOFF.toml")

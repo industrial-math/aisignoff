@@ -113,15 +113,13 @@ def landed(tmp_path, env, a2, after=""):
     return p
 
 
-def test_an_ai_review_box_without_model_names_no_reviewer(tmp_path, env):
-    p = landed(tmp_path, env, "Model review completed")
+@pytest.mark.parametrize("a2, after", [("Model review completed", ""),
+                                       ("A different model checked it. Model: Example", "1. Sign checklist\n")])
+def test_an_ai_review_box_of_a_landed_message_declares_nothing(tmp_path, env, a2, after):
+    # 0.37.0: a message declares no AI review, so its A box is neither read nor an error
+    p = landed(tmp_path, env, a2, after)
     f = files(p, env)["code"]
-    assert f.get("AI-Reviewed-by") in (None, [], ()) and cli(p, env, "lint").returncode == 1
-
-
-def test_a_numbered_item_below_a_box_isnt_part_of_its_model(tmp_path, env):
-    p = landed(tmp_path, env, "A different model checked it. Model: Example", "1. Sign checklist\n")
-    assert files(p, env)["code"]["AI-Reviewed-by"] == ["Example"]
+    assert (f["AI-Review"], f.get("AI-Reviewed-by")) == ("A0", []) and cli(p, env, "lint").returncode == 0
 
 
 # ---------------------------------------------------------------- 5. the commit badges

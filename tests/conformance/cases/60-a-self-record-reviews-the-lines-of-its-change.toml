@@ -1,0 +1,21 @@
+description = "A record entry commit = \"self\" that a change adds reviews the lines of that change: before the merge, and after it as a merge or a squash commit, whose own AI review is A0."
+contract = "4.4 5.3"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "c1"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"], "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+commit = "change, and its review"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"]
+[expect.reviewers]
+"f.py" = ["", "GPT Sol 6.2 (OpenAI), reviews/pr.md"]

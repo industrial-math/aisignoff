@@ -60,26 +60,24 @@ def test_the_findings_are_anchored_at_the_deepest_review(repo, steps, expected):
     assert {x[:2] for x in lines(repo)} == {expected}
 
 
-def test_the_owners_review_is_an_anchor_too(repo):
+def test_a_changes_own_review_is_an_anchor_too(repo):
+    # 0.37.0: the change's review is a "self" record the commit that lands it adds (before, its message declared it)
     repo.write("f.py", ["new"] + [str(n) for n in range(1, 6)])
-    repo.commit("g\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n"
-                "AI-Reviewed-by: GPT Sol 6 (OpenAI), reviews/r.md\nAI-Review-Findings: minor\n")
+    repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
+                                     f'AI-Reviewed-by = "{BY["A2"]}"\nAI-Review-Findings = "minor"'])
+    repo.commit("g\n\n" + D0)
     review(repo, "A1", "none")
     assert lines(repo)[0][:2] == ("A2", "F1")
     assert lines(repo)[1][:2] == ("A1", "F0")  # the lines the A2 didn't review
 
 
-def test_a_broken_owner_review_isnt_replaced_by_a_shallower_one(repo):
-    # 0.33.1: no replacement rule. An A2 that names no reviewer stays the line's A2 and critical finding, and lint
-    # fails, until [history] ai-reviews-since starts the reviews fresh
+def test_a_broken_review_in_a_landed_message_is_ignored(repo):
+    # 0.37.0: a message declares no AI review, so an A2 there that names no reviewer is neither the line's A2 nor an
+    # error (before, it stayed the line's A2 and failed lint until [history] ai-reviews-since)
     repo.write("f.py", ["new"] + [str(n) for n in range(1, 6)])
-    sha = repo.commit("g\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n"
-                      "AI-Review-Findings: critical\n")
+    repo.commit("g\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A2\n"
+                "AI-Review-Findings: critical\n")
     review(repo, "A1", "none")
-    assert lines(repo)[0][0] == "A2"  # an error on the AI axis: its findings count as unknown (F-)
-    assert repo.cli("lint")[0] == 1
-    (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{sha}"\n')
-    repo.commit("start fresh\n\n" + D0)
     assert lines(repo)[0][:2] == ("A1", "F0") and repo.cli("lint")[0] == 0
 
 

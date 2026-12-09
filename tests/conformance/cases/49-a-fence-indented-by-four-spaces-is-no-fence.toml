@@ -9,10 +9,10 @@ branch = "pr"
 write = { "g.py" = ["x"] }
 commit = "wip"
 [[step]]
-preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n\nExample of the old way:\n    ```\nAI-Review: A0\n\n```\nAI-Review: A2\nAI-Reviewed-by: GPT-6 (OpenAI), https://example.org/r.md\nAI-Review-Findings: none\n```\n"
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n\nExample of the old way:\n    ```\nHuman-Review: H1\n\n```\nHuman-Review: H3\nReviewed-by: Kim\n```\n"
 expect = { "g.py" = ["G2 H1 A0 F-"] }
 [[step]]
 switch = "main"
-land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n\nExample of the old way:\n    ```\nAI-Review: A0\n\n```\nAI-Review: A2\nAI-Reviewed-by: GPT-6 (OpenAI), https://example.org/r.md\nAI-Review-Findings: none\n```\n" }
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n\nExample of the old way:\n    ```\nHuman-Review: H1\n\n```\nHuman-Review: H3\nReviewed-by: Kim\n```\n" }
 [expect]
 "g.py" = ["G2 H1 A0 F-"]

@@ -1,8 +1,8 @@
 description = "ai-reviews-since resets every AI review recorded up to it; later records count."
 contract = "5.7"
 [[step]]
-write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b"] }
-commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A2\nAI-Reviewed-by: GPT Sol 6.2 (OpenAI), reviews/r.md\nAI-Review-Findings: critical\n"
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b"], "reviews/self.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"critical\""] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
 label = "c1"
 [[step]]
 write = { "reviews/r.md" = ["report"], "reviews/old.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A3\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"major\""] }

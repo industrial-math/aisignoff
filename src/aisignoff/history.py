@@ -4,12 +4,13 @@ Each line has one owner, and the owner declares it:
 
 1. The owner is the commit that landed the line on the default branch
    ('git blame --first-parent'): a commit made there directly, a squash commit, or the merge
-   commit of a pull request. Its message declares the levels with "Key: value" lines
-   (AI-Generation, Human-Review, ...) or the ticked checkboxes of a pull request template; a
-   [[commits]] entry corrects it. Commits and pull requests inside it declare nothing.
+   commit of a pull request. Its message declares the generation and the human review with
+   "Key: value" lines (AI-Generation, Human-Review, ...) or the ticked checkboxes of a pull request
+   template; a [[commits]] entry corrects it. Its AI review is A0. Commits and pull requests inside
+   it declare nothing.
 2. A review is the higher of the owner's level (or the file level's, where that declares the
-   line) and an [[attestations]] entry of the file whose content (a git blob) already contained
-   the line.
+   line) and those of the [[attestations]] entries that cover the line: a person's in SIGNOFF.toml,
+   an AI review in a record file of the review folder.
 3. An owner that declares nothing leaves its lines to the file-level declaration (the annotations of
    SIGNOFF.toml), or fails lint with undeclared = "error". One that declares some
    axes but not all, or leaves the template unfilled, is an error.
@@ -33,11 +34,12 @@ from pathlib import Path
 
 from .gate import judge
 from .globbing import matches
-from .model import (AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, Declaration,
-                    canonical_key, error_axes, findings_problems, findings_value,
-                    valid_findings, validate, worst_findings)
+from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, Declaration,
+                    canonical_key, error_axes, findings_value, valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
+# the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
+CHANGE = "the change"
 _REV_LIKE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/^~@{}-]{0,79}")  # a hash, tag or branch, as an entry names one
 _FULL_HASH = re.compile(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}")  # a full object name: SHA-1, or SHA-256
 REVERT = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.M)
@@ -345,6 +347,18 @@ def pieces_from_values(values: dict, source: str, kind: str) -> dict[int, Piece]
     return out
 
 
+# the axes a commit message or pull request description declares: generation and human review. Its AI review is A0;
+# an AI review is recorded in a record file of the review folder (0.37.0)
+MESSAGE_AXES = AXES[:2]
+
+
+def with_owner_ai(pieces: dict[int, Piece], source: str, kind: str = "commit") -> dict[int, Piece]:
+    """The pieces of what a message or [[commits]] entry declares, with its AI review: A0 whenever it declares
+    anything, as an annotation's is. An AI review it seems to give is not its own (record files give them)."""
+    own = {i: p for i, p in pieces.items() if i < 2}
+    return {**own, 2: Piece("A0", (), source, kind)} if own else {}
+
+
 # a fence: at most three spaces before it (four are an indented code line), as in CommonMark 0.31
 _FENCE = re.compile(r"^ {0,3}(```+|~~~+)")
 _KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)\s*$")
@@ -440,7 +454,8 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
     message body, outside code blocks. Not only git's trailer paragraph: a Co-authored-by
     paragraph after it, or GitHub's squash co-author block, would hide that silently. Names
     without their level are ignored (Reviewed-by is a common trailer on its own); conflicting
-    levels are a problem."""
+    levels are a problem. Generation and human review only: AI-Review and AI-Reviewed-by lines are
+    no part of a message's declaration (0.37.0), and ignored like other keys."""
     levels: dict[str, str] = {}
     names: dict[str, list[str]] = {k: [] for k in LIST_KEYS}
     problems = []
@@ -449,7 +464,7 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
         if not m:
             continue
         key, v = canonical_key(m.group(1)), m.group(2)
-        if key is None or not v:  # "Human-Review:" left empty: a template that wasn't filled in declares nothing
+        if key is None or not v or key in (AIR, AI_REVIEWED):  # "Human-Review:" left empty: a template that wasn't filled in declares nothing
             continue
         if key in LEVEL_KEYS:
             if key in levels and levels[key] != v:
@@ -463,11 +478,13 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
     # [[commits]] entry that corrects that axis settles it; one that names no axis goes with every axis
     return {i: Piece(levels[level], tuple(names[n]), source, "commit",
                      tuple(x for x in problems if level in error_axes(x)))
-            for i, (level, n) in enumerate(AXES) if level in levels}
+            for i, (level, n) in enumerate(MESSAGE_AXES) if level in levels}
 
 
 _BOX = re.compile(r"^ {0,3}[-*]\s+\[([ xX])\]\s+(.*)$")  # four spaces: an indented code line (_prose_lines)
+# a level box; an A box (an old template's AI review) is one, so that its text is no model, but it declares nothing
 _BOX_LEVEL = re.compile(r"^\*\*([GHA][0-3])\*\*")
+_DECLARING_BOX = re.compile(r"^\*\*([GH][0-3])\*\*")  # the level boxes a message declares with
 # a model box: **Name** (Vendor), and the tuning of the gate's ranking after it: [effort=high] (0.28.0)
 _BOX_MODEL = re.compile(r"^\*\*([^*:]+)\*\*\s*(\([^()]*\))?\s*(\[[^\[\]]*\])?$")
 _BOX_OTHER = re.compile(r"^\*\*Other:\*\*\s*(.*)$")
@@ -503,10 +520,6 @@ def _boxes(text: str) -> list[tuple[bool, str, str]]:
 _FINDINGS_LINE = re.compile(rf"^\s*(?:[-*+]\s+)?[*_]*{FINDINGS}[*_]*\s*:[*_]*[ \t]*(.*?)\s*$", re.I)
 
 
-# a line meant as the findings line, misspelt: "AI-Review-Finding:", "AI Review Findings:", "AIReviewFindings:"
-_FINDINGS_TYPO = re.compile(r"^\W*ai[\W_]*review[\W_]*finding\w*\W*:", re.I)
-
-
 def findings_line(text: str) -> str | None:
     """The value of the "AI-Review-Findings:" line of a message ("" if it is left empty), outside
     code blocks and comments; with several lines, the most severe value (an invalid one first, so
@@ -531,18 +544,15 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         - [x] **Claude Opus** (Anthropic)         a model that wrote parts of it
         - [ ] **Other:** Some model               another one, if filled in
         - [x] **H1** I ran the tests ...          the highest ticked human review level
-        - [x] **A2** A new AI session ... Model: X  the highest ticked AI review level
 
-    The human review is the commit author's; the AI review names the model after "Model:", and
-    for A1 otherwise the models that wrote the change (a new session of them). As in the template,
-    no ticked AI review box means A0.
+    The human review is the commit author's. A boxes (**A0**-**A3**, the AI review of an older
+    template) declare nothing: an AI review is recorded in a record file (0.37.0).
     Models count only between the generation and the human review boxes, and boxes in code
     blocks not at all. Generation or human review boxes that are there with none ticked are a
     template that wasn't filled in: they declare nothing. Nothing is returned without any level box."""
     levels: dict[str, list[str]] = {"G": [], "H": [], "A": []}
     seen: set[str] = set()
     models: list[str] = []
-    reviewer: dict[str, str] = {}
     for ticked, item, own in _boxes(text):
         level = _BOX_LEVEL.match(item)
         if level:
@@ -552,10 +562,6 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
                 models = []  # the models are the boxes after the last generation level
             if ticked:
                 levels[code[0]].append(code)
-            # the word Model on its own ("Model:", "Model, if not one of the above:"), never one that starts with it
-            found = re.search(r"\bModel\b[^:]*:(.*)", item) if ticked and code[0] == "A" else None
-            if found and found.group(1).strip():  # only the text after "Model...:", never the box's own words
-                reviewer[code] = found.group(1).strip()
             continue
         if not ticked or "G" not in seen or "H" in seen:  # models are listed after the generation levels
             continue
@@ -574,22 +580,11 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         problems.append(f"{source} ticks more than one generation level ({', '.join(levels['G'])})")
     out = {}
     names = {"G": tuple(models), "H": (author,) if author else ()}
-    if "A" in seen and not levels["A"]:
-        levels["A"] = ["A0"]  # "leave all unticked for A0"
-    for i, (letter, _) in enumerate(zip("GHA", AXES)):
+    for i, letter in enumerate("GH"):
         if not levels[letter]:
             continue
-        top = max(levels[letter])
-        if letter == "A":
-            if top in reviewer:
-                found = (reviewer[top],)
-            elif top == "A1":
-                found = tuple(f"{m}, new session without the generating conversation" for m in models)
-            else:  # A0, or a review by a different model without its name
-                found = ()
-        else:
-            found = names[letter]
-        out[i] = Piece(top, found, f"{source}, pull request checkboxes", "commit", tuple(problems) if i == 0 else ())
+        out[i] = Piece(max(levels[letter]), names[letter], f"{source}, pull request checkboxes", "commit",
+                       tuple(problems) if i == 0 else ())
     return out
 
 
@@ -622,44 +617,66 @@ def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author
     """PIECES of a message that has key lines and ticked level boxes (BOTH: parse_message says so), with the problem of
     each axis that the two forms both give, but differently: by its level or its names. It is an error of that axis
     only: a [[commits]] entry that gives the axis settles it, each axis on its own. An axis the two forms give alike,
-    or that only one of them gives, is declared. An AI review that they give differently stays an error, since no entry
-    gives an AI review; [history] ai-reviews-since resets it, as it resets every AI review problem."""
+    or that only one of them gives, is declared."""
     if not both:
         return pieces
     lines, boxes = parse_trailers(body, source), parse_checkboxes(body, author.strip(), source)
     out = dict(pieces)
-    for i, (level, _) in enumerate(AXES):
+    for i, (level, _) in enumerate(MESSAGE_AXES):
         a, b = lines.get(i), boxes.get(i)
         if a is None or b is None or _form(a) == _form(b) or i not in out:
             continue
-        fix = (f"use one of them, or settle it with a [[commits]] entry that gives {level}" if i < 2 else
-               "use one of them; no [[commits]] entry settles an AI review, [history] ai-reviews-since resets it")
         out[i] = replace(out[i], problems=out[i].problems + (
             f"{source} gives {level} differently as key lines ({_form_text(a)}) and as ticked boxes "
-            f"({_form_text(b)}): {fix}",))
+            f"({_form_text(b)}): use one of them, or settle it with a [[commits]] entry that gives {level}",))
     return out
 
 
-def with_findings(pieces: dict[int, Piece], body: str) -> tuple[dict[int, Piece], str | None]:
-    """The pieces of a message with the findings of its AI review of A1-A3 from its "AI-Review-Findings:" line, where
-    that is valid, and the line's value as written (None without one): the one reading of the findings, before the
-    merge and in history. An invalid value is the caller's to report."""
-    value = findings_line(body)
-    ai = pieces.get(2)
-    if ai is not None and ai.level in FINDINGS_REVIEWS and valid_findings(value):
-        pieces = {**pieces, 2: replace(ai, findings=findings_value(value))}
-    return pieces, value
+def message_ai_review(text: str) -> str | None:
+    """The highest AI review of A1-A3 a message names the way messages declared one before 0.37.0: an AI-Review key
+    line or a ticked A box. It isn't read (record files give AI reviews): lint counts the landed commits that name one,
+    and examples/migrate-ai-reviews.py records them."""
+    found = [m.group(2) for line in _prose_lines(text) if (m := _KEY_LINE.match(line)) and canonical_key(m.group(1)) == AIR]
+    found += [level.group(1) for ticked, item, _ in _boxes(text) if ticked and (level := _BOX_LEVEL.match(item))
+              and level.group(1)[0] == "A"]
+    found = [x for x in found if x in ("A1", "A2", "A3")]
+    return max(found) if found else None
+
+
+def message_ai_review_problems(text: str) -> list[str]:
+    """What a pull request description gives of an AI review, which a description no longer declares (0.37.0): an
+    AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by or AI-Review-Findings
+    line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
+    (an older template). In history they are never read."""
+    where = ("an AI review is recorded in a record file of the review folder: the reviewer adds it to the pull "
+             "request's branch ('aisignoff attest --self'), and the description declares generation and human review "
+             "only")
+    out = []
+    for line in _prose_lines(text):
+        m = _KEY_LINE.match(line)
+        key = canonical_key(m.group(1)) if m and m.group(2) else None
+        if key == AIR and m.group(2) != "A0":
+            out.append(f"its line '{AIR}: {m.group(2)[:20]}': {where}")
+        elif key == AI_REVIEWED:
+            out.append(f"its {AI_REVIEWED} line: {where}")
+    ticked = sorted({level.group(1) for t, item, _ in _boxes(text) if t and (level := _BOX_LEVEL.match(item))
+                     and level.group(1) in ("A1", "A2", "A3")})
+    if ticked:
+        out.append(f"its ticked {', '.join(ticked)} box: {where}")
+    value = findings_line(text)
+    if value:
+        out.append(f"its {FINDINGS} line: {where}")
+    return list(dict.fromkeys(out))
 
 
 def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
     """The declaration in a commit message body or a pull request description: its "Key: value"
     lines, or the ticked checkboxes of a pull request template. One or the other: with both, both
-    count (the lines where they overlap) and the second value is the problem to report. The
-    "AI-Review-Findings:" line is the caller's to check
-    (findings_line)."""
+    count (the lines where they overlap) and the second value is the problem to report. Generation
+    and human review only (with_owner_ai adds the A0 of its AI review)."""
     from_trailers = parse_trailers(body, source)
     from_boxes = parse_checkboxes(body, author.strip(), source)
-    if from_trailers and not any(ticked and _BOX_LEVEL.match(item) for ticked, item, _ in _boxes(body)):
+    if from_trailers and not any(ticked and _DECLARING_BOX.match(item) for ticked, item, _ in _boxes(body)):
         from_boxes = {}  # a template left unticked next to "Key: value" lines: the lines declare
     both = None
     if from_trailers and from_boxes:
@@ -673,18 +690,19 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
 
 
 def unread_names(body: str) -> list[str]:
-    """The names keys (Assisted-by, Reviewed-by, AI-Reviewed-by) of the filled-in key lines of a message that ticks
-    level boxes, where no key line gives the level of their axis: the boxes declare that axis, so parse_message
-    doesn't read the line. The check before the merge reports them; in history they stay ignored (a landed message
-    never becomes invalid by a new check)."""
-    if not any(ticked and _BOX_LEVEL.match(item) for ticked, item, _ in _boxes(body)):
+    """The names keys (Assisted-by, Reviewed-by) of the filled-in key lines of a message that ticks level boxes, where
+    no key line gives the level of their axis: the boxes declare that axis, so parse_message doesn't read the line.
+    The check before the merge reports them; in history they stay ignored (a landed message never becomes invalid by a
+    new check)."""
+    if not any(ticked and _DECLARING_BOX.match(item) for ticked, item, _ in _boxes(body)):
         return []
     given = parse_trailers(body, "")
     found = []
     for line in _prose_lines(body):
         m = _KEY_LINE.match(line)
         key = canonical_key(m.group(1)) if m and m.group(2) else None
-        if key in LIST_KEYS and key not in found and not any(n == key and i in given for i, (_, n) in enumerate(AXES)):
+        if key in (n for _, n in MESSAGE_AXES) and key not in found \
+                and not any(n == key and i in given for i, (_, n) in enumerate(MESSAGE_AXES)):
             found.append(key)
     return found
 
@@ -819,6 +837,7 @@ class History:
         self.subjects: dict[str, str] = {}
         self.parents: dict[str, list[str]] = {}
         self._trailers: dict[str, dict[int, Piece]] = {}
+        self._message_reviews: set[str] = set()  # landed commits whose message names an AI review (not read)
         self._reverts: dict[str, str] = {}  # commit -> the commit its message says it reverts
         self._ancestor: dict[tuple[str, str], bool] = {}
         self._noted: set[str] = set()
@@ -835,6 +854,10 @@ class History:
                                    f"{_git_error(self.root, 'cat-file', '-t', ref).strip() or 'missing or corrupt'}")
         # only git's line end: a folder may begin or end with a space (" pkg/"), and the cache key needs it
         self.prefix = (_git(self.root, "rev-parse", "--show-prefix", check=False) or "").rstrip("\n")
+        # the declaration of the change: generation and human review; its AI review is A0, which the records of the
+        # review folder that cover its lines raise ("self" records, added to the change)
+        if declared is not None:
+            declared = with_owner_ai(declared, "the declaration of this change", "declared")
         self.declared = declared
         self.landed = landed
         self._declared_given, self._base_given = declared is not None, base is not None
@@ -849,6 +872,7 @@ class History:
         self.base = self._find_base(base)
         self._load_chain()
         self.newest = len(self.order) + 1  # content that no commit of the default branch has yet
+        self._by_ordinal = {n: sha for sha, n in self.order.items()}
         # [history] ai-reviews-since: the AI reviews recorded up to that commit (its own included) count for nothing
         self.ai_since = self._ordinal_of_setting(config.history.ai_reviews_since, "ai-reviews-since")
         self._base_config = False  # see base_config: not read yet
@@ -998,21 +1022,10 @@ class History:
         self.parents[sha] = parents.split()
         body = message.split("\n", 1)[1] if "\n" in message else ""
         pieces, _ = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
-        # the findings of the review travel with the AI review: they become the findings level of the lines this commit
-        # lands (a commit without them leaves its lines at F-)
-        self._trailers[sha], value = with_findings(pieces, body)
-        ai = self._trailers[sha].get(2)
-        if ai is not None and ai.level in FINDINGS_REVIEWS and ai.findings is None:
-            if value:
-                self._trailers[sha][2] = replace(ai, problems=ai.problems + tuple(
-                    f"{self.describe(sha)}: {w}" for w in findings_problems(ai.level, value)))
-            elif value is None and sha in self.order:
-                typo = next((line.strip() for line in _prose_lines(body) if _FINDINGS_TYPO.match(line)), None)
-                if typo:
-                    self._word_notes.append((-self.order.get(sha, 0), f"{self.describe(sha)} has a line {typo[:60]!r} that looks like "
-                                          f"'{FINDINGS}:' but isn't, so it isn't read and its lines stay at F-; "
-                                          "a review recorded in the review folder ('aisignoff attest --commit') gives "
-                                          "them"))
+        self._trailers[sha] = pieces
+        if sha in self.order and message_ai_review(body):
+            # an AI review in the way messages gave one before 0.37.0: not read, only counted for a note
+            self._message_reviews.add(sha)
         revert, pr = REVERT.search(body), REVERT_PR.search(body)
         if revert:
             self._reverts[sha] = short(revert.group(1))
@@ -1192,22 +1205,14 @@ class History:
         return self.ai_since is not None and sha is not None and sha in self.order and self.order[sha] <= self.ai_since
 
     def commit_pieces(self, sha: str) -> dict[int, Piece]:
-        """The declaration of a commit: its message, corrected axis by axis by [[commits]]."""
+        """The declaration of a commit: its message, corrected axis by axis by [[commits]]; its AI review is A0
+        whenever it declares anything (the record files raise it, 0.37.0)."""
         if sha not in self._trailers:  # a commit that isn't on the default branch's first-parent chain
             out = _git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, check=False) or ""
             self._remember(*(_records(out) or [(sha, "", "", "", "")])[0])
         pieces = dict(self._trailers[sha])
         pieces.update(self.corrections.get(sha, {}))
-        if sha in self.corrections and 2 not in pieces:
-            # a [[commits]] entry declares a commit whose message gave no AI review: SIGNOFF.toml never declares
-            # one, so its AI review is A0 (0.31.0)
-            pieces[2] = Piece("A0", (), f"{self.config.path.name if self.config.path else 'SIGNOFF.toml'} [[commits]] "
-                              f"{short(sha)} (A0)", "commit")
-        if pieces and self.ai_reviews_reset(sha):
-            # [history] ai-reviews-since: the AI review of a commit that declares levels is reset, whatever it said or
-            # left out (A0, F-); a fresh review recorded later gives one
-            pieces[2] = Piece("A0", (), f"{self.describe(sha)}: AI review before [history] ai-reviews-since", "commit")
-        return pieces
+        return with_owner_ai(pieces, self.describe(sha))
 
     def is_ancestor(self, a: str, b: str) -> bool:
         if (a, b) not in self._ancestor:
@@ -1260,6 +1265,14 @@ class History:
             if not self.commit_pieces(sha) and PULL_REQUEST.search(self.subjects.get(sha, "")):
                 out.append(f"{name} lists {self.describe(sha)}, which looks like a pull request: blame gives the lines "
                            "it changed to the commits before it, with their levels. List only commits that reformat")
+        if any(not self.ai_reviews_reset(sha) for sha in self._message_reviews):
+            # the AI reviews messages gave before 0.37.0 read as A0: say so once, with where they go now
+            found = sorted((sha for sha in self._message_reviews if not self.ai_reviews_reset(sha)),
+                           key=lambda sha: -self.order.get(sha, 0))
+            out.append(f"{len(found)} landed commit(s) name an AI review in their message (newest: "
+                       f"{self.describe(found[0])}), which isn't read: an AI review is recorded in a record file of the "
+                       "review folder, and those lines are A0. To keep them, record them once with "
+                       "examples/migrate-ai-reviews.py (see 'To 0.37' in the upgrading guide)")
         # commits up to require-trailers-since are accepted as they are
         silent = [sha for sha in set(self._silent) if self.since is None or self.order.get(sha, 0) > self.since]
         if silent:
@@ -1315,7 +1328,7 @@ class History:
         when the file it names was deleted (it covers no line any more, which is no error), or None
         when it is wrong, which is added to problems. AT: the ordinal of the commit that recorded it, where known."""
         if a.commit:
-            return self._scoped(a, where, seq, problems, warnings)
+            return self._scoped(a, where, seq, problems, warnings, at)
         names = self._names_since(a.path)  # the attested file's names, the current one last
         path = names[-1]
         moves = [(old, new) for old, new in self.renames() if a.path in (old, new)]
@@ -1371,9 +1384,25 @@ class History:
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
         return path, Checked(until, commit, pieces, a.blob, None, seq, names=frozenset(names))
 
-    def _scoped(self, a, where: str, seq: int, problems: list, warnings: list):
-        """An attestation of a commit: of the lines it landed on the default branch, in one file or all."""
-        sha = self._resolve(a.commit)
+    def _scoped(self, a, where: str, seq: int, problems: list, warnings: list, at: int | None = None):
+        """An attestation of a commit: of the lines it landed on the default branch, in one file or all. commit =
+        "self": the commit that recorded it (AT: its ordinal, as the order of recording places the record file, so
+        that a file moved with the review folder keeps its first commit), or the change under check when it hasn't
+        landed."""
+        from .config import SELF
+        if a.commit == SELF:
+            if at is None:
+                at = self._review_order([a]).get(a.filename, self.newest)
+            if at >= self.newest:
+                # the review of the change under check: the lines it lands, in one file (its name in the change) or all
+                if a.path is not None and not present(self.root, a.path):
+                    problems.append(f"{where}: {a.path} does not exist")
+                    return None
+                pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
+                return a.path, Checked(None, None, pieces, None, CHANGE, seq)
+            sha = self._by_ordinal.get(at)
+        else:
+            sha = self._resolve(a.commit)
         if sha is None or sha not in self.order:
             problems.append(f"{where}: {a.commit} isn't a commit of the default branch's history (the "
                             "merge or squash commit of a pull request, or a commit made there directly); an "
@@ -1473,7 +1502,8 @@ class History:
         under the name it had then or the one it was renamed to since."""
         if key is not None:
             return self._held(key)
-        if sha is None or not (self.config.exclude or any(a.precedence == "override" for a in self.config.annotations)):
+        if sha is None or sha == CHANGE or not (self.config.exclude
+                                                 or any(a.precedence == "override" for a in self.config.annotations)):
             return False
         if sha not in self._excluded_touch:
             # --root: the files of the first commit, which has no parent to compare with
@@ -1512,7 +1542,13 @@ class History:
             # now: a record that lands unjudged would count unjudged once its lines resolve (an override lifted)
             from .gate import judge
             paths: list = [a.path]
-            if a.commit and a.path is None:
+            from .config import SELF
+            if a.commit == SELF and a.path is None:
+                # the review of the change, of its lines in every file: judged with the rules of each file it changes
+                paths = sorted(n[len(self.prefix):] for n in self._change_files() or ()
+                               if n.startswith(self.prefix) and not self.config.in_review_dir(n[len(self.prefix):])
+                               ) or [None]
+            elif a.commit and a.path is None:
                 # a record of a commit's lines in every file: judged with the rules of each file the commit changed,
                 # also one excluded or under an override now, whose lines it covers once that is lifted
                 sha = self._resolve(a.commit)
@@ -1797,6 +1833,8 @@ class History:
 
     def _covers(self, attestation, origin) -> bool:
         """Whether the content an attestation checked had a line."""
+        if attestation.scope == CHANGE:  # a "self" record of the change under check: the lines it lands
+            return origin[0] == "pending"
         if attestation.scope is not None:  # an attestation of a commit: the lines it landed, as they are
             return origin[0] == "landed" and origin[1] == attestation.scope
         until, commit = attestation.until, attestation.commit
@@ -2145,8 +2183,9 @@ class History:
             if origin not in memo:
                 pieces, advisory = self._line_pieces(origin, attestations, fb, path)
                 # new declarations are checked as at the gate. "all": the line is new; "review": only reviews of it
-                # are new (record files of landed lines), each checked on its own, whether or not it gives the line's
-                # highest level; the rest of the line's declaration is history, which the gate doesn't judge
+                # are new (record files of landed lines). Each new review is checked on its own too, whether or not it
+                # gives the line's highest level (on a line of the change: its "self" records); the rest of a landed
+                # line's declaration is history, which the gate doesn't judge
                 reviews = tuple(a.pieces[2] for a in fresh if self._covers(a, origin))
                 gate = "all" if origin[0] == "pending" else "review" if reviews else False
                 memo[origin] = (pieces, advisory, gate, reviews)
@@ -2162,7 +2201,7 @@ class History:
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
                 errors = judge(d, rules, path) if gate == "all" else validate(d, words=rules is None or not rules.models)
-                for review in reviews if gate == "review" else ():
+                for review in reviews:
                     # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
                     new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)
                     errors += [e for e in judge(new, rules, path, "review") if e not in errors]
@@ -2193,12 +2232,6 @@ class History:
             if sha is None:
                 return self._combine({}, attested, fb, None, ""), False
             owner = self.commit_pieces(sha)
-            before = 0
-            if 2 in owner and aged:
-                # for findings, the owner's review was recorded by the owner: the reviews recorded before it count
-                # before it, the later ones after it
-                at = self.order.get(sha, self.newest)
-                before = sum(1 for t in aged if t[0] < at)
             required = None
             if self.config.history.undeclared == "error":
                 required = 'required by [history] undeclared = "error"'
@@ -2211,7 +2244,7 @@ class History:
                 who = f"the [[commits]] entry for {who}"
                 advice = ("; give all three levels there, or raise a review on its own with 'aisignoff attest', "
                           "which needs no declaration of the rest")
-            return self._combine(owner, attested, fb, required, who, advice=advice, before=before), False
+            return self._combine(owner, attested, fb, required, who, advice=advice), False
         # a line that isn't on the default branch yet
         writer = origin[1]
         own = self.commit_pieces(writer) if writer and len(self.parents.get(writer, [])) <= 1 else {}
@@ -2220,9 +2253,7 @@ class History:
             # all its lines: a commit of its branch that says a higher generation is an error of the change
             who = "the declaration of this change"
             required = "required for a pull request into the default branch"
-            # its AI review will be recorded by the commit that lands it: after every review that has landed
-            before = sum(1 for t in aged if t[0] < self.newest) if 2 in self.declared else 0
-            return self._combine(self.declared, attested, fb, required, who, before=before), False
+            return self._combine(self.declared, attested, fb, required, who), False
         # nothing declares the change yet: what its commits say is shown, and fails nothing: their generation only, the
         # reviews are what the pull request will declare
         own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0}
@@ -2230,8 +2261,7 @@ class History:
                              waiting=True), True  # waiting for its pull request: shown, failing nothing (5.8)
 
     def _combine(self, owner: dict[int, Piece], attested: list[dict[int, Piece]],
-                 fb: dict[int, Piece], required: str | None, who: str, waiting: bool = False, advice: str = "",
-                 before: int = 0) -> tuple:
+                 fb: dict[int, Piece], required: str | None, who: str, waiting: bool = False, advice: str = "") -> tuple:
         """One piece per axis from a line's owner (the commit that landed it, whose declaration is the only
         one of its lines: the commits of a merged branch declare nothing) and the attestations that cover it
         (reviews only). Generation: the owner's. Reviews: the highest of the owner's (or, when the file level
@@ -2247,11 +2277,8 @@ class History:
                     best = owner[i]
             else:
                 mine = owner.get(i)
+                # the owner's first: its AI review is A0, which every review of the folder raises
                 found = ([("owner", mine)] if mine is not None else []) + given
-                if i == 2 and mine is not None:
-                    # on a tie of AI review levels, the names of the review recorded last, the owner's at its place
-                    # (recorded by the owner), as for the findings
-                    found = [g for g in given if g[0] < before] + [("owner", mine)] + [g for g in given if g[0] >= before]
                 if given and not owner and not required and i in fb:
                     # the file level declares the line: an attestation raises its review, never lowers it
                     found = [("file", fb[i])] + found
@@ -2271,13 +2298,11 @@ class History:
         if out[2] is not None and out[2].level is not None:
             # the findings level (1.0, contract 5.5): of the independent AI reviews (A1-A3) of the line that gave
             # findings, in the order they were recorded (the attestations that cover it, each a review of content
-            # that already had the line, oldest first, with the owner's review among them: BEFORE of them count
-            # before it; or the file level's first, where that declares the line), the anchor is the last one of
-            # the highest level. The line's findings are the most severe of the anchor and every review after it:
-            # a review clears a finding only when it is at least as deep as the one before, and any later one can
-            # raise it. Without such a review the line is F-
+            # that already had the line, oldest first; an owner's or a file level's AI review is A0, which gives none),
+            # the anchor is the last one of the highest level. The line's findings are the most severe of the anchor
+            # and every review after it: a review clears a finding only when it is at least as deep as the one
+            # before, and any later one can raise it. Without such a review the line is F-
             reviews = [pieces.get(2) for pieces in attested]
-            reviews.insert(before, owner.get(2) if owner or required else fb.get(2))
             findings = None
             gave = [p for p in reviews if p is not None and p.level in FINDINGS_REVIEWS and p.findings]
             if gave:

@@ -260,6 +260,21 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
                        "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
 
 
+def self_review(records: list, own=None):
+    """The AI review of a change as a whole: the highest of the "self" entries of the record files it adds (RECORDS),
+    the last of them on a tie, in the order records count (by file path, each file's entries in their order); OWN
+    (the description's A0) without one. Its reviewer is judged with the description, as its A box was before 0.37.0."""
+    from .config import SELF
+    from .history import _level_value, pieces_from_values
+    best = own
+    for a in sorted(records, key=lambda a: (a.filename, a.index)):
+        piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
+            if a.commit == SELF else None
+        if piece is not None and (best is None or _level_value(piece.level) >= _level_value(best.level)):
+            best = piece
+    return best
+
+
 def description_problems(pieces: dict, gate=None) -> list[str]:
     """What is missing from a pull request description, checked on its own: every axis with the names
     its level needs, the built-in rules and the gate's, whether or not the change has lines to declare."""

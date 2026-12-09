@@ -142,9 +142,9 @@ def test_the_findings_line_of_a_review():
     assert findings_line("AI-Review-Findings: high\nAI-Review-Findings: critical\n") == "high"
     # the key in bold or in a list item, as templates are often filled in
     assert findings_line("**AI-Review-Findings:** none\n") == "none" and findings_line("- AI-Review-Findings: minor\n") == "minor"
-    # parse_message leaves the line to its caller (History attaches it to the commit's AI review)
+    # a message declares no AI review (0.37.0): parse_message reads neither it nor its findings line
     body = "AI-Generation: G3\nAssisted-by: M\nHuman-Review: H1\nReviewed-by: J\nAI-Review: A2\nAI-Reviewed-by: N, r.md\n"
-    assert parse_message(body + "AI-Review-Findings: critical\n", "J", "c")[0][2].problems == ()
+    assert sorted(parse_message(body + "AI-Review-Findings: critical\n", "J", "c")[0]) == [0, 1]
 
 
 def test_the_review_table_of_rc8_is_no_longer_read(tmp_path):

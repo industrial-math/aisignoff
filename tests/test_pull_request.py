@@ -47,7 +47,7 @@ def test_a_change_to_signoff_toml_alone_needs_a_description(branch, tmp_path, ca
           'Human-Review = "H3"\nReviewed-by = "Jane"\n')
     commit(branch, "raise the review of solver.py")
     code, out = lint(branch, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
-    assert code == 1 and "the pull request description: missing AI-Generation" in out
+    assert code == 1 and "the pull request description: it declares nothing" in out
     code, out = lint(branch, tmp_path, "Nothing here.\n", "--author", "jane", capsys=capsys)
     assert code == 1 and "the pull request description: it declares nothing" in out
     assert lint(branch, tmp_path, FILLED, "--author", "jane")[0] == 0
@@ -61,20 +61,15 @@ def test_names_the_levels_need(branch, tmp_path, capsys):
     assert code == 1 and "G3 needs Assisted-by" in out
     g3 = g3.replace("[ ] **Claude Opus**", "[x] **Claude Opus**")
     assert lint(branch, tmp_path, g3, "--author", "jane")[0] == 0   # no independent AI review: A0
-    a1 = g3.replace("[ ] **A1**", "[x] **A1**")
-    code, out = lint(branch, tmp_path, a1, "--author", "jane", capsys=capsys)
-    assert code == 1 and "A1 needs a line 'AI-Review-Findings:'" in out   # A1 gives its findings
-    a1 += "\nAI-Review-Findings: none\n"
-    assert lint(branch, tmp_path, a1, "--author", "jane")[0] == 0   # A1 names the model that wrote it
-    code, out = lint(branch, tmp_path, g3.replace("[ ] **A2**", "[x] **A2**"), "--author", "jane", capsys=capsys)
-    assert code == 1 and "A2 needs AI-Reviewed-by" in out           # a different model has to be named
-    code, out = lint(branch, tmp_path, a1.replace("Model:", "Model: Claude Opus (Anthropic)")
-                     .replace("[ ] **A2**", "[x] **A2**"), "--author", "jane", capsys=capsys)
+    # 0.37.0: a description declares no AI review; a ticked A box says where it goes
+    code, out = lint(branch, tmp_path, g3.replace("[ ] **A1**", "[x] **A1**"), "--author", "jane", capsys=capsys)
+    assert code == 1 and "its ticked A1 box: an AI review is recorded in a record file" in out
+    # the reviewer of the change's "self" record is judged with the description's Assisted-by
+    write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A2"\nAI-Reviewed-by = '
+          '"Claude Opus (Anthropic), https://example.org/r"\nAI-Review-Findings = "none"\n')
+    commit(branch, "a review by the model that wrote it")
+    code, out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
     assert code == 1 and "names only models that wrote it" in out
-    a2 = g3.replace("Model:", "Model: GPT Sol (OpenAI), reviews/pull7.md").replace("[ ] **A2**", "[x] **A2**")
-    write(branch, "reviews/pull7.md", REPORT)
-    commit(branch, "the review report")
-    assert lint(branch, tmp_path, a2 + "\nAI-Review-Findings: minor\n", "--author", "jane")[0] == 0
     # the highest ticked human review box counts: H1 alone is H1, as for the other axes
     assert lint(branch, tmp_path, FILLED.replace("[x] **H0**", "[ ] **H0**"), "--author", "jane")[0] == 0
     code, out = lint(branch, tmp_path, FILLED, capsys=capsys)  # no --author: nobody is responsible
@@ -148,7 +143,7 @@ def test_without_signoff_toml_only_the_description_is_checked(tmp_path, capsys):
     code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
     assert code == 0 and "only the description is checked" in out  # 0.31: no [history], no gate
     code, out = lint(root, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
-    assert code == 1 and "missing Human-Review" in out
+    assert code == 1 and "it declares nothing" in out
     assert main(["--root", str(root), "lint"]) == 1   # without --declare-from, files still need declarations
 
 
@@ -223,56 +218,48 @@ def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):
 
 
 def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch, tmp_path, capsys):
-    """Before the merge, A2 and A3 need the line AI-Review-Findings and the review's report, named in
-    AI-Reviewed-by: a file of the change or a link. What the report says is never read."""
+    """Before the merge, A2 and A3 need their findings and the review's report, named in AI-Reviewed-by: a file of
+    the change or a link. What the report says is never read. 0.37.0: the change's review is a "self" record its
+    branch adds, never its description."""
     write(branch, "solver.py", "changed\n")
     commit(branch, "change")
     g3 = (FILLED.replace("[x] **G0**", "[ ] **G0**").replace("[ ] **G3**", "[x] **G3**")
-          .replace("[ ] **Claude Opus**", "[x] **Claude Opus**").replace("[ ] **A2**", "[x] **A2**"))
-    a2 = g3.replace("Model:", "Model: GPT Sol (OpenAI), reviews/pull7.md")
+          .replace("[ ] **Claude Opus**", "[x] **Claude Opus**"))
+    n = [0]
 
-    def check(text, *more):
-        return lint(branch, tmp_path, text, "--author", "jane", *more, capsys=capsys)
+    def check(reviewer, findings=None):
+        n[0] += 1
+        git(branch, "rm", "-q", "-r", "--ignore-unmatch", "reviews/self.toml")
+        write(branch, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
+              f'AI-Reviewed-by = "{reviewer}"\n' + (f'AI-Review-Findings = "{findings}"\n' if findings else ""))
+        commit(branch, f"review {n[0]}")
+        out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
+        git(branch, "reset", "-q", "--hard", "HEAD^")
+        return out
 
-    code, out = check(g3.replace("Model:", "Model: GPT Sol (OpenAI)"))
-    assert code == 1 and "A2 needs a line 'AI-Review-Findings:'" in out and "A2 needs its review report" in out
-    code, out = check(a2 + "\nAI-Review-Findings: minor\n")
+    code, out = check("GPT Sol (OpenAI)")
+    assert code == 1 and "A2 needs a line 'AI-Review-Findings:'" in out and "A2 needs its review report" in out, out
+    code, out = check("GPT Sol (OpenAI), reviews/pull7.md", "minor")
     assert code == 1 and "the review report reviews/pull7.md isn't in this change" in out
     # a link names the report as well
-    assert check(g3.replace("Model:", "Model: GPT Sol (OpenAI), https://example.org/pull/7#comment-1")
-                 + "\nAI-Review-Findings: minor\n")[0] == 0
+    assert check("GPT Sol (OpenAI), https://example.org/pull/7#comment-1", "minor")[0] == 0
     # the file only has to be there: a report of any form, even one that says something else
     write(branch, "reviews/pull7.md", "# Review\n\nHighest finding in this change: critical\n")
     commit(branch, "a report")
-    assert check(a2 + "\nAI-Review-Findings: minor\n")[0] == 0
-    assert check(a2 + "\nAI-Review-Findings: Minor\n")[0] == 0
-    assert check(a2 + "\nAI-Review-Findings: none\n")[0] == 0
-    code, out = check(a2 + "\nAI-Review-Findings: high\n")
-    assert code == 1 and "invalid AI-Review-Findings 'high'" in out
-    # a finding of any severity is recorded, not a threshold: the pull request passes, and its lines
-    # show the finding (F2) until a later review finds it fixed
-    code, out = check(a2 + "\nAI-Review-Findings: major\n")
-    assert code == 0, out
-    # [review] recheck of 1.0.0rc8 was removed (0.30): a configuration error
-    write(branch, "SIGNOFF.toml", BASE_TOML + '\n[review]\nrecheck = "critical"\n')
-    commit(branch, "an old threshold")
-    code, out = check(a2 + "\nAI-Review-Findings: major\n")
-    assert code == 2  # its message goes to stderr
-    git(branch, "rm", "-q", "--cached", "SIGNOFF.toml")
-    write(branch, "SIGNOFF.toml", BASE_TOML)
-    git(branch, "add", "SIGNOFF.toml")
-    commit(branch, "back")
-    # the same lines as "Key: value" lines, and the report as JSON
-    lines = ("AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: jane\n"
-             "AI-Review: A3\nAI-Reviewed-by: GPT Sol (OpenAI), reviews/pull7.md\nAI-Review-Findings: major\n")
-    code, out = lint(branch, tmp_path, lines, capsys=capsys)
-    assert code == 0, out
+    for value in ("minor", "none", "major"):
+        # a finding of any severity is recorded, not a threshold: the pull request passes, and its lines
+        # show the finding (F2) until a later review finds it fixed
+        assert check("GPT Sol (OpenAI), reviews/pull7.md", value)[0] == 0
+    # the JSON's pull_request gives the change's review from its record
+    write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A3"\n'
+          'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/pull7.md"\nAI-Review-Findings = "major"\n')
+    commit(branch, "the review")
     desc = tmp_path / "d.md"
-    desc.write_text(lines)
+    desc.write_text(g3)
     capsys.readouterr()
-    main(["--root", str(branch), "report", "--json", "--declare-from", str(desc), "--base", "main"])
+    main(["--root", str(branch), "report", "--json", "--declare-from", str(desc), "--author", "jane", "--base", "main"])
     data = json.loads(capsys.readouterr().out)
-    assert data["pull_request"]["AI-Review-Findings"] == "major"
+    assert (data["pull_request"]["AI-Review"], data["pull_request"]["AI-Review-Findings"]) == ("A3", "major")
     solver = next(f for f in data["files"] if f["path"] == "solver.py")
     assert solver["Findings"] == "F2" and solver["AI-Review-Findings"] == "major"
 

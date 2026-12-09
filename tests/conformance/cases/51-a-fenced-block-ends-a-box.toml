@@ -1,4 +1,4 @@
-description = "A fenced block ends a box's text: the line after it is no part of the box, so an A1 box without a model names the models that wrote the change."
+description = "A fenced block ends a box's text: the line after it is no part of the box, so an Other box left empty names no model, and G3 without one fails lint."
 contract = "4.3"
 land = ["merge", "squash"]
 [[step]]
@@ -10,8 +10,7 @@ write = { "g.py" = ["x"] }
 commit = "wip"
 [[step]]
 switch = "main"
-land_pr = { branch = "pr", message = "Change (#2)\n\n- [x] **G3** AI-autonomous\n- [x] **Claude Opus 6** (Anthropic)\n- [x] **H1** I ran the tests\n- [x] **A1** A new session checked it. Model, if not one of the above:\n```\n$ pytest\n```\nGPT-6 (OpenAI) ran the tests too.\n\nAI-Review-Findings: none\n" }
+land_pr = { branch = "pr", message = "Change (#2)\n\n- [x] **G3** AI-autonomous\n- [x] **Other:**\n```\n$ pytest\n```\nGPT-6 (OpenAI) ran the tests too.\n\n- [x] **H1** I ran the tests\n" }
 [expect]
-"g.py" = ["G3 H1 A1 F0"]
-[expect.reviewers]
-"g.py" = ["Claude Opus 6 (Anthropic), new session without the generating conversation"]
+"g.py" = ["G3 H1 A0 F-"]
+lint = 1
