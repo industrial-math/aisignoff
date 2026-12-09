@@ -1679,6 +1679,10 @@ def cmd_gc(args) -> int:
         print(f"{'would delete' if args.dry_run else 'deleted'} {FILENAME} {_describe_entry(e)}")
     for f in files:
         print(f"{'would delete' if args.dry_run else 'deleted'} {f}")
+    # a reformatting commit covers the lines it touched with no record until it is in the ignore-revs file, which can
+    # only be after it has landed: the records of those lines would be deleted in between
+    print("A reformatting commit that isn't in the ignore-revs file yet makes the records of the lines it touched "
+          "cover none: list it there first, then run gc.")
     if args.dry_run:
         return 0
     if text is not None:

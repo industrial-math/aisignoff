@@ -183,6 +183,7 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
         new = (_git(root, "hash-object", "--", target, check=False) or "").strip()
         return bool(old) and old == new
 
+    refused = []
     for status, path in inside:
         if status == "A":
             got.added.append(path)
@@ -192,9 +193,16 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
         elif status == "D" and path.endswith(".toml") and may_delete is not None and may_delete(path):
             got.deleted.append(path)
         else:
-            got.problems.append(f"the change {verbs.get(status, 'changes')} {path}: the review folder ({folder(path)}/) "
-                                "keeps every review as it was recorded, so a change may only add files to it. Record "
-                                "a new review in a new file")
+            refused.append((status, path))
+    # a revert of a change that carried its review deletes the record (which may go: it covers no line then) and the
+    # report with it (which may not): say how to keep the report
+    revert = len(got.deleted) > len(got.moved)  # a record file deleted, not moved with the folder
+    for status, path in refused:
+        keep = (f" (to revert a reviewed change, keep its report: git checkout {base[:12]} -- {path})"
+                if revert and status == "D" else "")
+        got.problems.append(f"the change {verbs.get(status, 'changes')} {path}: the review folder ({folder(path)}/) "
+                            "keeps every review as it was recorded, so a change may only add files to it. Record "
+                            f"a new review in a new file{keep}")
     got.added = [p for p in got.added if p not in got.moved]  # a moved file isn't a new review
     got.review_only = bool(changes) and not got.outside and not got.problems
     return got
