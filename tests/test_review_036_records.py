@@ -182,3 +182,26 @@ def test_a_pull_request_may_delete_a_record_file_that_isnt_utf8(repo, tmp_path):
     desc.write_text("Deletes a record file that can't be read.\n")
     code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--author", "Dev")
     assert code == 0 and "only deletes record files" in out, out
+
+
+# ---------------------------------------------------------------- 19. a NUL in a string
+@pytest.mark.parametrize("text", [
+    '[history]\nenabled = true\ndefault-branch = "ma\\u0000in"\n',
+    '[history]\nenabled = true\nignore-revs-file = "x\\u0000y"\n',
+    '[history]\nenabled = true\n[[attestations]]\npath = "a\\u0000.txt"\nblob = "' + "a" * 40 + '"\n'
+    'Human-Review = "H2"\nReviewed-by = "T"\n',
+    '[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\nReviewed-by = "Ja\\u0000ne"\n',
+    '"ex\\u0000clude" = []\n',
+])
+def test_a_nul_in_signoff_toml_is_a_configuration_error(repo, text):
+    (repo.d / "SIGNOFF.toml").write_text("version = 4\n" + text)
+    code, out = repo.cli("lint")
+    assert code == 2 and "NUL character" in out and "Traceback" not in out, out
+
+
+def test_a_nul_in_a_record_file_is_a_configuration_error(repo):
+    sha = repo.g("rev-parse", "HEAD")
+    repo.write("reviews/r.toml", ["[[attestations]]", f'commit = "{sha}"', 'AI-Review = "A1"',
+                                  'AI-Reviewed-by = "M\\u0000"', 'AI-Review-Findings = "none"'])
+    code, out = repo.cli("lint")
+    assert code == 2 and "reviews/r.toml: 'attestations[1].AI-Reviewed-by' holds a NUL character" in out, out

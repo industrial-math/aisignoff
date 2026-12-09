@@ -39,6 +39,8 @@ Reviewed-by = "Jane Doe"
 
 Every commit hash the file stores is a full one (40 hex digits, or 64 in a SHA-256 repository), and so is every hash of a record file and of the ignore-revs file: an abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). An abbreviation would name another commit once another object with the same digits is in a clone. The commands take whatever git resolves and write the full hash.
 
+No key or string value of `SIGNOFF.toml` or of a record file may hold a NUL character (`\u0000`), which no path, branch name or hash can hold: that is a configuration error. Names may hold any other text.
+
 ## Two modes
 
 With `[history]` (history mode), git's history declares each line and the annotations only the lines no commit declares; `SIGNOFF.toml` never declares an AI review. Without it (static mode), each file's annotation declares all three levels, `[[commits]]` and `[[attestations]]` are a configuration error, and the results are marked self-declared. The two don't mix; [Annotations and static mode](files.md) compares them. Switching to history mode means deleting the annotations' AI review lines ([Upgrading](migrating.md#to-031)).

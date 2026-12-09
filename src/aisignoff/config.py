@@ -290,6 +290,7 @@ def parse_record_file(text: str, name: str, root: Path | None = None) -> list[At
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{name}: invalid TOML: {e}") from e
+    _refuse_nul(data, name)
     if "requires-aisignoff" in data:
         raise ConfigError(f"{name}: requires-aisignoff goes at the top of {FILENAME}, not into a record file, which "
                           "holds [[attestations]] tables only")
@@ -368,8 +369,25 @@ def _check_required_version(required, name: str) -> None:
                           "upgrade aisignoff, or pin the release the repository's workflows use")
 
 
+def _refuse_nul(value, name: str, where: str = "") -> None:
+    """No string of the file, key or value, holds a NUL: it can't be in a path, a branch name or a hash, and a name
+    needs none. One check for every key, so that no value reaches git or the file system with one."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            at = f"{where}.{k}" if where else k
+            if "\0" in k:
+                raise ConfigError(f"{name}: the key {at!r} holds a NUL character, which no key or value may hold")
+            _refuse_nul(v, name, at)
+    elif isinstance(value, list):
+        for i, v in enumerate(value, start=1):
+            _refuse_nul(v, name, f"{where}[{i}]")
+    elif isinstance(value, str) and "\0" in value:
+        raise ConfigError(f"{name}: '{where}' holds a NUL character, which no key or value may hold")
+
+
 def parse(data: dict, path: Path) -> Config:
     name = path.name
+    _refuse_nul(data, name)
     root = path.parent if path.is_absolute() else None  # the repository, to name the full hash of an abbreviation
 
     version = data.get("version")
