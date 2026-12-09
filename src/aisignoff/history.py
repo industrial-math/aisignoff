@@ -361,7 +361,9 @@ def with_owner_ai(pieces: dict[int, Piece], source: str, kind: str = "commit") -
 
 # a fence: at most three spaces before it (four are an indented code line), as in CommonMark 0.31
 _FENCE = re.compile(r"^ {0,3}(```+|~~~+)")
-_KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)\s*$")
+# a key line: the key, and the value without the spaces and tabs around it. No other whitespace is trimmed (contract
+# 4.3): a no-break space or a form feed after a level is part of the value, which is then no level
+_KEY_LINE = re.compile(r"^([A-Za-z][A-Za-z-]*):[ \t]*(.*?)[ \t]*$")
 
 
 # inline code: a run of backticks (a whole run, not part of a longer one) up to the next run of the same length
