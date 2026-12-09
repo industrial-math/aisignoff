@@ -109,10 +109,10 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 The findings are a state of the code, not of the pull request:
 
-- **A review sets the lines it covered:** the commit that lands a change with an A1–A3 review gives its findings to the lines it lands; a record file to the lines it covers. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
-- **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)).
+- **A review sets the lines it covered:** a record entry of an A1–A3 review gives its findings to the lines it covers; a change's own review, its `self` record, to the lines of the commit that lands it. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
+- **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)). Within one pull request, before it lands, a `self` record covers every line of the change, also those pushed after the review: there, the check before the merge fails a record that the branch has moved past, until the review is recorded again ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
 - **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the deepest review of the line that gave findings ([How reviews combine](reviews.md#how-reviews-combine)).
-- A review of A1–A3 without a findings line leaves the findings as they were; an owner without one leaves the lines it lands at F-.
+- A review of A1–A3 without a findings line (one that landed past the check) leaves the findings as they were. A line's owner declares no AI review, so the lines a commit lands are F- until a review covers them.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
 

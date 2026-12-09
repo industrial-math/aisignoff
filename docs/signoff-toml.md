@@ -92,7 +92,7 @@ What a complete declaration needs is on [Levels and findings](levels.md#what-a-v
 
 | Key | Value |
 |---|---|
-| `dir` | the review folder, a folder inside the project (not its root, and not a symbolic link), relative to the project root: `"reviews"` by default, `""` for none. Its files need no declaration, a change may only add files to it, and the `.toml` files directly in it are record files (those of its subfolders are evidence, never read). A pull request can't change it, like `exclude` ([Who writes what](#who-writes-what)). See [The review folder](reviews.md#the-review-folder) |
+| `dir` | the review folder, a folder inside the project (not its root, and not a symbolic link), relative to the project root: `"reviews"` by default, `""` for none (with `[history]`, a repository without one has no place for an AI review: every line's AI review is `A0`). Its files need no declaration, a change may only add files to it, and the `.toml` files directly in it are record files (those of its subfolders are evidence, never read). A pull request can't change it, like `exclude` ([Who writes what](#who-writes-what)). See [The review folder](reviews.md#the-review-folder) |
 
 ## `[[annotations]]`
 
