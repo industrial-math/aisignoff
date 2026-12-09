@@ -60,6 +60,11 @@ class GateError(Exception):
     """The gate's rules can't be read or are invalid: the check can't run (exit code 2)."""
 
 
+class DefaultUnreadable(GateError):
+    """The organisation's default can't be read (GitHub can't be reached, or a required default isn't found): a
+    state of the host, not of a gate file."""
+
+
 @dataclass
 class Model:
     name: str
@@ -104,6 +109,7 @@ class Gate:
     develop: list[Rule] = field(default_factory=list)
     review: list[Rule] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # for the check before the merge (load: the change's own rules)
 
     def rule(self, kind: str, path: str | None) -> "Rule":
         """The last rule of KIND that matches PATH; for None (a pull request's description as a whole), the last
@@ -422,11 +428,44 @@ def merge(org: Gate | None, repo: Gate | None) -> Gate:
 def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     """The gate's rules for a change into the default branch at BASE (its commit): the repository's file as
     BASE has it, on top of the organisation's default. None: neither exists (the gate then checks what aisignoff
-    always checked, with the words of model names)."""
+    always checked, with the words of model names). Without BASE, the file as the work tree has it.
+
+    When the rules of BASE can't be used (its gate file is invalid, or has no catch-all rules) and the change
+    replaces that file by a valid one, the change is checked with its own, and a note says so: otherwise a file that
+    landed broken would stop every pull request, the one that repairs it too."""
     from .history import _git
     repo_text = _git(root, "show", f"{base}:./{FILE}", check=False) if base else None
-    if repo_text is None and base is None and (root / FILE).is_file():
-        repo_text = (root / FILE).read_text(encoding="utf-8")
+    if base is None:
+        repo_text = change_file(root)
+    try:
+        return rules(root, repo_text, fetch)
+    except DefaultUnreadable:
+        raise
+    except GateError as e:
+        own = change_file(root) if base is not None and repo_text is not None else None
+        if own is None or own == repo_text:
+            raise
+        try:
+            gate = rules(root, own, fetch)
+        except DefaultUnreadable:
+            raise
+        except GateError:
+            raise e from None  # the base's rules are what stops the check; the change's file has its own problem
+        gate.notes.append(f"the gate's rules of the default branch can't be used ({e}): this change replaces its "
+                          f"{FILE}, so it is checked with its own")
+        return gate
+
+
+def change_file(root: Path) -> str | None:
+    """The text of the gate file as the work tree has it (the change under check), None without one."""
+    path = root / FILE
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
+    """The rules of a repository's gate file of this text (None: there is none) on top of the organisation's
+    default. GateError: the file is invalid, or together they have no catch-all rules; DefaultUnreadable: the
+    organisation's default can't be read."""
     repo, inherit = (parse(repo_text, FILE) if repo_text is not None else (None, True))
     org = None
     if inherit:
@@ -434,9 +473,14 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
         if org_text is not None:
             org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
         elif inherit == "required":
+            where = _org_where(root)
+            if where is not None and where[0] != "github.com" and not _gh_signed_in(where[0]):
+                raise DefaultUnreadable(f"{FILE} says inherit = \"required\", but the remote's host {where[0]} isn't "
+                                        "github.com and gh isn't signed in to it, so there is no organisation's "
+                                        "default: sign gh in to that host, or set inherit to true or false")
             # GitHub answers 404 also for a file the token may not read: with "required", that is no "no default"
-            raise GateError(f"{FILE} says inherit = \"required\", but the organisation's default ({ORG_FILE} in its "
-                            ".github repository) can't be found: check that the token may read it")
+            raise DefaultUnreadable(f"{FILE} says inherit = \"required\", but the organisation's default ({ORG_FILE} "
+                                    "in its .github repository) can't be found: check that the token may read it")
     if repo is None and org is None:
         return None
     return merge(org, repo)
@@ -445,20 +489,35 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
 _org_cache: dict = {}
 
 
-def _org_default(root: Path, fetch=None) -> str | None:
-    """The text of the organisation's default (None: there is none), from the owner the git remote names."""
+def _org_where(root: Path) -> tuple[str, str] | None:
+    """(host, owner) of the organisation whose default applies, from the git remote; None without one."""
     from . import prbody
     url = prbody.remote_url(prbody.git_toplevel(root), None)
-    where = prbody.owner_of(url) if url else None
+    return prbody.owner_of(url) if url else None
+
+
+def _gh_signed_in(host: str) -> bool:
+    from . import prbody
+    return prbody.gh_signed_in(host)
+
+
+def _org_default(root: Path, fetch=None) -> str | None:
+    """The text of the organisation's default (None: there is none), from the owner the git remote names. A host
+    other than github.com that gh isn't signed in to has none, as a repository without a remote: nothing could fetch
+    it, and no request is made (a repository on GitLab or Forgejo checks with its own gate file)."""
+    from . import prbody
+    where = _org_where(root)
     if where is None:
         return None
     host, owner = where
     if (host, owner) not in _org_cache:
         try:
             body = (fetch or prbody.fetch_github)(host, f"{owner}/.github", ORG_FILE, True)
+        except prbody.NotSignedIn:
+            body = None
         except prbody.Unreachable as e:
-            raise GateError(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) can't be read ({e}); "
-                            f"set inherit = false in {FILE} to check without it") from e
+            raise DefaultUnreadable(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) can't be read "
+                                    f"({e}); set inherit = false in {FILE} to check without it") from e
         _org_cache[(host, owner)] = body.decode("utf-8", "replace") if body is not None else None
     return _org_cache[(host, owner)]
 
