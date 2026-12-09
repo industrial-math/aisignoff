@@ -54,7 +54,7 @@ def test_the_note_counts_the_commits_no_record_names(repo):
     repo.commit("Review #1 again (#3)")
     code, out = repo.cli("lint", "--strict")
     assert code == 0 and "1 landed commit(s) name an AI review" in out, out
-    code, out = migrate(repo, "--force", "--to", str(repo.d / "reviews/migrated.toml"))
+    code, out = migrate(repo, "--to", str(repo.d / "reviews/migrated.toml"))
     assert code == 0, out
     repo.commit("Migrate (#4)")
     code, out = repo.cli("lint", "--strict")
@@ -67,13 +67,11 @@ def test_a_commit_reviewed_again_later_is_migrated_without_findings(repo):
                                       'AI-Review-Findings = "none"'])
     repo.commit("Review #1 again (#3)")
     assert levels(repo, "a.py") == [("G3 H1 A2", "none")]
-    # it names that commit already: refused, and named
-    code, out = migrate(repo)
-    assert code == 1 and f"{repo.first[:12]} has an entry already: reviews/again.toml entry 1" in out, out
-    assert not list((repo.d / "reviews").glob("*migrated*"))
+    # a later review of the commit is no reason to refuse: its entry is written without findings
     code, out = migrate(repo, "--dry-run")
-    assert code == 0 and "nothing is written" in out and "would record" in out, out
-    code, out = migrate(repo, "--force", "--to", str(repo.d / "reviews/migrated.toml"))
+    assert code == 0 and "nothing is written" not in out and "would record" in out, out
+    assert not list((repo.d / "reviews").glob("*migrated*"))
+    code, out = migrate(repo, "--to", str(repo.d / "reviews/migrated.toml"))
     assert code == 0 and f"recorded {repo.first[:12]} A2 without findings: reviews/again.toml" in out, out
     text = (repo.d / "reviews/migrated.toml").read_text()
     assert text.count("AI-Review-Findings") == 1  # only the second commit's
@@ -81,9 +79,13 @@ def test_a_commit_reviewed_again_later_is_migrated_without_findings(repo):
     # the finding the later review cleared stays cleared; the second commit's review is back
     assert levels(repo, "a.py") == [("G3 H1 A2", "none")]
     assert levels(repo, "b.py") == [("G3 H1 A1", "none")]
-    # a second run finds every commit named
+    # a second run finds every commit in the file the first one wrote, and refuses
     code, out = migrate(repo, "--to", str(repo.d / "reviews/again-migrated.toml"))
-    assert code == 1 and "2 commit(s) have a record entry already" in out, out
+    assert code == 1 and "2 commit(s) are in a record file this script wrote already" in out, out
+    assert f"{repo.first[:12]} has an entry already: reviews/migrated.toml entry 1" in out, out
+    assert not (repo.d / "reviews/again-migrated.toml").exists()
+    code, out = migrate(repo, "--force", "--to", str(repo.d / "reviews/again-migrated.toml"))
+    assert code == 0 and "without findings" in out, out
 
 
 def test_a_later_review_of_a_file_the_commit_changed(repo):

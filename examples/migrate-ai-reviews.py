@@ -16,9 +16,9 @@ The migrated reviews are recorded now, so they count after every review recorded
 folder, added after a commit, already reviews that commit's lines again (an entry that names the commit, or the
 content of a file it changed), the commit's entry is written without `AI-Review-Findings`: such an entry keeps its
 level and reviewer and leaves the findings of its lines as they were, so that a finding the later review cleared
-stays cleared. The script says so for each commit. It refuses to write when a record file of the folder already has
-an entry for one of the commits (a second run, or a later review of that commit), and names them; `--force` writes
-anyway, those entries without findings.
+stays cleared. The script says so for each commit. It refuses to write when a record file that this script
+wrote already names one of the commits (it ran before), and names them; `--force` writes them again, without
+findings.
 
 Run it on an up-to-date clone of the default branch, read the file, and open a review pull request with it (see
 "To 0.37" in the upgrading guide). Standard library only; Python 3.11 or later and git.
@@ -268,9 +268,12 @@ def default_branch(root: Path, setting: str | None) -> str:
     sys.exit(f"no default branch found (tried {', '.join(names)}): name it with --branch")
 
 
-def later_records(root: Path, tip: str, folder: str, order: dict[str, int]) -> list[tuple[str, int, list[dict]]]:
-    """(name, the ordinal of the first-parent commit that added it, its entries) of each record file of the review
-    folder on the default branch."""
+MARK = "examples/migrate-ai-reviews.py"   # in the comment at the top of the file this script writes
+
+
+def later_records(root: Path, tip: str, folder: str, order: dict[str, int]) -> list[tuple[str, int, list[dict], bool]]:
+    """(name, the ordinal of the first-parent commit that added it, its entries, whether this script wrote it) of
+    each record file of the review folder on the default branch."""
     names = git(root, "ls-tree", "-z", "--name-only", f"{tip}", "--", f"{folder}/", check=False).split("\0")
     out = []
     for name in names:
@@ -278,11 +281,12 @@ def later_records(root: Path, tip: str, folder: str, order: dict[str, int]) -> l
             continue
         added = git(root, "log", "--first-parent", "--diff-filter=A", "--no-renames", "-1", "--format=%H", tip, "--",
                     name, check=False).strip()
+        text = git(root, "show", f"{tip}:./{name}")
         try:
-            entries = tomllib.loads(git(root, "show", f"{tip}:./{name}")).get("attestations", [])
+            entries = tomllib.loads(text).get("attestations", [])
         except tomllib.TOMLDecodeError:
             continue  # aisignoff refuses it: lint says so
-        out.append((name, order.get(added, 0), [e for e in entries if isinstance(e, dict)]))
+        out.append((name, order.get(added, 0), [e for e in entries if isinstance(e, dict)], MARK in text))
     return out
 
 
@@ -305,8 +309,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--to", metavar="FILE", help="the record file to write (default: "
                         "<review folder>/<date>-migrated-ai-reviews.toml)")
     parser.add_argument("--dry-run", action="store_true", help="only print what would be written and skipped")
-    parser.add_argument("--force", action="store_true", help="write also when a record file already has an entry for "
-                        "one of the commits (those entries are written without findings)")
+    parser.add_argument("--force", action="store_true", help="write also when a record file this script wrote "
+                        "already names one of the commits (those entries are written without findings)")
     args = parser.parse_args(argv)
     root = Path(args.root)
     try:
@@ -358,10 +362,13 @@ def main(argv: list[str] | None = None) -> int:
     later: dict[str, str] = {}
     for sha, _subject, _level, _names, _findings in entries:
         files = None
-        for name, at, record in records:
+        for name, at, record, migrated in records:
             for n, e in enumerate(record, 1):
                 if str(e.get("commit", "")).lower() == sha:
-                    already.setdefault(sha, []).append(f"{name} entry {n}")
+                    # an entry of a file this script wrote: it ran before. Any other entry for the commit is a later
+                    # review of it, which keeps its findings
+                    if migrated:
+                        already.setdefault(sha, []).append(f"{name} entry {n}")
                     later.setdefault(sha, name)
                 elif at > order[sha] and e.get("blob") and "commit" not in e:
                     files = changed_files(root, sha) if files is None else files
@@ -370,8 +377,8 @@ def main(argv: list[str] | None = None) -> int:
     if already and not args.force:
         for sha, where in already.items():
             print(f"{sha[:12]} has an entry already: {', '.join(where)}")
-        refused = (f"{len(already)} commit(s) have a record entry already (a second run, or a later review of the "
-                   "commit), so nothing is written. Pass --force to record them anyway, without findings")
+        refused = (f"{len(already)} commit(s) are in a record file this script wrote already (it ran before), so "
+                   "nothing is written. Pass --force to record them again, without findings")
         if not args.dry_run:
             sys.exit(refused)
         print(refused)

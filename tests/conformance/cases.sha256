@@ -61,4 +61,8 @@ c2dac2159e90f4cf6f3d9a6de577c717ea73490e0ac7706a2ed6c34a37c2436e  57-a-landed-re
 d6ffd0ef78673d38114958ab6b5c6b947f65cf7cc7ed3e10989c2d6f00724661  62-a-self-record-keeps-its-commit-when-the-folder-moves.toml
 2543bae7a0208ea0af2e06d063ae55cdfe1da531160ee0c91b7dedb062694e18  63-self-in-a-review-pull-request-fails.toml
 eb9c98fe56d81d83148dd6b3545efe6b8c8c8971796305086d334320afbf9048  64-a-change-with-a-record-of-another-commit-fails.toml
+dd7ccdf87c598ceb58b06683badac88dc7ae45e202b1081471d157e52b5c92d0  65-a-push-after-the-review-makes-a-self-record-stale.toml
+38457bda2a464b82aef0f60dc518e96262b6bb5814fdd5bcd92194fa9a1c8ba3  66-a-merge-from-the-base-branch-keeps-a-self-record.toml
+de93ea5c61f4d3102a26ee257a2c6f1d9f8571730270d3d0a25c4361aad23c68  67-two-self-records-of-one-file-fail.toml
+fa45501f36f340de1bee01bbb9d98dfdc57c61838b3c5cc5ca9ccea203a92f82  68-self-for-every-file-next-to-one-file-fails.toml
 3cef52c68ba22a087e6c35dd4abedabc72ce384af40170e0ad9a8cb3ee6d1493  73-a-level-followed-by-a-no-break-space-is-invalid.toml
