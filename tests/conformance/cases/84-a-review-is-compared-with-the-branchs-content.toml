@@ -1,0 +1,53 @@
+description = "A review is compared with the file at the change's tip, the content the branch has (0.43, contract 4.4.3). The default branch changes another line of a reviewed file after the review: the branch's preview passes, since git merges the two cleanly at landing and what the merge adds is git's, and the landed line keeps its review. A second branch that takes the same kind of change in with a merge from the default branch has a new content of its reviewed file, and fails until the file is recorded again."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b", "c", "d"], "g.py" = ["p", "q", "r", "s"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr1"
+write = { "f.py" = ["a", "b", "c", "D"] }
+commit = "change f.py"
+[[step]]
+write = { "reviews/pr1.md" = ["report"], "reviews/pr1.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr1.md\"", "AI-Review-Findings = \"minor\""] }
+commit = "its review"
+[[step]]
+switch = "main"
+[[step]]
+branch = "pr2"
+write = { "g.py" = ["p", "q", "r", "S"] }
+commit = "change g.py"
+[[step]]
+write = { "reviews/pr2.md" = ["report"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr2.md\"", "AI-Review-Findings = \"none\""] }
+commit = "its review"
+[[step]]
+switch = "main"
+[[step]]
+write = { "f.py" = ["A", "b", "c", "d"], "g.py" = ["P", "q", "r", "s"] }
+commit = "main moves on\n\nAI-Generation: G1\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+[[step]]
+switch = "pr1"
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F1"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr1", message = "Change f.py (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[[step]]
+switch = "pr2"
+sync = "main"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
+write = { "reviews/pr2-2.md" = ["report of round 2"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr2-2.md\"", "AI-Review-Findings = \"none\""] }
+commit = "the review recorded again"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr2", message = "Change g.py (#3)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F1"]
+"g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"]
