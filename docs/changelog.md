@@ -2,6 +2,16 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.39.0
+
+Where a `self` record comes from, and a way to start a change's reviews again. [Upgrading](migrating.md#to-039) says what an open pull request has to do.
+
+- **Breaking (the check before the merge): a `self` record is a commit of its own on the change's branch.** The check fails a `self` record whose commit came in with a merge of another branch (the review of a stacked pull request merged into its base) or is a merge itself, and one whose commit changes files outside the review folder (a stacked pull request squashed into its base, a record committed together with code, a branch squashed after its review). A merge from the base branch and the merge preview of a CI run keep the record. Before, such a record passed when the change hadn't moved since, and covered lines its reviewer never saw. A stacked pull request landed into its base by rebase isn't told apart from a review made there: the known limitations say so.
+- **Added: `attest --clear`** removes, in the work tree, the record files that a branch added since it left the default branch, for a round that `--update` can't record (a shallower review after a deeper one) or a record the check refuses. It keeps the reports and every record the branch's start point has, and is refused on the default branch.
+- **Changed: `attest --self` lists the files its record covers,** against the default branch (at most ten names), so that a reviewer who read a part of the change sees what the record claims and can name the files. The gate's check of the reviewer in `attest --self` takes the change's files from the merge base with the default branch, no longer from its tip.
+- **Changed: the conformance corpus.** Cases 60 and 65 to 68 commit the review on its own, as the new rule asks; their expected levels and `lint` results are the same. New cases 74 to 76 pin the stacked landings, the rebase that stays undetected among them.
+- **Changed: the documentation.** The known limitations name the rebase case, and that the check of a `self` record compares whitespace exactly, whatever `ignore-whitespace` says. `gate.md` and `ci.md` say that a gate file in the repository is the robust choice: an organisation's default depends on the hosting service and on `gh`.
+
 ## 0.38.0
 
 The decisions after an independent review of 0.37.0 for its suitability as 1.0 (three sessions of Claude Fable 5.2, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-09-v0.37.0-fable.md)). [Upgrading](migrating.md#to-038) says what a repository has to do.
