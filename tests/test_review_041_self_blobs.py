@@ -270,7 +270,7 @@ def test_a_rebase_or_merge_from_main_passes_unless_it_changes_the_file(repo):
     assert code == 1 and "entry 1 reviewed a.py as" in out, out
     # reviewed again: the stale entry replaced
     code, out = attest(repo, name="pr-2")
-    assert code == 0 and "Removed the entries of earlier states of these files: reviews/pr.toml (deleted" in out, out
+    assert code == 0 and "no longer has or changes): reviews/pr.toml (deleted" in out, out
     repo.commit("review again")
     code, out = check(repo)
     assert code == 0, out
@@ -324,7 +324,7 @@ def test_attest_self_replaces_stale_entries_and_keeps_matching_ones(repo):
     assert code == 1 and "reviews/first.toml entry 1 reviewed a.py" in out, out
     code, out = attest(repo, "a.py", name="third")
     assert code == 0, out
-    assert "Removed the entries of earlier states of these files: reviews/first.toml entry 1." in out, out
+    assert "no longer has or changes): reviews/first.toml entry 1." in out, out
     first = (repo.d / "reviews/first.toml").read_text()
     assert 'path = "a.py"' not in first and 'path = "c.py"' in first, first
     assert 'path = "c.py"' in (repo.d / "reviews/second.toml").read_text()  # another reviewer's matching entry stays

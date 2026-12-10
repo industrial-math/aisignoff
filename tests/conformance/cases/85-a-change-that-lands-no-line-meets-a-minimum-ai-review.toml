@@ -1,0 +1,29 @@
+description = "The gate's min-ai judges the lines a change lands (0.43, contract 6.7 and 4.4.3): a change that only deletes a file lands no line, so it meets a minimum AI review for \"**\" without a review (a file it deletes can't have an entry). A change that also lands a line without a review fails."
+contract = "4.4 6.7"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], ".github/aisignoff-gate.toml" = ["version = 1", "inherit = false", "[[develop]]", "path = \"**\"", "[[review]]", "path = \"**\"", "min-ai = \"A1\""], "f.py" = ["a"], "old.py" = ["old"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "more"
+write = { "f.py" = ["a", "b"] }
+delete = ["old.py"]
+commit = "delete old.py, and a line"
+[[step]]
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G3 H1 A0 F-", "G0 H1 A0 F-"] }
+[[step]]
+switch = "main"
+[[step]]
+branch = "pr"
+delete = ["old.py"]
+commit = "delete old.py"
+[[step]]
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Delete old.py (#2)\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-"]

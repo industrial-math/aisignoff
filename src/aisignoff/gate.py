@@ -66,8 +66,8 @@ class DefaultUnreadable(GateError):
 
 
 class DefaultMissing(DefaultUnreadable):
-    """The gate file says inherit = "required", and the organisation's default isn't found: a change may set that
-    aside with a gate file of its own (load), unlike a default that can't be reached."""
+    """The gate file says inherit = "required", and the organisation's default isn't found: it stops the check like a
+    default that can't be reached, since a token without access gets the same answer."""
 
 
 @dataclass
@@ -435,47 +435,64 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     BASE has it, on top of the organisation's default. None: neither exists (the gate then checks what aisignoff
     always checked, with the words of model names). Without BASE, the file as the work tree has it.
 
-    When the rules of BASE can't be used (its gate file is invalid, has no catch-all rules, or says inherit =
-    "required" and the organisation's default isn't found) and the change replaces that file by another or deletes it,
+    When the repository's own file at BASE can't be used (invalid TOML, a key or kind of rule this release doesn't
+    know, another version, no catch-all rules with what it inherits) and the change replaces that file or deletes it,
     the change is checked with the rules it leaves (its own file, or none: the organisation's default, else the
     built-in rules), and a note says so: otherwise a file that landed broken would stop every pull request, the one
-    that repairs it too. A default that can't be reached stops the check whatever the change does."""
+    that repairs it too. Whether the change replaces or deletes it is the change's: the file at its merge base with
+    BASE against the file at its tip (pullrequest.change_tip), so a branch that forked before the file broke and
+    doesn't touch it is stopped like every other. A change whose own file can't be used either is checked without it,
+    and fails on its file (the check before the merge reports it, exit code 1). A default that can't be read stops
+    the check whatever the change does, and so does one that isn't found under inherit = "required": GitHub answers
+    404 also to a token that may not read it, which is what "required" exists to stop on."""
     from .history import _git
     repo_text = _git(root, "show", f"{base}:./{FILE}", check=False) if base else None
     if base is None:
         repo_text = change_file(root)
     try:
         return rules(root, repo_text, fetch)
-    except DefaultUnreadable as e:
-        if not isinstance(e, DefaultMissing):
-            raise
-        error = e
+    except DefaultUnreadable:
+        raise
     except GateError as e:
         error = e
-    if base is None or repo_text is None:
-        raise error
     own = change_file(root)
-    if own == repo_text:
+    if base is None or repo_text is None or own == repo_text or not _changed_by_change(root, base):
         raise error
     try:
-        gate = rules(root, own, fetch)
-    except DefaultUnreadable as e:
-        if isinstance(e, DefaultMissing):
-            raise error from None  # the change's file requires the missing default too
+        gate, unusable = rules(root, own, fetch), None
+    except DefaultUnreadable:
         raise
-    except GateError:
-        raise error from None  # the base's rules are what stops the check; the change's file has its own problem
-    if own is not None:
+    except GateError as e:
+        # the change's file fails the change (_gate_change_problems in cli); meanwhile it is judged as without it
+        gate, unusable = rules(root, None, fetch), e
+    if own is not None and unusable is None:
         what = f"replaces its {FILE}, so it is checked with its own"
-    elif gate is not None:
-        what = f"deletes its {FILE}, so it is checked with the organisation's default"
     else:
-        what = f"deletes its {FILE}, so it is checked with the built-in rules"
+        what = (f"replaces its {FILE} by one that can't be used either ({unusable})" if unusable is not None else
+                f"deletes its {FILE}")
+        what += ", so it is checked with " + ("the organisation's default" if gate is not None else "the built-in rules")
+    if gate is None:
         # the built-in rules, as without a gate (None), but with the note: catch-all rules that ask nothing
         gate = Gate(develop=[Rule(["**"], source="the built-in rules")], review=[Rule(["**"], source="the built-in rules")],
                     sources=["the built-in rules"])
     gate.notes.append(f"the gate's rules of the default branch can't be used ({error}): this change {what}")
     return gate
+
+
+def _changed_by_change(root: Path, base: str) -> bool:
+    """Whether the change under check changes the gate file: it differs between the change's tip and its merge base
+    with BASE (commits only, as everywhere in the check before the merge)."""
+    from .history import _git
+    from .pullrequest import change_tip
+    head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
+    if not head:
+        return False
+    tip = change_tip(root, head, base)
+    start = (_git(root, "merge-base", tip, base, check=False) or "").strip()
+
+    def blob(rev: str) -> str | None:
+        return (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}:./{FILE}", check=False) or "").strip() or None
+    return bool(start) and blob(start) != blob(tip)
 
 
 def change_file(root: Path) -> str | None:

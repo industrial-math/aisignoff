@@ -1406,7 +1406,9 @@ class History:
             if at >= self.newest:
                 # the review of the change under check: the lines it lands, in one file (its name in the change) or all
                 if a.path is not None and not present(self.root, a.path):
-                    problems.append(f"{where}: {a.path} does not exist")
+                    if self.declared is None:
+                        # the check before the merge says it once, with what to do (pullrequest.self_record_problems)
+                        problems.append(f"{where}: {a.path} does not exist")
                     return None
                 pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
                 return a.path, Checked(None, None, pieces, None, CHANGE, seq)
