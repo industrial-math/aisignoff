@@ -1,0 +1,6 @@
+version = 1
+inherit = false
+[[develop]]
+path = "**"
+[[review]]
+path = "**"
