@@ -1362,6 +1362,21 @@ def _stale_entries(project: Project, start: str, blobs: dict[str, str]) -> dict[
     return out
 
 
+def _names_now(root: Path, sha: str, names: list[str]) -> dict[str, str]:
+    """Each of NAMES (files of the commit SHA, by their names there) -> its name now, followed through the renames of
+    the first-parent history after SHA, as history follows an attestation of a commit and a path."""
+    from .history import log_changes
+    log = _git_out(root, "log", "--first-parent", "--diff-merges=first-parent", "-M", "--diff-filter=R",
+                   "--name-status", "--relative", "-z", "--format=%x1e%H", "--reverse", f"{sha}..HEAD", strip=False)
+    now = {name: name for name in names}
+    for _commit, changes in log_changes(log or ""):
+        for status, _old, _new, paths in changes:
+            if status.startswith("R") and len(paths) == 2:
+                old, new = git_name(paths[0]), git_name(paths[1])
+                now = {name: new if current == old else current for name, current in now.items()}
+    return now
+
+
 def _finding_map(args, values: dict) -> dict[str, str]:
     """The --finding SEVERITY=PATH options: path -> the severity of that file (the usage errors are here)."""
     given = getattr(args, "finding", None) or []
@@ -1589,17 +1604,26 @@ def cmd_attest(args) -> int:
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
                              "attestation can't raise; change the annotation instead (aisignoff annotate)")
 
+    left_out: list[str] = []
     if sha and per:
-        # a finding per file: one entry per file the commit changed (it has them), none without a path, which
-        # would cover the same lines again
+        # a finding per file: one entry per file the commit changed against its first parent and that it has, by its
+        # name in the commit (history follows it through the renames after it); none without a path, which would
+        # cover the same lines again
         changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=d", "--no-renames",
                            "--relative", "-z", f"{sha}^", sha, strip=False)
         if changed is None:  # a commit without a parent
             changed = _git_out(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--diff-filter=d",
                                "--no-renames", "--relative", "-z", sha, strip=False) or ""
-        touched = [git_name(f) for f in changed.split("\0") if f and git_name(f) in files]
-        _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted)")
+        now = _names_now(root, sha, [git_name(f) for f in changed.split("\0") if f])
+        touched = [name for name, current in now.items() if current in files]
+        # deleted since, or a file that needs no declaration now: said, never left out silently
+        left_out = [name for name in now if name not in touched]
+        # --finding takes a file's name in the commit, or its name now when it was renamed since
+        then = {now[name]: name for name in touched if now[name] != name}
+        per = {(path if path in now else then.get(path, path)): severity for path, severity in per.items()}
+        _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted), under its name in {sha[:7]} or now")
         if chosen:
+            chosen = [then.get(rel, rel) for rel in chosen]
             _unrecorded(per, chosen, "is not among the files given")
         entries = [_Entry(sha, rel, None) for rel in chosen or touched]
         if not entries:
@@ -1632,6 +1656,9 @@ def cmd_attest(args) -> int:
         what = " ".join(values[k] for k in given)
         scope = f"{len(entries)} file(s)" if per else f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}{'.' * bool(more)}{more}")
+        if left_out and not chosen:
+            print(f"No entry for {_named_files(left_out)}: {sha[:7]} changed {'it' if len(left_out) == 1 else 'them'}, "
+                  "but there is no such file that needs a declaration now (deleted since, or excluded)")
         return 0
     what = " ".join(values[k] for k in given)
     print(f"Attested {len(chosen)} file(s) at {what}" + (f" as of {args.at}" if args.at else "")
