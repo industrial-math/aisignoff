@@ -25,6 +25,24 @@ AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
 AI-Review-Findings = "minor"
 ```
 
+A commit together with a file is the finest unit of a review: an entry may give `commit` and `path`, so that a review of one commit gives each file its own findings. `aisignoff attest --commit REV -a A2 --findings none --finding major=src/solver.py …` writes one such entry per file the commit changed. Lines are never named in a record; the report names them.
+
+```toml
+[[attestations]]
+commit = "6686c01e2f4b..."
+path = "src/solver.py"
+AI-Review = "A2"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+AI-Review-Findings = "major"
+
+[[attestations]]
+commit = "6686c01e2f4b..."
+path = "tests/test_solver.py"
+AI-Review = "A2"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+AI-Review-Findings = "none"
+```
+
 A review is a declaration: aisignoff can't verify who reviewed or how. It records the level, the reviewer and the report, and the [gate](gate.md) checks the reviewer before the merge.
 
 ## A person's review

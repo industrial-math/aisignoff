@@ -2,6 +2,15 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.42.0
+
+Findings on the file they are in. Nothing breaks.
+
+- **Added: `attest --finding SEVERITY=PATH`** (repeatable) gives one file of an AI review its own findings; `--findings` stays the value for the files that no `--finding` names. With `--self` and with a review of whole files the entries were per file already. With `--commit` it writes one entry per file the commit changed, each with `commit` and `path`, and none for the commit as a whole. A commit together with a file is the finest unit of a review: lines are named in the report, not in the record. The record's format and the rules of how a line is resolved are unchanged.
+- **Changed: the review guide** tells the reviewer to record each finding on the file it is in and `--findings` (usually `none`) for the rest, so that one finding no longer marks every line of a change. `levels.md`, `reviews.md` and the command reference follow.
+- **Fixed: the findings of a pull request as a whole,** and of a commit in `badge --commits`, are the most severe of all its `self` entries. They were those of one entry (the deepest, the last on a tie), so a major finding in one file could be lost behind another file's entry.
+- **Added: conformance case 83** pins a review that gives one file of a commit a finding and the other none.
+
 ## 0.41.0
 
 The review of a change names what it reviewed, after an independent review of 0.40.0 (GPT Sol 6.2 and Claude Opus 5.5, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-10-v0.40.0-sol-opus.md)) showed that no rule about the shape of a branch holds up. [Upgrading](migrating.md#to-041) says what an open pull request has to do.
