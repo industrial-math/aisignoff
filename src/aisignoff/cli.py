@@ -645,6 +645,9 @@ def _pull_request(project: Project, args) -> dict | None:
                                    "--allow-protected-change")
         return out
     base = pr.merge_base or (project.history.base if project.history else None)
+    # the branch the change goes into as it is now (--base names it, else the default branch's tip), not the merge
+    # base: its gate rules apply, and a merge at HEAD whose first parent it is is the merge preview (change_tip)
+    against = (getattr(args, "base", None) or (project.history.default_tip if project.history else None) or base)
     base_dir = rules.config.review_dir if rules is not None and rules.config is not None else None
     # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
     # gate checks what the change declares (its description lands nowhere): only that the description is complete
@@ -669,7 +672,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
         # a "self" entry names the file it reviewed and that file's content as reviewed: the change must still land
         # that content, whatever happened to the branch since
-        problems += self_record_problems(project.root, base, records)
+        problems += self_record_problems(project.root, base, records, against)
     else:
         for a in records:
             if a.commit == SELF:
@@ -698,12 +701,9 @@ def _pull_request(project: Project, args) -> dict | None:
     gate_rules = None
     if not review_only:
         from .gate import load as load_gate
-        # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
-        gate_base = (getattr(args, "base", None) or (project.history.default_tip if project.history else None)
-                     or base)
         # one source per run: the rules the lines were judged with, where the history read them
         gate_rules = (None if not dynamic else project.history.gate_rules() if project.history is not None
-                      else load_gate(project.root, gate_base))
+                      else load_gate(project.root, against))
         problems += [f"the pull request description: {p}"
                      for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]

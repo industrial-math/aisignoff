@@ -301,18 +301,17 @@ def _parents(root: Path, rev: str) -> list[str]:
     return (_git(root, "rev-list", "--parents", "-n", "1", rev, check=False) or "").split()[1:]
 
 
-def _has(root: Path, base: str, rev: str) -> bool:
-    """Whether the base (the commit BASE) has the commit REV."""
-    from .history import _git
-    return _git(root, "merge-base", "--is-ancestor", rev, base, check=False) is not None
-
-
 def change_tip(root: Path, head: str, base: str) -> str:
-    """The tip of the change: HEAD, or, when HEAD is a merge whose first parent the base has (the merge preview that a
-    pull request's CI run checks out, or the change merged into a copy of the base branch), that merge's second
-    parent, the change."""
+    """The tip of the change: HEAD, or, when HEAD is a merge whose first parent is the commit BASE (the base the check
+    compares with: what --base names, or the default branch's tip), that merge's second parent. That is the merge
+    preview a pull request's CI run checks out (with --base HEAD^1). Any other merge at HEAD is the change's own: a
+    branch whose head merges another branch is its own tip, so an edit made in that merge is the change's too."""
+    from .history import _git
     parents = _parents(root, head)
-    return parents[1] if len(parents) > 1 and _has(root, base, parents[0]) else head
+    if len(parents) < 2:
+        return head
+    sha = (_git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", check=False) or "").strip()
+    return parents[1] if sha and parents[0] == sha else head
 
 
 def _entry_at(root: Path, rev: str, path: str) -> tuple[str, str] | None:
@@ -327,10 +326,11 @@ def _entry_at(root: Path, rev: str, path: str) -> tuple[str, str] | None:
     return None
 
 
-def self_record_problems(root: Path, base: str | None, records: list) -> list[str]:
+def self_record_problems(root: Path, base: str | None, records: list, against: str | None = None) -> list[str]:
     """The "self" entries of the record files a change adds (RECORDS) that aren't the review of what the change lands
     now. Each names the file it reviewed (path) and its content as reviewed (blob), and that content must be the file
-    at the change's tip (change_tip): a push after the review, a fix folded in under the record, a rebase or a merge
+    at the change's tip (change_tip, with AGAINST, the base commit the check compares with; BASE when not given): a
+    push after the review, a fix folded in under the record, a rebase or a merge
     from the base branch that changes the file, each leaves the entry of another state of the file, whatever the shape
     of the branch. An entry of a file the change doesn't change (the same at the merge base and at the tip, or not at
     the tip) reviews nothing of this change. Nothing else is checked: not where the record's commit is, nor what
@@ -342,7 +342,7 @@ def self_record_problems(root: Path, base: str | None, records: list) -> list[st
     head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
     if not head:
         return []
-    tip = change_tip(root, head, base)
+    tip = change_tip(root, head, against or base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip() or base
     out: list[str] = []
     for a in records:
