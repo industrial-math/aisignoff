@@ -66,7 +66,7 @@ commit that will land the change:
 ```bash
 aisignoff attest --self -a A2 --findings minor --to reviews/pull12.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/pull12.md"
-git add reviews/pull12.toml reviews/pull12.md   # and commit them to the branch
+git add reviews/pull12.toml reviews/pull12.md   # and commit them to the branch, in a commit of their own
 ```
 
 - `--findings` is the highest severity **in this change**, or `none`. A1 gives it too.
@@ -74,15 +74,22 @@ git add reviews/pull12.toml reviews/pull12.md   # and commit them to the branch
   below lists them, then how you reviewed; at A2 and A3 also the report, a file the change adds (such
   as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
 - Paths after `--self` limit the record to those files; without them it covers all the change's lines.
-- Your record is the review of the branch as it is when the record is committed. If the branch
-  changes after that in the files it covers (the author's fix, another branch merged in),
-  the check before the merge fails until the change is reviewed again.
-- **A second round on the same branch** updates your record; it never adds a second one (the check
+  `attest` prints the files the record covers, against the default branch: if you read only part of
+  the change (a stacked branch's own diff), name the files you read.
+- Your record is the review of the branch as it is when the record is committed, in a commit of its
+  own on the branch. The check before the merge fails it when it was committed together with other
+  files, when it came in from another branch with a merge (a stacked pull request merged into this
+  one), or when the branch changes after it in the files it covers (the author's fix), until the
+  change is reviewed again.
+- **A second round on the same branch** goes into your record; it never adds a second one (the check
   fails two records of the same change or file). Review what changed, write the new report as a new
-  file (the first round's report stays), and record the round in the same entry:
+  file (the first round's report stays), and record the round in one of three ways:
   `aisignoff attest --self -a A2 --findings none --ai-reviewed-by "..., reviews/pull12-2.md" --update last`
   when this review is at least as deep as the first and checked its findings; `--update max`
-  otherwise (it keeps the deeper review and the more severe findings). Commit the record again.
+  otherwise (it keeps the deeper review and the more severe findings); or `aisignoff attest --clear`,
+  which removes the records of the branch (not its reports), and a new `aisignoff attest --self …`,
+  for a shallower review that should replace a deeper one or a record the check refuses. Commit the
+  record again.
 - Never put your review into the description or a commit message: they declare generation and
   human review only, and the check before the merge fails a description that gives an AI review.
 - That is for a review of a pull request before it lands. For a change that has already landed,
