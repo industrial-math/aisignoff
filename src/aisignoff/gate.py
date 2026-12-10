@@ -65,6 +65,11 @@ class DefaultUnreadable(GateError):
     state of the host, not of a gate file."""
 
 
+class DefaultMissing(DefaultUnreadable):
+    """The gate file says inherit = "required", and the organisation's default isn't found: a change may set that
+    aside with a gate file of its own (load), unlike a default that can't be reached."""
+
+
 @dataclass
 class Model:
     name: str
@@ -430,30 +435,47 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     BASE has it, on top of the organisation's default. None: neither exists (the gate then checks what aisignoff
     always checked, with the words of model names). Without BASE, the file as the work tree has it.
 
-    When the rules of BASE can't be used (its gate file is invalid, or has no catch-all rules) and the change
-    replaces that file by a valid one, the change is checked with its own, and a note says so: otherwise a file that
-    landed broken would stop every pull request, the one that repairs it too."""
+    When the rules of BASE can't be used (its gate file is invalid, has no catch-all rules, or says inherit =
+    "required" and the organisation's default isn't found) and the change replaces that file by another or deletes it,
+    the change is checked with the rules it leaves (its own file, or none: the organisation's default, else the
+    built-in rules), and a note says so: otherwise a file that landed broken would stop every pull request, the one
+    that repairs it too. A default that can't be reached stops the check whatever the change does."""
     from .history import _git
     repo_text = _git(root, "show", f"{base}:./{FILE}", check=False) if base else None
     if base is None:
         repo_text = change_file(root)
     try:
         return rules(root, repo_text, fetch)
-    except DefaultUnreadable:
-        raise
+    except DefaultUnreadable as e:
+        if not isinstance(e, DefaultMissing):
+            raise
+        error = e
     except GateError as e:
-        own = change_file(root) if base is not None and repo_text is not None else None
-        if own is None or own == repo_text:
-            raise
-        try:
-            gate = rules(root, own, fetch)
-        except DefaultUnreadable:
-            raise
-        except GateError:
-            raise e from None  # the base's rules are what stops the check; the change's file has its own problem
-        gate.notes.append(f"the gate's rules of the default branch can't be used ({e}): this change replaces its "
-                          f"{FILE}, so it is checked with its own")
-        return gate
+        error = e
+    if base is None or repo_text is None:
+        raise error
+    own = change_file(root)
+    if own == repo_text:
+        raise error
+    try:
+        gate = rules(root, own, fetch)
+    except DefaultUnreadable as e:
+        if isinstance(e, DefaultMissing):
+            raise error from None  # the change's file requires the missing default too
+        raise
+    except GateError:
+        raise error from None  # the base's rules are what stops the check; the change's file has its own problem
+    if own is not None:
+        what = f"replaces its {FILE}, so it is checked with its own"
+    elif gate is not None:
+        what = f"deletes its {FILE}, so it is checked with the organisation's default"
+    else:
+        what = f"deletes its {FILE}, so it is checked with the built-in rules"
+        # the built-in rules, as without a gate (None), but with the note: catch-all rules that ask nothing
+        gate = Gate(develop=[Rule(["**"], source="the built-in rules")], review=[Rule(["**"], source="the built-in rules")],
+                    sources=["the built-in rules"])
+    gate.notes.append(f"the gate's rules of the default branch can't be used ({error}): this change {what}")
+    return gate
 
 
 def change_file(root: Path) -> str | None:
@@ -475,11 +497,11 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
         elif inherit == "required":
             where = _org_where(root)
             if where is not None and where[0] != "github.com" and not _gh_signed_in(where[0]):
-                raise DefaultUnreadable(f"{FILE} says inherit = \"required\", but the remote's host {where[0]} isn't "
+                raise DefaultMissing(f"{FILE} says inherit = \"required\", but the remote's host {where[0]} isn't "
                                         "github.com and gh isn't signed in to it, so there is no organisation's "
                                         "default: sign gh in to that host, or set inherit to true or false")
             # GitHub answers 404 also for a file the token may not read: with "required", that is no "no default"
-            raise DefaultUnreadable(f"{FILE} says inherit = \"required\", but the organisation's default ({ORG_FILE} "
+            raise DefaultMissing(f"{FILE} says inherit = \"required\", but the organisation's default ({ORG_FILE} "
                                     "in its .github repository) can't be found: check that the token may read it")
     if repo is None and org is None:
         return None
