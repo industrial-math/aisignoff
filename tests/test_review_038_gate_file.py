@@ -80,11 +80,13 @@ def test_the_change_that_repairs_it_is_judged_with_its_own_gate_file(repo, tmp_p
     assert code == 1 and "A1" in out, out
 
 
-def test_a_repair_that_is_broken_too_stops_the_check(repo, tmp_path):
+def test_a_repair_that_is_broken_too_fails_the_change(repo, tmp_path):
+    # since 0.43.0 (exit code 1, contract 6.7): the change's own file can't be used, and the check says why
     landed_broken(repo)
     change_gate(repo, GATE + "\n[[develop]\n", "repair")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 2 and "reviw" in out, out
+    assert code == 1 and "reviw" in out and "the change's .github/aisignoff-gate.toml can't be used" in out \
+        and "invalid TOML" in out, out
 
 
 def test_plain_lint_never_reads_the_gate_file(repo):
