@@ -64,11 +64,13 @@ What a report looks like is up to the repository or its organisation, and so is 
 - **Findings in this change:** what the change itself introduces or makes worse, each with its severity ([below](#severity)).
 - **Outside this change:** problems the reviewer met that were there before, of any severity, each with the reason why the change isn't its cause. They don't count towards the highest finding. A maintainer reads this part to see that it really is separate.
 
-The record of the review carries everything aisignoff needs to know about it: an entry of a record file in the [review folder](reviews.md#the-review-folder) (`reviews/`), never the description of the pull request. `AI-Reviewed-by` names the model and the report, such as `GPT Sol (OpenAI), reviews/pull12.md`. `AI-Review-Findings` gives the highest severity among the findings in this change, or `none`. The reviewer of a pull request adds it to the pull request's branch with the report (`aisignoff attest --self`), as the review of the commit that will land it:
+The record of the review carries everything aisignoff needs to know about it: an entry of a record file in the [review folder](reviews.md#the-review-folder) (`reviews/`), never the description of the pull request. `AI-Reviewed-by` names the model and the report, such as `GPT Sol (OpenAI), reviews/pull12.md`. `AI-Review-Findings` gives the highest severity among the findings in this change, or `none`. The reviewer of a pull request adds it to the pull request's branch with the report (`aisignoff attest --self`), one entry per file it reviewed, with that file's content as reviewed, as the review of what the commit that will land it lands in the file:
 
 ```toml
 [[attestations]]
 commit = "self"
+path = "src/solver.py"
+blob = "4f1c0e3d9a7b8c6d5e4f3a2b1c0d9e8f7a6b5c4d"
 AI-Review = "A2"
 AI-Reviewed-by = "GPT Sol (OpenAI), reviews/pull12.md"
 AI-Review-Findings = "minor"
@@ -109,9 +111,9 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 The findings are a state of the code, not of the pull request:
 
-- **A review sets the lines it covered:** a record entry of an A1–A3 review gives its findings to the lines it covers; a change's own review, its `self` record, to the lines of the commit that lands it. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
-- **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)). Within one pull request, before it lands, a `self` record covers every line of the change, also those pushed after the review: there, the check before the merge fails a record that the branch has moved past, until the review is recorded again ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
-- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the deepest review of the line that gave findings ([How reviews combine](reviews.md#how-reviews-combine)).
+- **A review sets the lines it covered:** a record entry of an A1–A3 review gives its findings to the lines it covers; a change's own review, its `self` record, to the lines the commit that lands it lands in each file it names. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
+- **What a later change touches goes back to F-,** because new code hasn't been reviewed. A fix therefore becomes unreviewed, never silently clean, until a review covers it ([Fixing a finding](reviews.md#how-reviews-combine)). Within one pull request, before it lands, a `self` entry covers every line of the change in its file, also those pushed after the review: there, the check before the merge fails an entry whose file isn't the content it names any more, until the file is reviewed and recorded again ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
+- **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the last commit that recorded the deepest review of the line that gave findings; the reviews one commit records count at once ([How reviews combine](reviews.md#how-reviews-combine)).
 - A review of A1–A3 without a findings line (one that landed past the check) leaves the findings as they were. A line's owner declares no AI review, so the lines a commit lands are F- until a review covers them.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.

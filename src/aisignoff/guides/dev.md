@@ -91,14 +91,14 @@ generation of the whole change in the description.
 ## After an independent review
 
 - The reviewer reports and changes nothing; the fixes are yours, in this change or a later one.
-- The review is the last commit of the branch: don't push after it. A commit with content after
-  the review (a fix, a stacked pull request merged or squashed into yours) fails the check before
-  the merge, and the review is redone: the reviewer reviews the change as it is now and records it
-  as the last commit (`aisignoff attest --clear`, then `aisignoff attest --self …`, committed
-  together). Land stacked pull requests into yours before the review. Keep a reviewer's record in
-  its own commit: don't squash your branch after the review. Merging the base branch into yours
-  after the review is fine when it needs no conflict resolution in your files. Lines changed by a later pull request go back to F- (unreviewed) until a review covers
-  them. Either way, don't declare the old review for the new lines. You never clear a finding: the
+- The review names each file it reviewed and its content. A change of a reviewed file after the
+  review (a fix, also one folded into an earlier commit, a rebase or a merge from the base branch
+  that changes the file) fails the check before the merge, and the file is reviewed again: the
+  reviewer runs `aisignoff attest --self` again, which replaces the old entries. A file you add or
+  change after the review that no entry names passes, with no AI review (A0) for its lines. Rewriting
+  your branch without changing its content (squashing it, a rebase that leaves the reviewed files as
+  they are) keeps the review. Lines changed by a later pull request go back to F- (unreviewed) until
+  a review covers them. Either way, don't declare the old review for the new lines. You never clear a finding: the
   next review, at least as deep as the deepest review of those lines, records your fix.
 - A review with findings is still mergeable. A finding is recorded and shown, never a threshold.
 
