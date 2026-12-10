@@ -1379,6 +1379,39 @@ def _update_records(root: Path, pairs: list[tuple], values: dict, mode: str) -> 
     return 0
 
 
+def _branch_files(project: Project, files: set[str]) -> list[str] | None:
+    """The declared files (FILES) that the change on this branch adds or modifies since it left the default branch
+    (from their merge base): its commits, what isn't committed yet and new files. None: no default branch."""
+    from .history import default_tip
+    root = project.root
+    tip = default_tip(root, project.config.history.default_branch)
+    start = _git_out(root, "merge-base", "HEAD", tip) if tip else None
+    if not start:
+        return None
+    changed = _git_out(root, "diff", "--name-only", "--relative", "-z", start, strip=False) or ""
+    new = _git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False) or ""
+    return sorted({f for f in (changed + "\0" + new).split("\0") if f in files})
+
+
+def _print_covered(project: Project, files: set[str], paths: list) -> None:
+    """After attest --self: which files of the change the entries cover (PATHS: each entry's path, None for every
+    file), so that a reviewer who read only part of the change (a stacked branch's own diff) sees what the record
+    claims, and can name the files instead."""
+    def names(found: list[str]) -> str:
+        return ", ".join(found[:10]) + (f" and {len(found) - 10} more" if len(found) > 10 else "")
+    if None not in paths:
+        print(f"The record covers {names(sorted(set(paths)))}.")
+        return
+    found = _branch_files(project, files)
+    if found is None:
+        print("The record covers every file of this change (there is no default branch to list them against).")
+    elif not found:
+        print("The record covers every file of this change; against the default branch, it changes none yet.")
+    else:
+        print(f"The record covers every file of this change against the default branch ({len(found)}): {names(found)}. "
+              "A review that read only part of it names its files instead: aisignoff attest --self PATH…")
+
+
 def cmd_attest(args) -> int:
     project = _open(args.root)
     root = project.root
@@ -1487,10 +1520,7 @@ def cmd_attest(args) -> int:
         paths: list = list(chosen)
         if not paths and args.self:
             # the files the change on this branch adds or modifies, as the check before the merge judges its lines
-            from .history import default_tip
-            tip = default_tip(root, project.config.history.default_branch)
-            changed = _git_out(root, "diff", "--name-only", "--relative", "-z", tip, strip=False) if tip else ""
-            paths = [f for f in (changed or "").split("\0") if f in files]
+            paths = _branch_files(project, files) or []
         elif not paths and sha:
             changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--relative", "-z",
                                f"{sha}^", sha, strip=False) or ""
@@ -1526,7 +1556,10 @@ def cmd_attest(args) -> int:
         # one AI review of each target per change: a second round goes into the entry of the first
         pairs = _same_targets(project, entries, args.update)
         if pairs:
-            return _update_records(root, pairs, values, args.update)
+            code = _update_records(root, pairs, values, args.update)
+            if args.self:
+                _print_covered(project, files, [old.path for _new, old in pairs])
+            return code
     block = []
     for e in entries:
         block += ["", "[[attestations]]"] + [f'commit = "{e.commit}"'] * bool(e.commit)
@@ -1536,7 +1569,8 @@ def cmd_attest(args) -> int:
         target = _write_review(root, target_file, block)
         scope = f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Recorded the {values[AIR]} review of this change ({scope}) in {_shown(root, target)}: commit it to the "
-              "pull request's branch with the report")
+              "pull request's branch with the report, in a commit of its own")
+        _print_covered(project, files, [e.path for e in entries])
         return 0
     target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
     if sha:

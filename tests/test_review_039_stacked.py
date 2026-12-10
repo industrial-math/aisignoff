@@ -169,3 +169,19 @@ def subprocess_fails(r, *args) -> bool:
     import subprocess
     return subprocess.run(["git", "-C", str(r.d), *args], capture_output=True).returncode != 0
 
+
+def test_attest_self_lists_the_files_its_record_covers(repo):
+    repo.g("checkout", "-q", "-b", "pr")
+    for n in range(12):
+        repo.write(f"f{n:02}.py", ["x"])
+    repo.commit("change")
+    code, out = repo.cli("attest", "--self", "-a", "A1", "--findings", "none", "--ai-reviewed-by",
+                         "GPT Sol (OpenAI), new session", "--to", "reviews/one.toml", "f03.py")
+    assert code == 0 and "The record covers f03.py." in out, out
+    (repo.d / "reviews/one.toml").unlink()
+    out = review(repo, commit=False)
+    assert "covers every file of this change against the default branch (12): f00.py, f01.py" in out, out
+    assert "f09.py and 2 more" in out and "attest --self PATH" in out, out
+    repo.commit("review")
+    out = review(repo, update="max", report="reviews/pr-2.md", commit=False)
+    assert "covers every file of this change against the default branch (12)" in out, out
