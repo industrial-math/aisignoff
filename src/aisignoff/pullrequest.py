@@ -270,18 +270,26 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
 
 def self_review(records: list, own=None):
     """The AI review of a change as a whole: the highest of the "self" entries of the record files it adds (RECORDS),
-    the last of them on a tie, in the order records count (by file path, each file's entries in their order); OWN
-    (the description's A0) without one. Its reviewer is judged with the description, as its A box was before 0.37.0."""
+    named by all the reviewers of the entries of that level, in the order of the record files' paths and their
+    entries, as contract 5.5 names them on a line (the commit that lands the change records them at once); OWN (the
+    description's A0) without one. Its findings are the most severe of all the entries (with_worst_findings), which
+    may be another entry's than the reviewers named. Its reviewer is judged with the description, as its A box was
+    before 0.37.0."""
     from .config import SELF
     from .history import _level_value, pieces_from_values
-    best, found = own, []
+    found = []
     for a in sorted(records, key=lambda a: (a.filename, a.index)):
         piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
             if a.commit == SELF else None
         if piece is not None:
             found.append(piece)
-            if best is None or _level_value(piece.level) >= _level_value(best.level):
-                best = piece
+    if not found:
+        return own
+    top = max(_level_value(p.level) for p in found)
+    if own is not None and _level_value(own.level) > top:
+        return own
+    same = [p for p in found if _level_value(p.level) == top]
+    best = replace(same[-1], names=tuple(dict.fromkeys(name for p in same for name in p.names)))
     return with_worst_findings(best, found)
 
 
