@@ -65,12 +65,17 @@ reviewed, each with the file's content at `HEAD` (its blob), for the lines the c
 the change lands in that file:
 
 ```bash
-aisignoff attest --self -a A2 --findings minor --to reviews/pull12.toml \
+aisignoff attest --self -a A2 --findings none --finding minor=src/solver.py --to reviews/pull12.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/pull12.md"
 git add reviews/   # your record and your report, and nothing else; commit them to the branch
 ```
 
-- `--findings` is the highest severity **in this change**, or `none`. A1 gives it too.
+- Record each finding on the file it is in: `--finding major=tests/test_x.py`, repeatable, one per
+  file. `--findings` is the severity of every file you didn't name, usually `none`. A finding that
+  concerns the change as a whole, or that you can't put on one file, goes into `--findings`, which
+  then marks every file you didn't name. A1 gives them too.
+- The finest unit of a record is a file of a commit: name lines in your report, not in the record.
+  A finding in a file marks the lines the change lands in that file, all of them.
 - `--ai-reviewed-by` names your model with its version, vendor and effort, as the section "The gate"
   below lists them, then how you reviewed; at A2 and A3 also the report, a file the change adds (such
   as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
@@ -104,7 +109,7 @@ lands no line):
 
 ```bash
 # the lines one pull request landed: its merge or squash commit
-aisignoff attest --commit <sha> -a A2 --findings minor \
+aisignoff attest --commit <sha> -a A2 --findings none --finding minor=src/solver.py \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull12-review.md" --to reviews/pull12-review.toml
 # whole files, as they are now (or --at <sha>)
 aisignoff attest src/solver.py -a A2 --findings none \
@@ -112,7 +117,8 @@ aisignoff attest src/solver.py -a A2 --findings none \
 ```
 
 - `--commit` covers only the lines that commit landed and that are still there: use it when you
-  read a diff. A file path covers the whole file: use it only when you read the whole file.
+  read a diff. With `--finding` it writes one entry per file the commit changed, each with its own
+  findings. A file path covers the whole file: use it only when you read the whole file.
 - **Re-reviewing a fix:** attest both commits, the one with the finding and the fix, in the same
   new file (`aisignoff attest --commit <original> ... --to F`, then add a second
   `[[attestations]]` table for the fix to F before committing). Your findings then replace the old
@@ -127,7 +133,8 @@ aisignoff attest src/solver.py -a A2 --findings none \
 
 ## How your findings are recorded
 
-Your findings become the findings level of the lines your review covers:
+Your findings become the findings level of the lines your review covers, each file with its own
+findings if you gave them per file:
 
 | You found | The lines show |
 |---|---|
