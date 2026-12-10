@@ -1,0 +1,30 @@
+description = "Reviews one commit records are recorded at once (0.41): two reviewers of a change, an A1 that finds major and an A2 that finds none, give A2 with the findings of both (F2), and only the A2 reviewer is named. A later review pull request of the landing commit at A2 that finds none is the new anchor, and clears them."
+contract = "5.5"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"] }
+commit = "change"
+[[step]]
+write = { "reviews/pr.md" = ["report"], "reviews/a.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"none\""], "reviews/b.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Terra 6 (OpenAI), new session\"", "AI-Review-Findings = \"major\""] }
+commit = "two reviews"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F2"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+label = "landed"
+[[step]]
+branch = "again"
+write = { "reviews/again.md" = ["report"], "reviews/again.toml" = ["[[attestations]]", "commit = \"{landed}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/again.md\"", "AI-Review-Findings = \"none\""] }
+commit = "a review of the landed change"
+[[step]]
+switch = "main"
+land_pr = { branch = "again", message = "A review (#3)" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"]
+[expect.reviewers]
+"f.py" = ["", "GPT Sol 6.2 (OpenAI), reviews/again.md"]

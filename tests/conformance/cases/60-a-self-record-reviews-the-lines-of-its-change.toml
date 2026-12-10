@@ -1,4 +1,4 @@
-description = "A record entry commit = \"self\" that a change adds reviews the lines of that change: before the merge, and after it as a merge or a squash commit, whose own AI review is A0."
+description = "A record entry commit = \"self\" that a change adds reviews the lines that change lands in its file (path), as of the content it names (blob): before the merge, and after it as a merge or a squash commit, whose own AI review is A0."
 contract = "4.4 5.3"
 land = ["merge", "squash"]
 [[step]]
@@ -10,7 +10,7 @@ branch = "pr"
 write = { "f.py" = ["a", "b"] }
 commit = "change"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"

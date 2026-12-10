@@ -38,10 +38,15 @@ def pr(root, tmp_path, text, capsys, *more):
         names = [line.split(":", 1)[1].strip() for line in text.split("\n") if line.startswith("AI-Reviewed-by:")]
         found = [line.split(":", 1)[1].strip() for line in text.split("\n") if line.startswith("AI-Review-Findings:")]
         found = [f for f in found if f]
-        write(root, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\nAI-Review = "{level}"\n'
-              f'AI-Reviewed-by = {names[0]!r}\n'.replace("'", '"')
-              + (f'AI-Review-Findings = "{max(found, key=["none", "trivial", "minor", "major", "critical"].index)}"\n'
-                 if found else ""))
+        body = (f'AI-Review = "{level}"\nAI-Reviewed-by = {names[0]!r}\n'.replace("'", '"')
+                + (f'AI-Review-Findings = "{max(found, key=["none", "trivial", "minor", "major", "critical"].index)}"\n'
+                   if found else ""))
+        # 0.41.0: one entry per file of the change, with its content at HEAD
+        start = git(root, "merge-base", "HEAD", "main")
+        files = [f for f in git(root, "diff", "--name-only", start, "HEAD").split("\n") if f and not f.startswith("reviews/")]
+        write(root, "reviews/self.toml", "".join(f'[[attestations]]\ncommit = "self"\npath = "{f}"\n'
+                                                 f'blob = "{git(root, "rev-parse", f"HEAD:{f}")}"\n' + body
+                                                 for f in files))
     try:
         return lint(root, "--declare-from", str(desc), "--base", "main", "--author", "jane", *more, capsys=capsys)
     finally:

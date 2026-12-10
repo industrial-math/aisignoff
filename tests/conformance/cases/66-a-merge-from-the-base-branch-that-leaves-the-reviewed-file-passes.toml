@@ -1,0 +1,30 @@
+description = "A merge of the base branch into the branch after the review passes when the reviewed file is still the content its entry names: here the base branch changed another file."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b", "c"], "g.py" = ["x"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "B", "c"] }
+commit = "change"
+[[step]]
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+commit = "its review"
+[[step]]
+switch = "main"
+[[step]]
+write = { "g.py" = ["x", "y"] }
+commit = "main moves on\n\nAI-Generation: G1\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+[[step]]
+switch = "pr"
+sync = "main"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1", "G3 H1 A0 F-"], "g.py" = ["G3 H1 A0 F-", "G1 H2 A0 F-"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#3)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1", "G3 H1 A0 F-"]
+"g.py" = ["G3 H1 A0 F-", "G1 H2 A0 F-"]

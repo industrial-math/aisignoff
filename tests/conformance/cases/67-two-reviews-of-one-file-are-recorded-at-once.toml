@@ -1,0 +1,23 @@
+description = "A pull request may record several reviews of one file (0.41): two \"self\" entries for the same file and content, in two record files, pass the check before the merge. The commit that lands them records them at once: the level is the highest, the findings the most severe, and on a tie both reviewers are named, whatever their files are called."
+contract = "4.4 5.5"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"] }
+commit = "change"
+[[step]]
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"critical\""], "reviews/pr-2.md" = ["report of a second reviewer"], "reviews/pr-2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Terra 6 (OpenAI), reviews/pr-2.md\"", "AI-Review-Findings = \"none\""] }
+commit = "two reviews"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F3"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F3"]
+[expect.reviewers]
+"f.py" = ["", "GPT Terra 6 (OpenAI), reviews/pr-2.md; GPT Sol 6.2 (OpenAI), reviews/pr.md"]

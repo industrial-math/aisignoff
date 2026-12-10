@@ -42,7 +42,8 @@ SIGNOFF.toml is the file a person signs off: the rules, the annotations, a perso
 the corrections of a commit. The review folder holds the AI reviews: their reports, the evidence
 of A3, and record files (*.toml) with [[attestations]] tables that give an AI review (A1-A3) and
 its findings, nothing else; an entry there may name commit = "self", the commit that adds its file (the review of
-a change, added to it before the merge). It needs no declaration, and a change may only add files to it (or delete a
+a change, added to it before the merge), with the path of one file and its blob as reviewed, which the check before the
+merge compares and history never reads. It needs no declaration, and a change may only add files to it (or delete a
 record file that no longer covers any line).
 """
 from __future__ import annotations
@@ -491,7 +492,8 @@ def _commits(data: dict, name: str, root: Path | None = None) -> list[CommitEntr
 def _attestations(data: dict, name: str, signoff: bool = False, root: Path | None = None) -> list[Attestation]:
     """The [[attestations]] tables of a file: each a file as of its checked content (path and
     blob), or the lines one commit landed (commit, and optionally the path of one file). In a record
-    file, commit = "self" names the commit that adds the file."""
+    file, commit = "self" names the commit that adds the file; with a path, it may give the blob of that file as
+    reviewed (the check before the merge requires it of the entries a change adds)."""
     out = []
     for i, table in enumerate(_tables(data, "attestations", name), start=1):
         where = f"{name} [[attestations]] entry {i}"
@@ -499,12 +501,15 @@ def _attestations(data: dict, name: str, signoff: bool = False, root: Path | Non
         if commit == SELF and signoff:
             raise ConfigError(f"{where}: commit = \"{SELF}\" is for the record files of the review folder only (the "
                               "review of the change that adds the file): name a commit by its full hash")
-        if commit == SELF and blob is not None:
-            raise ConfigError(f"{where}: commit = \"{SELF}\" covers the lines of the change that adds the file: it "
-                              "goes without 'blob'")
-        if (blob is None) == (commit is None):
+        if commit == SELF and blob is not None and apath is None:
+            raise ConfigError(f"{where}: commit = \"{SELF}\" with 'blob' names the content of one file as it was "
+                              "reviewed: give its 'path' too")
+        if commit not in (None, SELF) and blob is not None:
             raise ConfigError(f"{where}: give 'blob' (the whole file, as of the checked content) or 'commit' "
                               "(the lines that commit landed), not both")
+        if blob is None and commit is None:
+            raise ConfigError(f"{where}: give 'blob' (the whole file, as of the checked content) or 'commit' "
+                              "(the lines that commit landed)")
         if apath is not None or blob is not None:
             if not isinstance(apath, str) or not apath or any(c in apath for c in "*?"):
                 raise ConfigError(f"{where}: 'path' must be the path of one file (no glob)")

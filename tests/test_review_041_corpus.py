@@ -34,3 +34,7 @@ def test_the_description_and_comments_are_not_hashed():
 def test_the_manifest_matches_the_cases():
     assert manifest().problems() == []
 
+
+def test_no_case_is_named_for_a_rule_that_is_gone():
+    names = [p.name for p in (ROOT / "tests" / "conformance" / "cases").glob("*.toml")]
+    assert not [n for n in names if "stale" in n or "last-commit" in n], names

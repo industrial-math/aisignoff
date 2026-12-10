@@ -1,0 +1,39 @@
+description = "A stacked pull request landed into its base branch before the base's final review brings its record along, and the final review records every file of the change (0.41): the stack's entry stays, since its file is still the content it names, and the commit that lands the change records both at once, so the stack's findings count next to the final review's."
+contract = "4.4 5.5"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "base"
+write = { "big.py" = ["big"] }
+commit = "the base pull request"
+[[step]]
+branch = "stacked"
+write = { "small.py" = ["small"] }
+commit = "the stacked pull request"
+[[step]]
+write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"small.py\"", "blob = \"{blob:HEAD:small.py}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), new session\"", "AI-Review-Findings = \"minor\""] }
+commit = "its review"
+[[step]]
+switch = "base"
+write = { "more.py" = ["more"] }
+commit = "the base pull request goes on"
+[[step]]
+land_pr = { branch = "stacked", message = "The stacked pull request (#2)" }
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "big.py" = ["G2 H2 A0 F-"], "more.py" = ["G2 H2 A0 F-"], "small.py" = ["G2 H2 A1 F1"] }
+[[step]]
+write = { "reviews/base.md" = ["report"], "reviews/base.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"big.py\"", "blob = \"{blob:HEAD:big.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/base.md\"", "AI-Review-Findings = \"none\"", "[[attestations]]", "commit = \"self\"", "path = \"more.py\"", "blob = \"{blob:HEAD:more.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/base.md\"", "AI-Review-Findings = \"none\"", "[[attestations]]", "commit = \"self\"", "path = \"small.py\"", "blob = \"{blob:HEAD:small.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/base.md\"", "AI-Review-Findings = \"none\""] }
+commit = "the final review, of the whole change"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "big.py" = ["G2 H2 A2 F0"], "more.py" = ["G2 H2 A2 F0"], "small.py" = ["G2 H2 A2 F1"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "base", message = "Change (#1)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"big.py" = ["G2 H2 A2 F0"]
+"more.py" = ["G2 H2 A2 F0"]
+"small.py" = ["G2 H2 A2 F1"]
