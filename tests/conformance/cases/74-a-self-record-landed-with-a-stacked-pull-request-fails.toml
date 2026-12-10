@@ -1,4 +1,4 @@
-description = "A \"self\" record is the review of its own branch's change: a stacked pull request, reviewed on its branch and landed into its base branch, brings its record along, and the check of the base's pull request fails it. Landed by a merge commit, the record's commit isn't on the base branch's own line (the record came in with a merge); landed by a squash commit, the record's commit holds the stacked change's content too (a review is a commit of its own). Merged past the check, the record lands as it is."
+description = "The review of a change is the last commit of its branch and holds the review and nothing else (0.40): a stacked pull request, reviewed on its branch and landed into its base branch after the base's last change, brings its record along, and the check of the base's pull request fails it. Landed by a merge commit, the merge brings content after the review; landed by a squash commit, the record's commit holds the stacked change's content too. Merged past the check, the record lands as it is."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]

@@ -1,0 +1,33 @@
+description = "A merge from the base branch after the review passes when it leaves the change's diff as it was (0.40): here the base branch changed the reviewed file elsewhere and landed a review record of its own, which the merge brings along. The change's diff is compared from the merge base, file by file, without line numbers."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a", "b", "c", "d"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "init"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b", "c", "D"] }
+commit = "change"
+[[step]]
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"none\""] }
+commit = "its review"
+[[step]]
+switch = "main"
+[[step]]
+write = { "f.py" = ["A", "b", "c", "d"] }
+commit = "main moves on\n\nAI-Generation: G1\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+[[step]]
+write = { "reviews/init.md" = ["report"], "reviews/init.toml" = ["[[attestations]]", "commit = \"{init}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/init.md\"", "AI-Review-Findings = \"none\""] }
+commit = "a review on main"
+[[step]]
+switch = "pr"
+sync = "main"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G1 H2 A0 F-", "G3 H1 A1 F0", "G3 H1 A1 F0", "G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#3)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G1 H2 A0 F-", "G3 H1 A1 F0", "G3 H1 A1 F0", "G2 H2 A2 F0"]

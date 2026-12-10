@@ -1,4 +1,4 @@
-description = "A \"self\" record covers what its reviewer saw: a commit to the branch after the record's commit that changes the change's diff in a file the record covers fails the check before the merge; the review recorded again (a new commit of the record file) passes. History doesn't judge it: a change merged past the check, after another push, lands the claim as it is."
+description = "The review of a change is the last commit of its branch (0.40): a commit after the record's commit that changes a file outside the review folder fails the check before the merge; the review recorded again (the old record removed and the new one added, in one commit, here the same file) passes. History doesn't judge it: a change merged past the check, after another push, lands the claim as it is."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]

@@ -1,4 +1,4 @@
-description = "A pull request records one review of each target: two \"self\" entries for the same file, in two record files, fail the check before the merge, whatever their names. A later round goes into the entry of the first."
+description = "A pull request records one review of each target: two \"self\" entries for the same file, in two record files, fail the check before the merge, whatever their names. A further round replaces the first (attest --clear, then the new record, in one commit)."
 contract = "4.4"
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
