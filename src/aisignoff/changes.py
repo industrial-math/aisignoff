@@ -98,11 +98,13 @@ def self_reviews(root: Path, rev: str, folder: str) -> dict[str, Piece]:
     that moves it: it is deleted with the same content in the same commit. A record file that can't be read counts
     for nothing here (lint reports it)."""
     from .config import SELF, ConfigError, read_record_file
+    from .pullrequest import with_worst_findings
     if not folder:
         return {}
     out = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD", "--no-renames", "--raw",
                "--no-abbrev", "-z", "--relative", "--format=%x1e%H", rev, check=False) or ""
     found: dict[str, Piece] = {}
+    every: dict[str, list[Piece]] = {}
     for sha, changes in log_changes(out):
         gone = {old for status, old, _new, _paths in changes if status == "D"}
         for status, _old, new, paths in changes:
@@ -116,9 +118,13 @@ def self_reviews(root: Path, rev: str, folder: str) -> dict[str, Piece]:
                 continue
             for a in entries:
                 piece = pieces_from_values(a.values, name, "attestation").get(2) if a.commit == SELF else None
-                if piece is not None and _level_value(piece.level) >= _level_value(found.get(sha, piece).level):
+                if piece is None:
+                    continue
+                every.setdefault(sha, []).append(piece)
+                if _level_value(piece.level) >= _level_value(found.get(sha, piece).level):
                     found[sha] = piece
-    return found
+    # the findings of the commit are the most severe of its reviews, an entry per file included
+    return {sha: with_worst_findings(piece, every[sha]) for sha, piece in found.items()}
 
 
 def count(root: Path, rev: str = "HEAD") -> Changes:

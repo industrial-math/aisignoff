@@ -7,7 +7,7 @@ existing history keeps its levels."""
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 from .config import FILENAME, Config, load_text
@@ -274,13 +274,26 @@ def self_review(records: list, own=None):
     (the description's A0) without one. Its reviewer is judged with the description, as its A box was before 0.37.0."""
     from .config import SELF
     from .history import _level_value, pieces_from_values
-    best = own
+    best, found = own, []
     for a in sorted(records, key=lambda a: (a.filename, a.index)):
         piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
             if a.commit == SELF else None
-        if piece is not None and (best is None or _level_value(piece.level) >= _level_value(best.level)):
-            best = piece
-    return best
+        if piece is not None:
+            found.append(piece)
+            if best is None or _level_value(piece.level) >= _level_value(best.level):
+                best = piece
+    return with_worst_findings(best, found)
+
+
+def with_worst_findings(best, pieces: list):
+    """BEST, the AI review that a change (or a commit) records, with the most severe findings of all its reviews
+    PIECES (contract 5.5: the reviews one commit records are recorded at once, and an entry of a file gives its own
+    findings): one file's finding is not lost because the last entry, or a deeper review, found nothing."""
+    from .model import FINDINGS_REVIEWS, worst_findings
+    given = [p.findings for p in pieces if p.level in FINDINGS_REVIEWS and p.findings]
+    if best is None or not given or best.level not in FINDINGS_REVIEWS:
+        return best
+    return replace(best, findings=worst_findings(given))
 
 
 def _parents(root: Path, rev: str) -> list[str]:
