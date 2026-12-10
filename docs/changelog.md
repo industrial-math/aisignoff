@@ -2,6 +2,22 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.43.0
+
+The decisions after an independent review of 0.42.0 (GPT Sol 6.2 and Claude Opus 5.5, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-10-v0.42.0-sol-opus.md)). [Upgrading](migrating.md#to-043) says what a repository has to do.
+
+- **Changed: the contract says what a review is compared with** (4.4.3, decision D13): the file as the change's branch has it. A clean merge at landing is git's and isn't compared, so a change lands as reviewed where the default branch and the change don't collide; a branch that takes the default branch's change of a reviewed file in has a new content of it and needs a new entry. No behaviour changes; conformance case 84 pins both halves.
+- **Breaking (the check before the merge): the gate's recovery is narrower.** A gate file that says `inherit = "required"` while the organisation's default isn't found stops the check of every pull request again (exit code `2`), also of one that rewrites or deletes the gate file: a token without access gets the same answer as a default that is gone, and 0.41 let such a pull request be judged by its own rules. Where the default branch's own gate file can't be used, whether a pull request replaces or deletes it is decided by its own change, so a branch that forked before the file broke is stopped like the others; a replacement that can't be used either fails the change (exit code `1`).
+- **Breaking (the check before the merge): a merge at `HEAD` is a merge preview only when its first parent is the commit `--base` names** (or the default branch's tip). A branch whose own head merges another branch is its own tip, so an edit made in that merge is compared with the review. A merge made by hand onto the base's tip still looks like a preview: the known limitations say so.
+- **Breaking (the check before the merge): record files are read as `HEAD` has them.** A record file that isn't committed doesn't count, and a note says so. `attest --self` compares the index and the work tree with `HEAD` each on its own.
+- **Fixed: a minimum AI review for `**` is met by a change that lands no line.** A pull request that only deletes files could neither record a review nor pass. `min-human` and the tiers are judged as before.
+- **Fixed: `attest --commit --finding` keeps a file renamed since the commit.** Its entry names the file as the commit had it, `--finding` takes either name, and a file of the commit that gets no entry is named in the output.
+- **Fixed: the pull request as a whole names every reviewer of its deepest `self` entries** in `report --json`, as a line does; its findings stay the most severe of all its entries, which may be another entry's. `report.md` says both.
+- **Changed: `attest --self` also removes the branch's entries of files the change no longer has or no longer changes,** so a new round after a rename or a deletion on the branch needs no editing by hand. The check reports such an entry once.
+- **Changed: the documents on how reviews combine** say that the anchor rule orders landed records, and that a new record of a file on a branch replaces the earlier one whatever its depth.
+- **Changed: the corpus manifest** leaves a case's `contract` reference out of its hash and has a line for the runner, which gives the cases their meaning. Every line changed once.
+- **Added: conformance cases 84 and 85** (what a review is compared with; a change that lands no line).
+
 ## 0.42.0
 
 Findings on the file they are in. Nothing breaks.
