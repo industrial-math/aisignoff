@@ -20,6 +20,8 @@ The gate reads two files:
 
 The organisation is the owner that the git remote names (`origin`, else the first remote). On a host other than github.com, its default is read only through `gh` signed in to that host. Without that, there is no default, as for a repository without a remote, and nothing is asked: a repository on GitLab or Forgejo checks with its own file, or with the built-in rules. `inherit = "required"` is an error there (exit code `2`).
 
+A gate file in the repository is the robust choice: `inherit = false`, or `true` with the organisation's rules as a base. It is read from the repository itself, wherever the check runs. The organisation's default depends on the hosting service: it is fetched from GitHub, with `gh` or a token, and on another host there is none unless `gh` is signed in to it, which needs a `gh` that has `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules.
+
 | Key | In | Value | Without it |
 |---|---|---|---|
 | `version` | the file | the integer `1` | required |

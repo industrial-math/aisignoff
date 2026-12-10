@@ -99,7 +99,8 @@ def test_a_record_of_one_file_is_stale_only_for_that_file(repo):
     assert code == 1 and "(this change in a.py)" in out and "differs since in a.py" in out, out
 
 
-def test_a_stacked_pull_request_merged_into_the_branch_is_stale(repo):
+def test_a_stacked_pull_request_merged_into_the_branch_fails(repo):
+    # 0.39.0: its record came in with a merge, which the check reports first (before whether it is stale)
     repo.g("checkout", "-q", "-b", "pr")
     edit(repo, "a.py", 2, "the base pull request")
     repo.commit("base pr")
@@ -112,7 +113,8 @@ def test_a_stacked_pull_request_merged_into_the_branch_is_stale(repo):
     repo.commit("base pr, more")
     repo.g("merge", "-q", "--no-ff", "-m", "Merge the stacked pull request", "stacked")
     code, out = check(repo)
-    assert code == 1 and "differs since in a.py" in out, out
+    assert code == 1 and "was made on another branch and merged into this one" in out, out
+    assert "differs since" not in out, out
 
 
 def test_only_commits_count(repo):

@@ -363,14 +363,46 @@ def _same_change(root: Path, a, b) -> bool:
     return _hunks(root, a[2], a[3]) == _hunks(root, b[2], b[3])
 
 
-def stale_self_records(root: Path, base: str | None, records: list, review_dir: str | None) -> list[str]:
-    """The "self" entries of the record files a change adds (RECORDS) whose change moved after the review: the
-    record names no content, so it is checked against the branch. The record's commit is the last commit of the
-    branch that changed its file; the entry is stale when the change's diff against the base (from the merge base
-    with BASE, so that a merge from the base branch alone changes nothing) of the files it covers (its path, else
-    every file outside the review folder) differs between that commit and HEAD. A record file that isn't committed
-    yet is the review of the work tree as it is: nothing to compare. Commits only: what isn't committed doesn't
-    count, as with the rest of the check."""
+def _outside_folder(root: Path, rev: str, folder: str | None) -> list[str]:
+    """The files outside the review folder that the commit REV (not a merge) changes against its parent, or against
+    nothing for a root commit (paths relative to ROOT)."""
+    from .history import _git
+    out = _git(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "-z", "--no-renames", "--relative",
+               rev, check=False) or ""
+    return [f for f in out.split("\0") if f and not (folder and f.startswith(folder + "/"))]
+
+
+def _own_line(root: Path, head: str, base: str) -> set[str]:
+    """The commits of the change's own line: its first-parent history without the commits BASE has. Where that line
+    ends at a merge whose first parent the base has (the merge preview that a pull request's CI run checks out, or the
+    change merged into a copy of the base branch), it goes on through that merge's second parent, the change."""
+    from .history import _git
+    own: set[str] = set()
+    tip = head
+    while tip:
+        line = (_git(root, "rev-list", "--first-parent", tip, f"^{base}", check=False) or "").split()
+        if not line or line[0] in own:
+            break
+        own.update(line)
+        parents = (_git(root, "rev-list", "--parents", "-n", "1", line[-1], check=False) or "").split()
+        tip = parents[2] if len(parents) > 2 else None
+    return own
+
+
+def self_record_problems(root: Path, base: str | None, records: list, review_dir: str | None) -> list[str]:
+    """The "self" entries of the record files a change adds (RECORDS) that aren't the review of the change as the
+    branch holds it: the record names no content, so it is checked against the branch. The record's commit is the
+    last commit of the branch that changed its file. For each record file, the first of three rules that fails:
+    1. the record's commit is a commit of the change's own line (_own_line) and not a merge: a record that came in
+       with another branch was made for that branch's change;
+    2. the record's commit changes nothing outside the review folder against its parent: the review is a commit of
+       its own after the content it reviewed, so that its parent is what the reviewer saw (a stacked branch squashed
+       into this one brings its record together with its content);
+    3. the change's diff against the base (from the merge base with BASE, so that a merge from the base branch
+       alone changes nothing) of the files an entry covers (its path, else every file outside the review folder) is
+       the same at the record's commit as at HEAD: else the entry is stale.
+    A record file that isn't committed yet is the review of the work tree as it is: nothing to compare. Commits
+    only: what isn't committed doesn't count, as with the rest of the check."""
     from .config import SELF
     from .history import _git
     if not base:
@@ -380,11 +412,32 @@ def stale_self_records(root: Path, base: str | None, records: list, review_dir: 
     head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
     if not head:
         return []
-    now = None
+    now = own = None
+    clear = "'aisignoff attest --clear', then 'aisignoff attest --self …'"
     for name in dict.fromkeys(a.filename for a in records if a.commit == SELF):
         rev = (_git(root, "log", "-1", "--topo-order", "--format=%H", head, f"^{base}", "--", name,
                     check=False) or "").strip()
-        if not rev or rev == head:
+        if not rev:
+            continue
+        if own is None:
+            own = _own_line(root, head, base)
+        parents = (_git(root, "rev-list", "--parents", "-n", "1", rev, check=False) or "").split()[1:]
+        if rev not in own or len(parents) > 1:
+            how = (f"its last change is the merge {rev[:12]}, and a record is made by a commit of its own"
+                   if len(parents) > 1 else f"its commit {rev[:12]} came in with a merge")
+            out.append(f"{name} was made on another branch and merged into this one ({how}): its reviewer saw that "
+                       f"branch's change, not this one. Review this change and record it on this branch: {clear}")
+            continue
+        others = _outside_folder(root, rev, folder)
+        if others:
+            more = f" and {len(others) - 3} more" if len(others) > 3 else ""
+            out.append(f"{name} was committed together with {', '.join(others[:3])}{more} ({rev[:12]}): the review "
+                       "must be a commit of its own, after the content it reviewed, so that its commit shows what the "
+                       "reviewer saw. Review this change and record it in a commit of its own: "
+                       f"'aisignoff attest --self --update last' (or '--update max') when the entry should stay, else "
+                       f"{clear}")
+            continue
+        if rev == head:
             continue
         start = (_git(root, "merge-base", rev, base, check=False) or "").strip() or base
         then = _changed_blobs(root, start, rev, folder)

@@ -2,6 +2,15 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.39
+
+0.39 holds a change's own review to the branch it was made on, and adds `attest --clear` for a further round. The levels of landed lines don't change.
+
+1. **A `self` record is a commit of its own on the change's branch.** The check before the merge fails a `self` record whose commit (the last commit of the branch that changed its record file) came in with a merge, such as the review of a stacked pull request merged into its base branch, or is a merge itself; and one whose commit changes files outside the review folder, such as a record committed together with code, or a stacked pull request squashed into its base ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). An open pull request with such a record fails until its review is recorded again: `aisignoff attest --self … --update last` or `--update max`, which writes the record in a commit of its own, or `aisignoff attest --clear` and a new `aisignoff attest --self …`. Reviewers and scripts that commit the record together with other files commit it on its own. Don't squash a branch after its review. A merge from the base branch, and the merge preview of a pull request's CI run, keep the record.
+2. **`attest --self` prints the files its record covers**, against the default branch, after what it wrote. A script that parses its output reads one more line.
+3. **`attest --clear`** removes the record files a branch adds to the review folder, before the merge ([A further round](reviews.md#a-further-round)).
+4. **Raise the pin** to 0.39.
+
 ## To 0.38
 
 0.38 holds a change's own review to what its reviewer saw, lets a pull request record one review of each target, and settles the last open points of the interface before 1.0. The levels of landed lines change in one case only (step 7).

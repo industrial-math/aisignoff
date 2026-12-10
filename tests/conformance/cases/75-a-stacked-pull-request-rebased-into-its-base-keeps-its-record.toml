@@ -1,0 +1,34 @@
+description = "What stays open: a stacked pull request landed into its base branch by rebase keeps its review as a commit of its own on the base branch's line, after the content of both, so the check before the merge can't tell it from a review of the whole change, and its \"self\" record covers the base's lines too (pinned, so that a change of it is deliberate)."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "base"
+write = { "big.py" = ["never reviewed"] }
+commit = "the base pull request"
+[[step]]
+branch = "stacked"
+write = { "small.py" = ["reviewed"] }
+commit = "the stacked pull request"
+[[step]]
+write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/stacked.md\"", "AI-Review-Findings = \"none\""] }
+commit = "its review"
+[[step]]
+switch = "base"
+[[step]]
+write = { "small.py" = ["reviewed"] }
+commit = "the stacked pull request, rebased onto the base"
+[[step]]
+write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/stacked.md\"", "AI-Review-Findings = \"none\""] }
+commit = "its review, rebased onto the base"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "big.py" = ["G2 H2 A2 F0"], "small.py" = ["G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "base", message = "Change (#1)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"big.py" = ["G2 H2 A2 F0"]
+"small.py" = ["G2 H2 A2 F0"]
