@@ -1,0 +1,10 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is once it
+# has landed: a later review goes into a new file.
+version = 1
+
+[[attestations]]
+path = "docs/contract.md"
+blob = "df9f83554c729a4d23c2d3a63e33afe5d17a420d"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.40.0-sol-opus.md"]
+AI-Review-Findings = "major"
