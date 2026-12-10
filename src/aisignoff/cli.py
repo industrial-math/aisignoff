@@ -628,8 +628,8 @@ def _pull_request(project: Project, args) -> dict | None:
     if args.declare_from is None:
         return None
     from .history import combine
-    from .pullrequest import (description_problems, duplicate_records, review_folder_changes, self_review,
-                              stale_self_records)
+    from .pullrequest import (description_problems, duplicate_records, review_folder_changes, self_record_problems,
+                              self_review)
     pr = _pr(args)
     if not pr.read:
         _declared(args)
@@ -668,9 +668,9 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"change also changes {folder.outside[0]}{more}: a change adds only the record of its "
                                 f"own review (commit = \"{SELF}\"); a review of other content goes into a pull request "
                                 f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
-        # a "self" record names no content: it reviewed the change as the branch had it then, so the branch may not
-        # move on under it
-        problems += stale_self_records(project.root, base, records, project.config.review_dir)
+        # a "self" record names no content: it is the review of this change, made on its branch in a commit of its
+        # own, and the branch may not move on under it
+        problems += self_record_problems(project.root, base, records, project.config.review_dir)
     else:
         for a in records:
             if a.commit == SELF:

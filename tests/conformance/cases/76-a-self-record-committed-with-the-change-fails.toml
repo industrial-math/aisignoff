@@ -1,0 +1,33 @@
+description = "A \"self\" record is a commit of its own, after the content it reviewed: committed together with lines of the change, it fails the check before the merge; the review recorded again in a commit of its own passes. A merge from the base branch after the review keeps it."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"], "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+commit = "change, and its review"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"] }
+[[step]]
+write = { "reviews/pr-2.md" = ["report of round 2"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr-2.md\"", "AI-Review-Findings = \"none\""] }
+commit = "the review recorded again, in a commit of its own"
+[[step]]
+switch = "main"
+write = { "g.py" = ["main moves on"] }
+commit = "main moves on\n\nAI-Generation: G1\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+[[step]]
+switch = "pr"
+sync = "main"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"]
+"g.py" = ["G1 H2 A0 F-"]

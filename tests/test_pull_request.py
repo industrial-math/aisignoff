@@ -67,7 +67,9 @@ def test_names_the_levels_need(branch, tmp_path, capsys):
     # the reviewer of the change's "self" record is judged with the description's Assisted-by
     write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A2"\nAI-Reviewed-by = '
           '"Claude Opus (Anthropic), https://example.org/r"\nAI-Review-Findings = "none"\n')
-    commit(branch, "a review by the model that wrote it")
+    # 0.39.0: the record in a commit of its own (add -A would commit the description file of lint() with it)
+    git(branch, "add", "reviews/self.toml")
+    git(branch, "commit", "-q", "-m", "a review by the model that wrote it")
     code, out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
     assert code == 1 and "names only models that wrote it" in out
     # the highest ticked human review box counts: H1 alone is H1, as for the other axes
