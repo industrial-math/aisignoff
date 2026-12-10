@@ -1,4 +1,4 @@
-description = "The review of a change is the last commit of its branch (0.40): a commit after the record's commit that changes a file outside the review folder fails the check before the merge; the review recorded again (the old record removed and the new one added, in one commit, here the same file) passes. History doesn't judge it: a change merged past the check, after another push, lands the claim as it is."
+description = "A \"self\" entry names the content of the file it reviewed (0.41): a commit after the review that changes the file fails the check before the merge; the file reviewed again, its entry naming the new content, passes. History doesn't compare: a change merged past the check, after another push, lands the claim as it is, for every line the landing commit lands in the file."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]
@@ -9,8 +9,9 @@ branch = "pr"
 write = { "f.py" = ["a", "b"] }
 commit = "change"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
+label = "reviewed"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"] }
@@ -22,7 +23,7 @@ preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Revi
 lint = 1
 expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1", "G2 H2 A2 F1"] }
 [[step]]
-write = { "reviews/pr-2.md" = ["report of round 2"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr-2.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/pr-2.md" = ["report of round 2"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr-2.md\"", "AI-Review-Findings = \"none\""] }
 commit = "the review recorded again"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"

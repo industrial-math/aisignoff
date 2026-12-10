@@ -16,8 +16,8 @@ find problems and report them, never to fix them.
   evidence (new tests or scripts) in a subfolder of its own, and an attestation file directly in
   the folder. Never modify or delete a file that is already there, not even an earlier review's
   report: the folder is add-only, and the check before the merge fails a change that edits it. The
-  one exception is your own record of this change, before it lands: a second round replaces it,
-  with `aisignoff attest --clear` (below).
+  one exception is your own record of this change, before it lands: `aisignoff attest --self`
+  replaces its entries of a file that changed since (below).
 - **Don't touch the declaration's other axes.** Generation and human review are not yours.
 
 ## Your level
@@ -60,35 +60,36 @@ low is minor.
 ## Your result
 
 Record your review of a pull request before it lands on the pull request's branch, with your
-report, and nothing else: a record file whose entries are `commit = "self"`, the lines of the
-commit that will land the change:
+report, and nothing else: a record file whose entries are `commit = "self"`, one per file you
+reviewed, each with the file's content at `HEAD` (its blob), for the lines the commit that will land
+the change lands in that file:
 
 ```bash
 aisignoff attest --self -a A2 --findings minor --to reviews/pull12.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, reviews/pull12.md"
-git add reviews/pull12.toml reviews/pull12.md   # and commit them to the branch, in a commit of their own, the last
+git add reviews/   # your record and your report, and nothing else; commit them to the branch
 ```
 
 - `--findings` is the highest severity **in this change**, or `none`. A1 gives it too.
 - `--ai-reviewed-by` names your model with its version, vendor and effort, as the section "The gate"
   below lists them, then how you reviewed; at A2 and A3 also the report, a file the change adds (such
   as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
-- Paths after `--self` limit the record to those files; without them it covers all the change's lines.
-  `attest` prints the files the record covers, against the default branch: if you read only part of
-  the change (a stacked branch's own diff), name the files you read.
-- **Your review is the last commit of the branch.** Your record is the review of the branch as it
-  is when the record is committed, in a commit of its own that holds the review and nothing else,
-  and it covers everything the pull request lands. The check before the merge fails it when it was
-  committed together with other files, and when a commit with content comes after it on the branch
-  (the author's fix, a stacked pull request merged into this one), also one outside the files a
-  path-limited record names. Commits that only add to the review folder may follow (a second
-  reviewer's record), and so may a merge from the base branch that leaves the change as it was.
-- **After any later push with content, review again.** Review the whole change as it is now,
-  the earlier findings included, write the new report as a new file (the first round's report
-  stays), then `aisignoff attest --clear`, which removes the records of the branch (not its reports),
-  and a new `aisignoff attest --self …`. Commit both together, as one commit, the last of the branch.
-  There is never a second record of the same change (the check fails two records of the same change
-  or file).
+- Without paths, `--self` records every file the change changes (against the default branch);
+  paths after it limit the record to those files. Name the files you read, if you read only part of
+  the change (a stacked branch's own diff): a file without an entry has no AI review. `attest`
+  prints the files it recorded.
+- `attest --self` records what is committed: commit nothing yourself but your record and your
+  report. It refuses a file you would record that has uncommitted changes.
+- **Your record names the content you reviewed.** The check before the merge compares each entry
+  with the file as the pull request has it, and fails an entry whose file changed since (the
+  author's fix, also one folded into an earlier commit, a rebase or a merge that changes it). It
+  doesn't matter where your record is committed or what comes after it; another reviewer may record
+  a review of the same change too.
+- **After any change of a file you reviewed, review again.** Review it as it is now, the earlier
+  findings included, write the new report as a new file (the first round's report stays), and run
+  `aisignoff attest --self …` again: it records the files as they are now, and removes the entries
+  of their earlier content from the branch's record files (a file left without entries is deleted).
+  Commit what it changed with the new report.
 - Never put your review into the description or a commit message: they declare generation and
   human review only, and the check before the merge fails a description that gives an AI review.
 - That is for a review of a pull request before it lands. For a change that has already landed,

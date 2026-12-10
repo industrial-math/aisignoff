@@ -3,15 +3,21 @@
     python scripts/corpus_manifest.py           # write tests/conformance/cases.sha256
     python scripts/corpus_manifest.py --check   # exit 1 if a case file differs from its line
 
-The manifest has one line per case file of tests/conformance/cases/, sorted by name: its SHA-256 and its name, as
-sha256sum writes them. It marks the state of the corpus that the 1.0 contract (section 3) binds: adding a case adds
-a line, and changing the line of an existing case is a change of the baseline, which needs a fix under section 3
-with a Levels entry in the changelog, or 2.0. tests/test_conformance.py runs the check, so CI fails while a case
-file and its line disagree."""
+The manifest has one line per case file of tests/conformance/cases/, sorted by name: the SHA-256 of what the case
+asserts and builds, and its name, as sha256sum writes them. What is hashed is the case file read as TOML, without its
+top-level key "description" (and without its comments, which TOML drops), written as JSON in UTF-8, with the keys in
+the order of the file and without spaces (json.dumps with ensure_ascii=False and separators=(",", ":")): so a case's
+prose can be corrected without a change of its line, while a change of a step, an expected level or an exit code
+changes it. It marks the state of the corpus that the 1.0 contract (section 3) binds: adding a case adds a line, and
+changing the line of an existing case is a change of the baseline, which needs a fix under section 3 with a Levels
+entry in the changelog, or 2.0. tests/test_conformance.py runs the check, so CI fails while a case file and its line
+disagree."""
 from __future__ import annotations
 
 import hashlib
+import json
 import sys
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -21,9 +27,17 @@ RULE = ("adding a case adds a line; changing the line of an existing case change
         "(section 3): a fix under its three conditions, listed under Levels in the changelog, or 2.0")
 
 
+def digest(text: str) -> str:
+    """The SHA-256 of what a case file asserts and builds: its TOML without "description", as canonical JSON."""
+    data = tomllib.loads(text)
+    data.pop("description", None)
+    canonical = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
 def current() -> str:
     """The manifest as the case files are now."""
-    return "".join(f"{hashlib.sha256(case.read_bytes()).hexdigest()}  {case.name}\n"
+    return "".join(f"{digest(case.read_text(encoding='utf-8'))}  {case.name}\n"
                    for case in sorted(CASES.glob("*.toml")))
 
 

@@ -1,0 +1,28 @@
+description = "The declared case: a \"self\" entry claims every line the pull request lands in its file. A stacked pull request whose reviewer read its own diff of a file, landed into its base branch, which changed that file too, passes while the file is the content the entry names, and its entry covers the base's lines of the file as well (pinned, so that a change of it is deliberate)."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "base"
+write = { "small.py" = ["from the base, never reviewed"] }
+commit = "the base pull request"
+[[step]]
+branch = "stacked"
+write = { "small.py" = ["from the base, never reviewed", "reviewed"] }
+commit = "the stacked pull request"
+[[step]]
+write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"small.py\"", "blob = \"{blob:HEAD:small.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/stacked.md\"", "AI-Review-Findings = \"none\""] }
+commit = "its review"
+[[step]]
+switch = "base"
+land_pr = { branch = "stacked", message = "The stacked pull request (#2)" }
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "small.py" = ["G2 H2 A2 F0", "G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "base", message = "Change (#1)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"small.py" = ["G2 H2 A2 F0", "G2 H2 A2 F0"]

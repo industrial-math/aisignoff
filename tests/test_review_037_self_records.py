@@ -67,12 +67,16 @@ def test_before_the_merge_an_ai_review_in_the_description_is_an_error():
 
 
 # ---------------------------------------------------------------- record files
-def test_self_is_for_record_files_only_and_goes_without_blob():
+def test_self_is_for_record_files_only_and_takes_blob_with_a_path():
     entries = parse_record_file('[[attestations]]\ncommit = "self"\npath = "a.py"\nAI-Review = "A1"\n'
                                 'AI-Reviewed-by = "M"\n', "r.toml")
     assert entries[0].commit == "self" and entries[0].path == "a.py"
-    with pytest.raises(ConfigError, match="goes without 'blob'"):
-        parse_record_file(f'[[attestations]]\ncommit = "self"\nblob = "{"a" * 40}"\npath = "a.py"\nAI-Review = "A1"\n'
+    # 0.41.0: the content it reviewed, with the file's path
+    entries = parse_record_file(f'[[attestations]]\ncommit = "self"\nblob = "{"a" * 40}"\npath = "a.py"\n'
+                                'AI-Review = "A1"\nAI-Reviewed-by = "M"\n', "r.toml")
+    assert entries[0].commit == "self" and entries[0].blob == "a" * 40
+    with pytest.raises(ConfigError, match="give its 'path' too"):
+        parse_record_file(f'[[attestations]]\ncommit = "self"\nblob = "{"a" * 40}"\nAI-Review = "A1"\n'
                           'AI-Reviewed-by = "M"\n', "r.toml")
 
 
@@ -196,7 +200,11 @@ def test_a_change_may_add_only_self_records(repo, tmp_path):
 
 def test_a_review_pull_request_must_not_use_self(repo, tmp_path):
     repo.g("checkout", "-q", "-b", "review")
-    self_record(repo)
+    # written by hand: attest --self refuses a branch that changes no file
+    repo.write("reviews/pr.md", ["report"])
+    repo.write("reviews/pr.toml", ['[[attestations]]', 'commit = "self"', 'path = "a.py"',
+                                   f'blob = "{repo.g("rev-parse", "HEAD:a.py")}"', 'AI-Review = "A2"',
+                                   f'AI-Reviewed-by = "{REVIEWER}"', 'AI-Review-Findings = "minor"'])
     repo.commit("a review that lands no line")
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("review", "A review.\n", tmp_path)

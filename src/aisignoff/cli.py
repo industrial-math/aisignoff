@@ -628,8 +628,7 @@ def _pull_request(project: Project, args) -> dict | None:
     if args.declare_from is None:
         return None
     from .history import combine
-    from .pullrequest import (description_problems, duplicate_records, review_folder_changes, self_record_problems,
-                              self_review)
+    from .pullrequest import description_problems, review_folder_changes, self_record_problems, self_review
     pr = _pr(args)
     if not pr.read:
         _declared(args)
@@ -668,17 +667,15 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"change also changes {folder.outside[0]}{more}: a change adds only the record of its "
                                 f"own review (commit = \"{SELF}\"); a review of other content goes into a pull request "
                                 f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
-        # a "self" record names no content: it is the review of this change, made on its branch in a commit of its
-        # own, and the branch may not move on under it
-        problems += self_record_problems(project.root, base, records, project.config.review_dir)
+        # a "self" entry names the file it reviewed and that file's content as reviewed: the change must still land
+        # that content, whatever happened to the branch since
+        problems += self_record_problems(project.root, base, records)
     else:
         for a in records:
             if a.commit == SELF:
                 problems.append(f"{a.filename} [[attestations]] entry {a.index} names commit = \"{SELF}\", but this "
                                 "pull request only adds files to the review folder, so the commit that lands it lands "
                                 "no line: name the commit it reviewed by its full hash ('aisignoff attest --commit')")
-    # one review of each target per pull request: of two, which counts would depend on the names of their files
-    problems += duplicate_records(records)
     # the change's AI review as a whole, as its description's A box gave it before 0.37.0: the highest of its "self"
     # records (A0 without one), judged with the description against the gate's rules for "**"
     pr.pieces = {**pr.pieces, 2: self_review(records, pr.pieces.get(2))} if 2 in pr.pieces else pr.pieces
@@ -1265,130 +1262,151 @@ class _Entry:
     blob: str | None
 
 
-def _change_records(project: Project) -> list:
-    """The entries of the record files that the default branch doesn't have yet: those this change adds (without a
-    default branch, those HEAD doesn't have: not committed yet)."""
+def _self_files(project: Project) -> tuple[str, dict[str, str]]:
+    """For attest --self: the merge base of HEAD with the default branch, and the files the change on this branch
+    changes outside the review folder (they differ between that merge base and HEAD, and HEAD has them), each with its
+    blob at HEAD (a symbolic link's: its target). A submodule is no file. Paths relative to the project root."""
     from .history import default_tip
-    tip = default_tip(project.root, project.config.history.default_branch) or "HEAD"
-    landed: dict[str, bool] = {}
-    out = []
-    for a in project.config.review_attestations:
-        if a.filename not in landed:
-            landed[a.filename] = _git_out(project.root, "cat-file", "-e", f"{tip}:./{a.filename}") is not None
-        if not landed[a.filename]:
-            out.append(a)
-    return out
-
-
-def _refuse_same_target(project: Project, entries: list[_Entry]) -> None:
-    """Refuse the AI review attest is about to record when this change's record files have an entry with the same
-    target already: a change records one review of each target (the check before the merge fails two). A further
-    round replaces the first: --clear removes it, and the new record is committed with its removal."""
-    from .pullrequest import describe_target, same_target
-    mine = _change_records(project)
-    for e in entries:
-        olds = [a for a in mine if same_target(e, a)]
-        if olds:
-            raise UsageError(f"this change records a review of {describe_target(olds[0])} already "
-                             f"({olds[0].filename} [[attestations]] entry {olds[0].index}), and a pull request records "
-                             "one review of each target. For a further round, remove this branch's reviews with "
-                             "'aisignoff attest --clear', record the new one, and commit both together as the last "
-                             "commit of the branch")
-
-
-def _branch_files(project: Project, files: set[str]) -> list[str] | None:
-    """The declared files (FILES) that the change on this branch adds or modifies since it left the default branch
-    (from their merge base): its commits, what isn't committed yet and new files. None: no default branch."""
-    from .history import default_tip
-    root = project.root
-    tip = default_tip(root, project.config.history.default_branch)
-    start = _git_out(root, "merge-base", "HEAD", tip) if tip else None
-    if not start:
-        return None
-    changed = _git_out(root, "diff", "--name-only", "--relative", "-z", start, strip=False) or ""
-    new = _git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False) or ""
-    return sorted({f for f in (changed + "\0" + new).split("\0") if f in files})
-
-
-def _print_covered(project: Project, files: set[str], paths: list) -> None:
-    """After attest --self: which files of the change the entries cover (PATHS: each entry's path, None for every
-    file), so that a reviewer who read only part of the change (a stacked branch's own diff) sees what the record
-    claims, and can name the files instead."""
-    def names(found: list[str]) -> str:
-        return ", ".join(found[:10]) + (f" and {len(found) - 10} more" if len(found) > 10 else "")
-    if None not in paths:
-        print(f"The record covers {names(sorted(set(paths)))}.")
-        return
-    found = _branch_files(project, files)
-    if found is None:
-        print("The record covers every file of this change (there is no default branch to list them against).")
-    elif not found:
-        print("The record covers every file of this change; against the default branch, it changes none yet.")
-    else:
-        print(f"The record covers every file of this change against the default branch ({len(found)}): {names(found)}. "
-              "A review that read only part of it names its files instead: aisignoff attest --self PATH…")
-
-
-def _clear_records(project: Project, args) -> int:
-    """attest --clear: delete, in the work tree, the record files of the review folder that the branch's start point
-    (its merge base with the default branch) doesn't have, so that a further round of review, or a record the check
-    before the merge refuses, can be recorded anew. Not a safeguard: the files could be deleted by hand. A record file the start point has is never touched (the check refuses changing
-    it), nor is any other file of the folder (the reports, the evidence): it names the reports the removed entries
-    named. Nothing is staged or committed."""
-    others = [name for name, given in (("PATH", args.paths), ("-H", args.human), ("--reviewed-by", args.reviewed_by),
-                                       ("-a", args.ai), ("--ai-reviewed-by", args.ai_reviewed_by),
-                                       ("--findings", args.findings), ("--at", args.at), ("--commit", args.commit),
-                                       ("--self", args.self), ("--to", args.to)) if given]
-    if others:
-        raise UsageError(f"--clear removes the reviews this branch records, and takes no other option: leave out "
-                         f"{', '.join(others)}, and record the new review in a second call")
-    from .history import default_tip
-    from .pullrequest import _report_paths
     root = project.root
     tip = default_tip(root, project.config.history.default_branch)
     if not tip:
-        raise UsageError("--clear removes the reviews a branch records since it left the default branch, and there is "
-                         "no default branch to compare with ([history] default-branch)")
+        raise UsageError("--self records the review of the change on this branch, and there is no default branch to "
+                         "tell its files from ([history] default-branch)")
     head = _git_out(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-    if not head or _git_out(root, "merge-base", "--is-ancestor", head, tip) is not None:
-        raise UsageError("HEAD is a commit of the default branch, where every record has landed: --clear works on "
-                         "the branch of a change. A landed review is reset with [history] ai-reviews-since")
-    start = _git_out(root, "merge-base", head, tip)
-    folder = project.config.review_dir
-    if not folder:
-        print('This repository has no review folder ([review] dir = ""): nothing to remove.')
-        return 0
-    from .config import _not_ignored
-    path = root / fs_name(folder)
-    found = sorted(path.glob("*.toml")) if path.is_dir() else []
-    listed = _not_ignored(root, path) if found else None
-    mine = []
-    for file in found:
-        name = git_name(file.relative_to(root).as_posix())
-        if (listed is not None and name not in listed) or not (file.is_file() or file.is_symlink()):
-            continue  # ignored by git, or not a file: never read as a record
-        if _git_out(root, "cat-file", "-e", f"{start}:./{name}") is None:
-            mine.append((name, file))
-    if not mine:
-        print(f"This branch records no review of its own in {folder}/: nothing to remove.")
-        return 0
-    removed = {name for name, _ in mine}
-    reports = []
+    start = _git_out(root, "merge-base", head, tip) if head else None
+    if not start:
+        raise UsageError("--self records the review of the change on this branch: commit the change first")
+    out = _git_out(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--relative", start, head, "--",
+                   strip=False) or ""
+    fields, files = out.split("\0"), {}
+    for k in range(0, len(fields) - 1, 2):
+        meta, path = fields[k], fields[k + 1]
+        if not meta.startswith(":"):
+            break
+        _old_mode, mode, _old, blob, status = meta[1:].split()[:5]
+        if status != "D" and mode != "160000" and not project.config.in_review_dir(git_name(path)):
+            files[git_name(path)] = blob
+    return start, files
+
+
+def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
+    """The files attest --self records: those of the change that the command names (a folder: those in it), else all."""
+    root = project.root
+    if not args.paths:
+        return sorted(files)
+    dirty = set(_uncommitted(project, None))
+    new = {git_name(f) for f in (_git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False)
+                                 or "").split("\0") if f}
+    chosen: list[str] = []
+    for arg in args.paths:
+        if not os.path.lexists(arg):
+            raise UsageError(f"{arg} does not exist")
+        rel = os.path.relpath(_real(arg), str(root))
+        if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+            raise UsageError(f"{arg} is outside the project root {root}")
+        rel = "" if rel == "." else git_name(Path(rel).as_posix())
+        if os.path.isdir(arg) and not os.path.islink(arg):
+            found = sorted(f for f in files if not rel or f.startswith(rel + "/"))
+            if not found:
+                raise UsageError(f"the change on this branch changes no file in {arg} (committed)")
+        elif rel in files:
+            found = [rel]
+        elif rel in dirty or rel in new:
+            raise UsageError(f"{rel} isn't committed as it is: a review names the content of a commit, so commit it "
+                             "first")
+        else:
+            raise UsageError(f"the change on this branch doesn't change {rel}: a review of a change names the files "
+                             "it changes")
+        chosen += [f for f in found if f not in chosen]
+    return chosen
+
+
+def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
+    """Those of PATHS (files HEAD has; None: all) that the work tree or the index has otherwise."""
+    out = _git_out(project.root, "diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD", strip=False) or ""
+    dirty = [git_name(f) for f in out.split("\0") if f]
+    return dirty if paths is None else [p for p in paths if p in set(dirty)]
+
+
+def _stale_entries(project: Project, start: str, blobs: dict[str, str]) -> dict[str, list]:
+    """The "self" entries of the record files the branch adds (the merge base START doesn't have them) that name a
+    file of BLOBS (path -> its blob at HEAD) as another content: reviews of a state of the file that is gone, which a
+    new record of the file replaces. By record file."""
+    from .config import SELF
+    out: dict[str, list] = {}
+    added: dict[str, bool] = {}
     for a in project.config.review_attestations:
-        if a.filename in removed:
-            for item in (i.strip() for n in a.values.get(AI_REVIEWED) or () for i in n.split(",")):
-                for p in _report_paths(root, item):
-                    if (root / p).is_file() and p not in reports and _git_out(root, "cat-file", "-e",
-                                                                              f"{start}:./{p}") is None:
-                        reports.append(p)
-    for _, file in mine:
-        file.unlink()
-    print(f"Removed the reviews this branch records: {', '.join(sorted(removed))}.")
-    if reports:
-        print(f"The reports their entries named stay: {', '.join(reports)}. Delete those that go with the removed "
-              "reviews.")
-    print("Commit the removal together with the new review ('aisignoff attest --self …'), as the last commit of the "
-          "branch.")
+        if a.filename not in added:
+            added[a.filename] = _git_out(project.root, "cat-file", "-e", f"{start}:./{a.filename}") is None
+        if added[a.filename] and a.commit == SELF and a.path in blobs and a.blob != blobs[a.path]:
+            out.setdefault(a.filename, []).append(a)
+    return out
+
+
+def _named_files(paths: list[str]) -> str:
+    return ", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else "")
+
+
+def _attest_self(project: Project, args, values: dict, target_file: Path) -> int:
+    """attest --self: the AI review of the change on this branch, one entry per file it reviewed, each with the file's
+    content at HEAD (blob), which the check before the merge compares with what the change lands. Entries of the
+    branch's record files that name another content of a file it records now are removed: a state that is gone."""
+    from .config import SELF
+    root = project.root
+    start, files = _self_files(project)
+    if not files:
+        raise UsageError("the change on this branch changes no file outside the review folder since it left the "
+                         "default branch: there is nothing to record")
+    chosen = _self_paths(project, args, files)
+    for rel in chosen:
+        annotation = project.config.match(rel)
+        if args.paths and annotation is not None and annotation.precedence == "override":
+            raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
+                             "attestation can't raise; change the annotation instead (aisignoff annotate)")
+    dirty = _uncommitted(project, chosen)
+    if dirty:
+        raise UsageError(f"{_named_files(dirty)} isn't committed as it is: a review names the content of a commit, so "
+                         "commit it first (or name the files to record)")
+    gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"), list(chosen),
+                                           scope="review")
+    if gate_problems:
+        raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
+    blobs = {rel: files[rel] for rel in chosen}
+    stale = _stale_entries(project, start, blobs)
+    rewrites: dict[str, str | None] = {}  # record file -> its text without the stale entries; None: delete it
+    for name, entries in stale.items():
+        count = sum(1 for a in project.config.review_attestations if a.filename == name)
+        if len(entries) == count:
+            rewrites[name] = None
+            continue
+        try:
+            text = (root / fs_name(name)).read_text(encoding="utf-8")
+            rewrites[name] = remove_tables(text, "attestations", {a.index for a in entries}, count)
+        except (OSError, ConfigError) as e:
+            raise UsageError(f"{name} has entries of an earlier state of {entries[0].path} that can't be removed "
+                             f"({e}): remove them by hand, then record again")
+    block = []
+    for rel in chosen:
+        block += ["", "[[attestations]]", f'commit = "{SELF}"', f"path = {_toml_str(rel)}", f'blob = "{blobs[rel]}"']
+        block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
+    target = _write_review(root, target_file, block)
+    removed = []
+    for name, text in rewrites.items():
+        path = root / fs_name(name)
+        if text is None:
+            path.unlink()
+            removed.append(f"{name} (deleted: it had no other entry)")
+        else:
+            write_text(path, text)
+            removed.append(f"{name} entr{'y' if len(stale[name]) == 1 else 'ies'} "
+                           f"{', '.join(str(a.index) for a in stale[name])}")
+    n = len(chosen)
+    print(f"Recorded the {values[AIR]} review of {n} file{'s' * (n != 1)} of this change in {_shown(root, target)}: "
+          f"{_named_files(chosen)}.")
+    if removed:
+        print(f"Removed the entries of earlier states of these files: {'; '.join(removed)}.")
+    print("Commit it with its report. A file it names that changes later needs a new review of it "
+          "('aisignoff attest --self PATH'); a file of the change it doesn't name has no AI review (A0).")
     return 0
 
 
@@ -1402,8 +1420,6 @@ def cmd_attest(args) -> int:
                          "file's review is declared by its annotation ('aisignoff annotate')")
     from .history import check_git
     check_git()  # it reads history: git's version is checked first, as wherever history is read
-    if args.clear:
-        return _clear_records(project, args)
     values = _values(args)
     if GEN in values or ASSISTED in values:
         raise UsageError("an attestation records a review (-H, -a): the generation of a line is declared by "
@@ -1462,6 +1478,8 @@ def cmd_attest(args) -> int:
         if values.get(AIR) not in FINDINGS_REVIEWS:
             raise UsageError("an attestation file in the review folder records an independent AI review: give -a "
                              "A1, A2 or A3")
+    if args.self:
+        return _attest_self(project, args, values, target_file)
     sha = None
     if args.commit:
         sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
@@ -1495,10 +1513,7 @@ def cmd_attest(args) -> int:
         # the reviewer, as the gate's ranking names models (the writers are history), by the rules of the files it
         # reviewed: those given, else the ones the commit changed, as the check before the merge judges each line
         paths: list = list(chosen)
-        if not paths and args.self:
-            # the files the change on this branch adds or modifies, as the check before the merge judges its lines
-            paths = _branch_files(project, files) or []
-        elif not paths and sha:
+        if not paths and sha:
             changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--relative", "-z",
                                f"{sha}^", sha, strip=False) or ""
             paths = [f for f in changed.split("\0") if f in files]
@@ -1512,9 +1527,8 @@ def cmd_attest(args) -> int:
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
                              "attestation can't raise; change the annotation instead (aisignoff annotate)")
 
-    from .config import SELF
-    if args.self or sha:
-        entries = [_Entry(SELF if args.self else sha, rel, None) for rel in chosen or [None]]
+    if sha:
+        entries = [_Entry(sha, rel, None) for rel in chosen or [None]]
     else:
         entries = []
         for rel in chosen:
@@ -1529,21 +1543,11 @@ def cmd_attest(args) -> int:
             if not blob:
                 raise UsageError(f"cannot hash {rel}")
             entries.append(_Entry(None, rel, blob))
-    if AIR in values:
-        # one AI review of each target per change: a further round replaces the first (--clear)
-        _refuse_same_target(project, entries)
     block = []
     for e in entries:
         block += ["", "[[attestations]]"] + [f'commit = "{e.commit}"'] * bool(e.commit)
         block += [f"path = {_toml_str(e.path)}"] * bool(e.path) + [f'blob = "{e.blob}"'] * bool(e.blob)
         block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
-    if args.self:
-        target = _write_review(root, target_file, block)
-        scope = f"{len(chosen)} file(s)" if chosen else "all its files"
-        print(f"Recorded the {values[AIR]} review of this change ({scope}) in {_shown(root, target)}: commit it with "
-              "the report, in a commit of its own, as the last commit of the pull request's branch")
-        _print_covered(project, files, [e.path for e in entries])
-        return 0
     target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
     if sha:
         what = " ".join(values[k] for k in given)
@@ -1985,12 +1989,11 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--commit", metavar="REV", help="attest only the lines this commit of the default branch landed "
                    "(a pull request's merge or squash commit), not the whole files")
     p.add_argument("--self", action="store_true", help="record the AI review (-a) of the change on this branch, before "
-                   "the merge: commit = \"self\", the lines of the commit that lands it (in the files given, or all)")
+                   "the merge: one entry per file (those given, or every file the change changes), with its content "
+                   "at HEAD; it covers the lines of the commit that lands it")
     p.add_argument("--to", metavar="FILE", help="for an AI review (-a only): the new record file in the review folder, "
                    "such as reviews/pull12.toml (default: <date>-<commit or file>.toml); a person's review (-H) goes "
                    "into SIGNOFF.toml")
-    p.add_argument("--clear", action="store_true", help="remove the record files of the review folder that this "
-                   "branch adds (not those of the default branch), for a new round of review; alone")
     p.set_defaults(func=cmd_attest)
 
     p = sub.add_parser("correct", help=f"correct the declaration of a commit: a [[commits]] entry in {FILENAME} ([history])")
