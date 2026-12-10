@@ -1,0 +1,409 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is once it
+# has landed: a later review goes into a new file.
+version = 1
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "CITATION.cff"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/cache.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/changelog.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/ci.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/commands.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/compatibility.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/contract.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "major"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/gate.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/getting-started.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/history.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/levels.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/limitations.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/migrating.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/pull-requests.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/reviews.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "docs/signoff-toml.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/pre-commit-config.yaml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-badges.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-lint.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-pages.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-pr-diff.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-pr-files.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-release.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "examples/workflows/signoff-request.yml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "pyproject.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "scripts/corpus_manifest.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/cli.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/config.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/gate.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "major"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/guides/dev.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/guides/review.md"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/history.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "src/aisignoff/pullrequest.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases.sha256"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/41-reviews-recorded-in-one-commit.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/60-a-self-record-reviews-the-lines-of-its-change.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/65-a-change-of-a-reviewed-file-after-the-review-fails.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/66-a-merge-from-the-base-branch-that-leaves-the-reviewed-file-passes.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/67-two-reviews-of-one-file-are-recorded-at-once.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/68-a-self-entry-without-path-or-blob-in-a-change-fails.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/74-a-stacked-pull-requests-review-covers-only-its-files.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/75-a-self-entry-covers-every-line-its-pull-request-lands-in-the-file.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/76-a-self-record-committed-with-the-change-passes.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/77-only-the-files-a-review-names-are-compared.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/78-a-merge-from-the-base-that-changes-a-reviewed-file-fails.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/79-a-stacks-review-and-the-final-review-are-recorded-at-once.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/80-a-self-entry-of-a-file-the-change-doesnt-change-fails.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/81-a-file-of-the-change-without-an-entry-has-no-ai-review.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/cases/82-the-findings-anchor-is-the-commit-that-recorded-the-deepest-reviews.toml"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/conformance/runner.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_pull_request.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_records.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_review_037_self_records.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_review_041_corpus.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_review_041_gate_recovery.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_review_041_self_blobs.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "tests/test_review_rc8.py"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "5cc40855e493e7d7dd7918ce70fb2739c4e7f098"
+path = "uv.lock"
+AI-Review = "A1"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session without the generating conversation, with a second review by Claude Opus 5.5 (Anthropic) in the same report, reviews/2026-12-10-v0.42.0-sol-opus.md"]
+AI-Review-Findings = "none"
