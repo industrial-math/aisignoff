@@ -2,6 +2,17 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.43
+
+0.43 settles what the review of 0.42.0 asked to decide before 1.0. What can change for a repository:
+
+1. **The gate's recovery is narrower.** A gate file that says `inherit = "required"` while the organisation's default isn't found (a 404, also the answer to a token that may not read it) stops the check of every pull request (exit code `2`), also of one that rewrites or deletes the gate file; 0.41 and 0.42 checked such a pull request with its own file. The way out is the maintainer's: a commit to the default branch directly, or a token that may read the default. Where the default branch's own gate file can't be used, a pull request that replaces or deletes it is still checked without it, but whether it does is decided by its own change: a branch that forked before the file broke and doesn't touch it is stopped (exit code `2`), and a replacement that can't be used either fails the pull request (exit code `1`, was `2`) with what is wrong with it ([The gate](gate.md)).
+2. **The merge preview is recognised by `--base`.** A merge at `HEAD` counts as the merge preview only when its first parent is the commit `--base` names (or the default branch's tip, without `--base`): then the reviews are compared with its second parent. The example workflows check GitHub's merge preview with `--base HEAD^1` and need nothing. A workflow that checks the preview with `--base origin/<branch>` compares the reviews with the merge itself once that branch has moved since the preview was built: pass `--base HEAD^1`. A branch whose own head is a merge is checked by that head, so an edit made in such a merge needs a review like any other ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
+3. **Commit the record before the check.** The check before the merge reads the record files of the review folder as `HEAD` has them: one that isn't committed doesn't count, and a note says so. Run `lint --declare-from` locally after committing what `attest --self` wrote, as CI always did.
+4. **The pull request as a whole names every reviewer of its deepest `self` entries** in `report --json` (`pull_request`, `AI-Reviewed-by`), in the order of the record files' paths and their entries; a reader that took the first name as the only one reads the list.
+5. **The corpus manifest** (`tests/conformance/cases.sha256`) leaves a case's `contract` out of its hash, and has a last line for `tests/conformance/runner.py`: every line changed once. A fork that keeps its own cases writes the manifest again with `python scripts/corpus_manifest.py`.
+6. **Raise the pin** to 0.43.
+
 ## To 0.41
 
 0.41 replaces the rules of 0.38 to 0.40 for a change's own review: a `self` entry names the file and the content it reviewed, and the check before the merge compares that content with what the branch holds, whatever the shape of the branch. Several reviews of one change may be recorded. The levels of landed lines change only where one commit recorded several reviews of a line (step 4).
