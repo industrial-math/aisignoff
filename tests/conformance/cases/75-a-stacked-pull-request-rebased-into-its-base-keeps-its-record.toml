@@ -1,4 +1,4 @@
-description = "What stays open: a stacked pull request landed into its base branch by rebase keeps its review as a commit of its own on the base branch's line, after the content of both, so the check before the merge can't tell it from a review of the whole change, and its \"self\" record covers the base's lines too (pinned, so that a change of it is deliberate)."
+description = "The declared case: a stacked pull request landed into its base branch by rebase keeps its review as the last commit of the base branch, holding only the review, so the check before the merge passes it as the review of the whole change, and its \"self\" record covers the base's lines too (pinned, so that a change of it is deliberate). A reviewer who read only the stacked branch's own diff names its files."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]

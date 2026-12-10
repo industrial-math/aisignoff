@@ -1,0 +1,32 @@
+description = "The review of a change is the last commit of its branch (0.40): after it, commits that only add to the review folder pass (a second reviewer's record of another file), and a commit that changes another file fails the check before the merge, also when no record covers that file: the review is the last thing on the branch, whatever it covers. Merged past the check, the records land as they are."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"], "g.py" = ["x"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"], "g.py" = ["x", "y"] }
+commit = "change"
+[[step]]
+write = { "reviews/f.md" = ["report"], "reviews/f.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/f.md\"", "AI-Review-Findings = \"minor\""] }
+commit = "the review of f.py"
+[[step]]
+write = { "reviews/g.md" = ["report"], "reviews/g.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/g.md\"", "AI-Review-Findings = \"none\""] }
+commit = "a second reviewer's review of g.py"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"], "g.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
+write = { "g.py" = ["x", "y", "z"] }
+commit = "pushed after the reviews"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"], "g.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0", "G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"]
+"g.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0", "G2 H2 A2 F0"]

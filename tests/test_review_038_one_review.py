@@ -1,10 +1,10 @@
 """One AI review of each target per change (0.38.0, the decision on finding 2 of the core logic in the review of
 0.37.0): among the record entries one pull request adds, no two may name the same target, which the check before the
-merge says; 'aisignoff attest' refuses a second one and records a second round in the entry of the first with --update
-last or --update max. A landed duplicate isn't judged, and a later pull request may review the same target again."""
+merge says; 'aisignoff attest' refuses a second one. Since 0.40.0 a further round replaces the first: 'attest --clear'
+removes it, and the new record is committed with its removal ('attest --update' is gone). A landed duplicate isn't
+judged, and a later pull request may review the same target again."""
 import pytest
 
-from aisignoff.cli import replace_tables
 from aisignoff.config import parse_record_file
 from aisignoff.pullrequest import duplicate_records, same_target
 from test_review_018 import Repo, no_ci  # noqa: F401
@@ -71,7 +71,7 @@ def test_two_self_records_of_one_change_fail_the_check(repo):
     repo.commit("two reviews")
     code, out = check(repo)
     assert code == 1 and "reviews/one.toml [[attestations]] entry 1" in out and "reviews/two.toml" in out, out
-    assert "--update" in out, out
+    assert "Keep one; for a further round, remove the first with 'aisignoff attest --clear'" in out, out
 
 
 def test_self_without_a_path_next_to_one_with_a_path_fails(repo):
@@ -129,78 +129,34 @@ def test_attest_refuses_a_second_review_of_the_same_target(repo):
     repo.commit("review 1")
     for args in (["--self"], ["--self", "a.py"]):
         code, out = attest(repo, *args, findings="minor")
-        assert code == 2 and "--update last" in out and "--update max" in out, out
+        assert code == 2 and "'aisignoff attest --clear'" in out and "--update" not in out, out
     # another file is another target
     code, out = attest(repo, "--commit", repo.g("rev-parse", "main"), "--to", "reviews/landed.toml")
     assert code == 0, out
 
 
-def test_update_last_replaces_the_entry(repo):
+def test_a_further_round_is_clear_and_a_new_record(repo):
     change(repo)
     code, out = attest(repo, "--self", "--to", "reviews/pr.toml", level="A2", findings="critical",
                        reviewer="GPT Sol (OpenAI), reviews/r1.md")
     assert code == 0, out
     repo.write("reviews/r1.md", ["first round"])
     repo.commit("review 1")
-    # shallower: it can't clear the A2's finding
-    code, out = attest(repo, "--self", "--update", "last")
-    assert code == 2 and "use --update max" in out, out
-    code, out = attest(repo, "--self", "--update", "last", level="A2", reviewer="GPT Sol (OpenAI), reviews/r2.md")
+    # a shallower round too: the first one is removed, not overruled
+    code, out = repo.cli("attest", "--clear")
+    assert code == 0 and "reviews/pr.toml" in out, out
+    code, out = attest(repo, "--self", "--to", "reviews/pr-2.toml")
     assert code == 0, out
-    entries = parse_record_file((repo.d / "reviews/pr.toml").read_text(), "pr.toml")
-    assert len(entries) == 1 and entries[0].commit == "self" and entries[0].values == {
-        "AI-Review": "A2", "AI-Reviewed-by": ("GPT Sol (OpenAI), reviews/r2.md",), "AI-Review-Findings": "none"}
+    repo.commit("review 2")
+    code, out = check(repo)
+    assert code == 0, out
     assert (repo.d / "reviews/r1.md").exists()  # the report of the first round stays
-    # the same again: nothing would change, so the record would keep its commit
-    code, out = attest(repo, "--self", "--update", "last", level="A2", reviewer="GPT Sol (OpenAI), reviews/r2.md")
-    assert code == 2 and "would stay as it is" in out, out
+    assert parse_record_file((repo.d / "reviews/pr-2.toml").read_text(), "pr-2.toml")[0].values["AI-Review"] == "A1"
 
 
-def test_update_max_keeps_the_deeper_review_and_the_worse_findings(repo):
+@pytest.mark.parametrize("mode", ["last", "max"])
+def test_update_is_gone(repo, mode):
     change(repo)
-    code, out = attest(repo, "--self", "--to", "reviews/pr.toml", level="A2", findings="minor",
-                       reviewer="GPT Sol (OpenAI), reviews/r1.md")
-    assert code == 0, out
-    code, out = attest(repo, "--self", "--update", "max", findings="major")
-    assert code == 0, out
-    values = parse_record_file((repo.d / "reviews/pr.toml").read_text(), "pr.toml")[0].values
-    assert values == {"AI-Review": "A2", "AI-Reviewed-by": ("GPT Sol (OpenAI), reviews/r1.md",),
-                      "AI-Review-Findings": "major"}
-    # nothing deeper and nothing worse: it would stay as it is
-    code, out = attest(repo, "--self", "--update", "max", findings="none")
-    assert code == 2 and "record a review at least as deep with --update last" in out, out
-    # on a tie of levels, the new reviewer
-    code, out = attest(repo, "--self", "--update", "max", level="A2", findings="none",
-                       reviewer="GPT Terra (OpenAI), reviews/r2.md")
-    assert code == 0, out
-    values = parse_record_file((repo.d / "reviews/pr.toml").read_text(), "pr.toml")[0].values
-    assert values["AI-Reviewed-by"] == ("GPT Terra (OpenAI), reviews/r2.md",) and values["AI-Review-Findings"] == "major"
-
-
-def test_update_needs_an_entry_with_the_same_target(repo):
-    change(repo)
-    code, out = attest(repo, "--self", "--update", "last")
-    assert code == 2 and "no review of these targets yet" in out, out
-    code, out = attest(repo, "--self", "a.py", "b.py", "--to", "reviews/pr.toml")
-    assert code == 0, out
-    # the whole change against two entries of one file each: not one entry to update
-    code, out = attest(repo, "--self", "--update", "last", findings="minor")
-    assert code == 2 and "attest the same files as the first round" in out, out
-    # one of them: the other entry stays as it was
-    code, out = attest(repo, "--self", "b.py", "--update", "last", findings="minor")
-    assert code == 0, out
-    entries = parse_record_file((repo.d / "reviews/pr.toml").read_text(), "pr.toml")
-    assert [(e.path, e.values["AI-Review-Findings"]) for e in entries] == [("a.py", "none"), ("b.py", "minor")]
-    code, out = attest(repo, "--self", "--update", "last", "--to", "reviews/x.toml")
-    assert code == 2 and "goes without --to" in out, out
-    code, out = repo.cli("attest", "a.py", "-H", "H2", "--reviewed-by", "Jane", "--update", "last")
-    assert code == 2 and "a person's review (-H)" in out, out
-
-
-def test_replace_tables_keeps_the_rest_of_the_file():
-    text = ('# head\nversion = 1\n\n[[attestations]]  # one\ncommit = "self"\npath = "a.py"\n\n# about two\n'
-            '[[attestations]]\ncommit = "self"\npath = "b.py"\n')
-    out = replace_tables(text, "attestations", {1: ["[[attestations]]", 'commit = "self"', 'path = "a.py"',
-                                                    'AI-Review = "A1"']}, 2, "r.toml")
-    assert out == ('# head\nversion = 1\n\n[[attestations]]\ncommit = "self"\npath = "a.py"\nAI-Review = "A1"\n\n'
-                   '# about two\n[[attestations]]\ncommit = "self"\npath = "b.py"\n')
+    code, out = attest(repo, "--self", "--update", mode)
+    assert code == 2 and "unrecognized arguments: --update" in out, out
+    assert not (repo.d / "reviews").exists()

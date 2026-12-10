@@ -1,4 +1,4 @@
-description = "A merge of the base branch into the branch after a \"self\" record doesn't make it stale: the change's diff is taken from the merge base, and compared without line numbers."
+description = "A merge of the base branch into the branch after a \"self\" record isn't content after the review: it leaves the change's diff as it was, taken from the merge base and compared without line numbers."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]
