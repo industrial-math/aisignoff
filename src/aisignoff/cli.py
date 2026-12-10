@@ -1343,11 +1343,51 @@ def _stale_entries(project: Project, start: str, blobs: dict[str, str]) -> dict[
     return out
 
 
+def _finding_map(args, values: dict) -> dict[str, str]:
+    """The --finding SEVERITY=PATH options: path -> the severity of that file (the usage errors are here)."""
+    given = getattr(args, "finding", None) or []
+    if not given:
+        return {}
+    if values.get(AIR) not in FINDINGS_REVIEWS or HUM in values:
+        raise UsageError("--finding sets the findings of a file in an independent AI review: give it with -a A1, A2 "
+                         "or A3, without -H")
+    per: dict[str, str] = {}
+    for item in given:
+        severity, eq, path = item.partition("=")
+        severity = findings_value(severity)
+        if not eq or not path:
+            raise UsageError(f"--finding {item!r}: write SEVERITY=PATH, such as major=src/x.py")
+        if severity not in (NO_FINDINGS, *SEVERITIES):
+            raise UsageError(f"--finding {item!r}: {severity!r} is not a severity ({NO_FINDINGS}, "
+                             f"{', '.join(SEVERITIES)})")
+        if path in per:
+            raise UsageError(f"--finding names {path} twice")
+        per[path] = severity
+    return per
+
+
+def _entry_values(values: dict, per: dict[str, str], rel: str | None) -> dict:
+    """The values of the entry for REL: the call's, with the findings of that file if --finding names it."""
+    return {**values, FINDINGS: per[rel]} if rel in per else values
+
+
+def _differing(values: dict, per: dict[str, str], recorded: list[str | None]) -> str:
+    """The sentence that lists the recorded files whose findings differ from --findings (empty: none)."""
+    shown = [f"{rel} ({per[rel]})" for rel in recorded if rel in per and per[rel] != values.get(FINDINGS)]
+    return f" Findings other than {values[FINDINGS]}: {', '.join(shown)}." if shown else ""
+
+
+def _unrecorded(per: dict[str, str], recorded: list[str], why: str) -> None:
+    missing = [p for p in per if p not in recorded]
+    if missing:
+        raise UsageError(f"--finding names {_named_files(missing)}, which {why}")
+
+
 def _named_files(paths: list[str]) -> str:
     return ", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else "")
 
 
-def _attest_self(project: Project, args, values: dict, target_file: Path) -> int:
+def _attest_self(project: Project, args, values: dict, target_file: Path, per: dict[str, str]) -> int:
     """attest --self: the AI review of the change on this branch, one entry per file it reviewed, each with the file's
     content at HEAD (blob), which the check before the merge compares with what the change lands. Entries of the
     branch's record files that name another content of a file it records now are removed: a state that is gone."""
@@ -1358,6 +1398,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path) -> int
         raise UsageError("the change on this branch changes no file outside the review folder since it left the "
                          "default branch: there is nothing to record")
     chosen = _self_paths(project, args, files)
+    _unrecorded(per, chosen, "this call doesn't record: it is not a file of the change on this branch, or not among "
+                "the files given")
     for rel in chosen:
         annotation = project.config.match(rel)
         if args.paths and annotation is not None and annotation.precedence == "override":
@@ -1388,7 +1430,7 @@ def _attest_self(project: Project, args, values: dict, target_file: Path) -> int
     block = []
     for rel in chosen:
         block += ["", "[[attestations]]", f'commit = "{SELF}"', f"path = {_toml_str(rel)}", f'blob = "{blobs[rel]}"']
-        block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
+        block += [f"{k} = {_toml_value(v)}" for k, v in _entry_values(values, per, rel).items()]
     target = _write_review(root, target_file, block)
     removed = []
     for name, text in rewrites.items():
@@ -1402,7 +1444,7 @@ def _attest_self(project: Project, args, values: dict, target_file: Path) -> int
                            f"{', '.join(str(a.index) for a in stale[name])}")
     n = len(chosen)
     print(f"Recorded the {values[AIR]} review of {n} file{'s' * (n != 1)} of this change in {_shown(root, target)}: "
-          f"{_named_files(chosen)}.")
+          f"{_named_files(chosen)}.{_differing(values, per, chosen)}")
     if removed:
         print(f"Removed the entries of earlier states of these files: {'; '.join(removed)}.")
     print("Commit it with its report. A file it names that changes later needs a new review of it "
@@ -1433,6 +1475,7 @@ def cmd_attest(args) -> int:
     if values.get(AIR) in FINDINGS_REVIEWS and FINDINGS not in values:
         raise UsageError(f"an AI review of {values[AIR]} records what it found: give --findings ({NO_FINDINGS}, "
                          f"{', '.join(SEVERITIES)}); it sets the findings level of the attested lines")
+    per = _finding_map(args, values)
     problems = [e for e in validate(Declaration.from_mapping(values, "command line"), gate=True)
                 if not any(e == f"missing {k}" for k in (GEN, HUM, AIR))]
     if problems:
@@ -1479,7 +1522,7 @@ def cmd_attest(args) -> int:
             raise UsageError("an attestation file in the review folder records an independent AI review: give -a "
                              "A1, A2 or A3")
     if args.self:
-        return _attest_self(project, args, values, target_file)
+        return _attest_self(project, args, values, target_file, per)
     sha = None
     if args.commit:
         sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
@@ -1527,9 +1570,25 @@ def cmd_attest(args) -> int:
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
                              "attestation can't raise; change the annotation instead (aisignoff annotate)")
 
-    if sha:
+    if sha and per:
+        # a finding per file: one entry per file the commit changed (it has them), none without a path, which
+        # would cover the same lines again
+        changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=d", "--no-renames",
+                           "--relative", "-z", f"{sha}^", sha, strip=False)
+        if changed is None:  # a commit without a parent
+            changed = _git_out(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--diff-filter=d",
+                               "--no-renames", "--relative", "-z", sha, strip=False) or ""
+        touched = [git_name(f) for f in changed.split("\0") if f and git_name(f) in files]
+        _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted)")
+        if chosen:
+            _unrecorded(per, chosen, "is not among the files given")
+        entries = [_Entry(sha, rel, None) for rel in chosen or touched]
+        if not entries:
+            raise UsageError(f"{sha[:7]} changes no file that needs a declaration: there is nothing to record")
+    elif sha:
         entries = [_Entry(sha, rel, None) for rel in chosen or [None]]
     else:
+        _unrecorded(per, chosen, "is not among the files given")
         entries = []
         for rel in chosen:
             if args.at:
@@ -1547,16 +1606,17 @@ def cmd_attest(args) -> int:
     for e in entries:
         block += ["", "[[attestations]]"] + [f'commit = "{e.commit}"'] * bool(e.commit)
         block += [f"path = {_toml_str(e.path)}"] * bool(e.path) + [f'blob = "{e.blob}"'] * bool(e.blob)
-        block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
+        block += [f"{k} = {_toml_value(v)}" for k, v in _entry_values(values, per, e.path).items()]
     target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
+    more = _differing(values, per, [e.path for e in entries])
     if sha:
         what = " ".join(values[k] for k in given)
-        scope = f"{len(chosen)} file(s)" if chosen else "all its files"
-        print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}")
+        scope = f"{len(entries)} file(s)" if per else f"{len(chosen)} file(s)" if chosen else "all its files"
+        print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}{'.' * bool(more)}{more}")
         return 0
     what = " ".join(values[k] for k in given)
     print(f"Attested {len(chosen)} file(s) at {what}" + (f" as of {args.at}" if args.at else "")
-          + f" in {_shown(root, target)}")
+          + f" in {_shown(root, target)}{'.' * bool(more)}{more}")
     return 0
 
 
@@ -1985,6 +2045,9 @@ def _main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("attest", help="re-declare whole files as checked now, or the lines of a commit ([history])")
     p.add_argument("paths", nargs="*", help="files or directories (with --commit: optional, default all its files)")
     _add_values(p, required=False, axes="HA")
+    p.add_argument("--finding", action="append", metavar="SEVERITY=PATH", help="with -a A1, A2 or A3, repeatable: the "
+                   "findings of one file (none, trivial, minor, major, critical); --findings is that of every file "
+                   "no --finding names")
     p.add_argument("--at", metavar="REV", help="attest the files as they were at this commit instead")
     p.add_argument("--commit", metavar="REV", help="attest only the lines this commit of the default branch landed "
                    "(a pull request's merge or squash commit), not the whole files")

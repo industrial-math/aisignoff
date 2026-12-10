@@ -75,3 +75,4 @@ cb546740e6c9cf12d81be8df77eee5dd0fcf0e6aac35b5e9167d8804b02b499c  77-only-the-fi
 2799c6012d4542757a948b7bcbe1e2848a2b40b6884a7c73c040ac2b323661cf  80-a-self-entry-of-a-file-the-change-doesnt-change-fails.toml
 00d914bf265507825790a9d476ffcb64bc45f0e970f283813c3696f0fba842ad  81-a-file-of-the-change-without-an-entry-has-no-ai-review.toml
 b09d8dbdf287b9e098025f9029dc12cf3a4d00e57241d2d78cee7ccbdac98cb0  82-the-findings-anchor-is-the-commit-that-recorded-the-deepest-reviews.toml
+9952a4adf1bc2ac0190f3c31fccc6022c83aacaec9fb1a9903b1e08819d760f1  83-a-review-of-a-commit-gives-each-file-its-own-findings.toml

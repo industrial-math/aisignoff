@@ -1,0 +1,23 @@
+description = "A review of a landed commit records its findings per file (0.42): the entries name the commit and one file each, so a major finding in f.py marks the lines the commit landed in f.py (F2) and g.py, which the same review found clean, shows F0."
+contract = "4.4 5.5"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"], "g.py" = ["x"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"], "g.py" = ["x", "y"] }
+commit = "change"
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+label = "landed"
+[[step]]
+branch = "review"
+write = { "reviews/r.md" = ["report"], "reviews/r.toml" = ["[[attestations]]", "commit = \"{landed}\"", "path = \"f.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"major\"", "", "[[attestations]]", "commit = \"{landed}\"", "path = \"g.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"none\""] }
+commit = "a review of the landed change"
+[[step]]
+switch = "main"
+land_pr = { branch = "review", message = "A review (#3)" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F2"]
+"g.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"]

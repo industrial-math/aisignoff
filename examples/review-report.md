@@ -29,6 +29,10 @@
 
 <!-- Only what the change itself introduces or makes worse. "None." if there is nothing. -->
 
+<!-- The record keeps the findings per file, not per line: give each file its highest severity with
+     "aisignoff attest --finding SEVERITY=PATH" (the "Where" column says which file), and "--findings" for
+     the files without a finding. The lines stay in this table. -->
+
 | # | Severity | Where | Finding |
 |---|---|---|---|
 | 1 | <severity> | <file:line> | <what is wrong, and why> |
