@@ -1412,6 +1412,69 @@ def _print_covered(project: Project, files: set[str], paths: list) -> None:
               "A review that read only part of it names its files instead: aisignoff attest --self PATH…")
 
 
+def _clear_records(project: Project, args) -> int:
+    """attest --clear: delete, in the work tree, the record files of the review folder that the branch's start point
+    (its merge base with the default branch) doesn't have, so that a round --update can't record (a shallower review
+    after a deeper one), or a record the check before the merge refuses, can be recorded anew. Not a safeguard: the
+    files could be deleted by hand. A record file the start point has is never touched (the check refuses changing
+    it), nor is any other file of the folder (the reports, the evidence): it names the reports the removed entries
+    named. Nothing is staged or committed."""
+    others = [name for name, given in (("PATH", args.paths), ("-H", args.human), ("--reviewed-by", args.reviewed_by),
+                                       ("-a", args.ai), ("--ai-reviewed-by", args.ai_reviewed_by),
+                                       ("--findings", args.findings), ("--at", args.at), ("--commit", args.commit),
+                                       ("--self", args.self), ("--to", args.to), ("--update", args.update)) if given]
+    if others:
+        raise UsageError(f"--clear removes the reviews this branch records, and takes no other option: leave out "
+                         f"{', '.join(others)}, and record the new review in a second call")
+    from .history import default_tip
+    from .pullrequest import _report_paths
+    root = project.root
+    tip = default_tip(root, project.config.history.default_branch)
+    if not tip:
+        raise UsageError("--clear removes the reviews a branch records since it left the default branch, and there is "
+                         "no default branch to compare with ([history] default-branch)")
+    head = _git_out(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    if not head or _git_out(root, "merge-base", "--is-ancestor", head, tip) is not None:
+        raise UsageError("HEAD is a commit of the default branch, where every record has landed: --clear works on "
+                         "the branch of a change. A landed review is reset with [history] ai-reviews-since")
+    start = _git_out(root, "merge-base", head, tip)
+    folder = project.config.review_dir
+    if not folder:
+        print('This repository has no review folder ([review] dir = ""): nothing to remove.')
+        return 0
+    from .config import _not_ignored
+    path = root / fs_name(folder)
+    found = sorted(path.glob("*.toml")) if path.is_dir() else []
+    listed = _not_ignored(root, path) if found else None
+    mine = []
+    for file in found:
+        name = git_name(file.relative_to(root).as_posix())
+        if (listed is not None and name not in listed) or not (file.is_file() or file.is_symlink()):
+            continue  # ignored by git, or not a file: never read as a record
+        if _git_out(root, "cat-file", "-e", f"{start}:./{name}") is None:
+            mine.append((name, file))
+    if not mine:
+        print(f"This branch records no review of its own in {folder}/: nothing to remove.")
+        return 0
+    removed = {name for name, _ in mine}
+    reports = []
+    for a in project.config.review_attestations:
+        if a.filename in removed:
+            for item in (i.strip() for n in a.values.get(AI_REVIEWED) or () for i in n.split(",")):
+                for p in _report_paths(root, item):
+                    if (root / p).is_file() and p not in reports and _git_out(root, "cat-file", "-e",
+                                                                              f"{start}:./{p}") is None:
+                        reports.append(p)
+    for _, file in mine:
+        file.unlink()
+    print(f"Removed the reviews this branch records: {', '.join(sorted(removed))}.")
+    if reports:
+        print(f"The reports their entries named stay: {', '.join(reports)}. Delete those that go with the removed "
+              "reviews.")
+    print("Commit the removal, with the new review ('aisignoff attest --self …') or before it.")
+    return 0
+
+
 def cmd_attest(args) -> int:
     project = _open(args.root)
     root = project.root
@@ -1422,6 +1485,8 @@ def cmd_attest(args) -> int:
                          "file's review is declared by its annotation ('aisignoff annotate')")
     from .history import check_git
     check_git()  # it reads history: git's version is checked first, as wherever history is read
+    if args.clear:
+        return _clear_records(project, args)
     values = _values(args)
     if GEN in values or ASSISTED in values:
         raise UsageError("an attestation records a review (-H, -a): the generation of a line is declared by "
@@ -2034,6 +2099,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--update", choices=["last", "max"], help="for an AI review (-a): record this round in the entry "
                    "this change has for the same target already: last (this review replaces it; not a shallower one) "
                    "or max (the deeper of the two, and the more severe findings)")
+    p.add_argument("--clear", action="store_true", help="remove the record files of the review folder that this "
+                   "branch adds (not those of the default branch), for a new round of review; alone")
     p.set_defaults(func=cmd_attest)
 
     p = sub.add_parser("correct", help=f"correct the declaration of a commit: a [[commits]] entry in {FILENAME} ([history])")
