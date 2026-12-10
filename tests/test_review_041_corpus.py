@@ -27,7 +27,8 @@ def test_the_description_and_comments_are_not_hashed():
     # what it asserts and builds is hashed
     assert m.digest(CASE.replace("G0 H0 A0 F-", "G0 H0 A1 F-")) != base
     assert m.digest(CASE.replace('["a"]', '["b"]')) != base
-    assert m.digest(CASE.replace('contract = "5.1"', 'contract = "5.2"')) != base
+    # 0.43.0: the section a case cites is a reference, which the coverage test checks, not what it asserts
+    assert m.digest(CASE.replace('contract = "5.1"', 'contract = "5.2"')) == base
     assert m.digest(CASE + "lint = 1\n") != base
 
 
