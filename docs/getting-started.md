@@ -61,14 +61,14 @@ A description declares generation and human review only. `aisignoff pr-body` pri
 
 ## 4. Record a review
 
-An independent AI review goes into the review folder. The reviewer of a pull request adds it to the pull request's branch, with the report, in a commit of its own, the last of the branch before the merge:
+An independent AI review goes into the review folder. The reviewer of a pull request adds it to the pull request's branch, with the report, before the merge:
 
 ```bash
 aisignoff attest --self -a A2 --findings minor --to reviews/pull14.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
 ```
 
-The record is the review of the branch as it is when it is committed: a later push with content fails the check until the change is reviewed again and the new review is the last commit (`attest --clear`, then `attest --self …`, committed together; [A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). `attest --self` lists the files the record covers; a reviewer who read only part of the change names its files.
+The record has one entry per file of the change, with the file's content as it was reviewed. A later change of a reviewed file fails the check until the file is reviewed again and recorded with `attest --self`, which replaces the old entries ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). `attest --self` lists the files it recorded; a reviewer who read only part of the change names its files, and the others have no AI review.
 
 A review of code that has landed goes into a pull request of its own: `aisignoff attest --commit 6686c01 -a A2 …` names the merge or squash commit it reviewed.
 

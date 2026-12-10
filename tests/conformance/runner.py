@@ -10,7 +10,8 @@ A case is a TOML file in cases/:
 
     [[step]]                         # steps run in order
     write = { "f.py" = ["a", "b"] }  # files and their lines; {label} becomes the full hash of a labelled commit,
-                                     # {blob:label:path} the blob of a file there (label HEAD: the last commit)
+                                     # {blob:label:path} the blob of a file there (label HEAD: the last commit),
+                                     # {blob:path} the blob of a file in the work tree (files are written in order)
     commit = "message"               # commit everything (git add -A) with this message
     label = "c1"                     # optional: name the commit for {c1}
 
@@ -105,11 +106,12 @@ class Built:
 
     def sub(self, text: str) -> str:
         """{label}: the full hash of a labelled commit; {blob:label:path}: the blob of a file at a labelled commit (or
-        HEAD)."""
+        HEAD); {blob:path}: the blob of a file as the work tree has it now (a file the same step writes before)."""
         def blob(m):
             rev = self.labels.get(m.group(1), m.group(1))
             return self.git("rev-parse", f"{rev}:{m.group(2)}")
         text = re.sub(r"\{blob:([A-Za-z0-9_-]+):([^}]+)\}", blob, text)
+        text = re.sub(r"\{blob:([^}:]+)\}", lambda m: self.git("hash-object", "--", m.group(1)), text)
         return re.sub(r"\{([A-Za-z0-9_-]+)\}", lambda m: self.labels.get(m.group(1), m.group(0)), text)
 
     def cli(self, *args: str, cache: bool = False) -> tuple[int, str]:

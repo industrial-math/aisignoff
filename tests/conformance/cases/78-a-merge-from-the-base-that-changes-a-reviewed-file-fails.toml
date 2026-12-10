@@ -1,4 +1,4 @@
-description = "A merge from the base branch after the review passes when it leaves the change's diff as it was (0.40): here the base branch changed the reviewed file elsewhere and landed a review record of its own, which the merge brings along. The change's diff is compared from the merge base, file by file, without line numbers."
+description = "A merge from the base branch after the review that changes the reviewed file fails the check before the merge (0.41), also when the base changed it elsewhere and git merged it cleanly: the entry names the content that was reviewed, and the file is another content now. The review recorded again passes; the base's review record, which the merge brings along, counts as before."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]
@@ -10,7 +10,7 @@ branch = "pr"
 write = { "f.py" = ["a", "b", "c", "D"] }
 commit = "change"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"none\""] }
 commit = "its review"
 [[step]]
 switch = "main"
@@ -23,6 +23,13 @@ commit = "a review on main"
 [[step]]
 switch = "pr"
 sync = "main"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G1 H2 A0 F-", "G3 H1 A1 F0", "G3 H1 A1 F0", "G2 H2 A2 F0"] }
+[[step]]
+write = { "reviews/pr-2.md" = ["report of round 2"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr-2.md\"", "AI-Review-Findings = \"none\""] }
+commit = "the review recorded again"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 expect = { "f.py" = ["G1 H2 A0 F-", "G3 H1 A1 F0", "G3 H1 A1 F0", "G2 H2 A2 F0"] }

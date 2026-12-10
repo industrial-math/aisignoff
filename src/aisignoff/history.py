@@ -2235,12 +2235,12 @@ class History:
         # in the order they were recorded (the ordinal of the commit that recorded each: 0 for an entry of SIGNOFF.toml
         # that has landed but can't be told apart, one past the newest for one that hasn't), the later one counts
         aged = sorted(((a.at, a.seq, a.pieces) for a in attestations if self._covers(a, origin)), key=lambda t: t[:2])
-        attested = [t[2] for t in aged]
+        attested, ats = [t[2] for t in aged], [t[0] for t in aged]
         kind = origin[0]
         if kind == "landed":
             sha = origin[1]
             if sha is None:
-                return self._combine({}, attested, fb, None, ""), False
+                return self._combine({}, attested, fb, None, "", ats=ats), False
             owner = self.commit_pieces(sha)
             required = None
             if self.config.history.undeclared == "error":
@@ -2254,7 +2254,7 @@ class History:
                 who = f"the [[commits]] entry for {who}"
                 advice = ("; give both levels there (generation and human review), or raise a review on its own "
                           "with 'aisignoff attest', which needs no declaration of the rest")
-            return self._combine(owner, attested, fb, required, who, advice=advice), False
+            return self._combine(owner, attested, fb, required, who, advice=advice, ats=ats), False
         # a line that isn't on the default branch yet
         writer = origin[1]
         own = self.commit_pieces(writer) if writer and len(self.parents.get(writer, [])) <= 1 else {}
@@ -2263,21 +2263,25 @@ class History:
             # all its lines: a commit of its branch that says a higher generation is an error of the change
             who = "the declaration of this change"
             required = "required for a pull request into the default branch"
-            return self._combine(self.declared, attested, fb, required, who), False
+            return self._combine(self.declared, attested, fb, required, who, ats=ats), False
         # nothing declares the change yet: what its commits say is shown, and fails nothing: their generation only, the
         # reviews are what the pull request will declare
         own = {i: replace(p, kind="branch") for i, p in own.items() if i == 0}
         return self._combine(own, attested, fb, None, self.describe(writer) if writer else "this change",
-                             waiting=True), True  # waiting for its pull request: shown, failing nothing (5.8)
+                             waiting=True, ats=ats), True  # waiting for its pull request: shown, failing nothing (5.8)
 
     def _combine(self, owner: dict[int, Piece], attested: list[dict[int, Piece]],
-                 fb: dict[int, Piece], required: str | None, who: str, waiting: bool = False, advice: str = "") -> tuple:
+                 fb: dict[int, Piece], required: str | None, who: str, waiting: bool = False, advice: str = "",
+                 ats: list[int] | None = None) -> tuple:
         """One piece per axis from a line's owner (the commit that landed it, whose declaration is the only
         one of its lines: the commits of a merged branch declare nothing) and the attestations that cover it
-        (reviews only). Generation: the owner's. Reviews: the highest of the owner's (or, when the file level
-        declares the line, the file level's) and the attestations', the later one on a tie. An axis that nothing gives is missing when the owner declares another one, an error
-        when a declaration is required, and the file-level declaration's otherwise."""
+        (reviews only; ATS: the ordinal of the commit that recorded each). Generation: the owner's. Reviews: the
+        highest of the owner's (or, when the file level declares the line, the file level's) and the attestations',
+        the later one on a tie; for the AI review, the reviews one commit recorded are recorded at once, so on a tie
+        within that commit the names are all of theirs. An axis that nothing gives is missing when the owner declares
+        another one, an error when a declaration is required, and the file-level declaration's otherwise."""
         problems = tuple(dict.fromkeys(x for p in owner.values() for x in p.problems))
+        ats = ats if ats is not None else list(range(len(attested)))
         out: list[Piece | None] = []
         for i, (level, _) in enumerate(AXES):
             best = None
@@ -2293,7 +2297,14 @@ class History:
                     # the file level declares the line: an attestation raises its review, never lowers it
                     found = [("file", fb[i])] + found
                 if found:
-                    best = max(enumerate(found), key=lambda t: (_level_value(t[1][1].level), t[0]))[1][1]
+                    n, best = max(enumerate(found), key=lambda t: (_level_value(t[1][1].level), t[0]))[1]
+                    if i == 2 and n != "owner" and n != "file":
+                        # the reviews that the same commit recorded at that level: recorded at once, so all their
+                        # names, in the order of their record files and entries (an order of display only)
+                        same = [p for k, p in given if ats[k] == ats[n] and _level_value(p.level) ==
+                                _level_value(best.level)]
+                        if len(same) > 1:
+                            best = replace(best, names=tuple(dict.fromkeys(x for p in same for x in p.names)))
             if best is not None:
                 best = replace(best, problems=tuple(dict.fromkeys(best.problems + problems)))
             elif owner:
@@ -2309,16 +2320,17 @@ class History:
             # the findings level (1.0, contract 5.5): of the independent AI reviews (A1-A3) of the line that gave
             # findings, in the order they were recorded (the attestations that cover it, each a review of content
             # that already had the line, oldest first; an owner's or a file level's AI review is A0, which gives none),
-            # the anchor is the last one of the highest level. The line's findings are the most severe of the anchor
-            # and every review after it: a review clears a finding only when it is at least as deep as the one
-            # before, and any later one can raise it. Without such a review the line is F-
-            reviews = [pieces.get(2) for pieces in attested]
+            # the anchor is the last commit that recorded one of the highest level: the reviews one commit records
+            # are recorded at once. The line's findings are the most severe of every such review recorded by that
+            # commit or a later one: a review clears a finding only when it is at least as deep as the one before,
+            # and any later one can raise it. Without such a review the line is F-
             findings = None
-            gave = [p for p in reviews if p is not None and p.level in FINDINGS_REVIEWS and p.findings]
+            gave = [(ats[k], pieces[2]) for k, pieces in enumerate(attested)
+                    if pieces.get(2) is not None and pieces[2].level in FINDINGS_REVIEWS and pieces[2].findings]
             if gave:
-                top = max(_level_value(p.level) for p in gave)
-                anchor = max(k for k, p in enumerate(gave) if _level_value(p.level) == top)
-                findings = worst_findings([p.findings for p in reversed(gave[anchor:])])
+                top = max(_level_value(p.level) for _, p in gave)
+                anchor = max(at for at, p in gave if _level_value(p.level) == top)
+                findings = worst_findings([p.findings for at, p in reversed(gave) if at >= anchor])
             if findings != out[2].findings:
                 out[2] = replace(out[2], findings=findings)
         return tuple(out)

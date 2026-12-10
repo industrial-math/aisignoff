@@ -283,97 +283,6 @@ def self_review(records: list, own=None):
     return best
 
 
-def describe_target(a) -> str:
-    """What a record entry names, for messages."""
-    from .config import SELF
-    if a.blob:
-        return f"{a.path} as of blob {a.blob[:12]}"
-    what = "this change" if a.commit == SELF else f"commit {a.commit[:12]}"
-    return f"{what} in {a.path}" if a.path else f"{what} in every file"
-
-
-def same_target(a, b) -> bool:
-    """Whether two record entries name the same target: the same commit ("self" or a hash) in a file both name, or
-    in every file (an entry without a path covers every file, so it overlaps every entry of its commit); or the same
-    content of the same file."""
-    if a.blob or b.blob:
-        return a.blob == b.blob and a.path == b.path
-    return a.commit == b.commit and (a.path is None or b.path is None or a.path == b.path)
-
-
-def duplicate_records(records: list) -> list[str]:
-    """The pairs of record entries that one pull request adds (RECORDS: the entries of every record file it adds)
-    and that name the same target: a change attests each target once, so that which of two reviews of one change
-    counts never depends on the names of their files. A later pull request may review the same target again."""
-    out = []
-    for i, a in enumerate(records):
-        for b in records[i + 1:]:
-            if same_target(a, b):
-                out.append(f"{a.filename} [[attestations]] entry {a.index} ({describe_target(a)}) and "
-                           f"{b.filename} [[attestations]] entry {b.index} ({describe_target(b)}) review the same "
-                           "target: a pull request records one review of each. Keep one; for a further round, remove "
-                           "the first with 'aisignoff attest --clear' and commit its removal together with the new "
-                           "record")
-    return out
-
-
-def _changed_blobs(root: Path, start: str, rev: str, folder: str | None) -> dict[str, tuple[str, str, str, str]]:
-    """path -> (status, new mode, old blob, new blob) of each file outside the review folder that REV changes since
-    START (paths relative to ROOT)."""
-    from .history import _git
-    out = _git(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--relative", start, rev, "--",
-               check=False) or ""
-    fields = out.split("\0")
-    rows = {}
-    for k in range(0, len(fields) - 1, 2):
-        meta, path = fields[k], fields[k + 1]
-        if not meta.startswith(":"):
-            break
-        _old_mode, new_mode, old, new, status = meta[1:].split()[:5]
-        if folder and path.startswith(folder + "/"):
-            continue
-        rows[path] = (status[0], new_mode, old, new)
-    return rows
-
-
-def _hunks(root: Path, old: str, new: str) -> tuple:
-    """The lines one version of a file removes and adds against another, in order, without where they are (their
-    line numbers), so that the same edit of a file the base branch changed elsewhere compares equal."""
-    from .history import _git
-    out = _git(root, "diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", old, new, check=False) or ""
-    lines = out.split("\n")
-    start = next((n for n, line in enumerate(lines) if line.startswith("@@")), None)
-    if start is None:
-        return ("whole", new)  # binary content, or no hunks to compare: the content itself
-    return tuple(line for line in lines[start:] if not line.startswith("@@"))
-
-
-def _same_change(root: Path, a, b) -> bool:
-    """Whether a file's diff against the base is the same at two commits (A, B: rows of _changed_blobs, or None
-    where the change doesn't touch the file)."""
-    if a is None or b is None:
-        return a is b
-    if a[:2] != b[:2]:
-        return False  # added at one and modified at the other, or another mode
-    if a[0] == "D":
-        return True  # deleted at both
-    if a[3] == b[3] and (a[2] == b[2] or a[0] == "A"):
-        return True
-    if a[0] == "A":
-        return False  # added with other content
-    return _hunks(root, a[2], a[3]) == _hunks(root, b[2], b[3])
-
-
-def _outside_folder(root: Path, rev: str, folder: str | None, parent: str | None = None) -> list[str]:
-    """The files outside the review folder that the commit REV changes against PARENT, else against its parent, or
-    against nothing for a root commit (paths relative to ROOT)."""
-    from .history import _git
-    revs = [parent, rev] if parent else ["--root", rev]
-    out = _git(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "-z", "--no-renames", "--relative", *revs,
-               check=False) or ""
-    return [f for f in out.split("\0") if f and not (folder and f.startswith(folder + "/"))]
-
-
 def _parents(root: Path, rev: str) -> list[str]:
     from .history import _git
     return (_git(root, "rev-list", "--parents", "-n", "1", rev, check=False) or "").split()[1:]
@@ -393,89 +302,58 @@ def change_tip(root: Path, head: str, base: str) -> str:
     return parents[1] if len(parents) > 1 and _has(root, base, parents[0]) else head
 
 
-def _diff_moved(root: Path, base: str, merge: str, parents: list[str], folder: str | None) -> list[str]:
-    """For a merge from the base branch into the change (MERGE, its PARENTS): the files whose change against the base
-    differs before and after it, each diff from its merge base with BASE, compared without line numbers (_same_change).
-    None differ when the merge only brings the base's commits; a conflict resolved in a file of the change does."""
+def _entry_at(root: Path, rev: str, path: str) -> tuple[str, str] | None:
+    """(mode, object) of the file PATH (relative to ROOT) at the commit REV; None where it has none."""
     from .history import _git
-    def diff(rev: str) -> dict:
-        start = (_git(root, "merge-base", rev, base, check=False) or "").strip() or base
-        return _changed_blobs(root, start, rev, folder)
-    before, after = diff(parents[0]), diff(merge)
-    return [f for f in sorted(set(before) | set(after)) if not _same_change(root, before.get(f), after.get(f))]
+    out = _git(root, "ls-tree", "-z", "--full-name", rev, "--", f"./{path}", check=False) or ""
+    for row in out.split("\0"):
+        meta, _, name = row.partition("\t")
+        parts = meta.split()
+        if len(parts) == 3 and name:
+            return parts[0], parts[2]
+    return None
 
 
-def _named(files: list[str]) -> str:
-    return ", ".join(files[:3]) + (f" and {len(files) - 3} more" if len(files) > 3 else "")
-
-
-def self_record_problems(root: Path, base: str | None, records: list, review_dir: str | None) -> list[str]:
-    """The "self" entries of the record files a change adds (RECORDS) whose review isn't the last commit of the change,
-    so that it covers everything: the record names no content, so it is checked against the branch. The change's
-    commits are those of its tip (change_tip) that the base doesn't have; the record's commit is the last of them that
-    changed the record file. For each record file, the first of two rules that fails:
-    1. the record's commit holds the review and nothing else: it is no merge, and changes no file outside the review
-       folder against its parent (a record committed with code, a stacked branch squashed in with its record);
-    2. nothing but reviews after the review: every commit of the change that isn't the record's commit or one of its
-       ancestors changes no file outside the review folder against its first parent. A merge from the base branch
-       (its second parent is the base's) is allowed when the change's diff against the base is the same before and
-       after it (_diff_moved): it brings only the base's commits.
-    A path-limited entry is judged over the whole change: the review is the last thing on the branch, whatever it
-    covers. A record file that isn't committed yet is the review of the work tree as it is: nothing to compare. Commits
-    only: what isn't committed doesn't count, as with the rest of the check."""
+def self_record_problems(root: Path, base: str | None, records: list) -> list[str]:
+    """The "self" entries of the record files a change adds (RECORDS) that aren't the review of what the change lands
+    now. Each names the file it reviewed (path) and its content as reviewed (blob), and that content must be the file
+    at the change's tip (change_tip): a push after the review, a fix folded in under the record, a rebase or a merge
+    from the base branch that changes the file, each leaves the entry of another state of the file, whatever the shape
+    of the branch. An entry of a file the change doesn't change (the same at the merge base and at the tip, or not at
+    the tip) reviews nothing of this change. Nothing else is checked: not where the record's commit is, nor what
+    follows it. Commits only: what isn't committed doesn't count, as with the rest of the check."""
     from .config import SELF
     from .history import _git
     if not base:
         return []
-    folder = (review_dir or "").rstrip("/") or None
-    out: list[str] = []
     head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
     if not head:
         return []
     tip = change_tip(root, head, base)
-    again = ("Review the change as it is now and record it as the last commit of the branch: 'aisignoff attest "
-             "--clear', then 'aisignoff attest --self …', committed together")
-
-    def commit(rev: str) -> str:
-        subject = (_git(root, "log", "-1", "--format=%s", rev, check=False) or "").strip()
-        return f"{rev[:12]} \"{subject}\""
-
-    for name in dict.fromkeys(a.filename for a in records if a.commit == SELF):
-        rev = (_git(root, "log", "-1", "--topo-order", "--format=%H", tip, f"^{base}", "--", name,
-                    check=False) or "").strip()
-        if not rev:
+    start = (_git(root, "merge-base", tip, base, check=False) or "").strip() or base
+    out: list[str] = []
+    for a in records:
+        if a.commit != SELF:
             continue
-        parents = _parents(root, rev)
-        if len(parents) > 1:
-            out.append(f"{name} was last changed by the merge {commit(rev)}: a review is recorded in a commit of its "
-                       f"own, which holds the review and nothing else. {again}")
+        where = f"{a.filename} entry {a.index}"
+        if a.path is None or a.blob is None:
+            missing = ("neither 'path' nor 'blob'" if a.path is None and a.blob is None else
+                       "no 'path'" if a.path is None else "no 'blob'")
+            out.append(f"{where} has {missing}: the review of a change names each file it reviewed and its content "
+                       "as reviewed. Delete the entry and record the review with 'aisignoff attest --self', which "
+                       "writes one entry per file")
             continue
-        others = _outside_folder(root, rev, folder)
-        if others:
-            out.append(f"{name} was committed together with {_named(others)} ({commit(rev)}): a review is recorded in "
-                       f"a commit of its own, which holds the review and nothing else. {again}")
-            continue
-        later = []  # (commit, files, from the base branch)
-        for c in (_git(root, "rev-list", "--reverse", "--topo-order", tip, f"^{base}", f"^{rev}",
-                       check=False) or "").split():
-            ps = _parents(root, c)
-            if len(ps) == 2 and _has(root, base, ps[1]):
-                moved = _diff_moved(root, base, c, ps, folder)
-                if moved:
-                    later.append((c, moved, True))
-                continue
-            files = _outside_folder(root, c, folder, ps[0] if len(ps) > 1 else None)
-            if files:
-                later.append((c, files, False))
-        if later:
-            c, files, synced = later[0]
-            what = (f"the merge from the base branch {commit(c)} after it changes the change's diff in {_named(files)}"
-                    if synced else f"{commit(c)} after it changes {_named(files)}")
-            n = len(later) - 1
-            more = (" (1 more commit after it changes files too)" if n == 1 else
-                    f" ({n} more commits after it change files too)" if n else "")
-            out.append(f"{name} is the review of the change at {rev[:12]}, and {what}{more}: the review of a change is "
-                       f"the last commit of its branch, so that it covers everything. {again}")
+        now, before = _entry_at(root, tip, a.path), _entry_at(root, start, a.path)
+        again = f"'aisignoff attest --self {a.path}'"
+        if now is not None and now[0] == "160000":
+            out.append(f"{where} names {a.path}, a submodule: it is no file, and a review of a change names files only")
+        elif now is None or now == before:
+            what = "doesn't have it" if now is None else "doesn't change it"
+            out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "
+                       "Delete it")
+        elif now[1] != a.blob:
+            out.append(f"{where} reviewed {a.path} as {a.blob[:12]}, and the change has it as {now[1][:12]} now: "
+                       f"review it again ({again})")
     return out
 
 

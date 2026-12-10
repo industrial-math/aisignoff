@@ -2,7 +2,21 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.41
+
+0.41 replaces the rules of 0.38 to 0.40 for a change's own review: a `self` entry names the file and the content it reviewed, and the check before the merge compares that content with what the branch holds, whatever the shape of the branch. Several reviews of one change may be recorded. The levels of landed lines change only where one commit recorded several reviews of a line (step 4).
+
+1. **A `self` entry names its file and content.** Each `self` entry that a change adds has a `path` and the `blob` of that file as reviewed, and the check before the merge fails one whose file at the change's tip is another content, one of a file the change doesn't change, and one without `path` or `blob` ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). An open pull request whose record has no `blob` fails: its reviewer records the review again with `aisignoff attest --self …` (one entry per file, from `HEAD`), and the old record file is deleted with git. Nothing else is checked: where the record is committed and what follows it no longer matter, so a file pushed after the review that no entry names passes, with no AI review (A0) for its lines. Records that have landed need nothing: history never reads `blob`, and the `self` entries of 0.37 to 0.40, with or without `path`, count as they did.
+2. **`attest --clear` is gone**, and so is the refusal of a second review of a target. `attest --self` replaces, in the branch's record files, the entries of a file it records that name another content (also another reviewer's), and deletes a record file left without entries; a record that isn't wanted is deleted with git. Scripts that call `--clear` before `--self` call `--self` alone; `--clear` is a usage error (exit code `2`). `attest --self` refuses a file it would record that has uncommitted changes: commit first. Its output names the files it recorded (at most ten) and what it removed.
+3. **Several reviews of one change** may be recorded, also of the same files: the check no longer fails two entries of the same target.
+4. **The reviews one commit records count at once** ([How reviews combine](reviews.md#how-reviews-combine)): the level is still the highest, the findings are the most severe of every review that the anchor's commit or a later one recorded, and on a tie of levels within that commit the names of all its reviews of that level are shown. Before, the record files of one commit counted by their path, so a later path's review could clear an earlier path's finding. This changes the findings and names of a line only where one commit recorded several reviews that cover it.
+5. **The gate's recovery:** when the default branch's gate rules can't be used, a pull request that deletes the gate file is checked without it, and one whose file sets `inherit` to `false` or `true` where the default branch's says `"required"` and the organisation's default isn't found is checked with its own ([The gate](gate.md)).
+6. **The corpus manifest** (`tests/conformance/cases.sha256`) hashes what a case asserts and builds, without its description and comments: every line changed once. A fork that keeps its own cases writes the manifest again with `python scripts/corpus_manifest.py`.
+7. **Raise the pin** to 0.41.
+
 ## To 0.40
+
+0.41 replaced items 1 and 2 of this section: see [To 0.41](#to-041).
 
 0.40 replaces the rules of 0.38 and 0.39 for a change's own review by one: the review of a change is the last commit of its branch, so that it covers everything the pull request lands. The levels of landed lines don't change.
 
@@ -12,7 +26,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 ## To 0.39
 
-0.40 replaced item 1 of this section, and the `--update` it names: see [To 0.40](#to-040).
+0.41 replaced items 1 and 3 of this section, and 0.40 the `--update` it names: see [To 0.41](#to-041).
 
 0.39 holds a change's own review to the branch it was made on, and adds `attest --clear` for a further round. The levels of landed lines don't change.
 
@@ -23,7 +37,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 ## To 0.38
 
-0.40 replaced item 1 of this section (the stale check), and the `--update` that items 1 to 3 name: see [To 0.40](#to-040).
+0.41 replaced items 1 to 3 of this section (the stale check and one review of each target), and 0.40 the `--update` they name: see [To 0.41](#to-041).
 
 0.38 holds a change's own review to what its reviewer saw, lets a pull request record one review of each target, and settles the last open points of the interface before 1.0. The levels of landed lines change in one case only (step 7).
 

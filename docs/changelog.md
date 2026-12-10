@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.41.0
+
+The review of a change names what it reviewed, after an independent review of 0.40.0 (GPT Sol 6.2 and Claude Opus 5.5, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-10-v0.40.0-sol-opus.md)) showed that no rule about the shape of a branch holds up. [Upgrading](migrating.md#to-041) says what an open pull request has to do.
+
+- **Breaking (the check before the merge): a `self` entry names the file and the content it reviewed.** Each `self` entry that a change adds has a `path` and the `blob` of that file as reviewed, and the check compares it with the file at the change's tip: an entry of another content fails and names the file (a push, a fix folded in under the record, a rebase or a merge that changes the file), and so do an entry of a file the change doesn't change and one without `path` or `blob`. Nothing else about a record is checked: not where it is committed, not what follows it. This replaces "the review is the last commit of its branch" of 0.40. On the default branch a `self` entry means what it meant: the lines its landing commit lands in the file; the blob is the check's reference and isn't read again. A file without an entry isn't reviewed. Landed records need nothing.
+- **Breaking: `attest --self` writes one entry per file,** from `HEAD`: every file the change changes, or the ones named. It refuses a file with uncommitted changes, and replaces the branch's entries of a state of a file that is gone. **`attest --clear` is gone,** and so is the rule of one review of each target: several reviews of one change may be recorded.
+- **Levels: the reviews that one commit records count as recorded at once** (contract 5.5). The findings of a line are the most severe of every review recorded by the anchor's commit or a later one, and a tie of levels within that commit names all its reviewers. Before, the record files of one commit counted by their paths, so a file with a later name could clear the finding of an earlier one. Only lines that several records of one commit cover change (conformance case 41: F0 becomes F3).
+- **Fixed: a gate that can't be used is repaired by a pull request also by deleting the gate file,** or by one whose file no longer requires an organisation's default that isn't found. A default that can't be reached still stops the check.
+- **Changed: the corpus manifest hashes what a case asserts and builds,** not its description or comments, so correcting a description is no change of the baseline. The contract says that the rules of the whole page prevail over a case. Cases 60, 65 to 68 and 74 to 79 are rewritten for the new rules, 80 to 82 are new.
+- **Changed: the documentation.** Contract 4.4.2, 4.4.3, 5.5 and 6.7, and decision D12 with the reason the shape rule was given up; the known limitations say what a `self` entry claims (every line the pull request lands in the file) and that a sync with the default branch that changes a reviewed file asks for a new entry.
+
 ## 0.40.0
 
 One rule for the review of a change: it is the last commit of its branch, and covers everything the pull request lands. [Upgrading](migrating.md#to-040) says what an open pull request has to do.

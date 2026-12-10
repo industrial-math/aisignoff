@@ -65,7 +65,8 @@ def test_names_the_levels_need(branch, tmp_path, capsys):
     code, out = lint(branch, tmp_path, g3.replace("[ ] **A1**", "[x] **A1**"), "--author", "jane", capsys=capsys)
     assert code == 1 and "its ticked A1 box: an AI review is recorded in a record file" in out
     # the reviewer of the change's "self" record is judged with the description's Assisted-by
-    write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A2"\nAI-Reviewed-by = '
+    write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\npath = "solver.py"\n'
+          f'blob = "{git(branch, "rev-parse", "HEAD:solver.py")}"\nAI-Review = "A2"\nAI-Reviewed-by = '
           '"Claude Opus (Anthropic), https://example.org/r"\nAI-Review-Findings = "none"\n')
     # 0.39.0: the record in a commit of its own (add -A would commit the description file of lint() with it)
     git(branch, "add", "reviews/self.toml")
@@ -232,7 +233,8 @@ def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch,
     def check(reviewer, findings=None):
         n[0] += 1
         git(branch, "rm", "-q", "-r", "--ignore-unmatch", "reviews/self.toml")
-        write(branch, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
+        write(branch, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\npath = "solver.py"\n'
+              f'blob = "{git(branch, "rev-parse", "HEAD:solver.py")}"\nAI-Review = "A2"\n'
               f'AI-Reviewed-by = "{reviewer}"\n' + (f'AI-Review-Findings = "{findings}"\n' if findings else ""))
         commit(branch, f"review {n[0]}")
         out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
