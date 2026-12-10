@@ -1280,103 +1280,20 @@ def _change_records(project: Project) -> list:
     return out
 
 
-def _same_targets(project: Project, entries: list[_Entry], update: str | None) -> list[tuple]:
-    """For the AI review attest is about to record: the entries of this change's record files with the same targets,
-    as (the new entry, the one it updates) pairs for --update; none when it overlaps none. A change records one
-    review of each target (the check before the merge fails two), so without --update an overlap is refused."""
+def _refuse_same_target(project: Project, entries: list[_Entry]) -> None:
+    """Refuse the AI review attest is about to record when this change's record files have an entry with the same
+    target already: a change records one review of each target (the check before the merge fails two). A further
+    round replaces the first: --clear removes it, and the new record is committed with its removal."""
     from .pullrequest import describe_target, same_target
     mine = _change_records(project)
-    found = [(e, [a for a in mine if same_target(e, a)]) for e in entries]
-    clash = [(e, olds) for e, olds in found if olds]
-    if not update:
-        if clash:
-            e, olds = clash[0]
+    for e in entries:
+        olds = [a for a in mine if same_target(e, a)]
+        if olds:
             raise UsageError(f"this change records a review of {describe_target(olds[0])} already "
                              f"({olds[0].filename} [[attestations]] entry {olds[0].index}), and a pull request records "
-                             f"one review of each target. Record this round in that entry: --update last (this review "
-                             "replaces it, if it is at least as deep) or --update max (the deeper of the two reviews, "
-                             "and the more severe of their findings)")
-        return []
-    if not clash:
-        raise UsageError("--update records a second round in the entry of the first, and this change records no "
-                         "review of these targets yet: leave out --update")
-    pairs = []
-    for e, olds in found:
-        same = [a for a in olds if (a.commit, a.path, a.blob) == (e.commit, e.path, e.blob)]
-        if len(olds) != 1 or len(same) != 1:
-            names = ", ".join(f"{a.filename} [[attestations]] entry {a.index} ({describe_target(a)})" for a in olds)
-            raise UsageError(f"--update replaces one entry with the same target for each entry it writes, and "
-                             f"{describe_target(e)} has " + (names if olds else "none") + ": attest the same "
-                             "files as the first round, or edit the record file by hand (it hasn't landed)")
-        pairs.append((e, olds[0]))
-    return pairs
-
-
-def _update_records(root: Path, pairs: list[tuple], values: dict, mode: str) -> int:
-    """Record a second round of review in the entries of the first (PAIRS: the new entry, the old one), in the
-    files where they are. last: the new review replaces the old one, which must not be deeper (a shallower review
-    doesn't clear a deeper one's findings). max: the deeper of the two (the new one on a tie), and the more severe
-    of their findings."""
-    from .config import parse_record_file
-    from .history import _level_value, entry_identity
-    from .model import worst_findings
-    by_file: dict[str, list] = defaultdict(list)
-    for _new, old in pairs:
-        level, before = values[AIR], old.values.get(AIR)
-        deeper = _level_value(level) >= _level_value(before)
-        if mode == "last" and not deeper:
-            raise UsageError(f"this review ({level}) is shallower than the {before} review it would replace "
-                             f"({old.filename} [[attestations]] entry {old.index}), and a shallower review doesn't "
-                             "clear a deeper one's findings: use --update max")
-        kept = values if deeper else old.values
-        merged = {AIR: kept[AIR], AI_REVIEWED: tuple(kept[AI_REVIEWED])}
-        findings = [v for v in (old.values.get(FINDINGS), values.get(FINDINGS)) if v]
-        if mode == "last" or len(findings) < 2:
-            merged[FINDINGS] = values[FINDINGS]
-        else:
-            merged[FINDINGS] = worst_findings(findings)
-        if merged == {k: old.values.get(k) for k in merged}:
-            # the record file stays as it is, so the record keeps its commit: a "self" record that the change has
-            # moved past stays stale, which would look like an update that didn't take
-            raise UsageError(f"{old.filename} [[attestations]] entry {old.index} would stay as it is"
-                             + (f" (its {before} review is deeper, and this round found nothing more severe)"
-                                if not deeper else "")
-                             + ", so the record would keep its commit: "
-                             + ("record a review at least as deep with --update last" if not deeper else
-                                "name this round's report (a new file) or session in --ai-reviewed-by"))
-        by_file[old.filename].append((old, merged))
-    written: list[tuple[Path, str]] = []
-    try:
-        for name, updates in by_file.items():
-            path = root / fs_name(name)
-            text = _read_as_is(path)
-            entries = parse_record_file(text, name)
-            tables = {}
-            for old, merged in updates:
-                lines = ["[[attestations]]"] + [f"commit = {_toml_str(old.commit)}"] * bool(old.commit)
-                lines += [f"path = {_toml_str(old.path)}"] * bool(old.path) + [f'blob = "{old.blob}"'] * bool(old.blob)
-                tables[old.index] = lines + [f"{k} = {_toml_value(v)}" for k, v in merged.items()]
-            new = replace_tables(text, "attestations", tables, len(entries), name)
-            # exactly those entries changed, and to what they should say: the rest as they were
-            want = [entry_identity(dataclasses.replace(a, values=dict(next((m for o, m in updates
-                                                                            if o.index == a.index), a.values))))
-                    for a in entries]
-            if [entry_identity(a) for a in parse_record_file(new, name)] != want:
-                raise ConfigError(f"{name}: the entries after the update aren't the ones expected; edit it by hand")
-            written.append((path, text))
-            write_text(path, new)
-        load(root)
-    except ConfigError as e:
-        for path, text in written:
-            write_text(path, text)
-        raise UsageError(f"{e}; nothing was changed")
-    from .pullrequest import describe_target
-    for old, merged in (u for updates in by_file.values() for u in updates):
-        print(f"Updated {old.filename} [[attestations]] entry {old.index} ({describe_target(old)}), --update {mode}: "
-              f"{old.values.get(AIR)} {old.values.get(FINDINGS) or '(no findings)'} -> {merged[AIR]} "
-              f"{merged[FINDINGS]}")
-    print("Commit it with the new report (a new file: the report of the first round stays as it was).")
-    return 0
+                             "one review of each target. For a further round, remove this branch's reviews with "
+                             "'aisignoff attest --clear', record the new one, and commit both together as the last "
+                             "commit of the branch")
 
 
 def _branch_files(project: Project, files: set[str]) -> list[str] | None:
@@ -1414,15 +1331,14 @@ def _print_covered(project: Project, files: set[str], paths: list) -> None:
 
 def _clear_records(project: Project, args) -> int:
     """attest --clear: delete, in the work tree, the record files of the review folder that the branch's start point
-    (its merge base with the default branch) doesn't have, so that a round --update can't record (a shallower review
-    after a deeper one), or a record the check before the merge refuses, can be recorded anew. Not a safeguard: the
-    files could be deleted by hand. A record file the start point has is never touched (the check refuses changing
+    (its merge base with the default branch) doesn't have, so that a further round of review, or a record the check
+    before the merge refuses, can be recorded anew. Not a safeguard: the files could be deleted by hand. A record file the start point has is never touched (the check refuses changing
     it), nor is any other file of the folder (the reports, the evidence): it names the reports the removed entries
     named. Nothing is staged or committed."""
     others = [name for name, given in (("PATH", args.paths), ("-H", args.human), ("--reviewed-by", args.reviewed_by),
                                        ("-a", args.ai), ("--ai-reviewed-by", args.ai_reviewed_by),
                                        ("--findings", args.findings), ("--at", args.at), ("--commit", args.commit),
-                                       ("--self", args.self), ("--to", args.to), ("--update", args.update)) if given]
+                                       ("--self", args.self), ("--to", args.to)) if given]
     if others:
         raise UsageError(f"--clear removes the reviews this branch records, and takes no other option: leave out "
                          f"{', '.join(others)}, and record the new review in a second call")
@@ -1471,7 +1387,8 @@ def _clear_records(project: Project, args) -> int:
     if reports:
         print(f"The reports their entries named stay: {', '.join(reports)}. Delete those that go with the removed "
               "reviews.")
-    print("Commit the removal, with the new review ('aisignoff attest --self …') or before it.")
+    print("Commit the removal together with the new review ('aisignoff attest --self …'), as the last commit of the "
+          "branch.")
     return 0
 
 
@@ -1528,11 +1445,6 @@ def cmd_attest(args) -> int:
         raise UsageError(f"an AI review goes into a record file of the review folder, never into {FILENAME} (0.27.0): "
                          f"attest the person's review (-H) and the AI review (-a, with --to or a new record file) "
                          "in two calls")
-    if args.update and HUM in values:
-        raise UsageError("--update records a second round of an AI review (-a) in the entry of the first; a person's "
-                         f"review (-H) goes into {FILENAME} as a new entry")
-    if args.update and args.to:
-        raise UsageError("--update writes into the record file of the entry it updates: it goes without --to")
     if HUM not in values and not args.to:
         # an AI review goes into a new file in the review folder, never SIGNOFF.toml
         if not project.config.review_dir:
@@ -1618,13 +1530,8 @@ def cmd_attest(args) -> int:
                 raise UsageError(f"cannot hash {rel}")
             entries.append(_Entry(None, rel, blob))
     if AIR in values:
-        # one AI review of each target per change: a second round goes into the entry of the first
-        pairs = _same_targets(project, entries, args.update)
-        if pairs:
-            code = _update_records(root, pairs, values, args.update)
-            if args.self:
-                _print_covered(project, files, [old.path for _new, old in pairs])
-            return code
+        # one AI review of each target per change: a further round replaces the first (--clear)
+        _refuse_same_target(project, entries)
     block = []
     for e in entries:
         block += ["", "[[attestations]]"] + [f'commit = "{e.commit}"'] * bool(e.commit)
@@ -1633,8 +1540,8 @@ def cmd_attest(args) -> int:
     if args.self:
         target = _write_review(root, target_file, block)
         scope = f"{len(chosen)} file(s)" if chosen else "all its files"
-        print(f"Recorded the {values[AIR]} review of this change ({scope}) in {_shown(root, target)}: commit it to the "
-              "pull request's branch with the report, in a commit of its own")
+        print(f"Recorded the {values[AIR]} review of this change ({scope}) in {_shown(root, target)}: commit it with "
+              "the report, in a commit of its own, as the last commit of the pull request's branch")
         _print_covered(project, files, [e.path for e in entries])
         return 0
     target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
@@ -1723,20 +1630,6 @@ def _table_spans(text: str, kind: str, count: int | None, name: str, why: str) -
             end -= 1
         spans[n] = (start, end)
     return lines, spans
-
-
-def replace_tables(text: str, kind: str, tables: dict[int, list[str]], count: int, name: str) -> str:
-    """TEXT with the [[kind]] tables of these 1-based positions replaced by the given lines (a header and its keys);
-    the blank lines and comments after each stay."""
-    lines, spans = _table_spans(text, kind, count, name, "aisignoff can't tell which lines to replace; edit the "
-                                "entry by hand")
-    for n in sorted(tables, reverse=True):
-        start, end = spans[n]
-        while end - 1 > start and not lines[end - 1].strip():
-            end -= 1
-        ending = "\r\n" if lines[start].endswith("\r\n") else "\n"
-        lines[start:end] = [line + ending for line in tables[n]]
-    return "".join(lines)
 
 
 def remove_tables(text: str, kind: str, indices: set[int], count: int | None = None) -> str:
@@ -2096,9 +1989,6 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--to", metavar="FILE", help="for an AI review (-a only): the new record file in the review folder, "
                    "such as reviews/pull12.toml (default: <date>-<commit or file>.toml); a person's review (-H) goes "
                    "into SIGNOFF.toml")
-    p.add_argument("--update", choices=["last", "max"], help="for an AI review (-a): record this round in the entry "
-                   "this change has for the same target already: last (this review replaces it; not a shallower one) "
-                   "or max (the deeper of the two, and the more severe findings)")
     p.add_argument("--clear", action="store_true", help="remove the record files of the review folder that this "
                    "branch adds (not those of the default branch), for a new round of review; alone")
     p.set_defaults(func=cmd_attest)

@@ -311,8 +311,9 @@ def duplicate_records(records: list) -> list[str]:
             if same_target(a, b):
                 out.append(f"{a.filename} [[attestations]] entry {a.index} ({describe_target(a)}) and "
                            f"{b.filename} [[attestations]] entry {b.index} ({describe_target(b)}) review the same "
-                           "target: a pull request records one review of each. Record a second round in the entry of "
-                           "the first ('aisignoff attest --update last' or '--update max'), and delete the other")
+                           "target: a pull request records one review of each. Keep one; for a further round, remove "
+                           "the first with 'aisignoff attest --clear' and commit its removal together with the new "
+                           "record")
     return out
 
 

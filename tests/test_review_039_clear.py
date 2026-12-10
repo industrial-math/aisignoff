@@ -1,6 +1,7 @@
 """attest --clear (0.39.0): removes, in the work tree, the record files of the review folder that the branch's start point
-(its merge base with the default branch) doesn't have, for a round that --update can't record or a record the check
-before the merge refuses. Never on the default branch; reports and the records of the start point stay."""
+(its merge base with the default branch) doesn't have, for a further round of review (0.40.0: committed together with the
+new record) or a record the check before the merge refuses. Never on the default branch; reports and the records of the
+start point stay."""
 import pytest
 
 from test_review_018 import Repo, no_ci  # noqa: F401
@@ -50,7 +51,7 @@ def test_clear_removes_the_branchs_records_and_keeps_the_rest(repo):
     branch_with_two_records(repo)
     code, out = repo.cli("attest", "--clear")
     assert code == 0, out
-    assert "reviews/first.toml, reviews/second.toml" in out and "Commit the removal" in out, out
+    assert "reviews/first.toml, reviews/second.toml" in out and "Commit the removal together with" in out, out
     assert "reviews/first.md, reviews/second.md" in out and "landed.md" not in out, out
     assert not (repo.d / "reviews/first.toml").exists() and not (repo.d / "reviews/second.toml").exists()
     # the landed record and every report stay; nothing is staged
@@ -103,7 +104,7 @@ def test_clear_is_refused_without_a_default_branch(repo):
 
 
 @pytest.mark.parametrize("more", [["--self"], ["-a", "A1"], ["a.py"], ["--to", "reviews/x.toml"],
-                                  ["--update", "last"], ["--findings", "none"], ["-H", "H1"]])
+                                  ["--at", "HEAD"], ["--findings", "none"], ["-H", "H1"]])
 def test_clear_goes_alone(repo, more):
     branch_with_two_records(repo)
     code, out = repo.cli("attest", "--clear", *more)

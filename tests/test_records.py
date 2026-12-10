@@ -132,7 +132,7 @@ def test_attest_writes_an_ai_review_into_the_review_folder(repo, capsys):
     # the same review again before the first is committed: one review of each target per change (0.38.0)
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A2", "--findings", "none",
                  "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/r.md"]) == 2
-    assert "--update last" in capsys.readouterr().err
+    assert "aisignoff attest --clear" in capsys.readouterr().err
     commit(repo, "the first review")
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A2", "--findings", "none",
                  "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/r.md"]) == 0
