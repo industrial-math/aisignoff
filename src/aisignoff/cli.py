@@ -1347,17 +1347,21 @@ def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
     return dirty if paths is None else [p for p in paths if p in set(dirty)]
 
 
-def _stale_entries(project: Project, start: str, blobs: dict[str, str]) -> dict[str, list]:
-    """The "self" entries of the record files the branch adds (the merge base START doesn't have them) that name a
-    file of BLOBS (path -> its blob at HEAD) as another content: reviews of a state of the file that is gone, which a
-    new record of the file replaces. By record file."""
+def _stale_entries(project: Project, start: str, blobs: dict[str, str], files: dict[str, str]) -> dict[str, list]:
+    """The "self" entries of the record files the branch adds (the merge base START doesn't have them) that review
+    nothing of this change any more: those that name a file of BLOBS (path -> its blob at HEAD, the files this call
+    records) as another content, a state of the file that is gone, which the new record replaces; and those of a file
+    that the change no longer has or no longer changes (not among FILES, the change's files), whatever this call
+    records. By record file."""
     from .config import SELF
     out: dict[str, list] = {}
     added: dict[str, bool] = {}
     for a in project.config.review_attestations:
         if a.filename not in added:
             added[a.filename] = _git_out(project.root, "cat-file", "-e", f"{start}:./{a.filename}") is None
-        if added[a.filename] and a.commit == SELF and a.path in blobs and a.blob != blobs[a.path]:
+        if not (added[a.filename] and a.commit == SELF and a.path is not None):
+            continue
+        if a.path not in files or (a.path in blobs and a.blob != blobs[a.path]):
             out.setdefault(a.filename, []).append(a)
     return out
 
@@ -1448,7 +1452,7 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     if gate_problems:
         raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
     blobs = {rel: files[rel] for rel in chosen}
-    stale = _stale_entries(project, start, blobs)
+    stale = _stale_entries(project, start, blobs, files)
     rewrites: dict[str, str | None] = {}  # record file -> its text without the stale entries; None: delete it
     for name, entries in stale.items():
         count = sum(1 for a in project.config.review_attestations if a.filename == name)
@@ -1459,8 +1463,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
             text = (root / fs_name(name)).read_text(encoding="utf-8")
             rewrites[name] = remove_tables(text, "attestations", {a.index for a in entries}, count)
         except (OSError, ConfigError) as e:
-            raise UsageError(f"{name} has entries of an earlier state of {entries[0].path} that can't be removed "
-                             f"({e}): remove them by hand, then record again")
+            raise UsageError(f"{name} has entries that review nothing of this change any more ({entries[0].path}) "
+                             f"and can't be removed ({e}): remove them by hand, then record again")
     block = []
     for rel in chosen:
         block += ["", "[[attestations]]", f'commit = "{SELF}"', f"path = {_toml_str(rel)}", f'blob = "{blobs[rel]}"']
@@ -1480,7 +1484,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     print(f"Recorded the {values[AIR]} review of {n} file{'s' * (n != 1)} of this change in {_shown(root, target)}: "
           f"{_named_files(chosen)}.{_differing(values, per, chosen)}")
     if removed:
-        print(f"Removed the entries of earlier states of these files: {'; '.join(removed)}.")
+        print("Removed the entries that review nothing of this change any more (an earlier state of a file, or a file "
+              f"the change no longer has or changes): {'; '.join(removed)}.")
     print("Commit it with its report. A file it names that changes later needs a new review of it "
           "('aisignoff attest --self PATH'); a file of the change it doesn't name has no AI review (A0).")
     return 0

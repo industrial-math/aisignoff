@@ -371,7 +371,7 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
         elif now is None or now == before:
             what = "doesn't have it" if now is None else "doesn't change it"
             out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "
-                       "Delete it")
+                       "Delete it ('aisignoff attest --self' removes it when it records the review again)")
         elif now[1] != a.blob:
             out.append(f"{where} reviewed {a.path} as {a.blob[:12]}, and the change has it as {now[1][:12]} now: "
                        f"review it again ({again})")
