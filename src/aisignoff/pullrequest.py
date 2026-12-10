@@ -370,12 +370,16 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
     return out
 
 
-def description_problems(pieces: dict, gate=None) -> list[str]:
+def description_problems(pieces: dict, gate=None, lands: bool = True) -> list[str]:
     """What is missing from a pull request description, checked on its own: every axis with the names
-    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare."""
+    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare. The one
+    exception is min-ai, which judges the lines a change lands: a change that LANDS none (it only deletes files, or
+    only changes files that need no declaration) meets it."""
     from .history import combine
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
     from .gate import judge
+    if gate is not None and not lands:
+        gate = replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
     return judge(d, gate)

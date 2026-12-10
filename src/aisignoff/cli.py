@@ -523,6 +523,25 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
     branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
     from .gate import check
+    out = []
+    for rel in _whole_files(project, base, before):
+        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+    return out
+
+
+def _lands_lines(project: Project, base, rules) -> bool:
+    """Whether a change lands a line (or unit) that needs a declaration: one the history resolves as the change's, or
+    one of a file the description declares as a whole (_whole_files). The review folder's files need none."""
+    history = project.history
+    if history is None:
+        return True
+    if any(o[0] == "pending" for origins in list(history.origins.values()) for o in origins):
+        return True
+    return bool(_whole_files(project, base, rules.config if rules is not None else None))
+
+
+def _whole_files(project: Project, base, before=None) -> list[str]:
+    """The files a change adds or modifies that the description declares as a whole (_gate_file_problems)."""
     files = _change_files(project, base)
     if not files:
         return []
@@ -542,7 +561,7 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
             annotation = project.config.match(rel)
             if project.history_used and not (annotation is not None and annotation.precedence == "override"):
                 continue  # resolved line by line: each line is checked with its path's rules
-        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+        out.append(rel)
     return out
 
 
@@ -705,7 +724,7 @@ def _pull_request(project: Project, args) -> dict | None:
         gate_rules = (None if not dynamic else project.history.gate_rules() if project.history is not None
                       else load_gate(project.root, against))
         problems += [f"the pull request description: {p}"
-                     for p in description_problems(pr.pieces, gate_rules)
+                     for p in description_problems(pr.pieces, gate_rules, _lands_lines(project, base, rules))
                      if p not in problems]
         if gate_rules is not None:
             out["notes"] += [n for n in gate_rules.notes if n not in out["notes"]]
