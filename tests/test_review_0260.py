@@ -77,6 +77,7 @@ def test_a_reviewer_line_without_a_model_next_to_the_writing_model_isnt_a2(repo,
     repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A2"\nAI-Reviewed-by = '
                                      '["Claude Opus 5.5, new session", "Anthropic, https://example.org/r"]\n'
                                      'AI-Review-Findings = "none"'])
+    repo.commit("its review")  # 0.43.0: the check reads the record files of the commits
     desc = tmp_path / "d.md"
     desc.write_text(DECL)
     code, out = repo.cli("lint", "--declare-from", str(desc))

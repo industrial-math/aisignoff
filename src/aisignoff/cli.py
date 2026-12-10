@@ -460,6 +460,8 @@ def _history_results(project: Project, args, quiet: bool = False):
     base = None
     if args.landed and declared is not None:
         raise UsageError("--landed says that nothing is waiting for a pull request: it can't go with --declare-from")
+    if declared is not None and project.config.history.enabled:
+        _committed_records(project)
     if args.base:
         if declared is None:
             raise UsageError("--base needs --declare-from")
@@ -476,6 +478,24 @@ def _history_results(project: Project, args, quiet: bool = False):
         return project.results(declared=declared, base=base, quiet=quiet)
     except ProjectError as e:
         raise UsageError(str(e))
+
+
+def _committed_records(project: Project) -> None:
+    """The check before the merge works on commits: the record files of the review folder are read as HEAD has them,
+    as their content is (contract 4.4.3), so that a record file that isn't committed, or a change of one that isn't,
+    doesn't count; a note names each."""
+    from .config import committed_review_records
+    try:
+        records, differ = committed_review_records(project.root, project.config)
+    except ConfigError as e:
+        raise UsageError(str(e))
+    project.config.review_attestations = records
+    committed = {a.filename for a in records}
+    for name in differ:
+        what = ("has changes that aren't committed: the check before the merge reads it as committed"
+                if name in committed else "isn't committed: the check before the merge reads the record files of the "
+                "commits, so its entries don't count")
+        project.config.notes.append(f"{name} {what}")
 
 
 def _repository_problems(project: Project, results=None) -> list[str]:
@@ -1341,9 +1361,13 @@ def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
 
 
 def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
-    """Those of PATHS (files HEAD has; None: all) that the work tree or the index has otherwise."""
-    out = _git_out(project.root, "diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD", strip=False) or ""
-    dirty = [git_name(f) for f in out.split("\0") if f]
+    """Those of PATHS (files HEAD has; None: all) that the work tree or the index has otherwise: each compared with
+    HEAD on its own, since a file staged with other bytes and restored in the work tree differs in the index only."""
+    dirty: list[str] = []
+    for cached in ((), ("--cached",)):
+        out = _git_out(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD",
+                       strip=False) or ""
+        dirty += [git_name(f) for f in out.split("\0") if f and git_name(f) not in dirty]
     return dirty if paths is None else [p for p in paths if p in set(dirty)]
 
 

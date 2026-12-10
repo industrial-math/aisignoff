@@ -46,7 +46,7 @@ The result after the merge counts. The check before the merge works out the same
 
 - Linux, git 2.34 or later, and the whole history of the default branch (`fetch-depth: 0`). In a shallow clone, the commands that work out lines stop with exit code `2`.
 - UTF-8 file names and commit messages. Other bytes are shown as escapes, and some commands refuse them.
-- Uncommitted changes are read from the work tree. Index flags such as `assume-unchanged` and `skip-worktree` aren't supported: git calls such a file unchanged, while aisignoff counts its edits.
+- Uncommitted changes are read from the work tree, except the record files of the review folder, which the check before the merge reads as committed. Index flags such as `assume-unchanged` and `skip-worktree` aren't supported: git calls such a file unchanged, while aisignoff counts its edits.
 - A review of content that only a merged branch had (`attest --at` a commit of the branch) counts when the branch landed as a merge commit, which keeps that content in the history, and covers no line after a squash, which doesn't: review content of the default branch, or attest the merge or squash commit with `--commit`.
 - A record file that can't be read (invalid TOML, a key of no record file) stops every command, also when `ai-reviews-since` resets it: delete it in a pull request, which the check allows.
 - Regular files and symbolic links. `SIGNOFF.toml`, the review folder and its record files, and the ignore-revs file must not be symbolic links.
