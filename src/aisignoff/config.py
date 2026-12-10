@@ -366,9 +366,14 @@ def _check_required_version(required, name: str) -> None:
     """requires-aisignoff = "1.2": the oldest aisignoff that understands this file."""
     if required is None:
         return
-    want = _version_tuple(required) if isinstance(required, str) else None
-    if want is None:
-        raise ConfigError(f"{name}: '{REQUIRES}' must be a version such as \"1.2\" or \"1.2.3\"")
+    # MAJOR.MINOR or MAJOR.MINOR.PATCH, each 0 or a number without leading zeros, in ASCII digits and nothing around
+    # them (contract 4.2.3): "01.2" or " 1.2" could be read as 1.2 or as a typo, so it is neither
+    m = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*))?", required, re.ASCII) \
+        if isinstance(required, str) else None
+    if m is None:
+        raise ConfigError(f"{name}: '{REQUIRES}' must be a version such as \"1.2\" or \"1.2.3\" (numbers without "
+                          "leading zeros, nothing else)")
+    want = tuple(int(g or 0) for g in m.groups())
     have = _version_tuple(re.split(r"[^\d.]", __version__, maxsplit=1)[0].rstrip("."))
     if have is not None and have < want:
         raise ConfigError(f"{name} needs aisignoff {required} or later ({REQUIRES}), and this is {__version__}: "
@@ -513,7 +518,9 @@ def _attestations(data: dict, name: str, signoff: bool = False, root: Path | Non
             raise ConfigError(f"{where}: 'blob' must be the full git blob hash of the checked content")
         if commit is not None and commit != SELF:
             _check_full_hash(commit, f"{where}: 'commit'", root)
-        values = _parse_values(table, ("path", "blob", "commit"), where)
+        # a record file holds an AI review only: its unknown-key message names the keys it may have
+        values = _parse_values(table, ("path", "blob", "commit"), where,
+                               None if signoff else ("path", "blob", "commit", AIR, AI_REVIEWED, FINDINGS))
         if signoff:
             _no_ai_review(values, where, name)
         _check_axes(values, where)
@@ -560,8 +567,9 @@ def _tables(data: dict, key: str, name: str) -> list:
     return raw
 
 
-def _parse_values(table: dict, skip: tuple, where: str) -> dict:
-    """The declaration keys of a table, validated (level values, string lists)."""
+def _parse_values(table: dict, skip: tuple, where: str, allowed: tuple | None = None) -> dict:
+    """The declaration keys of a table, validated (level values, string lists). ALLOWED: the keys an unknown key's
+    message names (default: SKIP and every declaration key)."""
     values = {}
     for k, v in table.items():
         if k in skip:
@@ -569,7 +577,7 @@ def _parse_values(table: dict, skip: tuple, where: str) -> dict:
         key = canonical_key(k, (*KEYS, FINDINGS))
         if key is None:
             raise ConfigError(f"{where}: unknown key '{k}' ({NEWER}, {__version__}; allowed: "
-                              f"{', '.join((*skip, *KEYS, FINDINGS))})")
+                              f"{', '.join(allowed or (*skip, *KEYS, FINDINGS))})")
         if key in values:
             raise ConfigError(f"{where}: '{key}' is given more than once")
         if key == FINDINGS:
@@ -589,14 +597,13 @@ def _parse_values(table: dict, skip: tuple, where: str) -> dict:
 
 def _no_ai_review(values: dict, where: str, name: str) -> None:
     """With [history], SIGNOFF.toml is a person's file: it never declares an AI review, also not A0 (0.31.0). Its AI
-    axis is A0;
-    an AI review comes from a pull request's description (checked by the gate) or a record file of the review folder,
-    as a person's review never goes into a record file."""
+    axis is A0; an AI review comes only from a record file of the review folder (0.37.0), as a person's review never
+    goes into a record file."""
     given = [k for k in (AIR, AI_REVIEWED, FINDINGS) if k in values]
     if given:
         raise ConfigError(f"{where}: with [history], {name} never declares an AI review (aisignoff 0.31): delete "
-                          f"{', '.join(given)} (the AI review here is A0). An AI review is declared in a pull request's "
-                          "description or recorded in a file of the review folder ('aisignoff attest -a ...')")
+                          f"{', '.join(given)} (the AI review here is A0). An AI review is recorded in a record file of "
+                          "the review folder ('aisignoff attest -a ...')")
 
 
 def _check_axes(values: dict, where: str) -> None:

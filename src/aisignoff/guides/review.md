@@ -15,7 +15,9 @@ find problems and report them, never to fix them.
   review folder (`reviews/` unless `SIGNOFF.toml` sets `[review] dir`): your report, at A3 your new
   evidence (new tests or scripts) in a subfolder of its own, and an attestation file directly in
   the folder. Never modify or delete a file that is already there, not even an earlier review's
-  report: the folder is add-only, and the check before the merge fails a change that edits it.
+  report: the folder is add-only, and the check before the merge fails a change that edits it. The
+  one exception is your own record of this change, before it lands: a second round updates it with
+  `aisignoff attest --update` (below).
 - **Don't touch the declaration's other axes.** Generation and human review are not yours.
 
 ## Your level
@@ -72,6 +74,15 @@ git add reviews/pull12.toml reviews/pull12.md   # and commit them to the branch
   below lists them, then how you reviewed; at A2 and A3 also the report, a file the change adds (such
   as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
 - Paths after `--self` limit the record to those files; without them it covers all the change's lines.
+- Your record is the review of the branch as it is when the record is committed. If the branch
+  changes after that in the files it covers (the author's fix, another branch merged in),
+  the check before the merge fails until the change is reviewed again.
+- **A second round on the same branch** updates your record; it never adds a second one (the check
+  fails two records of the same change or file). Review what changed, write the new report as a new
+  file (the first round's report stays), and record the round in the same entry:
+  `aisignoff attest --self -a A2 --findings none --ai-reviewed-by "..., reviews/pull12-2.md" --update last`
+  when this review is at least as deep as the first and checked its findings; `--update max`
+  otherwise (it keeps the deeper review and the more severe findings). Commit the record again.
 - Never put your review into the description or a commit message: they declare generation and
   human review only, and the check before the merge fails a description that gives an AI review.
 - That is for a review of a pull request before it lands. For a change that has already landed,

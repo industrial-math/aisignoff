@@ -14,7 +14,7 @@ aisignoff declares its own AI use with aisignoff: each pull request fills in the
 
 ## The conformance corpus
 
-`tests/conformance/cases/` holds the worked examples of the 1.0 contract (section 3): each `.toml` file builds a small history step by step (the format is at the top of `tests/conformance/runner.py`) and says which levels and findings each line must get, and `lint`'s exit code. `tests/test_conformance.py` runs every case, landed as a merge and as a squash commit where the case says so, and once more from a warm blame cache. A case pins a result for all of 1.x: add one for every rule a change settles; change an expected result only for a fix under the contract's section 3, with the changelog's **Levels** entry.
+`tests/conformance/cases/` holds the worked examples of the 1.0 contract (section 3): each `.toml` file builds a small history step by step (the format is at the top of `tests/conformance/runner.py`) and says which levels and findings each line must get, and `lint`'s exit code. `tests/test_conformance.py` runs every case, landed as a merge and as a squash commit where the case says so, and once more from a warm blame cache. A case pins a result for all of 1.x: add one for every rule a change settles; change an expected result only for a fix under the contract's section 3, with the changelog's **Levels** entry. `tests/conformance/cases.sha256` lists the SHA-256 of every case file, and `tests/test_conformance.py` fails while a case and its line differ: after adding a case, or a change that section 3 allows, write it with `python scripts/corpus_manifest.py` (`--check` only compares). A new line is free; a changed line is a change of the baseline, which the pull request and the changelog name. The runner refuses a key it doesn't know, and runs aisignoff without the CI variables that change a result (`GITHUB_REF`, `GITHUB_EVENT_PATH`, the tokens).
 
 CI runs the whole test suite on every supported CPython version, and once with the lowest supported git (2.34, in an Ubuntu 22.04 container). The other jobs use the git of GitHub's current Ubuntu runner image.
 
@@ -33,7 +33,7 @@ The *Docs* workflow builds the site on every pull request and publishes it to Gi
 ## Releasing
 
 1. Set the version with `python scripts/set_version.py X.Y.Z`. It writes it into `pyproject.toml` (the source, which the package reads its version from), `uv.lock`, `CITATION.cff`, the pins of the example workflows and the pre-commit example, and the pages of the docs that show them to copy (`ci.md`, `cache.md`, and the line "aisignoff is at" of `compatibility.md`).
-2. Write the changelog's entry: a section `## X.Y.Z` at the top of `docs/changelog.md`. `python scripts/set_version.py --check` says what is still missing; `tests/test_versions.py` runs the same check, so CI fails while a place disagrees with `pyproject.toml`.
+2. Write the changelog's entry: a section `## X.Y.Z` at the top of `docs/changelog.md`, with every entry marked by a bold lead-in that starts with **Breaking**, **Levels**, **Deprecated**, **Added**, **Fixed** or **Changed** (contract 1.4; `tests/test_review_038_changelog.py` checks it). `python scripts/set_version.py --check` says what is still missing; `tests/test_versions.py` runs the same check, so CI fails while a place disagrees with `pyproject.toml`.
 3. Merge that to `main`.
 4. Publish a GitHub release with the tag `vX.Y.Z`, e.g. `gh release create v0.4.3 --generate-notes`.
 

@@ -11,7 +11,7 @@ enabled = true
 
 Every line has **one owner**: the commit that landed it on the default branch, as `git blame --first-parent` finds it. That is a commit made on the default branch directly, or the merge or squash commit of a pull request.
 
-- **The owner declares the line**, with its message: generation and human review. Its AI review is A0; the review of the change, a [`self` record](reviews.md#what-a-review-covers) its reviewer adds to the pull request, and later reviews raise it. For a pull request that message is its description, so a pull request declares exactly the lines it changed: the diff its reviewer saw, whether it lands as a merge or a squash commit.
+- **The owner declares the line**, with its message: generation and human review. Its AI review is A0; the review of the change, a [`self` record](reviews.md#what-a-review-covers) its reviewer adds to the pull request (which the check before the merge holds to the branch as it was when the record was committed), and later reviews raise it. For a pull request that message is its description, so a pull request declares exactly the lines it changed: the diff its reviewer saw, whether it lands as a merge or a squash commit.
 - **Nothing else declares it.** The commits inside a merged pull request declare nothing. Later, only a person's [correction](#correcting-a-commit) in `SIGNOFF.toml` changes the owner's generation or human review, and only [reviews](reviews.md) raise its reviews.
 - **A changed line has a new owner,** with that commit's levels and no review until one covers it again. Generation follows the line: it changes only when the line changes.
 - **Lines whose owner declares nothing** take the [annotation](files.md) of their file: the history before aisignoff, a quick push. [`undeclared = "error"`](#commits-that-declare-nothing) makes that a failure instead.
@@ -32,7 +32,7 @@ Reviewed-by: Jane Doe
 ```
 
 - **Anywhere in the body**, at the start of a line; not the subject line, and not in code blocks or HTML comments, so a message can quote an example. As on GitHub, a line indented by four spaces is code, and a code block or comment that is never closed hides the rest of the message.
-- **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). An empty level line (`Human-Review:`) declares nothing.
+- **Keys** are matched without regard to case, **levels** exactly (`G3`; `g3` is invalid). A value is read without the spaces and tabs around it, and nothing else is trimmed: `G3` followed by a no-break space is invalid. An empty level line (`Human-Review:`) declares nothing.
 - **An axis counts when its level is there.** A name on its own (a plain `Reviewed-by:` trailer) declares nothing. Two different levels for one key are an error.
 - **An owner declares both axes or none.** A message that gives one but not the other is an error, not the annotation, unless a review gives the missing axis.
 - **No AI review.** A message's AI review is A0. `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` lines and A boxes aren't read in history (`lint` notes how many landed commits name one: see [To 0.37](migrating.md#to-037)); before the merge, any of them but an A0 is an error of the description. An AI review is recorded in a [record file](reviews.md) of the review folder.
@@ -78,7 +78,7 @@ Reviewed-by = "Jane Doe"
 ```
 
 - **Generation and human review only,** whole axes: at least one level, and a name only next to its level. It replaces those axes of the commit's message, for every line the commit owns.
-- **Never the AI review.** A commit's AI review is A0 once its message or an entry declares it; an AI review is [recorded in the review folder](reviews.md).
+- **Never the AI review.** A commit declares no AI review, so neither does its entry: the AI review of its lines is A0 until a record raises it, and an AI review is [recorded in the review folder](reviews.md).
 - **The owner only:** for a pull request, its merge or squash commit. An entry for a commit inside a pull request is an error, and `correct` refuses one.
 - **Key lines next to ticked boxes.** A message that has both is an error on each axis that both give differently, by level or names (an axis they give alike, or that only one gives, is declared). An entry settles the axes it gives, each on its own: one that gives only the human review leaves a generation the two forms give differently in error.
 - A correction is a person's word. An agent that finds a wrong declaration tells a person.

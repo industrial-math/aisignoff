@@ -108,7 +108,7 @@ def test_a_symlink_takes_a_review_of_the_whole_file(repo, target):
                              "GPT Sol (OpenAI)", "--to", to)
         assert code == 0, out
         assert f'blob = "{blob}"' in (repo.d / to).read_text()
-    repo.commit("reviews")
+        repo.commit("a review")  # each recorded on its own: one review of each target per change (0.38.0)
     code, out = repo.cli("lint")
     assert code == 0 and "cover no line" not in out, out
     assert set(repo.findings("link").values()) == {"none"}

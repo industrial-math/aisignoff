@@ -1,0 +1,19 @@
+description = "A \"self\" entry without a path covers every file of the change, so another \"self\" entry of the same change, one with a path, names the same target: the check before the merge fails them. Entries for different files pass."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"], "g.py" = ["x"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"], "g.py" = ["x", "y"], "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\"", "[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"none\""] }
+commit = "change, and its review of each file"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"], "g.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
+write = { "reviews/all.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), new session\"", "AI-Review-Findings = \"none\""] }
+commit = "and a review of the whole change"
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"], "g.py" = ["G3 H1 A0 F-", "G2 H2 A2 F0"] }

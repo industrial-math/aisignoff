@@ -129,7 +129,7 @@ def _check_complete(values: dict, dynamic: bool = True) -> None:
     never given); without it, an annotation declares all three levels."""
     if dynamic and {AIR, AI_REVIEWED, FINDINGS} & set(values):
         raise UsageError(f"with [history], {FILENAME} never declares an AI review: leave out -a, --ai-reviewed-by and "
-                         "--findings (an AI review is declared in a pull request's description, or recorded with "
+                         "--findings (an AI review is recorded in a record file of the review folder, with "
                          "'aisignoff attest -a')")
     problems = validate(Declaration.from_mapping({AIR: "A0", **values} if dynamic else values,
                                                  source="command line"), gate=True)
@@ -628,7 +628,8 @@ def _pull_request(project: Project, args) -> dict | None:
     if args.declare_from is None:
         return None
     from .history import combine
-    from .pullrequest import description_problems, review_folder_changes, self_review
+    from .pullrequest import (description_problems, duplicate_records, review_folder_changes, self_review,
+                              stale_self_records)
     pr = _pr(args)
     if not pr.read:
         _declared(args)
@@ -667,12 +668,17 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"change also changes {folder.outside[0]}{more}: a change adds only the record of its "
                                 f"own review (commit = \"{SELF}\"); a review of other content goes into a pull request "
                                 f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
+        # a "self" record names no content: it reviewed the change as the branch had it then, so the branch may not
+        # move on under it
+        problems += stale_self_records(project.root, base, records, project.config.review_dir)
     else:
         for a in records:
             if a.commit == SELF:
                 problems.append(f"{a.filename} [[attestations]] entry {a.index} names commit = \"{SELF}\", but this "
                                 "pull request only adds files to the review folder, so the commit that lands it lands "
                                 "no line: name the commit it reviewed by its full hash ('aisignoff attest --commit')")
+    # one review of each target per pull request: of two, which counts would depend on the names of their files
+    problems += duplicate_records(records)
     # the change's AI review as a whole, as its description's A box gave it before 0.37.0: the highest of its "self"
     # records (A0 without one), judged with the description against the gate's rules for "**"
     pr.pieces = {**pr.pieces, 2: self_review(records, pr.pieces.get(2))} if 2 in pr.pieces else pr.pieces
@@ -692,6 +698,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 "level, so its description needs no declaration")
     else:
         problems += [f"the pull request description: {p}" for p in pr.problems]
+    gate_rules = None
     if not review_only:
         from .gate import load as load_gate
         # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
@@ -704,6 +711,7 @@ def _pull_request(project: Project, args) -> dict | None:
                      for p in description_problems(pr.pieces, gate_rules)
                      if p not in problems]
         if gate_rules is not None:
+            out["notes"] += [n for n in gate_rules.notes if n not in out["notes"]]
             before = rules.config if rules is not None else None
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
                          if p not in problems]
@@ -725,12 +733,33 @@ def _pull_request(project: Project, args) -> dict | None:
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
     if dynamic and base and _git_out(project.root, "diff", "--name-only", base, "--", ".github/aisignoff-gate.toml"):
+        problems += [p for p in _gate_change_problems(project) if p not in problems]
         # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
-        # rules it replaces, and the next pull requests by its own
-        out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request is "
-                            "checked with the default branch's, the next ones with the new rules")
+        # rules it replaces, and the next pull requests by its own (unless the rules it replaces can't be used: then
+        # by its own, as gate.load notes)
+        if not (gate_rules is not None and gate_rules.notes):
+            out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request "
+                                "is checked with the default branch's, the next ones with the new rules")
     out["problems"] = problems
     return out
+
+
+def _gate_change_problems(project: Project) -> list[str]:
+    """The gate file a change brings, read as the next pull requests will read it: invalid, or without the catch-all
+    rules, it would stop the check of every one of them (exit code 2), so it is an error of this change. A default of
+    the organisation that can't be read stops this check too (GateError)."""
+    from .gate import FILE, DefaultUnreadable, GateError, change_file, rules
+    text = change_file(project.root)
+    if text is None:
+        return []  # deleted: the organisation's default, or the built-in rules, apply after it
+    try:
+        rules(project.root, text)
+    except DefaultUnreadable:
+        raise
+    except GateError as e:
+        return [f"the change's {FILE} can't be used as the gate's rules ({e}): once landed, it would stop the check "
+                "of every pull request"]
+    return []
 
 
 def _dead_record_file(project: Project, base: str | None):
@@ -872,6 +901,10 @@ def cmd_report(args) -> int:
         raise UsageError("--weight needs --tree")
     if args.html and args.json and not args.tree:
         raise UsageError("--html writes no JSON: add --tree to print the tree as JSON as well")
+    if args.title is not None and not args.html:
+        raise UsageError("--title needs --html: it is the title of the HTML report")
+    if args.files and args.json and not args.tree:
+        raise UsageError("report --json lists every file already: --files goes with --tree there")
     args.weight = args.weight or "files"
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
@@ -1161,8 +1194,8 @@ def _new_record_name(project: Project, what: str) -> Path:
 def _write_review(root: Path, target: Path, block: list[str]) -> Path:
     """Write a new record file; remove it again if the result isn't a valid one."""
     target.parent.mkdir(parents=True, exist_ok=True)
-    head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is:",
-                    "# a later review goes into a new file.", "version = 1"]
+    head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is once it",
+            "# has landed: a later review goes into a new file.", "version = 1"]
     # created, never replaced: a record of another review written meanwhile under the same name stays (two attest
     # runs at once); the file appears whole or not at all
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
@@ -1223,6 +1256,129 @@ def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
     return r.stdout.strip() if strip else r.stdout
 
 
+@dataclasses.dataclass
+class _Entry:
+    """The target of an [[attestations]] entry that attest is about to write."""
+
+    commit: str | None  # "self" or a full hash
+    path: str | None
+    blob: str | None
+
+
+def _change_records(project: Project) -> list:
+    """The entries of the record files that the default branch doesn't have yet: those this change adds (without a
+    default branch, those HEAD doesn't have: not committed yet)."""
+    from .history import default_tip
+    tip = default_tip(project.root, project.config.history.default_branch) or "HEAD"
+    landed: dict[str, bool] = {}
+    out = []
+    for a in project.config.review_attestations:
+        if a.filename not in landed:
+            landed[a.filename] = _git_out(project.root, "cat-file", "-e", f"{tip}:./{a.filename}") is not None
+        if not landed[a.filename]:
+            out.append(a)
+    return out
+
+
+def _same_targets(project: Project, entries: list[_Entry], update: str | None) -> list[tuple]:
+    """For the AI review attest is about to record: the entries of this change's record files with the same targets,
+    as (the new entry, the one it updates) pairs for --update; none when it overlaps none. A change records one
+    review of each target (the check before the merge fails two), so without --update an overlap is refused."""
+    from .pullrequest import describe_target, same_target
+    mine = _change_records(project)
+    found = [(e, [a for a in mine if same_target(e, a)]) for e in entries]
+    clash = [(e, olds) for e, olds in found if olds]
+    if not update:
+        if clash:
+            e, olds = clash[0]
+            raise UsageError(f"this change records a review of {describe_target(olds[0])} already "
+                             f"({olds[0].filename} [[attestations]] entry {olds[0].index}), and a pull request records "
+                             f"one review of each target. Record this round in that entry: --update last (this review "
+                             "replaces it, if it is at least as deep) or --update max (the deeper of the two reviews, "
+                             "and the more severe of their findings)")
+        return []
+    if not clash:
+        raise UsageError("--update records a second round in the entry of the first, and this change records no "
+                         "review of these targets yet: leave out --update")
+    pairs = []
+    for e, olds in found:
+        same = [a for a in olds if (a.commit, a.path, a.blob) == (e.commit, e.path, e.blob)]
+        if len(olds) != 1 or len(same) != 1:
+            names = ", ".join(f"{a.filename} [[attestations]] entry {a.index} ({describe_target(a)})" for a in olds)
+            raise UsageError(f"--update replaces one entry with the same target for each entry it writes, and "
+                             f"{describe_target(e)} has " + (names if olds else "none") + ": attest the same "
+                             "files as the first round, or edit the record file by hand (it hasn't landed)")
+        pairs.append((e, olds[0]))
+    return pairs
+
+
+def _update_records(root: Path, pairs: list[tuple], values: dict, mode: str) -> int:
+    """Record a second round of review in the entries of the first (PAIRS: the new entry, the old one), in the
+    files where they are. last: the new review replaces the old one, which must not be deeper (a shallower review
+    doesn't clear a deeper one's findings). max: the deeper of the two (the new one on a tie), and the more severe
+    of their findings."""
+    from .config import parse_record_file
+    from .history import _level_value, entry_identity
+    from .model import worst_findings
+    by_file: dict[str, list] = defaultdict(list)
+    for _new, old in pairs:
+        level, before = values[AIR], old.values.get(AIR)
+        deeper = _level_value(level) >= _level_value(before)
+        if mode == "last" and not deeper:
+            raise UsageError(f"this review ({level}) is shallower than the {before} review it would replace "
+                             f"({old.filename} [[attestations]] entry {old.index}), and a shallower review doesn't "
+                             "clear a deeper one's findings: use --update max")
+        kept = values if deeper else old.values
+        merged = {AIR: kept[AIR], AI_REVIEWED: tuple(kept[AI_REVIEWED])}
+        findings = [v for v in (old.values.get(FINDINGS), values.get(FINDINGS)) if v]
+        if mode == "last" or len(findings) < 2:
+            merged[FINDINGS] = values[FINDINGS]
+        else:
+            merged[FINDINGS] = worst_findings(findings)
+        if merged == {k: old.values.get(k) for k in merged}:
+            # the record file stays as it is, so the record keeps its commit: a "self" record that the change has
+            # moved past stays stale, which would look like an update that didn't take
+            raise UsageError(f"{old.filename} [[attestations]] entry {old.index} would stay as it is"
+                             + (f" (its {before} review is deeper, and this round found nothing more severe)"
+                                if not deeper else "")
+                             + ", so the record would keep its commit: "
+                             + ("record a review at least as deep with --update last" if not deeper else
+                                "name this round's report (a new file) or session in --ai-reviewed-by"))
+        by_file[old.filename].append((old, merged))
+    written: list[tuple[Path, str]] = []
+    try:
+        for name, updates in by_file.items():
+            path = root / fs_name(name)
+            text = _read_as_is(path)
+            entries = parse_record_file(text, name)
+            tables = {}
+            for old, merged in updates:
+                lines = ["[[attestations]]"] + [f"commit = {_toml_str(old.commit)}"] * bool(old.commit)
+                lines += [f"path = {_toml_str(old.path)}"] * bool(old.path) + [f'blob = "{old.blob}"'] * bool(old.blob)
+                tables[old.index] = lines + [f"{k} = {_toml_value(v)}" for k, v in merged.items()]
+            new = replace_tables(text, "attestations", tables, len(entries), name)
+            # exactly those entries changed, and to what they should say: the rest as they were
+            want = [entry_identity(dataclasses.replace(a, values=dict(next((m for o, m in updates
+                                                                            if o.index == a.index), a.values))))
+                    for a in entries]
+            if [entry_identity(a) for a in parse_record_file(new, name)] != want:
+                raise ConfigError(f"{name}: the entries after the update aren't the ones expected; edit it by hand")
+            written.append((path, text))
+            write_text(path, new)
+        load(root)
+    except ConfigError as e:
+        for path, text in written:
+            write_text(path, text)
+        raise UsageError(f"{e}; nothing was changed")
+    from .pullrequest import describe_target
+    for old, merged in (u for updates in by_file.values() for u in updates):
+        print(f"Updated {old.filename} [[attestations]] entry {old.index} ({describe_target(old)}), --update {mode}: "
+              f"{old.values.get(AIR)} {old.values.get(FINDINGS) or '(no findings)'} -> {merged[AIR]} "
+              f"{merged[FINDINGS]}")
+    print("Commit it with the new report (a new file: the report of the first round stays as it was).")
+    return 0
+
+
 def cmd_attest(args) -> int:
     project = _open(args.root)
     root = project.root
@@ -1274,11 +1430,16 @@ def cmd_attest(args) -> int:
         raise UsageError(f"an AI review goes into a record file of the review folder, never into {FILENAME} (0.27.0): "
                          f"attest the person's review (-H) and the AI review (-a, with --to or a new record file) "
                          "in two calls")
+    if args.update and HUM in values:
+        raise UsageError("--update records a second round of an AI review (-a) in the entry of the first; a person's "
+                         f"review (-H) goes into {FILENAME} as a new entry")
+    if args.update and args.to:
+        raise UsageError("--update writes into the record file of the entry it updates: it goes without --to")
     if HUM not in values and not args.to:
         # an AI review goes into a new file in the review folder, never SIGNOFF.toml
         if not project.config.review_dir:
-            raise UsageError('an AI review is recorded in the review folder, and [review] dir is "": record it in '
-                             'a pull request description instead, or set a review folder')
+            raise UsageError('an AI review is recorded in the review folder, and [review] dir is "", so this '
+                             "repository has no place for one: set a review folder (a protected setting)")
         what = (_git_out(root, "rev-parse", "--short=7", "--verify", "--quiet", f"{args.commit}^{{commit}}") or args.commit
                 if args.commit else (_git_out(root, "symbolic-ref", "--short", "-q", "HEAD") or "self")
                 if args.self else Path(args.paths[0]).stem if args.paths else "review")
@@ -1344,41 +1505,45 @@ def cmd_attest(args) -> int:
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
                              "attestation can't raise; change the annotation instead (aisignoff annotate)")
 
+    from .config import SELF
+    if args.self or sha:
+        entries = [_Entry(SELF if args.self else sha, rel, None) for rel in chosen or [None]]
+    else:
+        entries = []
+        for rel in chosen:
+            if args.at:
+                blob = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.at}:./{rel}")  # relative to root
+                if not blob:
+                    raise UsageError(f"{rel} does not exist at {args.at} (for a file renamed since, write the entry "
+                                     "by hand with the blob of its old path)")
+            else:
+                from .history import hash_file
+                blob = hash_file(root, rel)  # a symlink: its target text, as git stores it
+            if not blob:
+                raise UsageError(f"cannot hash {rel}")
+            entries.append(_Entry(None, rel, blob))
+    if AIR in values:
+        # one AI review of each target per change: a second round goes into the entry of the first
+        pairs = _same_targets(project, entries, args.update)
+        if pairs:
+            return _update_records(root, pairs, values, args.update)
     block = []
+    for e in entries:
+        block += ["", "[[attestations]]"] + [f'commit = "{e.commit}"'] * bool(e.commit)
+        block += [f"path = {_toml_str(e.path)}"] * bool(e.path) + [f'blob = "{e.blob}"'] * bool(e.blob)
+        block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
     if args.self:
-        for rel in chosen or [None]:
-            block += ["", "[[attestations]]", 'commit = "self"']
-            block += [f"path = {_toml_str(rel)}"] if rel else []
-            block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
         target = _write_review(root, target_file, block)
         scope = f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Recorded the {values[AIR]} review of this change ({scope}) in {_shown(root, target)}: commit it to the "
               "pull request's branch with the report")
         return 0
+    target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
     if sha:
-        for rel in chosen or [None]:
-            block += ["", "[[attestations]]", f'commit = "{sha}"']
-            block += [f"path = {_toml_str(rel)}"] if rel else []
-            block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
-        target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
         what = " ".join(values[k] for k in given)
         scope = f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}")
         return 0
-    for rel in chosen:
-        if args.at:
-            blob = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.at}:./{rel}")  # relative to root
-            if not blob:
-                raise UsageError(f"{rel} does not exist at {args.at} (for a file renamed since, write the entry "
-                                 "by hand with the blob of its old path)")
-        else:
-            from .history import hash_file
-            blob = hash_file(root, rel)  # a symlink: its target text, as git stores it
-        if not blob:
-            raise UsageError(f"cannot hash {rel}")
-        block += ["", "[[attestations]]", f"path = {_toml_str(rel)}", f'blob = "{blob}"']
-        block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
-    target = _write_review(root, target_file, block) if target_file else _append_toml(root, block)
     what = " ".join(values[k] for k in given)
     print(f"Attested {len(chosen)} file(s) at {what}" + (f" as of {args.at}" if args.at else "")
           + f" in {_shown(root, target)}")
@@ -1437,33 +1602,55 @@ def cmd_correct(args) -> int:
 
 
 # ---------------------------------------------------------------- gc
+def _table_spans(text: str, kind: str, count: int | None, name: str, why: str) -> tuple[list[str], dict]:
+    """The lines of TEXT (at newlines only, as TOML and git read lines) and, for each [[kind]] table by its 1-based
+    position, the range of its lines: from its header to the next header, without the comment lines right above
+    that one. With COUNT (the number of [[kind]] entries TOML reads), a file whose headers don't match it (entries
+    written another way, such as an inline array) raises ConfigError: its entries can't be told apart by line."""
+    from .history import History
+    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)
+    header = re.compile(r"^\s*\[")
+    own = re.compile(History._HEADER.format(name=re.escape(kind)))
+    starts = [i for i, line in enumerate(lines) if header.match(line)]
+    if count is not None and sum(1 for i in starts if own.match(lines[i].rstrip("\r\n"))) != count:
+        raise ConfigError(f"the [[{kind}]] entries of {name} aren't all written as [[{kind}]] tables, so {why}")
+    spans, n = {}, 0
+    for k, start in enumerate(starts):
+        if not own.match(lines[start].rstrip("\r\n")):
+            continue
+        n += 1
+        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
+        while end - 1 > start and lines[end - 1].lstrip().startswith("#"):
+            end -= 1
+        spans[n] = (start, end)
+    return lines, spans
+
+
+def replace_tables(text: str, kind: str, tables: dict[int, list[str]], count: int, name: str) -> str:
+    """TEXT with the [[kind]] tables of these 1-based positions replaced by the given lines (a header and its keys);
+    the blank lines and comments after each stay."""
+    lines, spans = _table_spans(text, kind, count, name, "aisignoff can't tell which lines to replace; edit the "
+                                "entry by hand")
+    for n in sorted(tables, reverse=True):
+        start, end = spans[n]
+        while end - 1 > start and not lines[end - 1].strip():
+            end -= 1
+        ending = "\r\n" if lines[start].endswith("\r\n") else "\n"
+        lines[start:end] = [line + ending for line in tables[n]]
+    return "".join(lines)
+
+
 def remove_tables(text: str, kind: str, indices: set[int], count: int | None = None) -> str:
     """SIGNOFF.toml without the [[kind]] tables of these 1-based positions. A table runs from its
     header to the next header; comment lines right above the next header stay with that one. The
     header's key may be bare, "quoted" or 'quoted', as TOML allows. With COUNT (the number of
     [[kind]] entries TOML reads), a file whose headers don't match it (entries written another way,
     such as an inline array) raises ConfigError: its entries can't be told apart by line."""
-    import re
-    from .history import History
-    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)  # at newlines only, as TOML and git read lines
-    header = re.compile(r"^\s*\[")
-    own = re.compile(History._HEADER.format(name=re.escape(kind)))
-    starts = [i for i, line in enumerate(lines) if header.match(line)]
-    if count is not None and sum(1 for i in starts if own.match(lines[i].rstrip("\r\n"))) != count:
-        raise ConfigError(f"the [[{kind}]] entries of {FILENAME} aren't all written as [[{kind}]] tables, "
-                          "so gc can't tell which lines to delete; delete them by hand")
+    lines, spans = _table_spans(text, kind, count, FILENAME, "gc can't tell which lines to delete; delete them by hand")
     drop: set[int] = set()
-    n = 0
-    for k, start in enumerate(starts):
-        if not own.match(lines[start].rstrip("\r\n")):
-            continue
-        n += 1
-        if n not in indices:
-            continue
-        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
-        while end - 1 > start and lines[end - 1].lstrip().startswith("#"):
-            end -= 1
-        drop.update(range(start, end))
+    for n, (start, end) in spans.items():
+        if n in indices:
+            drop.update(range(start, end))
     kept = [line for i, line in enumerate(lines) if i not in drop]
     out: list[str] = []
     for line in kept:  # no runs of blank lines where tables were
@@ -1519,6 +1706,10 @@ def cmd_gc(args) -> int:
         print(f"{'would delete' if args.dry_run else 'deleted'} {FILENAME} {_describe_entry(e)}")
     for f in files:
         print(f"{'would delete' if args.dry_run else 'deleted'} {f}")
+    # a reformatting commit covers the lines it touched with no record until it is in the ignore-revs file, which can
+    # only be after it has landed: the records of those lines would be deleted in between
+    print("A reformatting commit that isn't in the ignore-revs file yet makes the records of the lines it touched "
+          "cover none: list it there first, then run gc.")
     if args.dry_run:
         return 0
     if text is not None:
@@ -1535,16 +1726,15 @@ def cmd_diff(args) -> int:
     from . import diff
     if args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
-    if args.depth < 0:
+    if args.files and args.depth is not None:
+        raise UsageError("give --files or --depth, not both: --files gives one row per file")
+    if args.depth is not None and args.depth < 0:
         raise UsageError("--depth must be 0 or more")
     project = _open(args.root)
-    if project.config.history.enabled and (args.ai not in (None, "A0") or args.ai_reviewed_by):
-        raise UsageError("with [history], a change declares generation and human review only: its AI review is "
-                         "recorded in a record file of the review folder ('aisignoff attest --self'), which the change "
-                         "adds")
     declared = _declared(args)
     try:
-        data = diff.compute(project, args.base, declared, depth=args.depth, by_file=args.files)
+        data = diff.compute(project, args.base, declared, depth=1 if args.depth is None else args.depth,
+                            by_file=args.files)
     except (diff.DiffError, ProjectError) as e:
         raise UsageError(str(e))
     if args.json:
@@ -1789,7 +1979,7 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("paths", nargs="+", help="files, directories or glob patterns (quote globs)")
     _add_values(p, required=True, axes="GH")
     p.add_argument("-a", "--ai", choices=AI, help="without [history] only: the AI review level (with "
-                   "[history], an annotation's AI review is A0, and AI reviews come from descriptions and record files)")
+                   "[history], an annotation's AI review is A0, and AI reviews come from record files only)")
     p.add_argument("--ai-reviewed-by", action="append", metavar="MODEL", help="without [history]: repeatable (A1-A3)")
     p.add_argument("--findings", choices=[NO_FINDINGS, *SEVERITIES], help="without [history]: with -a A1, A2 or A3, the "
                    "highest severity the review found")
@@ -1807,6 +1997,9 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--to", metavar="FILE", help="for an AI review (-a only): the new record file in the review folder, "
                    "such as reviews/pull12.toml (default: <date>-<commit or file>.toml); a person's review (-H) goes "
                    "into SIGNOFF.toml")
+    p.add_argument("--update", choices=["last", "max"], help="for an AI review (-a): record this round in the entry "
+                   "this change has for the same target already: last (this review replaces it; not a shallower one) "
+                   "or max (the deeper of the two, and the more severe findings)")
     p.set_defaults(func=cmd_attest)
 
     p = sub.add_parser("correct", help=f"correct the declaration of a commit: a [[commits]] entry in {FILENAME} ([history])")
@@ -1822,19 +2015,18 @@ def _main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("diff", help="declarations of the lines changed since a commit")
     p.add_argument("base", help="the commit, branch or tag to compare with, e.g. origin/main")
     p.add_argument("--files", action="store_true", help="one row per file instead of per folder")
-    p.add_argument("--depth", type=int, default=1, metavar="N", help="group by folders down to depth N (default 1)")
+    p.add_argument("--depth", type=int, metavar="N", help="group by folders down to depth N (default 1)")
     p.add_argument("--markdown", action="store_true", help="a Markdown table, e.g. for a CI job summary")
     p.add_argument("--json", action="store_true", help="machine-readable output")
-    g = p.add_argument_group("declaring the change", "levels for changed lines that carry no declaration of their "
-                             "own yet, e.g. from the pull request's template")
+    g = p.add_argument_group("declaring the change", "the generation and human review of changed lines that carry no "
+                             "declaration of their own yet, e.g. from the pull request's template (an AI review is "
+                             "recorded in a record file; without [history], it is the annotation's)")
     g.add_argument("-g", "--generation", choices=GENERATION)
     g.add_argument("-H", "--human", choices=HUMAN)
-    g.add_argument("-a", "--ai", choices=AI)
     g.add_argument("--assisted-by", action="append", metavar="TOOL")
     g.add_argument("--reviewed-by", action="append", metavar="PERSON")
-    g.add_argument("--ai-reviewed-by", action="append", metavar="MODEL")
     _add_declare_from(g)
-    p.set_defaults(func=cmd_diff)
+    p.set_defaults(func=cmd_diff, ai=None, ai_reviewed_by=None)
 
 
     p = sub.add_parser("badge", help="write shields.io endpoint JSON files")
