@@ -2,7 +2,17 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.40
+
+0.40 replaces the rules of 0.38 and 0.39 for a change's own review by one: the review of a change is the last commit of its branch, so that it covers everything the pull request lands. The levels of landed lines don't change.
+
+1. **The review is the last commit of the branch.** The check before the merge fails a `self` record when a commit after it changes a file outside the review folder, also a file the record doesn't name; and, as in 0.39, a record committed together with other content ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). The message names the commit after the review and its files. An open pull request with a commit after its record fails, also when that commit left the reviewed files alone (0.38 passed it then): review the change as it is now and record it as the last commit, `aisignoff attest --clear`, then `aisignoff attest --self …`, committed together. Commits that only add to the review folder may follow, and so may a merge from the base branch that needs no conflict resolution in the change's files. A stacked pull request landed into the change before its review is covered by that review; landed after it, the review is redone.
+2. **`attest --update` is gone.** A further round of review is `aisignoff attest --clear`, then a new `aisignoff attest --self …`, committed together as one commit (the removal of the old record and the new record), the last of the branch. Scripts that call `--update last` or `--update max` call these two instead; `--update` is a usage error (exit code `2`). `attest -a` still refuses a second review of a target the change has, and names `--clear`.
+3. **Raise the pin** to 0.40.
+
 ## To 0.39
+
+0.40 replaced item 1 of this section, and the `--update` it names: see [To 0.40](#to-040).
 
 0.39 holds a change's own review to the branch it was made on, and adds `attest --clear` for a further round. The levels of landed lines don't change.
 
@@ -12,6 +22,8 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 4. **Raise the pin** to 0.39.
 
 ## To 0.38
+
+0.40 replaced item 1 of this section (the stale check), and the `--update` that items 1 to 3 name: see [To 0.40](#to-040).
 
 0.38 holds a change's own review to what its reviewer saw, lets a pull request record one review of each target, and settles the last open points of the interface before 1.0. The levels of landed lines change in one case only (step 7).
 

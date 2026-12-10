@@ -2,6 +2,15 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.40.0
+
+One rule for the review of a change: it is the last commit of its branch, and covers everything the pull request lands. [Upgrading](migrating.md#to-040) says what an open pull request has to do.
+
+- **Breaking (the check before the merge): the review of a change is the last commit of its branch.** The check fails a `self` record whose commit holds more than the review (files outside the review folder, or a merge), and a change with a commit after the record that changes a file outside the review folder, also a file that a record with a `path` doesn't name. Commits that only add to the review folder may follow, and so may a merge from the base branch that leaves the change's own diff as it was; one that resolves a conflict in the change is content after the review. The message names the commit and its files. This replaces the comparison of 0.38 (a later push passed when it left the reviewed files alone) and the first-parent rule of 0.39: a stacked branch landed into the change before the review is covered by the review, however it was landed, and one landed after it fails.
+- **Breaking: `attest --update` is gone.** A further round of review is `attest --clear`, then `attest --self …`, committed together as the last commit of the branch: the new review stands on its own. `attest -a` still refuses a second review of a target and names `--clear`.
+- **Changed: the conformance corpus.** The descriptions of cases 65 to 67, 74 and 75 follow the new rule; their expected levels and `lint` results are the same. New cases 77 to 79 pin content after the review, a clean merge from the base branch, and a stack landed before the final review.
+- **Changed: the contract and the documentation.** Contract 4.4.3 and decision D12 state the rule. The known limitations say what stays a declaration: the review at the tip claims the whole change, so a reviewer who read only a stacked branch's own diff names its files or leaves the review to the pull request into the default branch. The guides tell the reviewer to commit last and the developer not to push after the review.
+
 ## 0.39.0
 
 Where a `self` record comes from, and a way to start a change's reviews again. [Upgrading](migrating.md#to-039) says what an open pull request has to do.

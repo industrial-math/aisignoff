@@ -91,11 +91,13 @@ generation of the whole change in the description.
 ## After an independent review
 
 - The reviewer reports and changes nothing; the fixes are yours, in this change or a later one.
-- A fix pushed to the same pull request after its review makes the review's record stale: the
-  check before the merge fails until the reviewer reviews the change again and records the new
-  round. The same for a stacked pull request merged or squashed into yours with its review: that
-  review saw its own branch, not your change. Keep a reviewer's record in its own commit: don't
-  squash your branch after the review. Lines changed by a later pull request go back to F- (unreviewed) until a review covers
+- The review is the last commit of the branch: don't push after it. A commit with content after
+  the review (a fix, a stacked pull request merged or squashed into yours) fails the check before
+  the merge, and the review is redone: the reviewer reviews the change as it is now and records it
+  as the last commit (`aisignoff attest --clear`, then `aisignoff attest --self …`, committed
+  together). Land stacked pull requests into yours before the review. Keep a reviewer's record in
+  its own commit: don't squash your branch after the review. Merging the base branch into yours
+  after the review is fine when it needs no conflict resolution in your files. Lines changed by a later pull request go back to F- (unreviewed) until a review covers
   them. Either way, don't declare the old review for the new lines. You never clear a finding: the
   next review, at least as deep as the deepest review of those lines, records your fix.
 - A review with findings is still mergeable. A finding is recorded and shown, never a threshold.
