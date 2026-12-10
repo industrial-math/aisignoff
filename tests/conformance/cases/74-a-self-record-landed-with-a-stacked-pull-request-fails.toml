@@ -1,0 +1,30 @@
+description = "A \"self\" record is the review of its own branch's change: a stacked pull request, reviewed on its branch and landed into its base branch, brings its record along, and the check of the base's pull request fails it. Landed by a merge commit, the record's commit isn't on the base branch's own line (the record came in with a merge); landed by a squash commit, the record's commit holds the stacked change's content too (a review is a commit of its own). Merged past the check, the record lands as it is."
+contract = "4.4"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "base"
+write = { "big.py" = ["never reviewed"] }
+commit = "the base pull request"
+[[step]]
+branch = "stacked"
+write = { "small.py" = ["reviewed"] }
+commit = "the stacked pull request"
+[[step]]
+write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/stacked.md\"", "AI-Review-Findings = \"none\""] }
+commit = "its review"
+[[step]]
+switch = "base"
+land_pr = { branch = "stacked", message = "The stacked pull request (#2)" }
+[[step]]
+preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "big.py" = ["G2 H2 A2 F0"], "small.py" = ["G2 H2 A2 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "base", message = "Change (#1)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"big.py" = ["G2 H2 A2 F0"]
+"small.py" = ["G2 H2 A2 F0"]

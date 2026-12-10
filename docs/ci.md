@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.38.0"
+      - run: pip install "aisignoff==0.39.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -124,7 +124,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.38.0   # the same version as in your workflows
+    rev: v0.39.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
@@ -136,3 +136,5 @@ The hook checks the whole repository, not only the staged files, because an anno
 Anything that runs Python works the same way: install aisignoff, check out the whole history, run `aisignoff lint`, and read the exit code. For your own checks, `aisignoff report --json` gives every file's declaration in a [stable format](compatibility.md).
 
 On a host other than GitHub (GitLab, Forgejo, a server of your own), the check before the merge has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land.
+
+A gate file in the repository (`.github/aisignoff-gate.toml`, with `inherit = false`, or `true` with the organisation's rules as a base) is the robust choice, since it is read from the repository itself. The organisation's default depends on the hosting service: it is fetched from GitHub with `gh` or a token, and on another host there is none unless `gh` is signed in to it, which needs a `gh` that has `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules ([The rules file](gate.md#the-rules-file)).
