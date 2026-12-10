@@ -94,7 +94,9 @@ git add reviews/   # your record and your report, and nothing else; commit them 
   findings included, write the new report as a new file (the first round's report stays), and run
   `aisignoff attest --self …` again: it records the files as they are now, and removes from the
   branch's record files the entries of their earlier content and of files the change no longer has
-  (a renamed file's old name; a file left without entries is deleted).
+  (a renamed file's old name; a file left without entries is deleted). It replaces them whatever
+  their depth, also a deeper review's with findings: "a shallower review can't clear a finding"
+  orders the records that have landed, not the rounds on a branch.
   Commit what it changed with the new report.
 - Never put your review into the description or a commit message: they declare generation and
   human review only, and the check before the merge fails a description that gives an AI review.
