@@ -311,10 +311,12 @@ def without_min_ai(gate: Gate) -> Gate:
 
 
 def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: str = "all",
-          axes: frozenset[int] | set[int] | None = None) -> list[str]:
+          axes: frozenset[int] | set[int] | None = None, own: Declaration | None = None) -> list[str]:
     """A new declaration as the check before the merge judges it: the hard rules (comparing model
     names by their words only without a ranking), then the gate's rules (check). The one place for both, for the
-    description, a correction and each line, so that they can't drift apart."""
+    description, a correction and each line, so that they can't drift apart. OWN: what the change itself declares of
+    a line it lands (its description's generation and human review, its own "self" reviews), which the gate's rules
+    judge instead of D, the line as the record combines it (contract 6.7)."""
     from .model import LEVEL_KEYS, error_axes, validate
     out = validate(d, gate=True, words=rules is None or not rules.models)
     if axes is not None:
@@ -322,7 +324,7 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
         wanted = {LEVEL_KEYS[i] for i in axes}
         out = [e for e in out if set(error_axes(e)) & wanted]  # an error that names no axis names all three
     if rules is not None:
-        out += [e for e in check(rules, path, d, scope, axes) if e not in out]
+        out += [e for e in check(rules, path, own if own is not None else d, scope, axes) if e not in out]
     return out
 
 

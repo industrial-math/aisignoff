@@ -2211,19 +2211,26 @@ class History:
                 # line's declaration is history, which the gate doesn't judge
                 reviews = tuple(a.pieces[2] for a in fresh if self._covers(a, origin))
                 gate = "all" if origin[0] == "pending" else "review" if reviews else False
-                memo[origin] = (pieces, advisory, gate, reviews)
+                own = None
+                if gate == "all" and not advisory and self.declared is not None:
+                    # the gate judges what the change declares (contract 6.7): its description's generation and human
+                    # review, and its own reviews of the line (A0 without one). A review recorded earlier of the same
+                    # content, or a person's attestation, counts in the record after the merge, not at the gate
+                    own = self._combine(self.declared, [{2: r} for r in reviews], {}, None, "the change")
+                memo[origin] = (pieces, advisory, gate, reviews, own)
             keys.append(memo[origin])
 
         parts: dict[tuple, Part] = {}
-        checked: dict[tuple, tuple] = {}  # (pieces, advisory, gate) -> the key of its part
+        checked: dict[tuple, tuple] = {}  # (pieces, advisory, gate, reviews, own) -> the key of its part
         previous = None
         for n, origin_key in enumerate(keys, start=1):
             key = checked.get(origin_key)
             if key is None:
-                pieces, advisory, gate, reviews = origin_key
+                pieces, advisory, gate, reviews, own = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = judge(d, rules, path) if gate == "all" else validate(d, words=rules is None or not rules.models)
+                errors = (judge(d, rules, path, own=combine(own) if own is not None else None) if gate == "all"
+                          else validate(d, words=rules is None or not rules.models))
                 for review in reviews:
                     # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
                     new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)

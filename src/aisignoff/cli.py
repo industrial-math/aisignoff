@@ -548,14 +548,14 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     is checked with its path's rules, as a line of it would be. Also those the change itself takes out of the check
     (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
     branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
-    from .gate import check, without_min_ai
+    from .gate import check
     out = []
-    lifted = without_min_ai(gate_rules)
     for rel in _whole_files(project, base, before):
         annotation = project.config.match(rel)
-        # an override declares its file A0 as a whole (contract 5, step 1), so no review can meet a min-ai on it
+        # an override declares its file A0 as a whole (contract 5, step 1): it is judged for generation and human
+        # review only, so neither min-ai nor the reviewers of other files' "self" records judge it
         overridden = annotation is not None and annotation.precedence == "override" and project.history_used
-        out += [f"{rel}: {p}" for p in check(lifted if overridden else gate_rules, rel, declaration)]
+        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration, axes={0, 1} if overridden else None)]
     return out
 
 
