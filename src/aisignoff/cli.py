@@ -548,10 +548,14 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     is checked with its path's rules, as a line of it would be. Also those the change itself takes out of the check
     (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
     branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
-    from .gate import check
+    from .gate import check, without_min_ai
     out = []
+    lifted = without_min_ai(gate_rules)
     for rel in _whole_files(project, base, before):
-        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+        annotation = project.config.match(rel)
+        # an override declares its file A0 as a whole (contract 5, step 1), so no review can meet a min-ai on it
+        overridden = annotation is not None and annotation.precedence == "override" and project.history_used
+        out += [f"{rel}: {p}" for p in check(lifted if overridden else gate_rules, rel, declaration)]
     return out
 
 
@@ -1474,11 +1478,19 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     chosen = _self_paths(project, args, files)
     _unrecorded(per, chosen, "this call doesn't record: it is not a file of the change on this branch, or not among "
                 "the files given")
-    for rel in chosen:
-        annotation = project.config.match(rel)
-        if args.paths and annotation is not None and annotation.precedence == "override":
-            raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
-                             "attestation can't raise; change the annotation instead (aisignoff annotate)")
+    overridden = [rel for rel in chosen if (a := project.config.match(rel)) is not None and a.precedence == "override"]
+    if overridden and args.paths:
+        raise UsageError(f'{overridden[0]} is declared by an annotation with precedence = "override", which an '
+                         "attestation can't raise; change the annotation instead (aisignoff annotate)")
+    if overridden:
+        # the override declares these files A0 as a whole: a record of them would review nothing that counts
+        chosen = [rel for rel in chosen if rel not in overridden]
+        _unrecorded(per, chosen, 'is declared by an annotation with precedence = "override", which an attestation '
+                    "can't raise")
+        if not chosen:
+            raise UsageError(f"the change on this branch changes only files declared by an annotation with "
+                             f'precedence = "override" ({_named_files(overridden)}), which an attestation can\'t '
+                             "raise: there is nothing to record")
     dirty = _uncommitted(project, chosen)
     if dirty:
         raise UsageError(f"{_named_files(dirty)} isn't committed as it is: a review names the content of a commit, so "
@@ -1519,6 +1531,9 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     n = len(chosen)
     print(f"Recorded the {values[AIR]} review of {n} file{'s' * (n != 1)} of this change in {_shown(root, target)}: "
           f"{_named_files(chosen)}.{_differing(values, per, chosen)}")
+    if overridden:
+        print(f"Left out {_named_files(overridden)}: declared by an annotation with precedence = \"override\", which "
+              "an attestation can't raise (the gate's min-ai doesn't apply to such a file).")
     if removed:
         print("Removed the entries that review nothing of this change any more (an earlier state of a file, or a file "
               f"the change no longer has or changes): {'; '.join(removed)}.")
