@@ -258,6 +258,40 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
     return out
 
 
+def committed_review_records(root: Path, config: Config) -> tuple[list[Attestation], list[str]]:
+    """For the check before the merge, which works on commits: the [[attestations]] of the record files of the review
+    folder as HEAD has them, and the record files of the work tree that aren't committed as they are (untracked, or
+    with changes in the work tree or the index, a deletion included), which are read as committed."""
+    from .history import _git, _git_bytes, git_name
+    if not config.review_dir:
+        return [], []
+    folder = f"./{config.review_dir}/"
+    out: list[Attestation] = []
+    listed = _git(root, "ls-tree", "-z", "HEAD", "--", folder, check=False)
+    for row in (listed or "").split("\0"):
+        meta, _, name = row.partition("\t")
+        parts = meta.split()
+        name = git_name(name) if name else name
+        if len(parts) != 3 or not config.is_record_file(name):
+            continue
+        if parts[0] == "120000":
+            raise ConfigError(f"{name} is a symbolic link: a record file must be a file of its own, so that a "
+                              "change outside the review folder can't rewrite the review it records")
+        data = _git_bytes(root, "cat-file", "blob", parts[2])
+        if data is not None and parts[1] == "blob":
+            out += read_record_file(data, name, root)
+    head = listed is not None
+    differ: set[str] = set()
+    for args in (("diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--", folder),
+                 ("diff", "--cached", "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--", folder),
+                 ("ls-files", "-z", "--others", "--exclude-standard", "--", folder)):
+        if head or args[0] == "ls-files":
+            differ |= {git_name(f) for f in (_git(root, *args, check=False) or "").split("\0") if f}
+    if not head:
+        differ |= {a.filename for a in config.review_attestations}
+    return out, sorted(f for f in differ if config.is_record_file(f))
+
+
 def _not_ignored(root: Path, folder: Path) -> set[str] | None:
     """The files below FOLDER that git doesn't ignore, by their path from ROOT; None: no git repository here."""
     import subprocess

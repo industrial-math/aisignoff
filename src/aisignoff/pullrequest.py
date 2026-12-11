@@ -270,18 +270,26 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
 
 def self_review(records: list, own=None):
     """The AI review of a change as a whole: the highest of the "self" entries of the record files it adds (RECORDS),
-    the last of them on a tie, in the order records count (by file path, each file's entries in their order); OWN
-    (the description's A0) without one. Its reviewer is judged with the description, as its A box was before 0.37.0."""
+    named by all the reviewers of the entries of that level, in the order of the record files' paths and their
+    entries, as contract 5.5 names them on a line (the commit that lands the change records them at once); OWN (the
+    description's A0) without one. Its findings are the most severe of all the entries (with_worst_findings), which
+    may be another entry's than the reviewers named. Its reviewer is judged with the description, as its A box was
+    before 0.37.0."""
     from .config import SELF
     from .history import _level_value, pieces_from_values
-    best, found = own, []
+    found = []
     for a in sorted(records, key=lambda a: (a.filename, a.index)):
         piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
             if a.commit == SELF else None
         if piece is not None:
             found.append(piece)
-            if best is None or _level_value(piece.level) >= _level_value(best.level):
-                best = piece
+    if not found:
+        return own
+    top = max(_level_value(p.level) for p in found)
+    if own is not None and _level_value(own.level) > top:
+        return own
+    same = [p for p in found if _level_value(p.level) == top]
+    best = replace(same[-1], names=tuple(dict.fromkeys(name for p in same for name in p.names)))
     return with_worst_findings(best, found)
 
 
@@ -301,18 +309,17 @@ def _parents(root: Path, rev: str) -> list[str]:
     return (_git(root, "rev-list", "--parents", "-n", "1", rev, check=False) or "").split()[1:]
 
 
-def _has(root: Path, base: str, rev: str) -> bool:
-    """Whether the base (the commit BASE) has the commit REV."""
-    from .history import _git
-    return _git(root, "merge-base", "--is-ancestor", rev, base, check=False) is not None
-
-
 def change_tip(root: Path, head: str, base: str) -> str:
-    """The tip of the change: HEAD, or, when HEAD is a merge whose first parent the base has (the merge preview that a
-    pull request's CI run checks out, or the change merged into a copy of the base branch), that merge's second
-    parent, the change."""
+    """The tip of the change: HEAD, or, when HEAD is a merge whose first parent is the commit BASE (the base the check
+    compares with: what --base names, or the default branch's tip), that merge's second parent. That is the merge
+    preview a pull request's CI run checks out (with --base HEAD^1). Any other merge at HEAD is the change's own: a
+    branch whose head merges another branch is its own tip, so an edit made in that merge is the change's too."""
+    from .history import _git
     parents = _parents(root, head)
-    return parents[1] if len(parents) > 1 and _has(root, base, parents[0]) else head
+    if len(parents) < 2:
+        return head
+    sha = (_git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", check=False) or "").strip()
+    return parents[1] if sha and parents[0] == sha else head
 
 
 def _entry_at(root: Path, rev: str, path: str) -> tuple[str, str] | None:
@@ -327,10 +334,11 @@ def _entry_at(root: Path, rev: str, path: str) -> tuple[str, str] | None:
     return None
 
 
-def self_record_problems(root: Path, base: str | None, records: list) -> list[str]:
+def self_record_problems(root: Path, base: str | None, records: list, against: str | None = None) -> list[str]:
     """The "self" entries of the record files a change adds (RECORDS) that aren't the review of what the change lands
     now. Each names the file it reviewed (path) and its content as reviewed (blob), and that content must be the file
-    at the change's tip (change_tip): a push after the review, a fix folded in under the record, a rebase or a merge
+    at the change's tip (change_tip, with AGAINST, the base commit the check compares with; BASE when not given): a
+    push after the review, a fix folded in under the record, a rebase or a merge
     from the base branch that changes the file, each leaves the entry of another state of the file, whatever the shape
     of the branch. An entry of a file the change doesn't change (the same at the merge base and at the tip, or not at
     the tip) reviews nothing of this change. Nothing else is checked: not where the record's commit is, nor what
@@ -342,7 +350,7 @@ def self_record_problems(root: Path, base: str | None, records: list) -> list[st
     head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
     if not head:
         return []
-    tip = change_tip(root, head, base)
+    tip = change_tip(root, head, against or base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip() or base
     out: list[str] = []
     for a in records:
@@ -363,19 +371,23 @@ def self_record_problems(root: Path, base: str | None, records: list) -> list[st
         elif now is None or now == before:
             what = "doesn't have it" if now is None else "doesn't change it"
             out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "
-                       "Delete it")
+                       "Delete it ('aisignoff attest --self' removes it when it records the review again)")
         elif now[1] != a.blob:
             out.append(f"{where} reviewed {a.path} as {a.blob[:12]}, and the change has it as {now[1][:12]} now: "
                        f"review it again ({again})")
     return out
 
 
-def description_problems(pieces: dict, gate=None) -> list[str]:
+def description_problems(pieces: dict, gate=None, lands: bool = True) -> list[str]:
     """What is missing from a pull request description, checked on its own: every axis with the names
-    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare."""
+    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare. The one
+    exception is min-ai, which judges the lines a change lands: a change that LANDS none (it only deletes files, or
+    only changes files that need no declaration) meets it."""
     from .history import combine
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
     from .gate import judge
+    if gate is not None and not lands:
+        gate = replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
     return judge(d, gate)

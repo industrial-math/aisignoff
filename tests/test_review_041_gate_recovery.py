@@ -1,8 +1,8 @@
 """The gate's recovery by a pull request (0.41.0, GPT Sol's second finding of the review of 0.40.0): when the base
-branch's gate rules can't be used, a change that deletes the gate file is checked without it, as one that replaces it
-by a valid one is checked with its own; and a change whose own file sets inherit = false or true where the base's
-says "required" and the organisation's default isn't found is checked with its own file. A default that can't be
-reached still stops the check."""
+branch's gate file can't be used, a change that deletes it is checked without it, as one that replaces it by a valid
+one is checked with its own. Since 0.43.0 that holds for the repository's own file only: a gate file that says
+inherit = "required" while the organisation's default isn't found stops every check (exit code 2), also a change that
+sets inherit aside or deletes the file, and so does a default that can't be reached."""
 import pytest
 
 from aisignoff import gate, prbody
@@ -44,20 +44,21 @@ def required_landed(repo, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("inherit", ["false", "true"])
-def test_a_change_that_sets_inherit_aside_is_checked_with_its_own(repo, tmp_path, monkeypatch, inherit):
+def test_a_change_that_sets_inherit_aside_stops_too(repo, tmp_path, monkeypatch, inherit):
+    # since 0.43.0: "not found" is also what a token without access gets, and "required" exists to stop then
     required_landed(repo, tmp_path, monkeypatch)
     change_gate(repo, REQUIRED.replace('inherit = "required"', f"inherit = {inherit}"), "repair")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 0 and "replaces its .github/aisignoff-gate.toml, so it is checked with its own" in out, out
+    assert code == 2 and 'inherit = "required"' in out and "checked with its own" not in out, out
 
 
-def test_a_change_that_deletes_a_gate_file_requiring_a_missing_default(repo, tmp_path, monkeypatch):
+def test_a_change_that_deletes_a_gate_file_requiring_a_missing_default_stops(repo, tmp_path, monkeypatch):
     required_landed(repo, tmp_path, monkeypatch)
     repo.g("switch", "-qc", "repair")
     repo.g("rm", "-q", ".github/aisignoff-gate.toml")
     repo.commit("delete the gate file")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 0 and "deletes its .github/aisignoff-gate.toml" in out, out
+    assert code == 2 and 'inherit = "required"' in out, out
 
 
 def test_a_change_that_keeps_requiring_it_stops_the_check(repo, tmp_path, monkeypatch):
@@ -91,13 +92,14 @@ def test_a_default_that_cant_be_reached_stops_the_check(repo, monkeypatch):
         gate.load(repo.d, "main", fetch=unreachable)
     assert not isinstance(e.value, gate.DefaultMissing) and "no network" in str(e.value)
     gate._org_cache.clear()
-    got = gate.load(repo.d, "main", fetch=missing)
-    assert got is not None and any("checked with its own" in n for n in got.notes), got
+    with pytest.raises(gate.DefaultMissing):  # since 0.43.0: a missing required default stops it too
+        gate.load(repo.d, "main", fetch=missing)
     gate._org_cache.clear()
 
 
-def test_a_broken_replacement_of_a_broken_file_still_stops(repo, tmp_path):
+def test_a_broken_replacement_of_a_broken_file_fails_the_change(repo, tmp_path):
+    # since 0.43.0 (exit code 1): the change's file can't be used either, which is the change's to correct
     landed_broken(repo)
     change_gate(repo, BROKEN + "\n[[develop]\n", "repair")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 2 and "reviw" in out, out
+    assert code == 1 and "the change's .github/aisignoff-gate.toml can't be used" in out, out

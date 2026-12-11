@@ -129,6 +129,7 @@ def test_an_a2_reviewer_that_names_no_model_is_an_error(repo, tmp_path):
     # the change's review: its "self" record (0.37.0)
     repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
                                      'AI-Reviewed-by = "Anthropic, https://example.org/r"\nAI-Review-Findings = "none"'])
+    repo.commit("its review")  # 0.43.0: the check reads the record files of the commits
     desc = tmp_path / "d.md"
     desc.write_text(DECL)
     code, out = repo.cli("lint", "--declare-from", str(desc))

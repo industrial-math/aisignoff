@@ -80,7 +80,7 @@ A review of A1 gives the same findings, without a report: `AI-Reviewed-by` names
 
 A review can also land later, in a pull request of its own that only adds a record file and its report to the review folder, naming the commit or file content it reviewed ([Reviews](reviews.md)).
 
-Reports show the findings per line, and for a pull request as a whole the most severe of its entries. A finding is recorded, not a threshold: a change with a major finding can be merged, and its lines show the finding until a later review finds it fixed ([Findings](#findings-f0-to-f3)).
+Reports show the findings per line, and for a pull request as a whole the most severe of its `self` entries, next to the reviewers of its deepest entries (the findings may be another entry's). A finding is recorded, not a threshold: a change with a major finding can be merged, and its lines show the finding until a later review finds it fixed ([Findings](#findings-f0-to-f3)).
 
 ### Severity
 

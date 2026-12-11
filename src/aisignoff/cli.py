@@ -460,6 +460,8 @@ def _history_results(project: Project, args, quiet: bool = False):
     base = None
     if args.landed and declared is not None:
         raise UsageError("--landed says that nothing is waiting for a pull request: it can't go with --declare-from")
+    if declared is not None and project.config.history.enabled:
+        _committed_records(project)
     if args.base:
         if declared is None:
             raise UsageError("--base needs --declare-from")
@@ -476,6 +478,24 @@ def _history_results(project: Project, args, quiet: bool = False):
         return project.results(declared=declared, base=base, quiet=quiet)
     except ProjectError as e:
         raise UsageError(str(e))
+
+
+def _committed_records(project: Project) -> None:
+    """The check before the merge works on commits: the record files of the review folder are read as HEAD has them,
+    as their content is (contract 4.4.3), so that a record file that isn't committed, or a change of one that isn't,
+    doesn't count; a note names each."""
+    from .config import committed_review_records
+    try:
+        records, differ = committed_review_records(project.root, project.config)
+    except ConfigError as e:
+        raise UsageError(str(e))
+    project.config.review_attestations = records
+    committed = {a.filename for a in records}
+    for name in differ:
+        what = ("has changes that aren't committed: the check before the merge reads it as committed"
+                if name in committed else "isn't committed: the check before the merge reads the record files of the "
+                "commits, so its entries don't count")
+        project.config.notes.append(f"{name} {what}")
 
 
 def _repository_problems(project: Project, results=None) -> list[str]:
@@ -523,6 +543,25 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
     branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
     from .gate import check
+    out = []
+    for rel in _whole_files(project, base, before):
+        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+    return out
+
+
+def _lands_lines(project: Project, base, rules) -> bool:
+    """Whether a change lands a line (or unit) that needs a declaration: one the history resolves as the change's, or
+    one of a file the description declares as a whole (_whole_files). The review folder's files need none."""
+    history = project.history
+    if history is None:
+        return True
+    if any(o[0] == "pending" for origins in list(history.origins.values()) for o in origins):
+        return True
+    return bool(_whole_files(project, base, rules.config if rules is not None else None))
+
+
+def _whole_files(project: Project, base, before=None) -> list[str]:
+    """The files a change adds or modifies that the description declares as a whole (_gate_file_problems)."""
     files = _change_files(project, base)
     if not files:
         return []
@@ -542,7 +581,7 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
             annotation = project.config.match(rel)
             if project.history_used and not (annotation is not None and annotation.precedence == "override"):
                 continue  # resolved line by line: each line is checked with its path's rules
-        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+        out.append(rel)
     return out
 
 
@@ -645,6 +684,9 @@ def _pull_request(project: Project, args) -> dict | None:
                                    "--allow-protected-change")
         return out
     base = pr.merge_base or (project.history.base if project.history else None)
+    # the branch the change goes into as it is now (--base names it, else the default branch's tip), not the merge
+    # base: its gate rules apply, and a merge at HEAD whose first parent it is is the merge preview (change_tip)
+    against = (getattr(args, "base", None) or (project.history.default_tip if project.history else None) or base)
     base_dir = rules.config.review_dir if rules is not None and rules.config is not None else None
     # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
     # gate checks what the change declares (its description lands nowhere): only that the description is complete
@@ -669,7 +711,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
         # a "self" entry names the file it reviewed and that file's content as reviewed: the change must still land
         # that content, whatever happened to the branch since
-        problems += self_record_problems(project.root, base, records)
+        problems += self_record_problems(project.root, base, records, against)
     else:
         for a in records:
             if a.commit == SELF:
@@ -698,14 +740,11 @@ def _pull_request(project: Project, args) -> dict | None:
     gate_rules = None
     if not review_only:
         from .gate import load as load_gate
-        # the rules of the branch the change goes into as it is now (--base names it), not of the merge base
-        gate_base = (getattr(args, "base", None) or (project.history.default_tip if project.history else None)
-                     or base)
         # one source per run: the rules the lines were judged with, where the history read them
         gate_rules = (None if not dynamic else project.history.gate_rules() if project.history is not None
-                      else load_gate(project.root, gate_base))
+                      else load_gate(project.root, against))
         problems += [f"the pull request description: {p}"
-                     for p in description_problems(pr.pieces, gate_rules)
+                     for p in description_problems(pr.pieces, gate_rules, _lands_lines(project, base, rules))
                      if p not in problems]
         if gate_rules is not None:
             out["notes"] += [n for n in gate_rules.notes if n not in out["notes"]]
@@ -1322,25 +1361,48 @@ def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
 
 
 def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
-    """Those of PATHS (files HEAD has; None: all) that the work tree or the index has otherwise."""
-    out = _git_out(project.root, "diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD", strip=False) or ""
-    dirty = [git_name(f) for f in out.split("\0") if f]
+    """Those of PATHS (files HEAD has; None: all) that the work tree or the index has otherwise: each compared with
+    HEAD on its own, since a file staged with other bytes and restored in the work tree differs in the index only."""
+    dirty: list[str] = []
+    for cached in ((), ("--cached",)):
+        out = _git_out(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD",
+                       strip=False) or ""
+        dirty += [git_name(f) for f in out.split("\0") if f and git_name(f) not in dirty]
     return dirty if paths is None else [p for p in paths if p in set(dirty)]
 
 
-def _stale_entries(project: Project, start: str, blobs: dict[str, str]) -> dict[str, list]:
-    """The "self" entries of the record files the branch adds (the merge base START doesn't have them) that name a
-    file of BLOBS (path -> its blob at HEAD) as another content: reviews of a state of the file that is gone, which a
-    new record of the file replaces. By record file."""
+def _stale_entries(project: Project, start: str, blobs: dict[str, str], files: dict[str, str]) -> dict[str, list]:
+    """The "self" entries of the record files the branch adds (the merge base START doesn't have them) that review
+    nothing of this change any more: those that name a file of BLOBS (path -> its blob at HEAD, the files this call
+    records) as another content, a state of the file that is gone, which the new record replaces; and those of a file
+    that the change no longer has or no longer changes (not among FILES, the change's files), whatever this call
+    records. By record file."""
     from .config import SELF
     out: dict[str, list] = {}
     added: dict[str, bool] = {}
     for a in project.config.review_attestations:
         if a.filename not in added:
             added[a.filename] = _git_out(project.root, "cat-file", "-e", f"{start}:./{a.filename}") is None
-        if added[a.filename] and a.commit == SELF and a.path in blobs and a.blob != blobs[a.path]:
+        if not (added[a.filename] and a.commit == SELF and a.path is not None):
+            continue
+        if a.path not in files or (a.path in blobs and a.blob != blobs[a.path]):
             out.setdefault(a.filename, []).append(a)
     return out
+
+
+def _names_now(root: Path, sha: str, names: list[str]) -> dict[str, str]:
+    """Each of NAMES (files of the commit SHA, by their names there) -> its name now, followed through the renames of
+    the first-parent history after SHA, as history follows an attestation of a commit and a path."""
+    from .history import log_changes
+    log = _git_out(root, "log", "--first-parent", "--diff-merges=first-parent", "-M", "--diff-filter=R",
+                   "--name-status", "--relative", "-z", "--format=%x1e%H", "--reverse", f"{sha}..HEAD", strip=False)
+    now = {name: name for name in names}
+    for _commit, changes in log_changes(log or ""):
+        for status, _old, _new, paths in changes:
+            if status.startswith("R") and len(paths) == 2:
+                old, new = git_name(paths[0]), git_name(paths[1])
+                now = {name: new if current == old else current for name, current in now.items()}
+    return now
 
 
 def _finding_map(args, values: dict) -> dict[str, str]:
@@ -1414,7 +1476,7 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     if gate_problems:
         raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
     blobs = {rel: files[rel] for rel in chosen}
-    stale = _stale_entries(project, start, blobs)
+    stale = _stale_entries(project, start, blobs, files)
     rewrites: dict[str, str | None] = {}  # record file -> its text without the stale entries; None: delete it
     for name, entries in stale.items():
         count = sum(1 for a in project.config.review_attestations if a.filename == name)
@@ -1425,8 +1487,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
             text = (root / fs_name(name)).read_text(encoding="utf-8")
             rewrites[name] = remove_tables(text, "attestations", {a.index for a in entries}, count)
         except (OSError, ConfigError) as e:
-            raise UsageError(f"{name} has entries of an earlier state of {entries[0].path} that can't be removed "
-                             f"({e}): remove them by hand, then record again")
+            raise UsageError(f"{name} has entries that review nothing of this change any more ({entries[0].path}) "
+                             f"and can't be removed ({e}): remove them by hand, then record again")
     block = []
     for rel in chosen:
         block += ["", "[[attestations]]", f'commit = "{SELF}"', f"path = {_toml_str(rel)}", f'blob = "{blobs[rel]}"']
@@ -1446,7 +1508,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     print(f"Recorded the {values[AIR]} review of {n} file{'s' * (n != 1)} of this change in {_shown(root, target)}: "
           f"{_named_files(chosen)}.{_differing(values, per, chosen)}")
     if removed:
-        print(f"Removed the entries of earlier states of these files: {'; '.join(removed)}.")
+        print("Removed the entries that review nothing of this change any more (an earlier state of a file, or a file "
+              f"the change no longer has or changes): {'; '.join(removed)}.")
     print("Commit it with its report. A file it names that changes later needs a new review of it "
           "('aisignoff attest --self PATH'); a file of the change it doesn't name has no AI review (A0).")
     return 0
@@ -1570,17 +1633,26 @@ def cmd_attest(args) -> int:
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
                              "attestation can't raise; change the annotation instead (aisignoff annotate)")
 
+    left_out: list[str] = []
     if sha and per:
-        # a finding per file: one entry per file the commit changed (it has them), none without a path, which
-        # would cover the same lines again
+        # a finding per file: one entry per file the commit changed against its first parent and that it has, by its
+        # name in the commit (history follows it through the renames after it); none without a path, which would
+        # cover the same lines again
         changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=d", "--no-renames",
                            "--relative", "-z", f"{sha}^", sha, strip=False)
         if changed is None:  # a commit without a parent
             changed = _git_out(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--diff-filter=d",
                                "--no-renames", "--relative", "-z", sha, strip=False) or ""
-        touched = [git_name(f) for f in changed.split("\0") if f and git_name(f) in files]
-        _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted)")
+        now = _names_now(root, sha, [git_name(f) for f in changed.split("\0") if f])
+        touched = [name for name, current in now.items() if current in files]
+        # deleted since, or a file that needs no declaration now: said, never left out silently
+        left_out = [name for name in now if name not in touched]
+        # --finding takes a file's name in the commit, or its name now when it was renamed since
+        then = {now[name]: name for name in touched if now[name] != name}
+        per = {(path if path in now else then.get(path, path)): severity for path, severity in per.items()}
+        _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted), under its name in {sha[:7]} or now")
         if chosen:
+            chosen = [then.get(rel, rel) for rel in chosen]
             _unrecorded(per, chosen, "is not among the files given")
         entries = [_Entry(sha, rel, None) for rel in chosen or touched]
         if not entries:
@@ -1613,6 +1685,9 @@ def cmd_attest(args) -> int:
         what = " ".join(values[k] for k in given)
         scope = f"{len(entries)} file(s)" if per else f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}{'.' * bool(more)}{more}")
+        if left_out and not chosen:
+            print(f"No entry for {_named_files(left_out)}: {sha[:7]} changed {'it' if len(left_out) == 1 else 'them'}, "
+                  "but there is no such file that needs a declaration now (deleted since, or excluded)")
         return 0
     what = " ".join(values[k] for k in given)
     print(f"Attested {len(chosen)} file(s) at {what}" + (f" as of {args.at}" if args.at else "")

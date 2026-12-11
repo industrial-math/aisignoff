@@ -47,9 +47,15 @@ def pr(root, tmp_path, text, capsys, *more):
         write(root, "reviews/self.toml", "".join(f'[[attestations]]\ncommit = "self"\npath = "{f}"\n'
                                                  f'blob = "{git(root, "rev-parse", f"HEAD:{f}")}"\n' + body
                                                  for f in files))
+        # 0.43.0: the check reads the record files of the commits; the record is committed for the check alone
+        git(root, "add", "reviews/self.toml")
+        git(root, "commit", "-q", "-m", "the record", "--", "reviews/self.toml")
     try:
         return lint(root, "--declare-from", str(desc), "--base", "main", "--author", "jane", *more, capsys=capsys)
     finally:
+        if level:
+            git(root, "reset", "-q", "--soft", "HEAD^")
+            git(root, "reset", "-q", "--", "reviews/self.toml")
         record.unlink(missing_ok=True)
 
 
