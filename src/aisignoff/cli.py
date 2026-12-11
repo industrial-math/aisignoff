@@ -371,6 +371,10 @@ def _declared(args):
     problems = problems + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
                            "the boxes, or declare with key lines only" for key in unread_names(text)]
     problems = problems + message_ai_review_problems(text)
+    from .history import doubled_forms
+    # one form per axis: the two can agree here and differ once landed, where the boxes name the commit's author
+    problems = problems + [f"it gives {key} both as a key line and as a ticked box: use one form"
+                           for key in doubled_forms(text, name)]
     # key lines next to ticked boxes: an error of each axis they give differently, as in history
     pieces = form_conflicts(pieces, both, text, name, "the pull request description")
     from .pullrequest import is_bot

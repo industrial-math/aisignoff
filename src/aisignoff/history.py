@@ -634,6 +634,17 @@ def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author
     return out
 
 
+def doubled_forms(body: str, author: str) -> list[str]:
+    """The axes (their level keys) that a message gives both as a key line and as ticked level boxes, whatever the
+    two say. Before the merge that is an error of the description: the boxes' human review is by the commit's author,
+    which isn't known yet, so whether the two agree can only be settled once it lands (contract 4.3). History keeps
+    form_conflicts' rule: an error only where the two differ."""
+    lines, boxes = parse_trailers(body, ""), parse_checkboxes(body, author.strip(), "")
+    if not lines or not any(ticked and _DECLARING_BOX.match(item) for ticked, item, _ in _boxes(body)):
+        return []
+    return [level for i, (level, _) in enumerate(MESSAGE_AXES) if i in lines and i in boxes]
+
+
 def message_ai_review(text: str) -> str | None:
     """The highest AI review of A1-A3 a message names the way messages declared one before 0.37.0: an AI-Review key
     line or a ticked A box. It isn't read (record files give AI reviews): lint counts the landed commits that name one,
