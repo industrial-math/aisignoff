@@ -124,7 +124,7 @@ def test_axes_the_two_forms_give_alike_are_declared(repo, tmp_path):
     assert code == 0, out
 
 
-def test_a_description_with_both_forms_fails_only_where_they_differ(repo, tmp_path):
+def test_a_description_gives_each_axis_in_one_form(repo, tmp_path):
     repo.g("switch", "-qc", "pr")
     repo.write("g.py", ["x"])
     repo.commit("g")
@@ -134,7 +134,8 @@ def test_a_description_with_both_forms_fails_only_where_they_differ(repo, tmp_pa
     desc = tmp_path / "d.md"
     desc.write_text(alike)
     code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
-    assert code == 0, out
+    # 0.44.0: before the merge, one form per axis, also where the two agree (test_review_044_one_form)
+    assert code == 1 and "it gives AI-Generation both as a key line and as a ticked box: use one form" in out, out
     desc.write_text(alike.replace("AI-Generation: G3", "AI-Generation: G2"))
     code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
     assert code == 1 and "gives AI-Generation differently" in out and "Human-Review differently" not in out, out

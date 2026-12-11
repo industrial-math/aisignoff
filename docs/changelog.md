@@ -2,6 +2,22 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.44.0
+
+The decisions after an independent review of 0.43.0 (GPT Sol 6.2 and Claude Opus 5.5, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-11-v0.43.0-sol-opus.md)): restrictions where the default branch and a change collide, no new mechanisms. [Upgrading](migrating.md#to-044) says what a repository has to do.
+
+- **Breaking (the check before the merge): each landed line is judged by the gate's rules of its own path,** and the description as a whole by the rules for `**` only when the change lands no line, then without `min-ai`. So "the last rule that matches a file counts" holds: a later rule for a path can relax what `**` asks for a change that only touches that path. Before, the rules for `**` judged every description, and a path rule could only add to them. `min-ai` judges the lines a change adds: a change that only deletes files or lines, or only changes whitespace under `ignore-whitespace`, lands none.
+- **Breaking (the check before the merge): a `self` entry of a file that the default branch renamed or deleted fails,** on the branch and in the merge preview: the review would cover no line after the merge, and the check passed without a word. Take the default branch in and record the file again; renames aren't followed.
+- **Breaking (the check before the merge): the rules a change leaves are checked.** Deleting or replacing `.github/aisignoff-gate.toml` fails (exit code `1`) when the rules after it, with the organisation's default as read now, lack a catch-all rule of each kind; such a deletion passed and stopped every later pull request, also the one that restored the file. Exit code `1` is for a gate file a change brings or leaves, `2` for rules of the base branch that can't be used.
+- **Breaking (the check before the merge): an organisation's default that this release doesn't understand stops every check** (exit code `2`), also of a pull request that brings its own gate file with `inherit = false`, which 0.43 checked with its own rules. The message names the organisation's file and says that a newer aisignoff is needed. An organisation raises its default's format once its repositories run a release that reads it; a repository that must not depend on that carries its own rules with `inherit = false` beforehand.
+- **Breaking (the check before the merge): a description gives each axis in one form.** A level line next to a ticked level box of the same axis fails, whatever the two say: it passed before the merge and could fail after it, since the landed commit's author has an email. Landed messages keep the rule of 0.36.
+- **Changed: files under `precedence = "override"` are exempt from `min-ai`.** The override declares them A0 as a whole, so no review could meet a minimum on them. `attest --self` without paths leaves them out and names them.
+- **Fixed: the check before the merge reads the change's commits** for the add-only check of the review folder and for the gate file a change brings; both read the work tree. A record file that isn't committed, also one that can't be read, no longer stops the check.
+- **Fixed: `attest --commit --finding` refuses a file's old and new name given together;** one silently replaced the other.
+- **Changed: the contract** names section 8's allowances among the exceptions of 1.2, says which name the `path` of a `commit` + `path` entry may be (5.3), and that a review is recorded again after `ai-reviews-since` with its original target and in the original order (4.4.8).
+- **Added: a merge preview step in the conformance runner,** so the corpus runs the check as CI does; cases 76, 84 and 86 use it. Cases 86 (a reviewed file the default branch renamed) and 87 (one form per description) are new. The manifest lines of the runner and of cases 76 and 84 changed.
+- **Changed: `development.md` says how to run a review's evidence scripts:** from a copy outside the repository, each starting with a guard that refuses to run without its scratch folder.
+
 ## 0.43.0
 
 The decisions after an independent review of 0.42.0 (GPT Sol 6.2 and Claude Opus 5.5, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-10-v0.42.0-sol-opus.md)). [Upgrading](migrating.md#to-043) says what a repository has to do.

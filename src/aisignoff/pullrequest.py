@@ -144,8 +144,9 @@ class ReviewFolderChange:
 
 
 def review_folder_changes(root: Path, base: str | None, review_dir: str, may_delete=None,
-                          base_dir: str | None = None) -> ReviewFolderChange:
-    """What a change does to the review folder REVIEW_DIR since BASE: whether it only adds files
+                          base_dir: str | None = None, tip: str = "HEAD") -> ReviewFolderChange:
+    """What a change does to the review folder REVIEW_DIR, from BASE (its start) to TIP (its tip, change_tip): commits
+    only, as everywhere in the check before the merge, so that what isn't committed changes nothing: whether it only adds files
     there, so that it is a review and declares no lines, and the problems. The folder keeps every
     review as it was recorded: a change may add files to it, never modify, delete or rename one.
     The one exception: may_delete(path) says whether a record file (*.toml) the change deletes
@@ -157,13 +158,11 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
     if not base or not folders:
         return ReviewFolderChange()
     # -z: a name is a name, whatever bytes it has (a line separator in a name would split it otherwise)
-    out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", base, "--", check=False)
+    out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", base, tip, "--", check=False)
     if out is None:
         return ReviewFolderChange()
     fields = out.split("\0")
     changes = [(fields[k][:1], fields[k + 1]) for k in range(0, len(fields) - 1, 2) if fields[k]]
-    new = _git(root, "ls-files", "-z", "--others", "--exclude-standard", check=False) or ""
-    changes += [("A", path) for path in new.split("\0") if path]
     def folder(path: str) -> str | None:
         return next((d for d in folders if path.startswith(d + "/")), None)
     inside = [(status, path) for status, path in changes if folder(path)]
@@ -180,7 +179,7 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
         if target not in added:
             return False
         old = (_git(root, "rev-parse", "--verify", "--quiet", f"{base}:./{path}", check=False) or "").strip()
-        new = (_git(root, "hash-object", "--", target, check=False) or "").strip()
+        new = (_git(root, "rev-parse", "--verify", "--quiet", f"{tip}:./{target}", check=False) or "").strip()
         return bool(old) and old == new
 
     refused = []
@@ -352,6 +351,7 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
         return []
     tip = change_tip(root, head, against or base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip() or base
+    target = against or base  # the base branch's tip: what the change lands on
     out: list[str] = []
     for a in records:
         if a.commit != SELF:
@@ -372,6 +372,13 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
             what = "doesn't have it" if now is None else "doesn't change it"
             out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "
                        "Delete it ('aisignoff attest --self' removes it when it records the review again)")
+        elif before is not None and _entry_at(root, target, a.path) is None:
+            # the default branch renamed or deleted the file since the change started: git may land the edit under
+            # another name, which the entry doesn't name. Renames aren't followed: the reviewer records the file again
+            out.append(f"{where} reviewed {a.path}, which the default branch no longer has (renamed or deleted since "
+                       "the change started): after the merge the review would cover no line. Take the default branch "
+                       "in (merge or rebase), then record the file again under its name there ('aisignoff attest "
+                       "--self')")
         elif now[1] != a.blob:
             out.append(f"{where} reviewed {a.path} as {a.blob[:12]}, and the change has it as {now[1][:12]} now: "
                        f"review it again ({again})")
@@ -379,15 +386,20 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
 
 
 def description_problems(pieces: dict, gate=None, lands: bool = True) -> list[str]:
-    """What is missing from a pull request description, checked on its own: every axis with the names
-    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare. The one
-    exception is min-ai, which judges the lines a change lands: a change that LANDS none (it only deletes files, or
-    only changes files that need no declaration) meets it."""
+    """What is missing from a pull request description, checked on its own: every axis with the names its level
+    needs (the built-in rules), whether or not the change has lines to declare. The gate's rules judge what lands: a
+    change that LANDS a line (or unit) has each of them judged with the rules of its own path (in history, and
+    _gate_file_problems for a file declared as a whole), so that the last rule that matches a file counts; the
+    description as a whole is judged with the rules for "**" only when the change lands none (it only deletes files
+    or lines, or only changes files that need no declaration), and then without min-ai, which judges the lines a
+    change adds."""
     from .history import combine
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
-    from .gate import judge
-    if gate is not None and not lands:
-        gate = replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
-    return judge(d, gate)
+    from .gate import judge, without_min_ai
+    from .model import validate
+    if gate is not None and lands:
+        # the hard rules only, as judge reads them (model names by the ranking where it has one)
+        return validate(d, gate=True, words=not gate.models)
+    return judge(d, without_min_ai(gate) if gate is not None else None)

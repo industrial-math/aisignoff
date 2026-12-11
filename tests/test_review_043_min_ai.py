@@ -2,7 +2,8 @@
 min-ai of a [[review]] rule judges the lines a change lands. The description as a whole is checked against the
 catch-all rule's min-ai only when the change lands at least one line (or unit) outside the review folder; a change that
 lands none (it only deletes files, or only changes files that need no declaration) meets it. min-human and the tiers
-are checked as before."""
+are checked as before. Since 0.44.0, a change that lands a line is judged on each line with its path's rules, and the
+description with the catch-all rule only when it lands none (test_review_044_path_rules)."""
 import pytest
 
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
@@ -69,7 +70,8 @@ def test_a_change_that_lands_a_line_needs_it(gated, tmp_path):
     gated.write("keep.py", ["keep", "two", "three", "four"])
     gated.commit("delete, and a line")
     code, out = check(gated, tmp_path)
-    assert code == 1 and "the pull request description: the gate needs at least A1 for this change" in out, out
+    # 0.44.0: judged on the line it lands, with the rule of its path (test_review_044_path_rules)
+    assert code == 1 and "the gate needs at least A1 for keep.py" in out, out
 
 
 def test_min_human_still_applies_to_a_change_that_lands_no_line(repo, tmp_path):

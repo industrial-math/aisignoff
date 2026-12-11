@@ -1,0 +1,20 @@
+description = "Before the merge, a description that gives an axis both as key lines and as ticked level boxes fails, also where the two agree (0.44): whether they agree can depend on the commit that lands it, whose author the boxes' human review names. A landed message keeps the rule of 0.36: an axis the two forms give alike is declared."
+contract = "4.3"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "pr"
+write = { "f.py" = ["a", "b"] }
+commit = "change"
+[[step]]
+preview = "- [x] **G2** AI-assisted\n- [x] **Claude Opus 6** (Anthropic)\n- [ ] **H1** I ran the tests\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A0 F-"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "pr", message = "Change (#2)\n\n- [x] **G2** AI-assisted\n- [x] **Claude Opus 6** (Anthropic)\n- [ ] **H1** I ran the tests\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G2 H2 A0 F-"]
+lint = 0
