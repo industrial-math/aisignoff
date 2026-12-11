@@ -11,6 +11,8 @@ A line's reviews start with what its owner declared (its human review; its AI re
 
 ## What a review covers
 
+A review is of what its record covers. A1 is a new session, without the generating conversation, that reviewed everything its entries cover: for a `self` entry or a `commit` + `path` entry, the whole diff of that file in that change; for a `commit` entry without a `path`, the whole diff of the commit; for an entry of a file's content, the whole file. A reviewer who read part of a change names the files it read, and each of those is reviewed at the level declared; the change as a whole has that level only where every line it lands is covered. A2 and A3 add to A1 what [their rows](levels.md#ai-review-a0-to-a3) say.
+
 A review names what it checked, in one of two ways:
 
 - **A file's content** (`blob`): `aisignoff attest src/solver.py …` records the git blob hash of the file as it is (or `--at REV`, as it was then). The review covers the lines that content had, wherever they are now: it follows renames and merges, and lines changed afterwards fall back to their own commit. Use it when the reviewer read the whole file.
