@@ -352,6 +352,7 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
         return []
     tip = change_tip(root, head, against or base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip() or base
+    target = against or base  # the base branch's tip: what the change lands on
     out: list[str] = []
     for a in records:
         if a.commit != SELF:
@@ -372,6 +373,13 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
             what = "doesn't have it" if now is None else "doesn't change it"
             out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "
                        "Delete it ('aisignoff attest --self' removes it when it records the review again)")
+        elif before is not None and _entry_at(root, target, a.path) is None:
+            # the default branch renamed or deleted the file since the change started: git may land the edit under
+            # another name, which the entry doesn't name. Renames aren't followed: the reviewer records the file again
+            out.append(f"{where} reviewed {a.path}, which the default branch no longer has (renamed or deleted since "
+                       "the change started): after the merge the review would cover no line. Take the default branch "
+                       "in (merge or rebase), then record the file again under its name there ('aisignoff attest "
+                       "--self')")
         elif now[1] != a.blob:
             out.append(f"{where} reviewed {a.path} as {a.blob[:12]}, and the change has it as {now[1][:12]} now: "
                        f"review it again ({again})")
