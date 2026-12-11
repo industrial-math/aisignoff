@@ -1,4 +1,4 @@
-description = "Where a \"self\" record is committed doesn't matter (0.41): committed together with the content it names, it passes the check before the merge, and so it does after a merge from the base branch that leaves the reviewed file as it was."
+description = "Where a \"self\" record is committed doesn't matter (0.41): committed together with the content it names, it passes the check before the merge, and so it does after a merge from the base branch that leaves the reviewed file as it was, on the branch and in the merge preview a pull request's CI run checks."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]
@@ -21,6 +21,9 @@ sync = "main"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"] }
+[[step]]
+merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"], "g.py" = ["G1 H2 A0 F-"] }
 [[step]]
 switch = "main"
 land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }

@@ -1,4 +1,4 @@
-description = "A review is compared with the file at the change's tip, the content the branch has (0.43, contract 4.4.3). The default branch changes another line of a reviewed file after the review: the branch's preview passes, since git merges the two cleanly at landing and what the merge adds is git's, and the landed line keeps its review. A second branch that takes the same kind of change in with a merge from the default branch has a new content of its reviewed file, and fails until the file is recorded again."
+description = "A review is compared with the file at the change's tip, the content the branch has (0.43, contract 4.4.3). The default branch changes another line of a reviewed file after the review: the branch's preview passes, since git merges the two cleanly at landing and what the merge adds is git's, and the landed line keeps its review, also in the merge preview a pull request's CI run checks (merge_preview). A second branch that takes the same kind of change in with a merge from the default branch has a new content of its reviewed file, and fails until the file is recorded again."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]
@@ -30,6 +30,9 @@ switch = "pr1"
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 expect = { "f.py" = ["G3 H1 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F1"] }
 [[step]]
+merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "f.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F1"] }
+[[step]]
 switch = "main"
 land_pr = { branch = "pr1", message = "Change f.py (#2)\n\nAI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n" }
 [[step]]
@@ -40,10 +43,17 @@ preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Revi
 lint = 1
 expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
 [[step]]
+merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+lint = 1
+expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
 write = { "reviews/pr2-2.md" = ["report of round 2"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr2-2.md\"", "AI-Review-Findings = \"none\""] }
 commit = "the review recorded again"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
+[[step]]
+merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
 [[step]]
 switch = "main"
