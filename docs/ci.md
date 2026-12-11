@@ -54,6 +54,8 @@ On pull requests, also run [the check before the merge](pull-requests.md#in-ci):
 
 With a merge queue, add `merge_group:` to the triggers: the queue's run checks the commit that will land ([Merge queues](pull-requests.md#merge-queues)).
 
+A pull request that changes a protected setting (`exclude`, `[history]`, `[review] dir` or which annotations have `precedence = "override"` in `SIGNOFF.toml`, the entries of the ignore-revs file, the gate file `.github/aisignoff-gate.toml`) fails the check. Commit such a change to the default branch directly, or pass `--allow-protected-change` for the pull requests you trust (the organisation's reusable workflow has an `allow-protected-change` input).
+
 ## Releases
 
 `--landed` takes `HEAD`'s first-parent history as the default branch's: use it for a release built from the default branch (`report --landed` for a release's report). On a release or maintenance branch of its own, a merge that brings the branch up to date with the default branch owns the lines it brings in, and needs declaring like any commit.

@@ -762,7 +762,6 @@ def _pull_request(project: Project, args) -> dict | None:
                      for p in description_problems(pr.pieces, gate_rules, _lands_lines(project, base, rules))
                      if p not in problems]
         if gate_rules is not None:
-            out["notes"] += [n for n in gate_rules.notes if n not in out["notes"]]
             before = rules.config if rules is not None else None
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
                          if p not in problems]
@@ -776,32 +775,29 @@ def _pull_request(project: Project, args) -> dict | None:
             # its entries give lines back to the commits before them, as [history] steers resolution
             ignore = f"edits the entries of {rules.ignore_revs}"
             what = f"{what} and {ignore}" if what else ignore
+        if rules.gate:
+            # the gate's rules have one state, the default branch's: a change of them is committed there directly
+            from .gate import FILE as GATE_FILE
+            gate = f"{rules.gate} {GATE_FILE}"
+            what = f"{what} and {gate}" if what else gate
         if what and getattr(args, "allow_protected_change", False):
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
             out["notes"].append(f"the change {what} (allowed by --allow-protected-change)")
+            if rules.gate:
+                problems += [p for p in _gate_change_problems(project, rules.gate_text) if p not in problems]
         elif what:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
-    from .gate import change_gate_file
-    gate_changed, gate_text = change_gate_file(project.root, against) if dynamic and base else (False, None)
-    if gate_changed:
-        problems += [p for p in _gate_change_problems(project, gate_text) if p not in problems]
-        # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
-        # rules it replaces, and the next pull requests by its own (unless the rules it replaces can't be used: then
-        # by its own, as gate.load notes)
-        if not (gate_rules is not None and gate_rules.notes):
-            out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request "
-                                "is checked with the default branch's, the next ones with the new rules")
     out["problems"] = problems
     return out
 
 
 def _gate_change_problems(project: Project, text: str | None) -> list[str]:
-    """The rules a change leaves, read as the next pull requests will read them: the gate file it brings (TEXT, as its
-    tip has it), or none when it deletes the file, on top of the organisation's default as read now. Invalid, or
-    without the catch-all rules, they would stop the check of every one of them (exit code 2), so that is an error of
-    this change (exit code 1). A default of the organisation that can't be read stops this check too (GateError)."""
+    """With --allow-protected-change, the gate file a change leaves (TEXT, as its tip has it; None: it deletes the
+    file) must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
+    together. Else it would stop the check of every pull request after it (exit code 2), so it fails this one (exit
+    code 1). A default of the organisation that can't be read stops this check too (GateError)."""
     from .gate import FILE, DefaultUnreadable, GateError, rules
     try:
         rules(project.root, text)
@@ -2120,7 +2116,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
     _add_history_options(p)
     p.add_argument("--allow-protected-change", action="store_true", help="with --base: let the change alter the "
-                   "protected settings of SIGNOFF.toml (exclude, [history], [review] dir) or the blame ignore file, "
+                   "protected settings of SIGNOFF.toml (exclude, [history], [review] dir), the blame ignore file or "
+                   "the gate file (.github/aisignoff-gate.toml), "
                    "for example for maintainers")
     p.set_defaults(func=cmd_lint)
 

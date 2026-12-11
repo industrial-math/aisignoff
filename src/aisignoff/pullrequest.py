@@ -56,6 +56,8 @@ class BaseRules:
     config: Config | None  # None: that branch has no SIGNOFF.toml
     changed: list[str] = field(default_factory=list)  # protected settings the pull request changes
     ignore_revs: str | None = None  # the blame ignore file, when the pull request changes its entries
+    gate: str | None = None  # "adds", "changes" or "deletes": what the pull request does to the gate file
+    gate_text: str | None = None  # the gate file at the change's tip (None: it has none)
 
 
 def _show(root: Path, rev: str, name: str) -> str | None:
@@ -83,7 +85,9 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     exclude, [history], [review] dir (which decides which files need no declaration and
     which are add-only), the annotations with precedence = "override" (which set their files' levels and findings
     aside), and the entries of .git-blame-ignore-revs (or [history] ignore-revs-file), which
-    give lines back to other commits. A repository's first SIGNOFF.toml changes nothing."""
+    give lines back to other commits. With [history], also the gate file (.github/aisignoff-gate.toml, 0.45.0), which
+    has one state, the default branch's: from the change's commits, its tip against its merge base with BASE. A
+    repository's first SIGNOFF.toml changes nothing."""
     text = _show(root, base, FILENAME)
     if text is None:
         return BaseRules(None)
@@ -110,7 +114,11 @@ def base_rules(root: Path, base: str, head: Config) -> BaseRules:
     if _revs(_show(root, base, ignore)) != _revs(_read(root / ignore) if visible else None):
         # its entries give lines back to the commits before them: they steer resolution as [history] does
         ignored = ignore
-    return BaseRules(config, changed, ignored)
+    gate, gate_text = None, None
+    if config.history.enabled:
+        from .gate import change_gate_file
+        gate, gate_text = change_gate_file(root, base)
+    return BaseRules(config, changed, ignored, gate, gate_text)
 
 
 _REPORT_LINK = re.compile(r"https?://[^\s,;()<>]+", re.I)

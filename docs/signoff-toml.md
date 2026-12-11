@@ -59,11 +59,13 @@ In history mode:
 - **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
 - **AI reviews go only into the review folder:** the review of a change as a `self` record on its branch (one entry per file, with the content that was reviewed), a later one in a pull request of its own. They count in the order they were recorded: by the commit of the default branch that added the record file, which can't change later, since the folder is add-only. The findings of a line are anchored at the last commit that recorded a review of its deepest level, and the reviews one commit records count at once: a review clears them only when it is at least as deep as that anchor, and any later review can raise them, whatever content each saw; each covers only the lines its content had ([The later review counts](reviews.md#the-review-folder)).
 - **With `[history]`, `SIGNOFF.toml` never declares an AI review, not even A0.** `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in every table of it (`[[annotations]]`, `[[commits]]`, `[[attestations]]`), and `annotate`, `init`, `correct` and `attest -H` refuse them. Its AI axis is A0: an annotation's AI review is A0; a `[[commits]]` entry never touches a commit's AI review (a commit's own AI review is A0); an `[[attestations]]` entry records a person's review only. So a person can never set or change an AI finding, as a record file never holds a person's review; the one exception is `[history] ai-reviews-since`, which resets every AI review up to one commit to A0 and F- ([Starting the AI reviews fresh](reviews.md#starting-fresh)).
-- **Make it hold on GitHub:** give `SIGNOFF.toml` a code owner and require their review, so that a change to it needs a person's approval. aisignoff can't tell who edited a file.
+- **The protected settings** are the default branch's: `exclude`, `[history]`, `[review] dir`, which annotations have `precedence = "override"`, the entries of the ignore-revs file, and the gate file (`.github/aisignoff-gate.toml`). A pull request that changes one fails the [check before the merge](pull-requests.md) unless the workflow passes `--allow-protected-change`; a maintainer commits such a change to the default branch directly.
+- **Make it hold on GitHub:** give `SIGNOFF.toml` and the gate file a code owner and require their review, so that a change to them needs a person's approval. aisignoff can't tell who edited a file.
 
 ```text
 # .github/CODEOWNERS (with "Require review from Code Owners" in the branch protection or ruleset)
 /SIGNOFF.toml  @your-login
+/.github/aisignoff-gate.toml  @your-login
 ```
 
 ## Top level

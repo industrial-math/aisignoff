@@ -29,6 +29,8 @@ per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review
 - **`SIGNOFF.toml`: never.** It is the file a person signs off: the rules, a person's reviews and
   the generations only a person can give. Without `[history]`, give the person the `annotate`
   command for your files instead (see below).
+- **The gate file** (`.github/aisignoff-gate.toml`): never. Its rules are the default branch's, and
+  the check before the merge fails a change that adds, changes or deletes it.
 - **The review folder** (`reviews/` unless `[review] dir` says otherwise): never modify or delete a
   file there, and never add a record file to it. It holds the reviewers' records (a reviewer adds
   the record of your change to your branch); the check before the merge fails a change that edits

@@ -240,8 +240,9 @@ def test_a_change_to_the_gate_file_is_noted(repo, tmp_path):
     repo.g("switch", "-qc", "loosen")
     repo.write(".github/aisignoff-gate.toml", [GATE.replace('min-ai = "A1"', "")])
     repo.commit("loosen")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert "alters the gate's rules" in out, out
+    # since 0.45.0 a protected setting: it fails without --allow-protected-change, and is noted with it
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    assert "changes .github/aisignoff-gate.toml (allowed by --allow-protected-change)" in out, out
 
 
 # ---------------------------------------------------------------- the format of record files
