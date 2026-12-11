@@ -51,6 +51,7 @@ The result after the merge counts. The check before the merge works out the same
 - A record file that can't be read (invalid TOML, a key of no record file) stops every command, also when `ai-reviews-since` resets it: delete it in a pull request, which the check allows.
 - Regular files and symbolic links. `SIGNOFF.toml`, the review folder and its record files, and the ignore-revs file must not be symbolic links.
 - git runs without the user's and the system's configuration. Only the repository's own configuration counts, and aisignoff overrides the settings that would change the levels.
+- TOML 1.0. `SIGNOFF.toml`, the record files and the gate files are read with Python's `tomllib`, which reads TOML 1.0 up to CPython 3.14 and TOML 1.1 from 3.15: the `\x` and `\e` escapes in basic strings, newlines and a trailing comma in inline tables, and times without seconds. A file that uses them is read under 3.15 and is invalid TOML (exit code `2`) under an earlier Python. aisignoff doesn't close the difference: write TOML 1.0, which every supported Python reads alike.
 
 Other input is refused where aisignoff can detect it, and best effort otherwise.
 
