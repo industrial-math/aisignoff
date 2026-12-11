@@ -2,7 +2,8 @@
 min-ai of a [[review]] rule judges the lines a change lands. The description as a whole is checked against the
 catch-all rule's min-ai only when the change lands at least one line (or unit) outside the review folder; a change that
 lands none (it only deletes files, or only changes files that need no declaration) meets it. min-human and the tiers
-are checked as before."""
+are checked as before. Since 0.44.0, a change that lands a line is judged on each line with its path's rules, and the
+description with the catch-all rule only when it lands none (test_review_044_path_rules)."""
 import pytest
 
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
