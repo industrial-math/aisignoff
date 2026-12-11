@@ -82,10 +82,15 @@ def test_the_report_must_be_added_or_modified_by_the_change(feature, tmp_path, c
         assert code == 1 and f"{name} isn't part of this change" in out or name == "solver.py"
     code, out = pr(feature, tmp_path, a2(report="../../../../../../../../etc/hostname"), capsys)
     assert code == 1 and "is outside the repository" in out
-    # a report of this change, also one whose path has a space, or one not committed yet
+    # a report of this change, also one whose path has a space; since 0.45.0 a committed one (a report only in the
+    # work tree doesn't count, test_review_045_records)
     write(feature, "reviews/pull 7.md", "# this review\n")
+    code, out = pr(feature, tmp_path, a2(report="reviews/pull 7.md"), capsys)
+    assert code == 1 and "isn't committed" in out, out
+    commit(feature, "the report")
     assert pr(feature, tmp_path, a2(report="reviews/pull 7.md"), capsys)[0] == 0
     write(feature, "reviews/new.md", "# this review\n")
+    commit(feature, "another report")
     assert pr(feature, tmp_path, a2(report="reviews/new.md"), capsys)[0] == 0
     # an earlier report stays as it was recorded: a change that modifies it fails (0.44.0: in its commits, which the
     # add-only check reads)
@@ -111,6 +116,7 @@ def test_the_findings_are_required_for_a1_to_a3(feature, tmp_path, capsys):
     code, out = pr(feature, tmp_path, a1, capsys)
     assert code == 1 and "A1 needs a line 'AI-Review-Findings:'" in out
     write(feature, "reviews/new.md", "# this review\n")
+    commit(feature, "the report")  # since 0.45.0 the report is committed
     assert pr(feature, tmp_path, a2("critical", "reviews/new.md"), capsys)[0] == 0
     # a description's findings line says where AI reviews go now (0.37.0); left empty, it is an older template's
     desc = tmp_path.parent / "d.md"
