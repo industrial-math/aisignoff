@@ -305,6 +305,13 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     return out
 
 
+def without_min_ai(gate: Gate) -> Gate:
+    """GATE without its min-ai rules: for what min-ai doesn't judge (a file under an override, a change that lands no
+    line)."""
+    from dataclasses import replace
+    return replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
+
+
 def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: str = "all",
           axes: frozenset[int] | set[int] | None = None) -> list[str]:
     """A new declaration as the check before the merge judges it: the hard rules (comparing model

@@ -729,7 +729,8 @@ def _pull_request(project: Project, args) -> dict | None:
                                 "pull request only adds files to the review folder, so the commit that lands it lands "
                                 "no line: name the commit it reviewed by its full hash ('aisignoff attest --commit')")
     # the change's AI review as a whole, as its description's A box gave it before 0.37.0: the highest of its "self"
-    # records (A0 without one), judged with the description against the gate's rules for "**"
+    # records (A0 without one), shown with the description; the gate judges it on each line it covers (history), and
+    # with the description against the rules for "**" only when the change lands no line (description_problems)
     pr.pieces = {**pr.pieces, 2: self_review(records, pr.pieces.get(2))} if 2 in pr.pieces else pr.pieces
     declaration = out["declaration"] = combine([pr.pieces.get(i) for i in range(3)])
     if review_only:

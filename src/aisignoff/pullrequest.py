@@ -386,15 +386,20 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
 
 
 def description_problems(pieces: dict, gate=None, lands: bool = True) -> list[str]:
-    """What is missing from a pull request description, checked on its own: every axis with the names
-    its level needs, the built-in rules and the gate's, whether or not the change has lines to declare. The one
-    exception is min-ai, which judges the lines a change lands: a change that LANDS none (it only deletes files, or
-    only changes files that need no declaration) meets it."""
+    """What is missing from a pull request description, checked on its own: every axis with the names its level
+    needs (the built-in rules), whether or not the change has lines to declare. The gate's rules judge what lands: a
+    change that LANDS a line (or unit) has each of them judged with the rules of its own path (in history, and
+    _gate_file_problems for a file declared as a whole), so that the last rule that matches a file counts; the
+    description as a whole is judged with the rules for "**" only when the change lands none (it only deletes files
+    or lines, or only changes files that need no declaration), and then without min-ai, which judges the lines a
+    change adds."""
     from .history import combine
     d = combine([pieces.get(i) for i in range(3)])
     if d.source == "none" and not d.problems:
         return ["it declares nothing: fill in the AI declaration of the template (or \"Key: value\" lines)"]
-    from .gate import judge
-    if gate is not None and not lands:
-        gate = replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
-    return judge(d, gate)
+    from .gate import judge, without_min_ai
+    from .model import validate
+    if gate is not None and lands:
+        # the hard rules only, as judge reads them (model names by the ranking where it has one)
+        return validate(d, gate=True, words=not gate.models)
+    return judge(d, without_min_ai(gate) if gate is not None else None)
