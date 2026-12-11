@@ -1,0 +1,30 @@
+description = "A pull request may delete a record file only when it covers no line, decided with the same coverage as lint and gc (0.45). The reviewed file a is renamed to b, and a copy of it at a is rewritten: the record still covers b's line, so the pull request that deletes it fails before the merge (its preview, and the landed result if it is merged anyway, show b without the review)."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "a" = ["red"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+write = { "reviews/red.toml" = ["version = 1", "[[attestations]]", "path = \"a\"", "blob = \"{blob:a}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6 (OpenAI), new session\"", "AI-Review-Findings = \"major\""] }
+commit = "review"
+[[step]]
+move = { "a" = "b" }
+commit = "red to b\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+write = { "a" = ["red"] }
+commit = "copy b into a\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+write = { "a" = ["blue"] }
+commit = "rewrite the copy\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+branch = "drop"
+delete = ["reviews/red.toml"]
+commit = "drop the record"
+merge_preview = "AI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+lint = 1
+expect = { "a" = ["G0 H0 A0 F-"], "b" = ["G0 H0 A0 F-"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "drop", message = "Drop (#2)\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n" }
+[expect]
+"a" = ["G0 H0 A0 F-"]
+"b" = ["G0 H0 A0 F-"]

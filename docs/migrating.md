@@ -2,6 +2,22 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.45
+
+0.45 settles what the review of 0.44.0 asked to decide before 1.0, mostly by restricting. The levels of landed lines don't change. What can change for a repository:
+
+1. **The gate file is a protected setting.** A pull request that adds, changes or deletes `.github/aisignoff-gate.toml` fails the check before the merge (exit code `1`), like a change of `exclude` or `[history]`. Commit a change of the gate's rules to the default branch directly, or let the workflow allow protected changes for the pull requests you trust: `lint --allow-protected-change`, the `allow-protected-change` input of the organisation's reusable workflow. With it, the change is still checked with the default branch's rules, and fails when the file it leaves can't be used.
+2. **No pull request repairs the gate's rules.** When the default branch's gate file (or the organisation's default) can't be used, the check stops for every pull request (exit code `2`), also for one that replaces or deletes the file. Repair it by a commit to the default branch.
+3. **The gate judges what the change declares.** The human review of a line a change lands is the description's, and its AI review that of the change's own `self` entries; a review recorded earlier of the same content, or a person's attestation in `SIGNOFF.toml`, no longer meets `min-human` or `min-ai` for the change. A pull request that restores reviewed content needs the declaration and the review the gate asks for, like any other.
+4. **A file under an override** is judged for generation and human review only: no reviewer tiers and no `min-ai`.
+5. **`attest --commit` names a file as the commit had it.** The paths and `--finding` paths of `attest --commit` are the files' names in that commit; the name now of a file the commit had under another name is refused (exit code `2`), and the message names the name to give. Records that 0.43 and 0.44 wrote with a file's name now keep their meaning.
+6. **The report of an A2 or A3 review is committed.** The check before the merge looks for it in the change's commits; a report only in the work tree doesn't count. Commit it before a local check, as CI does.
+7. **A record that covers a line can't be deleted,** decided as `gc` decides it. A pull request that deleted such a record file passed before; delete only what `aisignoff gc --dry-run` lists.
+8. **Recording a review again after `ai-reviews-since`:** an entry of a file's content keeps its `blob` and names the file by its path now ([Starting fresh](reviews.md#starting-fresh)).
+9. **Write TOML 1.0** in `SIGNOFF.toml`, record files and gate files: what TOML 1.1 adds is read only from CPython 3.15 on ([known limitations](limitations.md#supported-environment)).
+10. **The corpus** has three new cases (88 to 90); the lines of the existing cases and of the runner don't change. A fork that keeps its own cases writes the manifest again with `python scripts/corpus_manifest.py`.
+11. **Raise the pin** to 0.45.
+
 ## To 0.44
 
 0.44 settles what the review of 0.43.0 asked to decide before 1.0. The levels of landed lines don't change. What can change for a repository:

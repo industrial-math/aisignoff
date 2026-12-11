@@ -4,7 +4,8 @@ replaces or deletes it is the change's: the file at its merge base with the base
 not the base's tip against the work tree. A branch that forked before the file broke and doesn't touch it is stopped
 like every other pull request (exit code 2), on the branch as in the merge preview. A change whose replacement can't be
 used either fails (exit code 1) and says what is wrong with its file. inherit = "required" with a default that isn't
-found stops every check (test_review_041_gate_recovery)."""
+found stops every check (test_review_041_gate_recovery). Since 0.45.0 no pull request recovers: a gate file of the
+default branch that can't be used stops every one (test_review_045_protected_gate)."""
 from test_review_038_gate_file import landed_broken
 from test_reviews_0331 import D0, GATE, desc, repo  # noqa: F401
 
@@ -35,14 +36,6 @@ def test_its_merge_preview_stops_too(repo, tmp_path):
     assert code == 2 and "reviw" in out, out
 
 
-def test_a_branch_that_forked_before_the_break_and_deletes_the_file_is_a_deletion(repo, tmp_path):
-    forked_before_the_break(repo)
-    repo.g("rm", "-q", ".github/aisignoff-gate.toml")
-    repo.commit("delete the gate file")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 0 and "deletes its .github/aisignoff-gate.toml" in out, out
-
-
 def test_a_deletion_that_isnt_committed_doesnt_count(repo, tmp_path):
     # the check works on commits: the work tree without the file is no change of it
     landed_broken(repo)
@@ -52,12 +45,3 @@ def test_a_deletion_that_isnt_committed_doesnt_count(repo, tmp_path):
     (repo.d / ".github" / "aisignoff-gate.toml").unlink()
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
     assert code == 2 and "reviw" in out, out
-
-
-def test_a_replacement_that_cant_be_used_names_its_own_problem(repo, tmp_path):
-    landed_broken(repo)
-    repo.g("switch", "-qc", "repair")
-    repo.write(".github/aisignoff-gate.toml", [GATE.replace("version = 1", "version = 2")])
-    repo.commit("a gate file of a newer format")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and "needs a newer aisignoff" in out and "can't be used either" in out, out

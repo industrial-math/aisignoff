@@ -1,0 +1,18 @@
+description = "An entry with commit and path names the file as that commit had it, followed through the renames after it (0.45). Two files are swapped by renames after the commit: a, red in the commit, is c now, and blue b is a now. The entry with path = \"a\" covers the red file, now c; the file named a now is another one."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "a" = ["red"], "b" = ["blue"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+label = "c1"
+[[step]]
+move = { "a" = "c" }
+commit = "red to c\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+move = { "b" = "a" }
+commit = "blue to a\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+write = { "reviews/r.toml" = ["version = 1", "[[attestations]]", "commit = \"{c1}\"", "path = \"a\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6 (OpenAI), new session\"", "AI-Review-Findings = \"major\""] }
+commit = "review"
+[expect]
+"a" = ["G0 H0 A0 F-"]
+"c" = ["G0 H0 A1 F2"]

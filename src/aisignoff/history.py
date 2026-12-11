@@ -1433,12 +1433,17 @@ class History:
             return None
         path = None
         if a.path is not None:
-            # the file as it was at the commit, followed through the renames after it: the commit names the lines, so
-            # another file that has the old name since isn't the attested one
-            path, after = a.path, self.order[sha]
-            for row_sha, old, new in self._rename_rows():
-                if old == path and self.order.get(row_sha, self.newest) > after:
-                    path = new
+            # the file as the commit had it (contract 5.3), followed through the renames after it: the commit names the
+            # lines, so another file that has the old name since isn't the attested one. A path that no file of the
+            # commit had is read as the name now of one of its files (as 0.43 and 0.44 wrote it), if one has it
+            def since(name: str) -> str:
+                after = self.order[sha]
+                for row_sha, old, new in self._rename_rows():
+                    if old == name and self.order.get(row_sha, self.newest) > after:
+                        name = new
+                return name
+            names = self._commit_names(sha)
+            path = since(a.path) if a.path in names or a.path not in {since(n) for n in names} else a.path
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"
@@ -1446,6 +1451,15 @@ class History:
                 return None
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
         return path, Checked(None, None, pieces, None, sha, seq)
+
+    def _commit_names(self, sha: str) -> set[str]:
+        """The files commit SHA of the default branch changed against its first parent, by their names in it."""
+        cache = self.__dict__.setdefault("_names_of_commit", {})
+        if sha not in cache:
+            names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id",
+                         "--name-only", "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
+            cache[sha] = {n for n in names.split("\0") if n}
+        return cache[sha]
 
     def _existed(self, path: str) -> bool:
         """Whether a file of this path was ever in the history of HEAD: an attestation of it then
@@ -1490,13 +1504,14 @@ class History:
         an excluded file."""
         return sha in touched or self._may_cover_excluded(None, sha)
 
-    def covers_lines(self, entry, name: str) -> bool:
+    def covers_lines(self, entry, name: str, at: int | None = None) -> bool:
         """Whether an [[attestations]] or [[commits]] entry that isn't loaded (one a change deletes or removes)
         covers a line: then removing it changes a level. An attestation that is wrong (a lint error: a commit prefix
         that no longer resolves, a file that never was) counts for no line, so a change may delete it, as the one way
-        to clear that error in an add-only folder; a correction of a commit that isn't in the history declares nothing."""
+        to clear that error in an add-only folder; a correction of a commit that isn't in the history declares nothing.
+        AT: the ordinal of the commit that recorded it, which decides which file it names, as loading reads it (gc)."""
         if hasattr(entry, "blob"):
-            got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [])
+            got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [], at=at)
             if got is None or got == "gone":
                 return False
             path, t = got
@@ -1539,12 +1554,12 @@ class History:
     def is_dead(self, attestations: list, name: str) -> bool:
         """Whether every entry of a record file that isn't loaded (one a change deletes) covers no
         line: then deleting it changes no level. One recorded up to [history] ai-reviews-since counts for nothing."""
-        if self.ai_since is not None and self.base:
-            # the place it was recorded at, as loading orders it (a record moved with the folder keeps its place)
-            at = self._review_order(list(attestations) or [None]).get(name)
-            if at is not None and at <= self.ai_since:
-                return True
-        return not any(self.covers_lines(a, name) for a in attestations)
+        # the place it was recorded at, as loading orders it (a record moved with the folder keeps its place): it decides
+        # which file an entry of a file's content names (0.45.0), so the deletion check and gc read it alike
+        at = self._review_order(list(attestations) or [None]).get(name) if self.base else None
+        if self.ai_since is not None and at is not None and at <= self.ai_since:
+            return True
+        return not any(self.covers_lines(a, name, at) for a in attestations)
 
     def _review_record(self, a, where: str, pending: bool) -> None:
         """An attestation file of the review folder records an independent AI review like a pull
@@ -1553,7 +1568,10 @@ class History:
         or modifies, or a link, as a description does: an earlier review's report isn't this one's."""
         from .pullrequest import review_problems
         piece = pieces_from_values(a.values, where, "attestation").get(2)
-        for p in review_problems(self.root, piece, a.values.get(FINDINGS), self._change_files() if pending else None):
+        from .pullrequest import committed_change_files
+        # the report a pending record names is one the change's commits add or modify (contract 4.4.3)
+        changed = (committed_change_files(self.root, self.base) or set()) if pending else None
+        for p in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
             self.problems.append(f"{where}: {p}")
         if pending and piece is not None:
             # the hard rules of the review itself (its reviewer), for every entry the change adds, also one that covers
@@ -2211,19 +2229,26 @@ class History:
                 # line's declaration is history, which the gate doesn't judge
                 reviews = tuple(a.pieces[2] for a in fresh if self._covers(a, origin))
                 gate = "all" if origin[0] == "pending" else "review" if reviews else False
-                memo[origin] = (pieces, advisory, gate, reviews)
+                own = None
+                if gate == "all" and not advisory and self.declared is not None:
+                    # the gate judges what the change declares (contract 6.7): its description's generation and human
+                    # review, and its own reviews of the line (A0 without one). A review recorded earlier of the same
+                    # content, or a person's attestation, counts in the record after the merge, not at the gate
+                    own = self._combine(self.declared, [{2: r} for r in reviews], {}, None, "the change")
+                memo[origin] = (pieces, advisory, gate, reviews, own)
             keys.append(memo[origin])
 
         parts: dict[tuple, Part] = {}
-        checked: dict[tuple, tuple] = {}  # (pieces, advisory, gate) -> the key of its part
+        checked: dict[tuple, tuple] = {}  # (pieces, advisory, gate, reviews, own) -> the key of its part
         previous = None
         for n, origin_key in enumerate(keys, start=1):
             key = checked.get(origin_key)
             if key is None:
-                pieces, advisory, gate, reviews = origin_key
+                pieces, advisory, gate, reviews, own = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = judge(d, rules, path) if gate == "all" else validate(d, words=rules is None or not rules.models)
+                errors = (judge(d, rules, path, own=combine(own) if own is not None else None) if gate == "all"
+                          else validate(d, words=rules is None or not rules.models))
                 for review in reviews:
                     # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
                     new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)

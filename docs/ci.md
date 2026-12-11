@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.44.0"
+      - run: pip install "aisignoff==0.45.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -53,6 +53,8 @@ With [line-level declarations](history.md), check out the whole history (`fetch-
 On pull requests, also run [the check before the merge](pull-requests.md#in-ci): `lint --declare-from` with the pull request's description, so that an incomplete description, or one outside the [gate](gate.md), fails before the merge. The example workflows do, and run it again when the description is edited. For the description to land in git, set *Settings → General → Pull Requests* → the default commit message of merge and squash commits to **Pull request title and description**, and don't allow rebase merging.
 
 With a merge queue, add `merge_group:` to the triggers: the queue's run checks the commit that will land ([Merge queues](pull-requests.md#merge-queues)).
+
+A pull request that changes a protected setting (`exclude`, `[history]`, `[review] dir` or which annotations have `precedence = "override"` in `SIGNOFF.toml`, the entries of the ignore-revs file, the gate file `.github/aisignoff-gate.toml`) fails the check. Commit such a change to the default branch directly, or pass `--allow-protected-change` for the pull requests you trust (the organisation's reusable workflow has an `allow-protected-change` input).
 
 ## Releases
 
@@ -124,7 +126,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.44.0   # the same version as in your workflows
+    rev: v0.45.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

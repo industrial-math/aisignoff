@@ -548,14 +548,14 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     is checked with its path's rules, as a line of it would be. Also those the change itself takes out of the check
     (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
     branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
-    from .gate import check, without_min_ai
+    from .gate import check
     out = []
-    lifted = without_min_ai(gate_rules)
     for rel in _whole_files(project, base, before):
         annotation = project.config.match(rel)
-        # an override declares its file A0 as a whole (contract 5, step 1), so no review can meet a min-ai on it
+        # an override declares its file A0 as a whole (contract 5, step 1): it is judged for generation and human
+        # review only, so neither min-ai nor the reviewers of other files' "self" records judge it
         overridden = annotation is not None and annotation.precedence == "override" and project.history_used
-        out += [f"{rel}: {p}" for p in check(lifted if overridden else gate_rules, rel, declaration)]
+        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration, axes={0, 1} if overridden else None)]
     return out
 
 
@@ -762,7 +762,6 @@ def _pull_request(project: Project, args) -> dict | None:
                      for p in description_problems(pr.pieces, gate_rules, _lands_lines(project, base, rules))
                      if p not in problems]
         if gate_rules is not None:
-            out["notes"] += [n for n in gate_rules.notes if n not in out["notes"]]
             before = rules.config if rules is not None else None
             problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
                          if p not in problems]
@@ -776,32 +775,29 @@ def _pull_request(project: Project, args) -> dict | None:
             # its entries give lines back to the commits before them, as [history] steers resolution
             ignore = f"edits the entries of {rules.ignore_revs}"
             what = f"{what} and {ignore}" if what else ignore
+        if rules.gate:
+            # the gate's rules have one state, the default branch's: a change of them is committed there directly
+            from .gate import FILE as GATE_FILE
+            gate = f"{rules.gate} {GATE_FILE}"
+            what = f"{what} and {gate}" if what else gate
         if what and getattr(args, "allow_protected_change", False):
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
             out["notes"].append(f"the change {what} (allowed by --allow-protected-change)")
+            if rules.gate:
+                problems += [p for p in _gate_change_problems(project, rules.gate_text) if p not in problems]
         elif what:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
-    from .gate import change_gate_file
-    gate_changed, gate_text = change_gate_file(project.root, against) if dynamic and base else (False, None)
-    if gate_changed:
-        problems += [p for p in _gate_change_problems(project, gate_text) if p not in problems]
-        # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
-        # rules it replaces, and the next pull requests by its own (unless the rules it replaces can't be used: then
-        # by its own, as gate.load notes)
-        if not (gate_rules is not None and gate_rules.notes):
-            out["notes"].append("the change alters the gate's rules (.github/aisignoff-gate.toml): this pull request "
-                                "is checked with the default branch's, the next ones with the new rules")
     out["problems"] = problems
     return out
 
 
 def _gate_change_problems(project: Project, text: str | None) -> list[str]:
-    """The rules a change leaves, read as the next pull requests will read them: the gate file it brings (TEXT, as its
-    tip has it), or none when it deletes the file, on top of the organisation's default as read now. Invalid, or
-    without the catch-all rules, they would stop the check of every one of them (exit code 2), so that is an error of
-    this change (exit code 1). A default of the organisation that can't be read stops this check too (GateError)."""
+    """With --allow-protected-change, the gate file a change leaves (TEXT, as its tip has it; None: it deletes the
+    file) must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
+    together. Else it would stop the check of every pull request after it (exit code 2), so it fails this one (exit
+    code 1). A default of the organisation that can't be read stops this check too (GateError)."""
     from .gate import FILE, DefaultUnreadable, GateError, rules
     try:
         rules(project.root, text)
@@ -1421,6 +1417,50 @@ def _names_now(root: Path, sha: str, names: list[str]) -> dict[str, str]:
     return now
 
 
+def _commit_changes(root: Path, sha: str) -> list[str]:
+    """The files commit SHA changed against its first parent and still has, by their names in it."""
+    changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=d", "--no-renames",
+                       "--relative", "-z", f"{sha}^", sha, strip=False)
+    if changed is None:  # a commit without a parent
+        changed = _git_out(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--diff-filter=d",
+                           "--no-renames", "--relative", "-z", sha, strip=False) or ""
+    return [git_name(f) for f in changed.split("\0") if f]
+
+
+def _not_in_commit(sha: str, path: str, now: dict[str, str], what: str) -> None:
+    """A path that names no file of commit SHA as the commit had it: refused, with the name the commit had when it is
+    the name now of one of its files (contract 5.3: one name, the commit's)."""
+    was = [name for name, current in now.items() if current == path]
+    if was:
+        raise UsageError(f"{what} {path}, which {sha[:7]} had as {was[0]}: a file of a commit is named as the commit "
+                         f"had it, so give {was[0]}")
+    raise UsageError(f"{what} {path}, which is no file {sha[:7]} changed (a file of a commit is named as the commit "
+                     "had it)")
+
+
+def _commit_paths(project: Project, args, sha: str, files: set[str]) -> tuple[list[str], dict[str, str]]:
+    """attest --commit: the files given (args.paths, files or folders), each by its name in commit SHA, and each file
+    the commit changed -> its name now. A file of a commit is named as the commit had it (contract 5.3), whatever it is
+    called now, so a path that names no file the commit changed is refused."""
+    root = project.root
+    now = _names_now(root, sha, _commit_changes(root, sha))
+    chosen: list[str] = []
+    for arg in args.paths:
+        rel = os.path.relpath(os.path.abspath(arg), str(root))
+        if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+            raise UsageError(f"{arg} is outside the project root {root}")
+        rel = "" if rel == "." else git_name(Path(rel).as_posix())
+        found = [name for name in now if not rel or name == rel or name.startswith(rel + "/")]
+        if not found:
+            _not_in_commit(sha, rel, now, "the path given is")
+        present = [name for name in found if now[name] in files]
+        if not present:
+            raise UsageError(f"{arg}: {sha[:7]} changed it, but there is no such file that needs a declaration now "
+                             "(deleted since, or excluded)")
+        chosen += [name for name in present if name not in chosen]
+    return chosen, now
+
+
 def _finding_map(args, values: dict) -> dict[str, str]:
     """The --finding SEVERITY=PATH options: path -> the severity of that file (the usage errors are here)."""
     given = getattr(args, "finding", None) or []
@@ -1625,7 +1665,10 @@ def cmd_attest(args) -> int:
                              "default branch, so name its merge or squash commit")
     files = set(project.files())
     chosen: list[str] = []
-    for arg in args.paths:
+    now: dict[str, str] = {}  # with --commit: each file the commit changed, by its name there -> its name now
+    if sha:
+        chosen, now = _commit_paths(project, args, sha, files)
+    for arg in [] if sha else args.paths:
         if not os.path.lexists(arg):
             raise UsageError(f"{arg} does not exist")
         rel = os.path.relpath(_real(arg), str(root))
@@ -1642,19 +1685,18 @@ def cmd_attest(args) -> int:
                 chosen.append(rel)
         else:
             raise UsageError(f"{arg} is not a file that needs a declaration (excluded or ignored?)")
+    # a file of a commit is named as the commit had it (contract 5.3); the rules of today apply to its name now
+    touched = [name for name, current in now.items() if current in files]
+    current = [now.get(rel, rel) for rel in chosen]
     if AIR in values:
         # the reviewer, as the gate's ranking names models (the writers are history), by the rules of the files it
         # reviewed: those given, else the ones the commit changed, as the check before the merge judges each line
-        paths: list = list(chosen)
-        if not paths and sha:
-            changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--relative", "-z",
-                               f"{sha}^", sha, strip=False) or ""
-            paths = [f for f in changed.split("\0") if f in files]
+        paths: list = current or [now[name] for name in touched]
         gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
                                                paths or [None], scope="review")
         if gate_problems:
             raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
-    for rel in chosen:
+    for rel in current:
         annotation = project.config.match(rel)
         if annotation is not None and annotation.precedence == "override":
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
@@ -1665,28 +1707,12 @@ def cmd_attest(args) -> int:
         # a finding per file: one entry per file the commit changed against its first parent and that it has, by its
         # name in the commit (history follows it through the renames after it); none without a path, which would
         # cover the same lines again
-        changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=d", "--no-renames",
-                           "--relative", "-z", f"{sha}^", sha, strip=False)
-        if changed is None:  # a commit without a parent
-            changed = _git_out(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--diff-filter=d",
-                               "--no-renames", "--relative", "-z", sha, strip=False) or ""
-        now = _names_now(root, sha, [git_name(f) for f in changed.split("\0") if f])
-        touched = [name for name, current in now.items() if current in files]
-        # deleted since, or a file that needs no declaration now: said, never left out silently
-        left_out = [name for name in now if name not in touched]
-        # --finding takes a file's name in the commit, or its name now when it was renamed since
-        then = {now[name]: name for name in touched if now[name] != name}
-        resolved: dict[str, str] = {}
-        for path, severity in per.items():
-            name = path if path in now else then.get(path, path)
-            if name in resolved:
-                # a file's old and new name are one file: the second finding would replace the first without a word
-                raise UsageError(f"--finding names {name} twice (as {name} and as {now[name]}): give each file once")
-            resolved[name] = severity
-        per = resolved
-        _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted), under its name in {sha[:7]} or now")
+        left_out = [name for name in now if name not in touched]  # said, never left out silently
+        for path in per:
+            if path not in now:
+                _not_in_commit(sha, path, now, "--finding names")
+        _unrecorded(per, touched, f"{sha[:7]} changed, but there is no such file that needs a declaration now")
         if chosen:
-            chosen = [then.get(rel, rel) for rel in chosen]
             _unrecorded(per, chosen, "is not among the files given")
         entries = [_Entry(sha, rel, None) for rel in chosen or touched]
         if not entries:
@@ -1719,6 +1745,10 @@ def cmd_attest(args) -> int:
         what = " ".join(values[k] for k in given)
         scope = f"{len(entries)} file(s)" if per else f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}{'.' * bool(more)}{more}")
+        moved = [f"{e.path} (now {now[e.path]})" for e in entries if e.path and now.get(e.path, e.path) != e.path]
+        if moved:
+            # the entries name the files as the commit had them (contract 5.3): say where they are now
+            print(f"Named as {sha[:7]} had them: {_named_files(moved)}")
         if left_out and not chosen:
             print(f"No entry for {_named_files(left_out)}: {sha[:7]} changed {'it' if len(left_out) == 1 else 'them'}, "
                   "but there is no such file that needs a declaration now (deleted since, or excluded)")
@@ -2120,7 +2150,8 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
     _add_history_options(p)
     p.add_argument("--allow-protected-change", action="store_true", help="with --base: let the change alter the "
-                   "protected settings of SIGNOFF.toml (exclude, [history], [review] dir) or the blame ignore file, "
+                   "protected settings of SIGNOFF.toml (exclude, [history], [review] dir), the blame ignore file or "
+                   "the gate file (.github/aisignoff-gate.toml), "
                    "for example for maintainers")
     p.set_defaults(func=cmd_lint)
 

@@ -33,8 +33,8 @@ def gated(repo):
     return repo
 
 
-def check(repo, tmp_path, text=D0):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main")
+def check(repo, tmp_path, *extra, text=D0):
+    return repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main", *extra)
 
 
 def test_a_change_that_only_deletes_a_file_meets_min_ai(gated, tmp_path):
@@ -61,7 +61,8 @@ def test_a_change_of_a_file_that_needs_no_declaration_meets_min_ai(gated, tmp_pa
 def test_a_change_that_deletes_the_gate_file_meets_min_ai(gated, tmp_path):
     gated.g("rm", "-q", ".github/aisignoff-gate.toml")
     gated.commit("no gate")
-    code, out = check(gated, tmp_path)
+    # since 0.45.0 a protected change, which a maintainer lets through
+    code, out = check(gated, tmp_path, "--allow-protected-change")
     assert code == 0, out
 
 
