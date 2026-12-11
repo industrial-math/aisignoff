@@ -1,0 +1,8 @@
+#!/bin/bash
+# fake gh: serves the organisation's default gate from $ORG_GATE (a file); 404 for everything else
+case "$*" in
+  "auth token"*) echo faketoken; exit 0;;
+esac
+for a in "$@"; do last=$a; done
+if [[ "$last" == "repos/acme/.github/contents/aisignoff/gate.toml" && -f "$ORG_GATE" ]]; then cat "$ORG_GATE"; exit 0; fi
+echo "gh: Not Found (HTTP 404)" >&2; exit 1
