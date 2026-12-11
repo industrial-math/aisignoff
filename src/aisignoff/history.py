@@ -1433,12 +1433,17 @@ class History:
             return None
         path = None
         if a.path is not None:
-            # the file as it was at the commit, followed through the renames after it: the commit names the lines, so
-            # another file that has the old name since isn't the attested one
-            path, after = a.path, self.order[sha]
-            for row_sha, old, new in self._rename_rows():
-                if old == path and self.order.get(row_sha, self.newest) > after:
-                    path = new
+            # the file as the commit had it (contract 5.3), followed through the renames after it: the commit names the
+            # lines, so another file that has the old name since isn't the attested one. A path that no file of the
+            # commit had is read as the name now of one of its files (as 0.43 and 0.44 wrote it), if one has it
+            def since(name: str) -> str:
+                after = self.order[sha]
+                for row_sha, old, new in self._rename_rows():
+                    if old == name and self.order.get(row_sha, self.newest) > after:
+                        name = new
+                return name
+            names = self._commit_names(sha)
+            path = since(a.path) if a.path in names or a.path not in {since(n) for n in names} else a.path
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"
@@ -1446,6 +1451,15 @@ class History:
                 return None
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
         return path, Checked(None, None, pieces, None, sha, seq)
+
+    def _commit_names(self, sha: str) -> set[str]:
+        """The files commit SHA of the default branch changed against its first parent, by their names in it."""
+        cache = self.__dict__.setdefault("_names_of_commit", {})
+        if sha not in cache:
+            names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id",
+                         "--name-only", "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
+            cache[sha] = {n for n in names.split("\0") if n}
+        return cache[sha]
 
     def _existed(self, path: str) -> bool:
         """Whether a file of this path was ever in the history of HEAD: an attestation of it then

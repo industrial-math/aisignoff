@@ -25,7 +25,7 @@ AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
 AI-Review-Findings = "minor"
 ```
 
-A commit together with a file is the finest unit of a review: an entry may give `commit` and `path`, so that a review of one commit gives each file its own findings. Its `path` may be the file's name in that commit or its name now, after a rename on the default branch: both name the same file, whose lines the commit landed. `aisignoff attest --commit REV -a A2 --findings none --finding major=src/solver.py …` writes one such entry per file the commit changed. Lines are never named in a record; the report names them.
+A commit together with a file is the finest unit of a review: an entry may give `commit` and `path`, so that a review of one commit gives each file its own findings. Its `path` names the file as that commit had it, also after a rename on the default branch: history follows the file through the renames since, and another file that takes the old name later isn't it. One name, the commit's: `attest --commit` refuses a path that names no file the commit changed, and when the path is the name now of a file the commit had under another name, its message names that name. (An entry whose `path` no file of the commit had, as 0.43 and 0.44 could write it with a file's name now, is read as that name now, if one of the commit's files has it.) `aisignoff attest --commit REV -a A2 --findings none --finding major=src/solver.py …` writes one such entry per file the commit changed. Lines are never named in a record; the report names them.
 
 ```toml
 [[attestations]]
