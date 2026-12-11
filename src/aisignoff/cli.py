@@ -158,9 +158,9 @@ def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], 
     return out
 
 
-def _open(root) -> Project:
+def _open(root, committed: bool = False) -> Project:
     try:
-        return Project(root)
+        return Project(root, committed)
     except (ConfigError, ProjectError) as e:
         raise UsageError(str(e))
 
@@ -371,6 +371,10 @@ def _declared(args):
     problems = problems + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
                            "the boxes, or declare with key lines only" for key in unread_names(text)]
     problems = problems + message_ai_review_problems(text)
+    from .history import doubled_forms
+    # one form per axis: the two can agree here and differ once landed, where the boxes name the commit's author
+    problems = problems + [f"it gives {key} both as a key line and as a ticked box: use one form"
+                           for key in doubled_forms(text, name)]
     # key lines next to ticked boxes: an error of each axis they give differently, as in history
     pieces = form_conflicts(pieces, both, text, name, "the pull request description")
     from .pullrequest import is_bot
@@ -462,6 +466,8 @@ def _history_results(project: Project, args, quiet: bool = False):
         raise UsageError("--landed says that nothing is waiting for a pull request: it can't go with --declare-from")
     if declared is not None and project.config.history.enabled:
         _committed_records(project)
+    elif project.config.unread_records:
+        raise UsageError(project.config.unread_records[0])
     if args.base:
         if declared is None:
             raise UsageError("--base needs --declare-from")
@@ -542,10 +548,14 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     is checked with its path's rules, as a line of it would be. Also those the change itself takes out of the check
     (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
     branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
-    from .gate import check
+    from .gate import check, without_min_ai
     out = []
+    lifted = without_min_ai(gate_rules)
     for rel in _whole_files(project, base, before):
-        out += [f"{rel}: {p}" for p in check(gate_rules, rel, declaration)]
+        annotation = project.config.match(rel)
+        # an override declares its file A0 as a whole (contract 5, step 1), so no review can meet a min-ai on it
+        overridden = annotation is not None and annotation.precedence == "override" and project.history_used
+        out += [f"{rel}: {p}" for p in check(lifted if overridden else gate_rules, rel, declaration)]
     return out
 
 
@@ -691,9 +701,13 @@ def _pull_request(project: Project, args) -> dict | None:
     # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
     # gate checks what the change declares (its description lands nowhere): only that the description is complete
     dynamic = project.config.history.enabled
-    from .pullrequest import ReviewFolderChange
-    folder = (review_folder_changes(project.root, base, project.config.review_dir, _dead_record_file(project, base),
-                                    base_dir) if dynamic else ReviewFolderChange())
+    from .pullrequest import ReviewFolderChange, change_tip
+    # the change's commits: its tip (the branch's head in a merge preview) against its merge base with the base branch
+    head = _git_out(project.root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    tip = change_tip(project.root, head, against) if head and against else "HEAD"
+    start = (_git_out(project.root, "merge-base", tip, against) if base and against else None) or base
+    folder = (review_folder_changes(project.root, start, project.config.review_dir, _dead_record_file(project, start),
+                                    base_dir, tip) if dynamic and head else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
     from .config import SELF
     added = set(folder.added)
@@ -719,7 +733,8 @@ def _pull_request(project: Project, args) -> dict | None:
                                 "pull request only adds files to the review folder, so the commit that lands it lands "
                                 "no line: name the commit it reviewed by its full hash ('aisignoff attest --commit')")
     # the change's AI review as a whole, as its description's A box gave it before 0.37.0: the highest of its "self"
-    # records (A0 without one), judged with the description against the gate's rules for "**"
+    # records (A0 without one), shown with the description; the gate judges it on each line it covers (history), and
+    # with the description against the rules for "**" only when the change lands no line (description_problems)
     pr.pieces = {**pr.pieces, 2: self_review(records, pr.pieces.get(2))} if 2 in pr.pieces else pr.pieces
     declaration = out["declaration"] = combine([pr.pieces.get(i) for i in range(3)])
     if review_only:
@@ -768,8 +783,10 @@ def _pull_request(project: Project, args) -> dict | None:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
-    if dynamic and base and _git_out(project.root, "diff", "--name-only", base, "--", ".github/aisignoff-gate.toml"):
-        problems += [p for p in _gate_change_problems(project) if p not in problems]
+    from .gate import change_gate_file
+    gate_changed, gate_text = change_gate_file(project.root, against) if dynamic and base else (False, None)
+    if gate_changed:
+        problems += [p for p in _gate_change_problems(project, gate_text) if p not in problems]
         # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
         # rules it replaces, and the next pull requests by its own (unless the rules it replaces can't be used: then
         # by its own, as gate.load notes)
@@ -780,21 +797,20 @@ def _pull_request(project: Project, args) -> dict | None:
     return out
 
 
-def _gate_change_problems(project: Project) -> list[str]:
-    """The gate file a change brings, read as the next pull requests will read it: invalid, or without the catch-all
-    rules, it would stop the check of every one of them (exit code 2), so it is an error of this change. A default of
-    the organisation that can't be read stops this check too (GateError)."""
-    from .gate import FILE, DefaultUnreadable, GateError, change_file, rules
-    text = change_file(project.root)
-    if text is None:
-        return []  # deleted: the organisation's default, or the built-in rules, apply after it
+def _gate_change_problems(project: Project, text: str | None) -> list[str]:
+    """The rules a change leaves, read as the next pull requests will read them: the gate file it brings (TEXT, as its
+    tip has it), or none when it deletes the file, on top of the organisation's default as read now. Invalid, or
+    without the catch-all rules, they would stop the check of every one of them (exit code 2), so that is an error of
+    this change (exit code 1). A default of the organisation that can't be read stops this check too (GateError)."""
+    from .gate import FILE, DefaultUnreadable, GateError, rules
     try:
         rules(project.root, text)
     except DefaultUnreadable:
         raise
     except GateError as e:
-        return [f"the change's {FILE} can't be used as the gate's rules ({e}): once landed, it would stop the check "
-                "of every pull request"]
+        what = (f"the change deletes {FILE}, and the organisation's default alone can't be used as the gate's rules"
+                if text is None else f"the change's {FILE} can't be used as the gate's rules")
+        return [f"{what} ({e}): once landed, it would stop the check of every pull request"]
     return []
 
 
@@ -869,7 +885,7 @@ def _description_only(project: Project, args) -> int:
 
 
 def cmd_lint(args) -> int:
-    project = _open(args.root)
+    project = _open(args.root, committed=args.declare_from is not None)
     _default_base(project, args)
     if args.declare_from is not None and project.config.path is None:
         return _description_only(project, args)
@@ -944,7 +960,7 @@ def cmd_report(args) -> int:
     args.weight = args.weight or "files"
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
-    project = _open(args.root)
+    project = _open(args.root, committed=args.declare_from is not None)
     _default_base(project, args)
     results = _history_results(project, args)
     if (args.with_source or args.since) and not args.html:
@@ -1462,11 +1478,19 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     chosen = _self_paths(project, args, files)
     _unrecorded(per, chosen, "this call doesn't record: it is not a file of the change on this branch, or not among "
                 "the files given")
-    for rel in chosen:
-        annotation = project.config.match(rel)
-        if args.paths and annotation is not None and annotation.precedence == "override":
-            raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
-                             "attestation can't raise; change the annotation instead (aisignoff annotate)")
+    overridden = [rel for rel in chosen if (a := project.config.match(rel)) is not None and a.precedence == "override"]
+    if overridden and args.paths:
+        raise UsageError(f'{overridden[0]} is declared by an annotation with precedence = "override", which an '
+                         "attestation can't raise; change the annotation instead (aisignoff annotate)")
+    if overridden:
+        # the override declares these files A0 as a whole: a record of them would review nothing that counts
+        chosen = [rel for rel in chosen if rel not in overridden]
+        _unrecorded(per, chosen, 'is declared by an annotation with precedence = "override", which an attestation '
+                    "can't raise")
+        if not chosen:
+            raise UsageError(f"the change on this branch changes only files declared by an annotation with "
+                             f'precedence = "override" ({_named_files(overridden)}), which an attestation can\'t '
+                             "raise: there is nothing to record")
     dirty = _uncommitted(project, chosen)
     if dirty:
         raise UsageError(f"{_named_files(dirty)} isn't committed as it is: a review names the content of a commit, so "
@@ -1507,6 +1531,9 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     n = len(chosen)
     print(f"Recorded the {values[AIR]} review of {n} file{'s' * (n != 1)} of this change in {_shown(root, target)}: "
           f"{_named_files(chosen)}.{_differing(values, per, chosen)}")
+    if overridden:
+        print(f"Left out {_named_files(overridden)}: declared by an annotation with precedence = \"override\", which "
+              "an attestation can't raise (the gate's min-ai doesn't apply to such a file).")
     if removed:
         print("Removed the entries that review nothing of this change any more (an earlier state of a file, or a file "
               f"the change no longer has or changes): {'; '.join(removed)}.")
@@ -1649,7 +1676,14 @@ def cmd_attest(args) -> int:
         left_out = [name for name in now if name not in touched]
         # --finding takes a file's name in the commit, or its name now when it was renamed since
         then = {now[name]: name for name in touched if now[name] != name}
-        per = {(path if path in now else then.get(path, path)): severity for path, severity in per.items()}
+        resolved: dict[str, str] = {}
+        for path, severity in per.items():
+            name = path if path in now else then.get(path, path)
+            if name in resolved:
+                # a file's old and new name are one file: the second finding would replace the first without a word
+                raise UsageError(f"--finding names {name} twice (as {name} and as {now[name]}): give each file once")
+            resolved[name] = severity
+        per = resolved
         _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted), under its name in {sha[:7]} or now")
         if chosen:
             chosen = [then.get(rel, rel) for rel in chosen]

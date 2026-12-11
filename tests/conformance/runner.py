@@ -19,7 +19,10 @@ Other steps: delete = ["f"], move = { "old" = "new" }, binary = { "x.bin" = "00f
 { "link" = "target" }, branch = "pr"
 (create and switch), switch = "main", sync = "main" (merge that branch into this one, always a merge commit), land_pr = { branch = "pr", message = "..." } (merge --no-ff or squash, by the
 variant), and preview = "the pull request description", which checks the change on the current branch before its
-merge with lint --declare-from: its expect and lint go next to it.
+merge with lint --declare-from: its expect and lint go next to it. merge_preview = "the pull request description"
+checks the change as a pull request's CI run does: on a merge of the current branch into main's tip (detached), with
+--base HEAD^1; its expect and lint go next to it, and the step returns to the branch after it. A step has preview or
+merge_preview, not both.
 
     [expect]                         # after the last step: each file's lines as "G H A F" ("--" for none)
     "f.py" = ["G0 H1 A0 F-", "G3 H1 A0 F-"]
@@ -51,7 +54,7 @@ AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
 NAMES = {"reviewers": "AI-Reviewed-by", "reviewed-by": "Reviewed-by"}  # [expect] tables of names, and their key
 CASE_KEYS = {"description", "contract", "land", "step", "expect"}
 STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch", "commit", "sync", "land_pr", "label",
-             "preview", "expect", "lint"}
+             "preview", "merge_preview", "expect", "lint"}
 LAND_PR_KEYS = {"branch", "message"}
 # section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
 # the runner itself, per run)
@@ -65,8 +68,11 @@ def check_case(spec: dict, name: str) -> list[str]:
     for n, s in enumerate(spec.get("step", []), 1):
         out += [f"{name} step {n}: unknown key {k!r} (a step has {', '.join(sorted(STEP_KEYS))})"
                 for k in sorted(set(s) - STEP_KEYS)]
-        out += [f"{name} step {n}: {k!r} goes with preview, which this step hasn't: it would be checked by nothing"
-                for k in ("expect", "lint") if k in s and "preview" not in s]
+        out += [f"{name} step {n}: {k!r} goes with preview or merge_preview, which this step hasn't: it would be "
+                "checked by nothing" for k in ("expect", "lint") if k in s and "preview" not in s
+                and "merge_preview" not in s]
+        if "preview" in s and "merge_preview" in s:
+            out.append(f"{name} step {n}: preview and merge_preview in one step: their expect would be shared")
         if "land_pr" in s:
             out += [f"{name} step {n}: unknown key {k!r} in land_pr (it has {', '.join(sorted(LAND_PR_KEYS))})"
                     for k in sorted(set(s["land_pr"]) - LAND_PR_KEYS)]
@@ -168,6 +174,16 @@ class Built:
             description.write_text(self.sub(s["preview"]), encoding="utf-8")
             args = ("--declare-from", str(description), "--base", "main")
             self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0))
+        if "merge_preview" in s:
+            # GitHub's merge preview: the branch merged into the base's tip, checked against its first parent
+            branch = self.git("symbolic-ref", "--short", "HEAD")
+            self.git("switch", "-q", "--detach", "main")
+            self.git("merge", "-q", "--no-ff", "-m", f"Merge {branch} into main", branch)
+            description = self.root.parent / f"description-{self.tick}.md"
+            description.write_text(self.sub(s["merge_preview"]), encoding="utf-8")
+            args = ("--declare-from", str(description), "--base", "HEAD^1")
+            self.compare(s.get("expect", {}), problems, f"{where} (merge preview)", args, s.get("lint", 0))
+            self.git("switch", "-q", branch)
 
     def lines(self, args: tuple = (), cache: bool = False, key: str | None = None) -> tuple[dict, dict]:
         code, out = self.cli("report", "--json", *args, cache=cache)

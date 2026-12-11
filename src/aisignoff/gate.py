@@ -65,6 +65,13 @@ class DefaultUnreadable(GateError):
     state of the host, not of a gate file."""
 
 
+class DefaultNotUnderstood(DefaultUnreadable):
+    """The organisation's default is read, but this release doesn't understand it (a key or a kind of rule it doesn't
+    know, a higher version): it stops the check like a default that can't be read, for every pull request, also one
+    that brings a gate file of its own. The way out is the maintainers' (raise the pin, or a commit to the default
+    branch), so that no pull request chooses its own rules because of it."""
+
+
 class DefaultMissing(DefaultUnreadable):
     """The gate file says inherit = "required", and the organisation's default isn't found: it stops the check like a
     default that can't be reached, since a token without access gets the same answer."""
@@ -298,6 +305,13 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     return out
 
 
+def without_min_ai(gate: Gate) -> Gate:
+    """GATE without its min-ai rules: for what min-ai doesn't judge (a file under an override, a change that lands no
+    line)."""
+    from dataclasses import replace
+    return replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
+
+
 def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: str = "all",
           axes: frozenset[int] | set[int] | None = None) -> list[str]:
     """A new declaration as the check before the merge judges it: the hard rules (comparing model
@@ -408,7 +422,9 @@ def _tables(data: dict, key: str, source: str) -> list[dict]:
 def _keys(table: dict, allowed: set, where: str) -> None:
     unknown = set(table) - allowed
     if unknown:
-        raise GateError(f"{where}: unknown key(s) {', '.join(sorted(unknown))} (use {', '.join(sorted(allowed))})")
+        from .config import NEWER
+        raise GateError(f"{where}: unknown key(s) {', '.join(sorted(unknown))} ({NEWER}; "
+                        f"use {', '.join(sorted(allowed))})")
 
 
 def merge(org: Gate | None, repo: Gate | None) -> Gate:
@@ -455,21 +471,29 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
         raise
     except GateError as e:
         error = e
-    own = change_file(root)
-    if base is None or repo_text is None or own == repo_text or not _changed_by_change(root, base):
+    changed, own = change_gate_file(root, base) if base is not None else (False, None)
+    if base is None or repo_text is None or own == repo_text or not changed:
         raise error
     try:
         gate, unusable = rules(root, own, fetch), None
     except DefaultUnreadable:
         raise
     except GateError as e:
-        # the change's file fails the change (_gate_change_problems in cli); meanwhile it is judged as without it
-        gate, unusable = rules(root, None, fetch), e
+        # the change's file fails the change (_gate_change_problems in cli); meanwhile it is judged as without it,
+        # or by the built-in rules when the organisation's default alone has no catch-all rules either
+        unusable = e
+        try:
+            gate = rules(root, None, fetch)
+        except DefaultUnreadable:
+            raise
+        except GateError:
+            gate = None
     if own is not None and unusable is None:
         what = f"replaces its {FILE}, so it is checked with its own"
     else:
-        what = (f"replaces its {FILE} by one that can't be used either ({unusable})" if unusable is not None else
-                f"deletes its {FILE}")
+        what = (f"deletes its {FILE}" if own is None else f"replaces its {FILE} by one that can't be used either")
+        what += "" if unusable is None else f" ({unusable})" if own is not None else \
+            f", which leaves rules that can't be used ({unusable})"
         what += ", so it is checked with " + ("the organisation's default" if gate is not None else "the built-in rules")
     if gate is None:
         # the built-in rules, as without a gate (None), but with the note: catch-all rules that ask nothing
@@ -479,20 +503,23 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     return gate
 
 
-def _changed_by_change(root: Path, base: str) -> bool:
-    """Whether the change under check changes the gate file: it differs between the change's tip and its merge base
-    with BASE (commits only, as everywhere in the check before the merge)."""
+def change_gate_file(root: Path, base: str) -> tuple[bool, str | None]:
+    """Whether the change under check changes the gate file, and its text at the change's tip (None: the tip has none):
+    the file at the change's tip (pullrequest.change_tip) against the one at its merge base with BASE. Commits only, as
+    everywhere in the check before the merge: what the work tree has doesn't count."""
     from .history import _git
     from .pullrequest import change_tip
     head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
     if not head:
-        return False
+        return False, None
     tip = change_tip(root, head, base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip()
 
     def blob(rev: str) -> str | None:
         return (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}:./{FILE}", check=False) or "").strip() or None
-    return bool(start) and blob(start) != blob(tip)
+    if not start or blob(start) == blob(tip):
+        return False, None
+    return True, _git(root, "show", f"{tip}:./{FILE}", check=False)
 
 
 def change_file(root: Path) -> str | None:
@@ -510,7 +537,18 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
     if inherit:
         org_text = _org_default(root, fetch)
         if org_text is not None:
-            org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
+            try:
+                org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
+            except GateError as e:
+                # read, but not understood: it stops the check like a default that can't be read, for every pull
+                # request; no pull request chooses its own rules because of it (contract 6.7)
+                where = _org_where(root)
+                raise DefaultNotUnderstood(
+                    f"{e}. This aisignoff can't use the organisation's default "
+                    f"({where[1] + '/.github: ' if where else ''}{ORG_FILE}), so no pull request can be checked: if "
+                    "the default is valid, it needs a newer aisignoff. The maintainers raise the aisignoff pin, or set "
+                    f"inherit = false in {FILE} by a commit to the default branch; else the organisation corrects "
+                    "its default") from e
         elif inherit == "required":
             where = _org_where(root)
             if where is not None and where[0] != "github.com" and not _gh_signed_in(where[0]):

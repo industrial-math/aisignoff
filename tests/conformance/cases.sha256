@@ -68,7 +68,7 @@ ef08437c914ba4ad8cf31dcd03e18047f678993d813b45a217d568b28de2213a  65-a-change-of
 c7baabe6e94407c6dfe86fe15aaeabae3728a9f3801f40bc677ecd0b88faa6c1  73-a-level-followed-by-a-no-break-space-is-invalid.toml
 877e9fe41e45713d2cd130f5786013d411bbdb46ffc9cf6f5de7857b39718cd8  74-a-stacked-pull-requests-review-covers-only-its-files.toml
 cc7bab4215cbb291caa454d274bdf867b0a5d0b9bd3d3acce4c767ffc51ed1c6  75-a-self-entry-covers-every-line-its-pull-request-lands-in-the-file.toml
-1c60aeb2d40469d66d83e0f07a6c3a8f7bb55340cbf71e1bcbb40e445d20bcd8  76-a-self-record-committed-with-the-change-passes.toml
+3f2c9245e9265af6fc1f7654303a5faa8d1c200097b57beb910fb885b568a0e5  76-a-self-record-committed-with-the-change-passes.toml
 2ac079f26c32e4de4ccb6ae4a803b0ce1474b9eb88b9bf33d161c867cc4119a3  77-only-the-files-a-review-names-are-compared.toml
 131faec3a3b508c01a5360fa11ddc201f6d47ec815119d89684f4ec064537ee7  78-a-merge-from-the-base-that-changes-a-reviewed-file-fails.toml
 ee2b063a09eef921f55b7bc1d22cf451c31e64798f400e456bd1167a14040082  79-a-stacks-review-and-the-final-review-are-recorded-at-once.toml
@@ -76,6 +76,8 @@ dfd8020e415b4f1472e9ccc2b1eb19494ec0f2d488387afd6e79608c3cbb8862  80-a-self-entr
 0ec44df4fb3eff31bb8fdfd98498eb1486ce3644fbf628bef5f4a336992354e9  81-a-file-of-the-change-without-an-entry-has-no-ai-review.toml
 3d48cce4b6b713f6c47ba3d72b35c05a8ed2316807e4320b23fb5b19d14ac88b  82-the-findings-anchor-is-the-commit-that-recorded-the-deepest-reviews.toml
 8d1d3577444218a36524a04c91ff59e4bac8e1613f720f8e7e654d1fdc112f0c  83-a-review-of-a-commit-gives-each-file-its-own-findings.toml
-5f6cfbd2f20c6644a6b538e6e4457050104cb04ea5aa34426dc9b97f01c79a93  84-a-review-is-compared-with-the-branchs-content.toml
+426c56abfb7013e75c5b59e1393de72ad857f101103f35b0b06a4b6e19065392  84-a-review-is-compared-with-the-branchs-content.toml
 6075eb17e40d5e373de7b7e0d076373d5a0fcadd8d3f72a2c958b8012c8024a0  85-a-change-that-lands-no-line-meets-a-minimum-ai-review.toml
-20c0a9878befdbefe69edbc0e009bbb60dbbc16881725995b600f2838369d3be  runner.py
+201b5d4600233094709f77269df350608024b54786b9953b157d0d062d32062e  86-a-self-entry-of-a-file-the-default-branch-renamed-fails.toml
+ee047807ce1564c218f9023be36ff646ece76b6ba735853c5bbab27e0e9c3857  87-a-description-gives-each-axis-in-one-form.toml
+125d2d155e3d971c4bff53837612b30fb608a00b48e3d307e5cd966e58334f54  runner.py

@@ -2,6 +2,21 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.44
+
+0.44 settles what the review of 0.43.0 asked to decide before 1.0. The levels of landed lines don't change. What can change for a repository:
+
+1. **Path rules can relax `**`.** The check before the merge judges each line a change lands with the gate's rules of its own path, and the description as a whole with the rules for `**` only when the change lands no line ([The rules](gate.md#the-rules)). A repository that put a minimum on `**` (`min-tier`, `min-human`, `min-ai`) and a looser rule after it for some paths (`docs/**`) now lets a change that only touches those paths pass with the looser rule. If the `**` rule was meant for every pull request whatever it touches, make the later rules ask the same: read your `.github/aisignoff-gate.toml` and the organisation's default, last rule first.
+2. **A reviewed file the default branch renamed or deleted fails.** A `self` entry of a file that was there where the branch left the default branch and that the default branch no longer has fails the check before the merge. Take the default branch into the branch, then record the file again under its new name: `aisignoff attest --self`. Open pull requests that hit this need that one round.
+3. **Rules a change leaves are checked.** A pull request that deletes `.github/aisignoff-gate.toml` fails (exit code `1`) when the organisation's default alone has no catch-all rule of each kind. Add the missing `[[develop]]` or `[[review]]` rule for `path = "**"` to the organisation's default first, or keep the file.
+4. **The organisation's default and older releases.** A default that this release can't understand (a key or kind of rule it doesn't know, a higher `version`) stops the check of every pull request (exit code `2`), also of one that brings its own gate file with `inherit = false`, which 0.43 passed. Raise an organisation's default's format, or use a new kind of rule there, only once its repositories run a release that reads it. A repository that must not depend on that sets `inherit = false` in its own gate file now, by a commit to the default branch.
+5. **Files under an override and `min-ai`.** A file under `precedence = "override"` is exempt from `min-ai`, and `attest --self` without paths leaves it out (and says so). A record that names such a file reviews nothing that counts; nothing needs to change.
+6. **One form per description.** A pull request description that gives an axis both as a key line and as a ticked level box fails the check before the merge, also where the two agree. Fill in either the template's boxes or the "Key: value" lines, not both for one axis. Landed messages are read as before.
+7. **The check reads commits.** What a change does to the review folder, and the gate file it brings, are read from its commits, not the work tree; a record file that isn't committed, also one that can't be read, no longer stops a local `lint --declare-from`. Commit before a local check, as CI does.
+8. **`attest --commit --finding`** refuses a file's old and new name given together (exit code `2`): give each file once.
+9. **The corpus** has a `merge_preview` step, so the runner's line in `tests/conformance/cases.sha256` changed, and so did the lines of cases 76 and 84, which use it. A fork that keeps its own cases writes the manifest again with `python scripts/corpus_manifest.py`.
+10. **Raise the pin** to 0.44.
+
 ## To 0.43
 
 0.43 settles what the review of 0.42.0 asked to decide before 1.0. What can change for a repository:
