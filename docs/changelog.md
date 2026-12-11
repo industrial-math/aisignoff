@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.45.0
+
+The decisions after an independent review of 0.44.0 (GPT Astra 6.3, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-11-v0.44.0-astra.md)). The gate's rules become a protected setting, which removes what existed because a pull request could change them. [Upgrading](migrating.md#to-045) says what a repository has to do.
+
+- **Breaking (the check before the merge): `.github/aisignoff-gate.toml` is a protected setting,** like `exclude`, `[history]` and `[review] dir`: a pull request that adds, changes or deletes it fails, and its change is committed to the default branch directly, or let through with `--allow-protected-change`. It is then still judged by the base branch's rules, and fails (exit code `1`) when the file it leaves can't be used with the organisation's default. A repository follows its rules; a pull request doesn't choose them.
+- **Breaking (the check before the merge): no pull request repairs gate rules that can't be used.** The recovery of 0.38 to 0.44 and the check of every gate file a change brings are removed. When the base branch's rules can't be used (its file or the organisation's default is invalid, missing where required, not understood or out of reach), the check stops for every pull request (exit code `2`), and the message names the way out: a commit to the default branch, a newer release, or a host that can be reached.
+- **Fixed: the gate judges what a change itself declares:** the description's human review, and the AI review of the change's own `self` entries that cover the line (A0 without one). Since 0.44, reviews that the record combines on a line from elsewhere counted too, so a change that restored earlier content with H0 and no review met `min-human` and `min-ai`. Those reviews still count in the record after the merge.
+- **Fixed: a file under `precedence = "override"` is judged for generation and human review only,** no longer with another file's reviewer and its tier.
+- **Breaking: `attest --commit` names a file as the commit had it,** for its paths and for `--finding`. The name now of a file the commit had under another name is refused, with that name; 0.43 and 0.44 took both, and one spelling could mean two files. The `path` of a landed `commit` + `path` entry is the name in that commit, and the name now only when no file of the commit had it then, so earlier records keep their meaning (contract 5.3).
+- **Fixed: a pull request can't delete a record file that covers a line.** The check before the merge decides "covers no line" as `lint` and `gc` do.
+- **Fixed: the report of an A2 or A3 review is a committed file** of the change; one that was only in the work tree satisfied the check.
+- **Changed: the contract and the pages on reviews.** A1 is a new session that reviewed everything its record covers, so a reviewer who read part of a change names those files (levels, 4.1). A review of a file's content is recorded again after `ai-reviews-since` with its blob and the file's path as it is now (4.4.8). `SIGNOFF.toml`, record files and the gate file are TOML 1.0 (4.2.8): CPython 3.15 reads later syntax that 3.11 to 3.14 refuse, which the known limitations name.
+- **Changed: the known limitations** name a copy under a file's old name: while a byte-for-byte copy of reviewed content sits at the name the reviewed file gave up, lines of the renamed file can take that review.
+- **Added: conformance cases 88 to 90** (the name of a file in a commit; a record that covers a line can't be deleted).
+
 ## 0.44.0
 
 The decisions after an independent review of 0.43.0 (GPT Sol 6.2 and Claude Opus 5.5, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-11-v0.43.0-sol-opus.md)): restrictions where the default branch and a change collide, no new mechanisms. [Upgrading](migrating.md#to-044) says what a repository has to do.
