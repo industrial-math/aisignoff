@@ -1,0 +1,14 @@
+description = "An entry with commit and path whose path no file of the commit had is read as the name now of one of the commit's files (0.45), as aisignoff 0.43 and 0.44 could write it: old.txt, renamed to new.txt after the commit, is covered by an entry with path = \"new.txt\"."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "old.txt" = ["x"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+label = "c1"
+[[step]]
+move = { "old.txt" = "new.txt" }
+commit = "rename\n\nAI-Generation: G0\nHuman-Review: H0\nReviewed-by: Jane\n"
+[[step]]
+write = { "reviews/r.toml" = ["version = 1", "[[attestations]]", "commit = \"{c1}\"", "path = \"new.txt\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6 (OpenAI), new session\"", "AI-Review-Findings = \"minor\""] }
+commit = "review"
+[expect]
+"new.txt" = ["G0 H0 A1 F1"]
