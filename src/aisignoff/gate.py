@@ -65,6 +65,13 @@ class DefaultUnreadable(GateError):
     state of the host, not of a gate file."""
 
 
+class DefaultNotUnderstood(DefaultUnreadable):
+    """The organisation's default is read, but this release doesn't understand it (a key or a kind of rule it doesn't
+    know, a higher version): it stops the check like a default that can't be read, for every pull request, also one
+    that brings a gate file of its own. The way out is the maintainers' (raise the pin, or a commit to the default
+    branch), so that no pull request chooses its own rules because of it."""
+
+
 class DefaultMissing(DefaultUnreadable):
     """The gate file says inherit = "required", and the organisation's default isn't found: it stops the check like a
     default that can't be reached, since a token without access gets the same answer."""
@@ -408,7 +415,9 @@ def _tables(data: dict, key: str, source: str) -> list[dict]:
 def _keys(table: dict, allowed: set, where: str) -> None:
     unknown = set(table) - allowed
     if unknown:
-        raise GateError(f"{where}: unknown key(s) {', '.join(sorted(unknown))} (use {', '.join(sorted(allowed))})")
+        from .config import NEWER
+        raise GateError(f"{where}: unknown key(s) {', '.join(sorted(unknown))} ({NEWER}; "
+                        f"use {', '.join(sorted(allowed))})")
 
 
 def merge(org: Gate | None, repo: Gate | None) -> Gate:
@@ -521,7 +530,18 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
     if inherit:
         org_text = _org_default(root, fetch)
         if org_text is not None:
-            org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
+            try:
+                org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
+            except GateError as e:
+                # read, but not understood: it stops the check like a default that can't be read, for every pull
+                # request; no pull request chooses its own rules because of it (contract 6.7)
+                where = _org_where(root)
+                raise DefaultNotUnderstood(
+                    f"{e}. This aisignoff can't use the organisation's default "
+                    f"({where[1] + '/.github: ' if where else ''}{ORG_FILE}), so no pull request can be checked: if "
+                    "the default is valid, it needs a newer aisignoff. The maintainers raise the aisignoff pin, or set "
+                    f"inherit = false in {FILE} by a commit to the default branch; else the organisation corrects "
+                    "its default") from e
         elif inherit == "required":
             where = _org_where(root)
             if where is not None and where[0] != "github.com" and not _gh_signed_in(where[0]):
