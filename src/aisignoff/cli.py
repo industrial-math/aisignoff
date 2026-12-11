@@ -1649,7 +1649,14 @@ def cmd_attest(args) -> int:
         left_out = [name for name in now if name not in touched]
         # --finding takes a file's name in the commit, or its name now when it was renamed since
         then = {now[name]: name for name in touched if now[name] != name}
-        per = {(path if path in now else then.get(path, path)): severity for path, severity in per.items()}
+        resolved: dict[str, str] = {}
+        for path, severity in per.items():
+            name = path if path in now else then.get(path, path)
+            if name in resolved:
+                # a file's old and new name are one file: the second finding would replace the first without a word
+                raise UsageError(f"--finding names {name} twice (as {name} and as {now[name]}): give each file once")
+            resolved[name] = severity
+        per = resolved
         _unrecorded(per, touched, f"{sha[:7]} didn't change (or deleted), under its name in {sha[:7]} or now")
         if chosen:
             chosen = [then.get(rel, rel) for rel in chosen]
