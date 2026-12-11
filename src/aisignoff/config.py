@@ -143,6 +143,9 @@ class Config:
     # the [[attestations]] of the record files in the review folder, by path
     review_attestations: list[Attestation] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # for the reader, never a failure
+    # load(committed=True): the record files of the work tree that can't be read, which the check before the merge
+    # reads as committed instead (cli._committed_records); every other command stops on them
+    unread_records: list[str] = field(default_factory=list)
     # version = 3: AI review levels here, and in commit messages are of the scale before version 4
 
     def is_excluded(self, path: str) -> bool:
@@ -201,17 +204,19 @@ def read_toml(root: Path) -> dict | None:
         raise ConfigError(f"{path.name} can't be read: {e.strerror or e}") from e
 
 
-def load(root: Path) -> Config:
+def load(root: Path, committed: bool = False) -> Config:
+    """SIGNOFF.toml and the record files. COMMITTED: for the check before the merge, which reads the record files as
+    HEAD has them: a record file of the work tree that can't be read is kept in unread_records instead of stopping."""
     data = read_toml(root)
     if data is None:
         return Config(path=None)
     config = parse(data, config_path(root))
     if config.history.enabled:  # record files count only with [history]: without it, nothing reads them (4.4.6)
-        config.review_attestations = load_review_records(root, config)
+        config.review_attestations = load_review_records(root, config, config.unread_records if committed else None)
     return config
 
 
-def load_review_records(root: Path, config: Config) -> list[Attestation]:
+def load_review_records(root: Path, config: Config, unread: list[str] | None = None) -> list[Attestation]:
     """The [[attestations]] of the record files in the review folder, by path: its *.toml files.
     Those of its subfolders are evidence (the test project of an A3 review, a config), never read:
     one that looks like a record file is noted, since it counts for nothing there."""
@@ -251,10 +256,15 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
                                     f"file: record files go directly into {config.review_dir}/")
             continue
         try:
-            data = file.read_bytes()
-        except OSError as e:
-            raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
-        out += read_record_file(data, name, root)
+            try:
+                data = file.read_bytes()
+            except OSError as e:
+                raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
+            out += read_record_file(data, name, root)
+        except ConfigError as e:
+            if unread is None:
+                raise
+            unread.append(str(e))  # UNREAD: the caller reads the committed records and decides
     return out
 
 

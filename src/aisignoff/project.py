@@ -138,12 +138,12 @@ def resolve(root: Path, config: Config, path: str) -> Declaration:
 
 
 class Project:
-    def __init__(self, root: Path):
+    def __init__(self, root: Path, committed: bool = False):
         root = Path(root)
         if not root.is_dir():
             raise ProjectError(f"project root {root} is not a directory")
         self.root = root.resolve()
-        self.config = load(self.root)
+        self.config = load(self.root, committed)  # COMMITTED: see config.load
         self.history_problems: list[str] = []
         self.history_warnings: list[str] = []  # lint shows them; --strict fails on them
         self.history_notes: list[str] = []  # for the reader: never a failure

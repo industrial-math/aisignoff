@@ -144,8 +144,9 @@ class ReviewFolderChange:
 
 
 def review_folder_changes(root: Path, base: str | None, review_dir: str, may_delete=None,
-                          base_dir: str | None = None) -> ReviewFolderChange:
-    """What a change does to the review folder REVIEW_DIR since BASE: whether it only adds files
+                          base_dir: str | None = None, tip: str = "HEAD") -> ReviewFolderChange:
+    """What a change does to the review folder REVIEW_DIR, from BASE (its start) to TIP (its tip, change_tip): commits
+    only, as everywhere in the check before the merge, so that what isn't committed changes nothing: whether it only adds files
     there, so that it is a review and declares no lines, and the problems. The folder keeps every
     review as it was recorded: a change may add files to it, never modify, delete or rename one.
     The one exception: may_delete(path) says whether a record file (*.toml) the change deletes
@@ -157,13 +158,11 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
     if not base or not folders:
         return ReviewFolderChange()
     # -z: a name is a name, whatever bytes it has (a line separator in a name would split it otherwise)
-    out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", base, "--", check=False)
+    out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", base, tip, "--", check=False)
     if out is None:
         return ReviewFolderChange()
     fields = out.split("\0")
     changes = [(fields[k][:1], fields[k + 1]) for k in range(0, len(fields) - 1, 2) if fields[k]]
-    new = _git(root, "ls-files", "-z", "--others", "--exclude-standard", check=False) or ""
-    changes += [("A", path) for path in new.split("\0") if path]
     def folder(path: str) -> str | None:
         return next((d for d in folders if path.startswith(d + "/")), None)
     inside = [(status, path) for status, path in changes if folder(path)]
@@ -180,7 +179,7 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
         if target not in added:
             return False
         old = (_git(root, "rev-parse", "--verify", "--quiet", f"{base}:./{path}", check=False) or "").strip()
-        new = (_git(root, "hash-object", "--", target, check=False) or "").strip()
+        new = (_git(root, "rev-parse", "--verify", "--quiet", f"{tip}:./{target}", check=False) or "").strip()
         return bool(old) and old == new
 
     refused = []

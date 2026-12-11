@@ -158,9 +158,9 @@ def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], 
     return out
 
 
-def _open(root) -> Project:
+def _open(root, committed: bool = False) -> Project:
     try:
-        return Project(root)
+        return Project(root, committed)
     except (ConfigError, ProjectError) as e:
         raise UsageError(str(e))
 
@@ -466,6 +466,8 @@ def _history_results(project: Project, args, quiet: bool = False):
         raise UsageError("--landed says that nothing is waiting for a pull request: it can't go with --declare-from")
     if declared is not None and project.config.history.enabled:
         _committed_records(project)
+    elif project.config.unread_records:
+        raise UsageError(project.config.unread_records[0])
     if args.base:
         if declared is None:
             raise UsageError("--base needs --declare-from")
@@ -695,9 +697,13 @@ def _pull_request(project: Project, args) -> dict | None:
     # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
     # gate checks what the change declares (its description lands nowhere): only that the description is complete
     dynamic = project.config.history.enabled
-    from .pullrequest import ReviewFolderChange
-    folder = (review_folder_changes(project.root, base, project.config.review_dir, _dead_record_file(project, base),
-                                    base_dir) if dynamic else ReviewFolderChange())
+    from .pullrequest import ReviewFolderChange, change_tip
+    # the change's commits: its tip (the branch's head in a merge preview) against its merge base with the base branch
+    head = _git_out(project.root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
+    tip = change_tip(project.root, head, against) if head and against else "HEAD"
+    start = (_git_out(project.root, "merge-base", tip, against) if base and against else None) or base
+    folder = (review_folder_changes(project.root, start, project.config.review_dir, _dead_record_file(project, start),
+                                    base_dir, tip) if dynamic and head else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
     from .config import SELF
     added = set(folder.added)
@@ -873,7 +879,7 @@ def _description_only(project: Project, args) -> int:
 
 
 def cmd_lint(args) -> int:
-    project = _open(args.root)
+    project = _open(args.root, committed=args.declare_from is not None)
     _default_base(project, args)
     if args.declare_from is not None and project.config.path is None:
         return _description_only(project, args)
@@ -948,7 +954,7 @@ def cmd_report(args) -> int:
     args.weight = args.weight or "files"
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
-    project = _open(args.root)
+    project = _open(args.root, committed=args.declare_from is not None)
     _default_base(project, args)
     results = _history_results(project, args)
     if (args.with_source or args.since) and not args.html:
