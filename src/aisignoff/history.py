@@ -1504,13 +1504,14 @@ class History:
         an excluded file."""
         return sha in touched or self._may_cover_excluded(None, sha)
 
-    def covers_lines(self, entry, name: str) -> bool:
+    def covers_lines(self, entry, name: str, at: int | None = None) -> bool:
         """Whether an [[attestations]] or [[commits]] entry that isn't loaded (one a change deletes or removes)
         covers a line: then removing it changes a level. An attestation that is wrong (a lint error: a commit prefix
         that no longer resolves, a file that never was) counts for no line, so a change may delete it, as the one way
-        to clear that error in an add-only folder; a correction of a commit that isn't in the history declares nothing."""
+        to clear that error in an add-only folder; a correction of a commit that isn't in the history declares nothing.
+        AT: the ordinal of the commit that recorded it, which decides which file it names, as loading reads it (gc)."""
         if hasattr(entry, "blob"):
-            got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [])
+            got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [], at=at)
             if got is None or got == "gone":
                 return False
             path, t = got
@@ -1553,12 +1554,12 @@ class History:
     def is_dead(self, attestations: list, name: str) -> bool:
         """Whether every entry of a record file that isn't loaded (one a change deletes) covers no
         line: then deleting it changes no level. One recorded up to [history] ai-reviews-since counts for nothing."""
-        if self.ai_since is not None and self.base:
-            # the place it was recorded at, as loading orders it (a record moved with the folder keeps its place)
-            at = self._review_order(list(attestations) or [None]).get(name)
-            if at is not None and at <= self.ai_since:
-                return True
-        return not any(self.covers_lines(a, name) for a in attestations)
+        # the place it was recorded at, as loading orders it (a record moved with the folder keeps its place): it decides
+        # which file an entry of a file's content names (0.45.0), so the deletion check and gc read it alike
+        at = self._review_order(list(attestations) or [None]).get(name) if self.base else None
+        if self.ai_since is not None and at is not None and at <= self.ai_since:
+            return True
+        return not any(self.covers_lines(a, name, at) for a in attestations)
 
     def _review_record(self, a, where: str, pending: bool) -> None:
         """An attestation file of the review folder records an independent AI review like a pull
@@ -1567,7 +1568,10 @@ class History:
         or modifies, or a link, as a description does: an earlier review's report isn't this one's."""
         from .pullrequest import review_problems
         piece = pieces_from_values(a.values, where, "attestation").get(2)
-        for p in review_problems(self.root, piece, a.values.get(FINDINGS), self._change_files() if pending else None):
+        from .pullrequest import committed_change_files
+        # the report a pending record names is one the change's commits add or modify (contract 4.4.3)
+        changed = (committed_change_files(self.root, self.base) or set()) if pending else None
+        for p in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
             self.problems.append(f"{where}: {p}")
         if pending and piece is not None:
             # the hard rules of the review itself (its reviewer), for every entry the change adds, also one that covers

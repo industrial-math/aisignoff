@@ -139,6 +139,17 @@ def change_files(root: Path, base: str | None) -> set[str] | None:
     return {f for f in (changed + "\0" + new).split("\0") if f}
 
 
+def committed_change_files(root: Path, base: str | None) -> set[str] | None:
+    """The files a change's commits add or modify since BASE (paths from the top of the repository), without what
+    isn't committed: the check before the merge works on commits (contract 4.4.3). None: no base is known."""
+    from .history import _git
+    if not base:
+        return None
+    changed = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "HEAD", "--",
+                   check=False)
+    return None if changed is None else {f for f in changed.split("\0") if f}
+
+
 @dataclass
 class ReviewFolderChange:
     """What a change does to the review folder: see review_folder_changes."""
@@ -227,8 +238,8 @@ def _report_paths(root: Path, item: str) -> list[str]:
 def review_problems(root: Path, piece, findings: str | None, changed: set[str] | None = None) -> list[str]:
     """The check before the merge of a pull request that declares A1-A3 (PIECE, its AI review): the
     "AI-Review-Findings:" line FINDINGS, and for A2 and A3 that AI-Reviewed-by names the reviewing
-    model and the review's report: a link, or a file inside the repository that the change adds or
-    modifies (CHANGED, from change_files; None: any file of the repository). What the report says is
+    model and the review's report: a link, or a file inside the repository that the change's commits add or
+    modify (CHANGED, from committed_change_files; None: any file of the repository). What the report says is
     never read: its form is the repository's business."""
     from .history import _git
     from .model import findings_problems
@@ -244,24 +255,34 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
     if any(_REPORT_LINK.search(i) for i in items):
         return problems
     top = Path((_git(root, "rev-parse", "--show-toplevel", check=False) or str(root)).strip()).resolve()
-    found, outside, old = False, None, None
+    found, outside, old, loose = False, None, None, None
     paths = [p for i in items for p in _report_paths(root, i)]
     for p in paths:
         full = (root / p).resolve()
         if not full.is_relative_to(top):
             outside = outside or p
             continue
+        rel = full.relative_to(top).as_posix()
+        if changed is not None and rel in changed:
+            found = True  # committed by the change: what the work tree has doesn't count (0.45.0)
+            break
         if not full.is_file():
             continue
-        if changed is None or full.relative_to(top).as_posix() in changed:
+        if changed is None:
             found = True
             break
-        old = old or p
+        if _git(top, "cat-file", "-e", f"HEAD:{rel}", check=False) is None:
+            loose = loose or p
+        else:
+            old = old or p
     if found:
         return problems
     if outside:
         return problems + [f"the review report {outside} is outside the repository: commit this review's report "
                            "with the pull request, or link it"]
+    if loose:
+        return problems + [f"the review report {loose} isn't committed: the check before the merge reads the "
+                           "change's commits. Commit it with the pull request"]
     if old:
         return problems + [f"the review report {old} isn't part of this change: it was there before, so it is "
                            "an earlier review's. Commit this review's report with the pull request"]
