@@ -778,8 +778,10 @@ def _pull_request(project: Project, args) -> dict | None:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
-    if dynamic and base and _git_out(project.root, "diff", "--name-only", base, "--", ".github/aisignoff-gate.toml"):
-        problems += [p for p in _gate_change_problems(project) if p not in problems]
+    from .gate import change_gate_file
+    gate_changed, gate_text = change_gate_file(project.root, against) if dynamic and base else (False, None)
+    if gate_changed:
+        problems += [p for p in _gate_change_problems(project, gate_text) if p not in problems]
         # the gate's rules are the repository's to change, but a change to them is said out loud: it is judged by the
         # rules it replaces, and the next pull requests by its own (unless the rules it replaces can't be used: then
         # by its own, as gate.load notes)
@@ -790,21 +792,20 @@ def _pull_request(project: Project, args) -> dict | None:
     return out
 
 
-def _gate_change_problems(project: Project) -> list[str]:
-    """The gate file a change brings, read as the next pull requests will read it: invalid, or without the catch-all
-    rules, it would stop the check of every one of them (exit code 2), so it is an error of this change. A default of
-    the organisation that can't be read stops this check too (GateError)."""
-    from .gate import FILE, DefaultUnreadable, GateError, change_file, rules
-    text = change_file(project.root)
-    if text is None:
-        return []  # deleted: the organisation's default, or the built-in rules, apply after it
+def _gate_change_problems(project: Project, text: str | None) -> list[str]:
+    """The rules a change leaves, read as the next pull requests will read them: the gate file it brings (TEXT, as its
+    tip has it), or none when it deletes the file, on top of the organisation's default as read now. Invalid, or
+    without the catch-all rules, they would stop the check of every one of them (exit code 2), so that is an error of
+    this change (exit code 1). A default of the organisation that can't be read stops this check too (GateError)."""
+    from .gate import FILE, DefaultUnreadable, GateError, rules
     try:
         rules(project.root, text)
     except DefaultUnreadable:
         raise
     except GateError as e:
-        return [f"the change's {FILE} can't be used as the gate's rules ({e}): once landed, it would stop the check "
-                "of every pull request"]
+        what = (f"the change deletes {FILE}, and the organisation's default alone can't be used as the gate's rules"
+                if text is None else f"the change's {FILE} can't be used as the gate's rules")
+        return [f"{what} ({e}): once landed, it would stop the check of every pull request"]
     return []
 
 
