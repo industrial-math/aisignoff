@@ -35,7 +35,8 @@ guideline on the levels page, and the person decides. A weaker model's check is 
 
 ## What to check
 
-Read the full diff against the task. Look for bugs, missed cases, wrong results and unclear code,
+Read the full diff of every file your record names, against the task: a level is of what the record
+covers, all of it. Look for bugs, missed cases, wrong results and unclear code,
 or for text: every step of the argument, numbers that disagree between text, tables and figures,
 references that don't say what is claimed. Run the existing tests. At A3, write and run new ones.
 
@@ -81,7 +82,8 @@ git add reviews/   # your record and your report, and nothing else; commit them 
   as `reviews/pull12.md`) or a link. A name the gate's ranking doesn't have fails the check.
 - Without paths, `--self` records every file the change changes (against the default branch);
   paths after it limit the record to those files. Name the files you read, if you read only part of
-  the change (a stacked branch's own diff): a file without an entry has no AI review. `attest`
+  the change (a stacked branch's own diff): each file you name is reviewed at your level, its whole
+  diff in the change, and a file without an entry has no AI review. `attest`
   prints the files it recorded. It leaves out files under `precedence = "override"`, which the
   override declares A0 whatever you review, and names them.
 - `attest --self` records what is committed: commit nothing yourself but your record and your

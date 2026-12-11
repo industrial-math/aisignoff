@@ -80,4 +80,7 @@ dfd8020e415b4f1472e9ccc2b1eb19494ec0f2d488387afd6e79608c3cbb8862  80-a-self-entr
 6075eb17e40d5e373de7b7e0d076373d5a0fcadd8d3f72a2c958b8012c8024a0  85-a-change-that-lands-no-line-meets-a-minimum-ai-review.toml
 201b5d4600233094709f77269df350608024b54786b9953b157d0d062d32062e  86-a-self-entry-of-a-file-the-default-branch-renamed-fails.toml
 ee047807ce1564c218f9023be36ff646ece76b6ba735853c5bbab27e0e9c3857  87-a-description-gives-each-axis-in-one-form.toml
+15e8c5062b2f44b309d148b737b03fcb25ececbe7608aa8bfc8bd4751d3ce6b2  88-a-commit-and-path-entry-names-the-file-as-the-commit-had-it.toml
+532274ad4c85e994e3697d63e799ef0c2236306eff2d3f7f70a8ad54faf8240f  89-a-commit-and-path-entry-with-the-name-now-keeps-its-meaning.toml
+1fc33eafe778b9dc3e2d67836b95c833cd21bc5d2c176f0b9ae7917f6a6591f5  90-a-record-that-covers-a-line-cant-be-deleted.toml
 125d2d155e3d971c4bff53837612b30fb608a00b48e3d307e5cd966e58334f54  runner.py

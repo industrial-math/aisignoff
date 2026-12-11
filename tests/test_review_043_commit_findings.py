@@ -1,7 +1,8 @@
 """attest --commit REV --finding and the files renamed since (0.43.0, GPT Sol's fourth and Claude Opus's third finding of
 the review of 0.42.0): the entries are one per file REV changed against its first parent and that exists in REV, by its
-name in REV (history follows it through the renames since); --finding takes that name, or the file's name now. A file
-of REV that gets no entry (deleted since, or excluded) is named in the output, never left out silently."""
+name in REV (history follows it through the renames since); --finding takes that name (since 0.45.0 only that one: the
+name now of a file REV had under another name is refused, test_review_045_commit_names). A file of REV that gets no
+entry (deleted since, or excluded) is named in the output, never left out silently."""
 import tomllib
 
 from test_review_018 import no_ci  # noqa: F401
@@ -42,9 +43,11 @@ def test_a_renamed_file_gets_its_entry_by_its_name_in_the_commit(repo):
     assert levels(repo, "c.py")[2] == ("A2", "F0") and levels(repo, "b.py")[2] == ("A2", "F2")
 
 
-def test_finding_takes_the_name_now_or_in_the_commit(repo):
+def test_finding_takes_the_name_in_the_commit(repo):
     rev = landed(repo)
     code, out = attest(repo, rev, "major=c.py")
+    assert code == 2 and "had as a.py" in out, out  # since 0.45.0: the name in the commit only
+    code, out = attest(repo, rev, "major=a.py")
     assert code == 0, out
     assert entries(repo) == [("a.py", "major"), ("b.py", "none")], out
     repo.commit("review")
@@ -57,7 +60,7 @@ def test_a_file_deleted_since_is_named(repo):
     rev = landed(repo)
     repo.g("rm", "-q", "b.py")
     repo.commit("delete b.py\n\n" + DECL)
-    code, out = attest(repo, rev, "major=c.py")
+    code, out = attest(repo, rev, "major=a.py")
     assert code == 0 and entries(repo) == [("a.py", "major")], out
     assert "No entry for b.py" in out, out
     code, out = attest(repo, rev, "major=b.py", to="reviews/r2.toml")

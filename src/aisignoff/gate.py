@@ -9,8 +9,8 @@ The rules come from two files:
 
 - the organisation's default, aisignoff/gate.toml in its .github repository (GitHub's place for defaults,
   like the pull request template), read through GitHub's API when the gate has something to judge;
-- the repository's own, .github/aisignoff-gate.toml, as the default branch has it (a pull request can't
-  change the rules it is checked against). Its models replace the organisation's of the same name and
+- the repository's own, .github/aisignoff-gate.toml, as the default branch has it (a protected setting: a pull
+  request that changes it fails unless --allow-protected-change lets it, and is checked with the default branch's). Its models replace the organisation's of the same name and
   version, and its rules come after the organisation's: the last matching rule counts, as for annotations.
 
     version = 1
@@ -67,9 +67,8 @@ class DefaultUnreadable(GateError):
 
 class DefaultNotUnderstood(DefaultUnreadable):
     """The organisation's default is read, but this release doesn't understand it (a key or a kind of rule it doesn't
-    know, a higher version): it stops the check like a default that can't be read, for every pull request, also one
-    that brings a gate file of its own. The way out is the maintainers' (raise the pin, or a commit to the default
-    branch), so that no pull request chooses its own rules because of it."""
+    know, a higher version): it stops the check like a default that can't be read, for every pull request. The way
+    out is the maintainers' (raise the pin, or a commit to the default branch)."""
 
 
 class DefaultMissing(DefaultUnreadable):
@@ -121,7 +120,6 @@ class Gate:
     develop: list[Rule] = field(default_factory=list)
     review: list[Rule] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
-    notes: list[str] = field(default_factory=list)  # for the check before the merge (load: the change's own rules)
 
     def rule(self, kind: str, path: str | None) -> "Rule":
         """The last rule of KIND that matches PATH; for None (a pull request's description as a whole), the last
@@ -313,10 +311,12 @@ def without_min_ai(gate: Gate) -> Gate:
 
 
 def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: str = "all",
-          axes: frozenset[int] | set[int] | None = None) -> list[str]:
+          axes: frozenset[int] | set[int] | None = None, own: Declaration | None = None) -> list[str]:
     """A new declaration as the check before the merge judges it: the hard rules (comparing model
     names by their words only without a ranking), then the gate's rules (check). The one place for both, for the
-    description, a correction and each line, so that they can't drift apart."""
+    description, a correction and each line, so that they can't drift apart. OWN: what the change itself declares of
+    a line it lands (its description's generation and human review, its own "self" reviews), which the gate's rules
+    judge instead of D, the line as the record combines it (contract 6.7)."""
     from .model import LEVEL_KEYS, error_axes, validate
     out = validate(d, gate=True, words=rules is None or not rules.models)
     if axes is not None:
@@ -324,7 +324,7 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
         wanted = {LEVEL_KEYS[i] for i in axes}
         out = [e for e in out if set(error_axes(e)) & wanted]  # an error that names no axis names all three
     if rules is not None:
-        out += [e for e in check(rules, path, d, scope, axes) if e not in out]
+        out += [e for e in check(rules, path, own if own is not None else d, scope, axes) if e not in out]
     return out
 
 
@@ -451,75 +451,43 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     BASE has it, on top of the organisation's default. None: neither exists (the gate then checks what aisignoff
     always checked, with the words of model names). Without BASE, the file as the work tree has it.
 
-    When the repository's own file at BASE can't be used (invalid TOML, a key or kind of rule this release doesn't
-    know, another version, no catch-all rules with what it inherits) and the change replaces that file or deletes it,
-    the change is checked with the rules it leaves (its own file, or none: the organisation's default, else the
-    built-in rules), and a note says so: otherwise a file that landed broken would stop every pull request, the one
-    that repairs it too. Whether the change replaces or deletes it is the change's: the file at its merge base with
-    BASE against the file at its tip (pullrequest.change_tip), so a branch that forked before the file broke and
-    doesn't touch it is stopped like every other. A change whose own file can't be used either is checked without it,
-    and fails on its file (the check before the merge reports it, exit code 1). A default that can't be read stops
-    the check whatever the change does, and so does one that isn't found under inherit = "required": GitHub answers
-    404 also to a token that may not read it, which is what "required" exists to stop on."""
+    The gate file is a protected setting (0.45.0): no pull request changes the rules it is checked with, so when the
+    rules of BASE can't be used, the check stops for every pull request (GateError, exit code 2). The way out is the
+    maintainer's: a commit to the default branch, or for the organisation's default a newer release or a reachable
+    host."""
     from .history import _git
-    repo_text = _git(root, "show", f"{base}:./{FILE}", check=False) if base else None
-    if base is None:
-        repo_text = change_file(root)
+    repo_text = _git(root, "show", f"{base}:./{FILE}", check=False) if base else change_file(root)
     try:
         return rules(root, repo_text, fetch)
     except DefaultUnreadable:
         raise
     except GateError as e:
-        error = e
-    changed, own = change_gate_file(root, base) if base is not None else (False, None)
-    if base is None or repo_text is None or own == repo_text or not changed:
-        raise error
-    try:
-        gate, unusable = rules(root, own, fetch), None
-    except DefaultUnreadable:
-        raise
-    except GateError as e:
-        # the change's file fails the change (_gate_change_problems in cli); meanwhile it is judged as without it,
-        # or by the built-in rules when the organisation's default alone has no catch-all rules either
-        unusable = e
-        try:
-            gate = rules(root, None, fetch)
-        except DefaultUnreadable:
+        if base is None:
             raise
-        except GateError:
-            gate = None
-    if own is not None and unusable is None:
-        what = f"replaces its {FILE}, so it is checked with its own"
-    else:
-        what = (f"deletes its {FILE}" if own is None else f"replaces its {FILE} by one that can't be used either")
-        what += "" if unusable is None else f" ({unusable})" if own is not None else \
-            f", which leaves rules that can't be used ({unusable})"
-        what += ", so it is checked with " + ("the organisation's default" if gate is not None else "the built-in rules")
-    if gate is None:
-        # the built-in rules, as without a gate (None), but with the note: catch-all rules that ask nothing
-        gate = Gate(develop=[Rule(["**"], source="the built-in rules")], review=[Rule(["**"], source="the built-in rules")],
-                    sources=["the built-in rules"])
-    gate.notes.append(f"the gate's rules of the default branch can't be used ({error}): this change {what}")
-    return gate
+        raise GateError(f"{e}. The gate's rules of the default branch can't be used, so no pull request can be "
+                        f"checked: correct {FILE} by a commit to the default branch") from e
 
 
-def change_gate_file(root: Path, base: str) -> tuple[bool, str | None]:
-    """Whether the change under check changes the gate file, and its text at the change's tip (None: the tip has none):
-    the file at the change's tip (pullrequest.change_tip) against the one at its merge base with BASE. Commits only, as
-    everywhere in the check before the merge: what the work tree has doesn't count."""
+def change_gate_file(root: Path, base: str) -> tuple[str | None, str | None]:
+    """Whether the change under check adds, changes or deletes the gate file ("adds", "changes", "deletes"; None: it
+    doesn't), and its text at the change's tip (None: the tip has none): the file at the change's tip
+    (pullrequest.change_tip) against the one at its merge base with BASE. Commits only, as everywhere in the check
+    before the merge: what the work tree has doesn't count."""
     from .history import _git
     from .pullrequest import change_tip
     head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
     if not head:
-        return False, None
+        return None, None
     tip = change_tip(root, head, base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip()
 
     def blob(rev: str) -> str | None:
         return (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}:./{FILE}", check=False) or "").strip() or None
-    if not start or blob(start) == blob(tip):
-        return False, None
-    return True, _git(root, "show", f"{tip}:./{FILE}", check=False)
+    before, after = (blob(start), blob(tip)) if start else (None, None)
+    if before == after:
+        return None, None
+    how = "adds" if before is None else "deletes" if after is None else "changes"
+    return how, _git(root, "show", f"{tip}:./{FILE}", check=False) if after else None
 
 
 def change_file(root: Path) -> str | None:
@@ -594,7 +562,8 @@ def _org_default(root: Path, fetch=None) -> str | None:
             body = None
         except prbody.Unreachable as e:
             raise DefaultUnreadable(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) can't be read "
-                                    f"({e}); set inherit = false in {FILE} to check without it") from e
+                                    f"({e}), so no pull request can be checked: run the check where the host can be reached, or "
+                                    f"set inherit = false in {FILE} by a commit to the default branch") from e
         _org_cache[(host, owner)] = body.decode("utf-8", "replace") if body is not None else None
     return _org_cache[(host, owner)]
 

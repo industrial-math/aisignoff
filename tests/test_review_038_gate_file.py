@@ -1,6 +1,7 @@
 """0.38.0, the review of 0.37.0 for 1.0 (interface 1 and 7): the check before the merge parses the gate file a change
-brings, a change that replaces a gate file the default branch can't read is judged with its own, and a remote on a
-host other than github.com without gh signed in to it has no organisation's default."""
+brings, and a remote on a host other than github.com without gh signed in to it has no organisation's default. Since
+0.45.0 the gate file is a protected setting: a change of it passes only with --allow-protected-change, which then checks
+the file it leaves (test_review_045_protected_gate), and no pull request repairs a gate file that landed broken."""
 import os
 import stat
 
@@ -35,24 +36,24 @@ def change_gate(repo, text, branch="gate"):
 def test_a_change_that_brings_an_invalid_gate_file_fails(repo, tmp_path, text, what):
     gated(repo)
     change_gate(repo, text)
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
     assert code == 1 and ".github/aisignoff-gate.toml" in out and what in out, out
 
 
 def test_a_valid_change_of_the_gate_file_is_still_judged_by_the_base(repo, tmp_path):
     gated(repo)
     change_gate(repo, GATE.replace('min-ai = "A1"', ""))
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 0 and "checked with the default branch's" in out, out
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    assert code == 0 and "changes .github/aisignoff-gate.toml (allowed by --allow-protected-change)" in out, out
 
 
 def test_a_change_that_adds_a_gate_file_without_catch_all_rules_fails(repo, tmp_path):
     change_gate(repo, RANKING + '\n[[develop]]\npath = "src/**"\nmin-tier = 0\n')
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
     assert code == 1 and 'rule for path = "**"' in out, out
 
 
-# ---------------------------------------------------------------- the way out of a gate file that landed broken
+# ---------------------------------------------------------------- a gate file that landed broken
 def landed_broken(repo):
     # a direct commit on the default branch: the check before the merge would refuse it now
     repo.write(".github/aisignoff-gate.toml", [BROKEN])
@@ -66,27 +67,6 @@ def test_a_broken_gate_file_on_the_default_branch_stops_the_check(repo, tmp_path
     repo.commit("b")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
     assert code == 2 and "reviw" in out, out
-
-
-def test_the_change_that_repairs_it_is_judged_with_its_own_gate_file(repo, tmp_path):
-    landed_broken(repo)
-    change_gate(repo, GATE, "repair")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 0 and "checked with its own" in out and "the next ones with the new rules" not in out, out
-    # its own rules apply to it: a line of src/ needs the review its min-ai asks for
-    repo.write("src/s.py", ["s"])
-    repo.commit("s")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and "A1" in out, out
-
-
-def test_a_repair_that_is_broken_too_fails_the_change(repo, tmp_path):
-    # since 0.43.0 (exit code 1, contract 6.7): the change's own file can't be used, and the check says why
-    landed_broken(repo)
-    change_gate(repo, GATE + "\n[[develop]\n", "repair")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and "reviw" in out and "the change's .github/aisignoff-gate.toml can't be used" in out \
-        and "invalid TOML" in out, out
 
 
 def test_plain_lint_never_reads_the_gate_file(repo):
