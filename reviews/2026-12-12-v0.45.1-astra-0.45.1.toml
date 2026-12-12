@@ -1,0 +1,129 @@
+# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is once it
+# has landed: a later review goes into a new file.
+version = 1
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "CITATION.cff"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/cache.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/changelog.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/ci.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/compatibility.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/contract.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "minor"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/limitations.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "docs/migrating.md"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/pre-commit-config.yaml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-badges.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-lint.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-pages.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-pr-diff.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-pr-files.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-release.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "examples/workflows/signoff-request.yml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "pyproject.toml"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
+
+[[attestations]]
+commit = "755135374ce7bc86dc7c7a5da41beef8382e2ad0"
+path = "uv.lock"
+AI-Review = "A2"
+AI-Reviewed-by = ["GPT Astra 6.3 (OpenAI) [effort=high], new session without the generating conversation, reviews/2026-12-12-v0.45.1-astra.md"]
+AI-Review-Findings = "none"
