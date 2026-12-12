@@ -1434,16 +1434,17 @@ class History:
         path = None
         if a.path is not None:
             # the file as the commit had it (contract 5.3), followed through the renames after it: the commit names the
-            # lines, so another file that has the old name since isn't the attested one. A path that no file of the
-            # commit had is read as the name now of one of its files (as 0.43 and 0.44 wrote it), if one has it
-            def since(name: str) -> str:
-                after = self.order[sha]
-                for row_sha, old, new in self._rename_rows():
-                    if old == name and self.order.get(row_sha, self.newest) > after:
-                        name = new
-                return name
-            names = self._commit_names(sha)
-            path = since(a.path) if a.path in names or a.path not in {since(n) for n in names} else a.path
+            # lines, so another file that has the old name since isn't the attested one. Only that name: a name the file
+            # got later could be another file's after further renames, so it would move the review (0.46.0)
+            if a.path not in self._commit_names(sha):
+                problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit and "
+                                f"path names a file the commit {sha[:12]} changed, by its name in that commit")
+                return None
+            path = a.path
+            after = self.order[sha]
+            for row_sha, old, new in self._rename_rows():
+                if old == path and self.order.get(row_sha, self.newest) > after:
+                    path = new
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"

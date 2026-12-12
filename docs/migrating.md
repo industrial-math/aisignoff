@@ -2,6 +2,13 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.46
+
+0.46 settles what the review of 0.45.1 asked to decide before 1.0. What can change for a repository:
+
+1. **Take the default branch in where both touch a file.** A pull request that modifies, deletes or renames a file which the default branch renamed or deleted since the branch started fails the check before the merge, whether or not a review names the file; so does one that changes a protected file (the gate file, the ignore-revs file, `SIGNOFF.toml` with a protected setting) which the default branch changed too. Merge or rebase the default branch into the branch and check again; a file reviewed under its old name is then recorded again under its name there (`aisignoff attest --self`). Open pull requests that hit this need that one round.
+2. **An entry with `commit` and `path` names the file as that commit had it, and only so.** 0.45 read a `path` that no file of the commit had as the name now of one of its files; 0.46 doesn't, and such an entry is an error of `lint` that covers no line (after more renames, that name could be another file's). Records that `attest --commit` of 0.43 or 0.44 wrote with a file's later name are the ones affected: run `aisignoff lint` after raising the pin, which names each (`names PATH, a file that commit didn't change`). Correct each by a commit to the default branch directly: set its `path` to the file's name in that commit (`git show --stat COMMIT` lists them), and leave the rest of the record as it is. Until then, the check of every pull request fails on it, as on any record that points nowhere.
+
 ## To 0.45
 
 0.45 settles what the review of 0.44.0 asked to decide before 1.0, mostly by restricting. The levels of landed lines don't change. What can change for a repository:
@@ -10,7 +17,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 2. **No pull request repairs the gate's rules.** When the default branch's gate file (or the organisation's default) can't be used, the check stops for every pull request (exit code `2`), also for one that replaces or deletes the file. Repair it by a commit to the default branch.
 3. **The gate judges what the change declares.** The human review of a line a change lands is the description's, and its AI review that of the change's own `self` entries; a review recorded earlier of the same content, or a person's attestation in `SIGNOFF.toml`, no longer meets `min-human` or `min-ai` for the change. A pull request that restores reviewed content needs the declaration and the review the gate asks for, like any other.
 4. **A file under an override** is judged for generation and human review only: no reviewer tiers and no `min-ai`.
-5. **`attest --commit` names a file as the commit had it.** The paths and `--finding` paths of `attest --commit` are the files' names in that commit; the name now of a file the commit had under another name is refused (exit code `2`), and the message names the name to give. Records that 0.43 and 0.44 wrote with a file's name now keep their meaning.
+5. **`attest --commit` names a file as the commit had it.** The paths and `--finding` paths of `attest --commit` are the files' names in that commit; the name now of a file the commit had under another name is refused (exit code `2`), and the message names the name to give. (Records that 0.43 and 0.44 wrote with a file's name now are errors from 0.46 on: see [To 0.46](#to-046).)
 6. **The report of an A2 or A3 review is committed.** The check before the merge looks for it in the change's commits; a report only in the work tree doesn't count. Commit it before a local check, as CI does.
 7. **A record that covers a line can't be deleted,** decided as `gc` decides it. A pull request that deleted such a record file passed before; delete only what `aisignoff gc --dry-run` lists.
 8. **Recording a review again after `ai-reviews-since`:** an entry of a file's content keeps its `blob` and names the file by its path now ([Starting fresh](reviews.md#starting-fresh)).
