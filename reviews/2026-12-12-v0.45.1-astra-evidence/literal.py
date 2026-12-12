@@ -1,0 +1,20 @@
+from pathlib import Path
+ROOT = Path('/tmp/v0451-review/T-20261212-1')
+if Path.cwd().resolve() != ROOT or Path(__file__).resolve().parent != ROOT:
+    raise SystemExit("Run in the scratch folder only")
+from common import *
+r=Repo(G+'min-ai="A1"\n')
+r.write("f","base\n")
+r.commit()
+r.start()
+r.write("answer?.txt","yes\n")
+r.commit()
+r.check()
+r.review()
+r.record(target='commit = "self"\npath = "answer?.txt"\nblob = "'+r.git('rev-parse','HEAD:answer?.txt')+'"')
+print((r.p/'reviews/r.toml').read_text())
+r.commit()
+r.check()
+r.review('answer?.txt',name='second')
+r.merge(preview=True)
+r.check(base='HEAD^1')

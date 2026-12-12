@@ -1,0 +1,32 @@
+from pathlib import Path
+ROOT = Path('/tmp/v0451-review/T-20261212-1')
+if Path.cwd().resolve() != ROOT or Path(__file__).resolve().parent != ROOT:
+    raise SystemExit("Run in the scratch folder only")
+from common import *
+for squash in (False,True):
+    print("squash" if squash else "merge")
+    r=Repo()
+    r.write('f','base\n')
+    r.commit()
+    r.start()
+    r.write('f','base\nadded\n')
+    r.commit()
+    r.review('f',level='A2',who='Reviewer, missing.md')
+    # keep the review as a draft on main before the change lands
+    r.switch()
+    r.write('draft/r.toml',(r.p/'reviews/r.toml').read_text())
+    r.git('clean','-fd','--','reviews/')
+    r.commit()
+    r.switch('pr')
+    r.git('merge','-q','--no-edit','main')
+    (r.p/'reviews').mkdir(exist_ok=True)
+    r.git('mv','draft/r.toml','reviews/r.toml')
+    r.commit()
+    r.check()
+    r.show(*r.opts())
+    r.merge(preview=True)
+    r.check(base='HEAD^1')
+    r.show(*r.opts(base='HEAD^1'))
+    r.merge(squash=squash)
+    r.show()
+    r.run('lint')

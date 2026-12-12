@@ -1,0 +1,20 @@
+from pathlib import Path
+ROOT = Path('/tmp/v0451-review/T-20261212-1')
+if Path.cwd().resolve() != ROOT or Path(__file__).resolve().parent != ROOT:
+    raise SystemExit("Run in the scratch folder only")
+from common import *
+r=Repo(G+'min-ai="A1"\n')
+r.write("f","base\n")
+r.commit()
+r.start()
+r.write("f","changed\n")
+r.write("SIGNOFF.toml",S.replace("main","pr"))
+r.write(F,G)
+r.commit()
+r.run('lint',*r.opts()[:2])
+r.check()
+r.merge(preview=True)
+r.check(base='HEAD^1')
+r.merge()
+r.run('lint')
+r.show()
