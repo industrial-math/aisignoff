@@ -1713,6 +1713,8 @@ def cmd_attest(args) -> int:
         # the reviewer, as the gate's ranking names models (the writers are history), by the rules of the files it
         # reviewed: those given, else the ones the commit changed, as the check before the merge judges each line
         paths: list = current or [now[name] for name in touched]
+        # a file of the commit that is gone has no path of its own: the rules for "**", as the check judges it (0.46.0)
+        paths = [p if p is None or os.path.lexists(root / fs_name(p)) else None for p in paths]
         gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
                                                paths or [None], scope="review")
         if gate_problems:

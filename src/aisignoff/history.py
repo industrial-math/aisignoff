@@ -1437,18 +1437,15 @@ class History:
             # lines, so another file that has the old name since isn't the attested one. Only that name: a name the file
             # got later could be another file's after further renames, so it would move the review (0.46.0)
             path = a.path
-            if a.path not in self._commit_names(sha):
+            if a.path in self._commit_names(sha):
+                path = self._name_since(sha, a.path)
+            else:
                 if a.commit != SELF:
                     problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit "
                                     f"and path names a file the commit {sha[:12]} changed, by its name in that commit")
                     return None
                 # a landed "self" entry of a file its landing commit didn't change (merged past the check before the
                 # merge, which fails it): it covers no line, as that commit landed none there
-            else:
-                after = self.order[sha]
-                for row_sha, old, new in self._rename_rows():
-                    if old == path and self.order.get(row_sha, self.newest) > after:
-                        path = new
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"
@@ -1456,6 +1453,15 @@ class History:
                 return None
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
         return path, Checked(None, None, pieces, None, sha, seq)
+
+    def _name_since(self, sha: str, name: str) -> str:
+        """NAME, a file of commit SHA of the default branch by its name there, by its name now: followed through the
+        renames after SHA (another file that took the old name since isn't it)."""
+        after = self.order.get(sha, self.newest)
+        for row_sha, old, new in self._rename_rows():
+            if old == name and self.order.get(row_sha, self.newest) > after:
+                name = new
+        return name
 
     def _commit_names(self, sha: str) -> set[str]:
         """The files commit SHA of the default branch changed against its first parent, by their names in it."""
@@ -1599,6 +1605,12 @@ class History:
                 # also one excluded or under an override now, whose lines it covers once that is lifted
                 sha = self._resolve(a.commit)
                 paths = (self._files_of(sha, held=True) if sha in self.order else []) or [None]
+            elif a.commit and a.commit != SELF:
+                # a record of a commit's lines in one file, named as the commit had it: judged with the rules of the
+                # file's name now, where its lines are, as without a path (0.46.0); with those for "**" when it is gone
+                sha = self._resolve(a.commit)
+                now = self._name_since(sha, a.path) if sha in self.order else a.path
+                paths = [now if present(self.root, now) else None]
             for path in paths:
                 for e in judge(combine([None, None, piece]), self.gate_rules(), path=path, scope="review", axes={2}):
                     if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
