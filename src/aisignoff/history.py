@@ -1764,15 +1764,20 @@ class History:
         if sha not in self._dirs_before:
             import tomllib
             from .config import REVIEW_DIR
-            text = _git(self.root, "show", f"{sha}^:./{self.config.path.name if self.config.path else 'SIGNOFF.toml'}",
-                        check=False)
+            config = self.config.path.name if self.config.path else "SIGNOFF.toml"
+            text = _git(self.root, "show", f"{sha}^:./{config}", check=False)
             # only [review] dir, read as written: a file of that time may hold what a later release refuses
             # ([policy], merge-method = "rebase"), which doesn't change where its review folder was
             try:
                 review = tomllib.loads(text.removeprefix("\ufeff")).get("review", {}) if text is not None else {}
                 folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
-            except tomllib.TOMLDecodeError:
-                folder = None
+            except tomllib.TOMLDecodeError as e:
+                # where the folder was can't be told: no result, never another one (contract 2.4, 0.46.0). A Python
+                # that reads an older TOML version than the file's stops here, as on today's files
+                parent = (_git(self.root, "rev-parse", "--verify", "--quiet", f"{sha}^", check=False) or "").strip()
+                raise HistoryError(f"{config} of commit {parent or sha + '^'} can't be read ({e}), so where its review "
+                                   "folder was can't be told: this Python's TOML reader (tomllib) may be older than "
+                                   "the file's TOML (contract 4.2.8); run aisignoff under a Python that reads it") from e
             self._dirs_before[sha] = ("/".join(p for p in folder.split("/") if p not in ("", ".")) or None
                                       if isinstance(folder, str) else None)
         folder = self._dirs_before[sha]
