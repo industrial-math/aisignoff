@@ -2,6 +2,21 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.46
+
+0.46 settles what the review of 0.45.1 asked to decide before 1.0. What can change for a repository:
+
+1. **Take the default branch in where both touch a file.** A pull request that modifies, deletes or renames a file which the default branch renamed or deleted since the branch started fails the check before the merge, whether or not a review names the file; so does one that changes a protected file (the gate file, the ignore-revs file, `SIGNOFF.toml` with a protected setting) which the default branch changed too. Merge or rebase the default branch into the branch and check again; a file reviewed under its old name is then recorded again under its name there (`aisignoff attest --self`). Open pull requests that hit this need that one round.
+2. **An entry with `commit` and `path` names the file as that commit had it, and only so.** 0.45 read a `path` that no file of the commit had as the name now of one of its files; 0.46 doesn't, and such an entry is an error of `lint` that covers no line (after more renames, that name could be another file's). Records that `attest --commit` of 0.43 or 0.44 wrote with a file's later name are the ones affected: run `aisignoff lint` after raising the pin, which names each (`names PATH, a file that commit didn't change`). Correct each by a commit to the default branch directly: set its `path` to the file's name in that commit (`git show --stat COMMIT` lists them), and leave the rest of the record as it is. Until then, the check of every pull request fails on it, as on any record that points nowhere.
+3. **A change as a whole has the AI review of its least reviewed file.** `pull_request.AI-Review` of `report --json` and `badge --commits` now give a change the lowest review over the files in which it lands lines; a file without a `self` entry makes it A0. A badge or a script that read the highest entry shows less for a change that reviewed only some files: record a review of every file the change lands lines in where the whole should count.
+4. **A review of a commit is judged by its file's name now.** The gate judges an entry with `commit` and `path` by the rules of the file's name now, as an entry without `path` and `attest --commit` already were; a file that is gone by the rules for `**`.
+5. **Rules of the default branch that can't be used stop every pull request** (exit code `2`), also one that only adds a report or a permitted change of protected settings. A permitted gate change whose file sets `inherit = "required"` while the organisation's default isn't found fails (exit code `1`).
+6. **The word checks read what the change declares:** a review recorded earlier by the change's writer no longer fails a change that restores its content.
+7. **An earlier `SIGNOFF.toml` that can't be read stops the command** (exit code `2`) where history needs the review folder of that time, naming the commit. Run aisignoff under a Python that reads the file's TOML (CPython 3.15 for TOML 1.1).
+8. **`diff --json`:** the `attested` object of a `self` entry has `commit: "self"` next to `path` and `blob`.
+9. **The corpus** has two new cases (91 and 92), and case 89, which pinned the fallback of 0.45, is removed. A fork that keeps its own cases writes the manifest again with `python scripts/corpus_manifest.py`.
+10. **Raise the pin** to 0.46.
+
 ## To 0.45
 
 0.45 settles what the review of 0.44.0 asked to decide before 1.0, mostly by restricting. The levels of landed lines don't change. What can change for a repository:
@@ -10,7 +25,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 2. **No pull request repairs the gate's rules.** When the default branch's gate file (or the organisation's default) can't be used, the check stops for every pull request (exit code `2`), also for one that replaces or deletes the file. Repair it by a commit to the default branch.
 3. **The gate judges what the change declares.** The human review of a line a change lands is the description's, and its AI review that of the change's own `self` entries; a review recorded earlier of the same content, or a person's attestation in `SIGNOFF.toml`, no longer meets `min-human` or `min-ai` for the change. A pull request that restores reviewed content needs the declaration and the review the gate asks for, like any other.
 4. **A file under an override** is judged for generation and human review only: no reviewer tiers and no `min-ai`.
-5. **`attest --commit` names a file as the commit had it.** The paths and `--finding` paths of `attest --commit` are the files' names in that commit; the name now of a file the commit had under another name is refused (exit code `2`), and the message names the name to give. Records that 0.43 and 0.44 wrote with a file's name now keep their meaning.
+5. **`attest --commit` names a file as the commit had it.** The paths and `--finding` paths of `attest --commit` are the files' names in that commit; the name now of a file the commit had under another name is refused (exit code `2`), and the message names the name to give. (Records that 0.43 and 0.44 wrote with a file's name now are errors from 0.46 on: see [To 0.46](#to-046).)
 6. **The report of an A2 or A3 review is committed.** The check before the merge looks for it in the change's commits; a report only in the work tree doesn't count. Commit it before a local check, as CI does.
 7. **A record that covers a line can't be deleted,** decided as `gc` decides it. A pull request that deleted such a record file passed before; delete only what `aisignoff gc --dry-run` lists.
 8. **Recording a review again after `ai-reviews-since`:** an entry of a file's content keeps its `blob` and names the file by its path now ([Starting fresh](reviews.md#starting-fresh)).

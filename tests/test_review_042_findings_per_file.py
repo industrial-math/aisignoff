@@ -183,7 +183,8 @@ def test_a_later_review_of_none_clears_only_that_file(repo):
 
 
 def test_the_findings_of_the_pull_request_are_the_most_severe_of_all_its_entries(repo):
-    """Not the findings of the highest review or of the last entry: an A1 that finds major and an A2 that finds none."""
+    """Not the findings of the highest review or of the last entry: an A1 that finds major and an A2 that finds none.
+    The level is the lowest over the files (0.46.0: test_review_046_whole_change), so A1."""
     two_files(repo)
     repo.write("reviews/pr.md", ["report"])
     code, out = repo.cli("attest", "--self", "-a", "A1", "--findings", "major", "--ai-reviewed-by", "GPT Terra (OpenAI)",
@@ -194,4 +195,4 @@ def test_the_findings_of_the_pull_request_are_the_most_severe_of_all_its_entries
     repo.commit("reviews")
     code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
     pr = json.loads(out)["pull_request"]
-    assert pr["AI-Review"] == "A2" and pr["AI-Review-Findings"] == "major", pr
+    assert pr["AI-Review"] == "A1" and pr["AI-Review-Findings"] == "major", pr

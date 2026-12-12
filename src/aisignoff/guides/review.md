@@ -93,8 +93,8 @@ git add reviews/   # your record and your report, and nothing else; commit them 
   author's fix, also one folded into an earlier commit, a rebase or a merge that changes it). It
   doesn't matter where your record is committed or what comes after it; another reviewer may record
   a review of the same change too. If the default branch renamed or deleted a file you reviewed, the
-  check fails your entry too: once the author has taken the default branch in, review the file
-  under its name there and record it again.
+  check fails the change until the author takes the default branch in: then review the file under
+  its name there and record it again.
 - **After any change of a file you reviewed, review again.** Review it as it is now, the earlier
   findings included, write the new report as a new file (the first round's report stays), and run
   `aisignoff attest --self …` again: it records the files as they are now, and removes from the

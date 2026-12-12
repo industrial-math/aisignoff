@@ -36,8 +36,8 @@ def reviewed_then_renamed(repo, delete=False):
 def test_a_rename_on_the_default_branch_fails_the_entry(repo, tmp_path):
     reviewed_then_renamed(repo)
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
-    assert code == 1 and "reviewed old.txt, which the default branch no longer has" in out, out
-    assert "attest --self" in out, out
+    assert code == 1 and "the change edits old.txt, which the default branch no longer has" in out, out
+    assert "Take the default branch in" in out, out
 
 
 def test_the_merge_preview_gives_the_same_answer(repo, tmp_path):
@@ -45,7 +45,7 @@ def test_the_merge_preview_gives_the_same_answer(repo, tmp_path):
     repo.g("switch", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "preview", "pr")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "HEAD^1")
-    assert code == 1 and "reviewed old.txt, which the default branch no longer has" in out, out
+    assert code == 1 and "the change edits old.txt, which the default branch no longer has" in out, out
 
 
 def test_a_deletion_on_the_default_branch_fails_it_too(repo, tmp_path):

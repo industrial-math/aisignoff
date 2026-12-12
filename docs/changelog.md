@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.46.0
+
+The decisions after an independent review of 0.45.1 (GPT Astra 6.3, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-12-v0.45.1-astra.md)). One rule for where the default branch and a change touch the same file: take the default branch in first. [Upgrading](migrating.md#to-046) says what a repository has to do.
+
+- **Breaking (the check before the merge): take the default branch in first where both touch a file.** A change that modifies, deletes or renames a file which the default branch renamed or deleted since the merge base fails, whether or not a review names the file: its edit would land somewhere else or nowhere. So does a change of a protected file (the gate file, the ignore-revs file, `SIGNOFF.toml` with a protected setting) that the default branch changed too, with or without `--allow-protected-change`. After the default branch is taken in, every check sees the edit where it lands. The answer is the same on the branch and in the merge preview. This replaces the rule of 0.44 for a reviewed file, and closes two cases a clean merge hid: an edit that landed on the gate file after a rename, and an edit of a landed record after the review folder moved.
+- **Breaking: an entry with `commit` and `path` names the file as that commit had it, without a fallback.** A `path` that names no file the commit changed is an error of `lint` and covers no line. 0.45 read it as a file's name now, which a later rename could turn to another file.
+- **Changed: the AI review of a change as a whole is that of its least reviewed file.** `pull_request.AI-Review` of `report --json` and `badge --commits` give the lowest over the files in which the change lands lines: a file without a `self` entry gives A0, and so does a change that lands no line. They gave the highest entry ("A2 100%" for a change with one of two files reviewed). The findings stay the most severe of all its entries.
+- **Fixed: a review pull request's entry of a commit is judged by the gate's rules of its file's name now,** with or without `path`, as `attest --commit` judges it; a file that is gone is judged by the rules for `**`. The two spellings of one review could meet different tiers.
+- **Fixed: the base branch's gate rules are loaded for every pull request** into a branch with `[history]`: rules that can't be used stop also a change that only adds a report, and a permitted change of protected settings (exit code `2`). A permitted gate file that requires an organisation's default that isn't found fails the change (exit code `1`).
+- **Fixed: the word checks judge what the change declares,** with and without a ranking: an earlier review by the change's writer no longer fails a change that restores its content.
+- **Fixed: an earlier `SIGNOFF.toml` that can't be read stops the command** (exit code `2`, naming the commit) where history needs the review folder of that time. It counted as no review folder, so a result could depend on the Python.
+- **Added: `diff --json` gives the `attested` object of a `self` entry `commit: "self"`** next to `path` and `blob`.
+- **Changed: the documentation** says that `diff --declare-from` estimates from the work tree, that the gate file is a fixed path that is only edited, and how to keep the order when reviews are recorded again after `ai-reviews-since`.
+- **Added: conformance cases 91 and 92** (a file the default branch renamed; a moved review folder). Case 89, which pinned the fallback, is removed.
+
 ## 0.45.1
 
 - **Changed: the TOML version follows the Python that runs aisignoff** (contract 4.2.8, 2.4). 0.45.0 wrote that the files are TOML 1.0 and that later syntax isn't covered. Now: TOML 1.0 is recommended, since every supported Python reads it alike, and what TOML 1.1 adds may be used where every run is on CPython 3.15 or later; an earlier Python refuses such a file (exit code `2`) and never gives another result. No behaviour changes.

@@ -1434,16 +1434,18 @@ class History:
         path = None
         if a.path is not None:
             # the file as the commit had it (contract 5.3), followed through the renames after it: the commit names the
-            # lines, so another file that has the old name since isn't the attested one. A path that no file of the
-            # commit had is read as the name now of one of its files (as 0.43 and 0.44 wrote it), if one has it
-            def since(name: str) -> str:
-                after = self.order[sha]
-                for row_sha, old, new in self._rename_rows():
-                    if old == name and self.order.get(row_sha, self.newest) > after:
-                        name = new
-                return name
-            names = self._commit_names(sha)
-            path = since(a.path) if a.path in names or a.path not in {since(n) for n in names} else a.path
+            # lines, so another file that has the old name since isn't the attested one. Only that name: a name the file
+            # got later could be another file's after further renames, so it would move the review (0.46.0)
+            path = a.path
+            if a.path in self._commit_names(sha):
+                path = self._name_since(sha, a.path)
+            else:
+                if a.commit != SELF:
+                    problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit "
+                                    f"and path names a file the commit {sha[:12]} changed, by its name in that commit")
+                    return None
+                # a landed "self" entry of a file its landing commit didn't change (merged past the check before the
+                # merge, which fails it): it covers no line, as that commit landed none there
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"
@@ -1451,6 +1453,15 @@ class History:
                 return None
         pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
         return path, Checked(None, None, pieces, None, sha, seq)
+
+    def _name_since(self, sha: str, name: str) -> str:
+        """NAME, a file of commit SHA of the default branch by its name there, by its name now: followed through the
+        renames after SHA (another file that took the old name since isn't it)."""
+        after = self.order.get(sha, self.newest)
+        for row_sha, old, new in self._rename_rows():
+            if old == name and self.order.get(row_sha, self.newest) > after:
+                name = new
+        return name
 
     def _commit_names(self, sha: str) -> set[str]:
         """The files commit SHA of the default branch changed against its first parent, by their names in it."""
@@ -1594,6 +1605,12 @@ class History:
                 # also one excluded or under an override now, whose lines it covers once that is lifted
                 sha = self._resolve(a.commit)
                 paths = (self._files_of(sha, held=True) if sha in self.order else []) or [None]
+            elif a.commit and a.commit != SELF:
+                # a record of a commit's lines in one file, named as the commit had it: judged with the rules of the
+                # file's name now, where its lines are, as without a path (0.46.0); with those for "**" when it is gone
+                sha = self._resolve(a.commit)
+                now = self._name_since(sha, a.path) if sha in self.order else a.path
+                paths = [now if present(self.root, now) else None]
             for path in paths:
                 for e in judge(combine([None, None, piece]), self.gate_rules(), path=path, scope="review", axes={2}):
                     if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
@@ -1747,15 +1764,20 @@ class History:
         if sha not in self._dirs_before:
             import tomllib
             from .config import REVIEW_DIR
-            text = _git(self.root, "show", f"{sha}^:./{self.config.path.name if self.config.path else 'SIGNOFF.toml'}",
-                        check=False)
+            config = self.config.path.name if self.config.path else "SIGNOFF.toml"
+            text = _git(self.root, "show", f"{sha}^:./{config}", check=False)
             # only [review] dir, read as written: a file of that time may hold what a later release refuses
             # ([policy], merge-method = "rebase"), which doesn't change where its review folder was
             try:
                 review = tomllib.loads(text.removeprefix("\ufeff")).get("review", {}) if text is not None else {}
                 folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
-            except tomllib.TOMLDecodeError:
-                folder = None
+            except tomllib.TOMLDecodeError as e:
+                # where the folder was can't be told: no result, never another one (contract 2.4, 0.46.0). A Python
+                # that reads an older TOML version than the file's stops here, as on today's files
+                parent = (_git(self.root, "rev-parse", "--verify", "--quiet", f"{sha}^", check=False) or "").strip()
+                raise HistoryError(f"{config} of commit {parent or sha + '^'} can't be read ({e}), so where its review "
+                                   "folder was can't be told: this Python's TOML reader (tomllib) may be older than "
+                                   "the file's TOML (contract 4.2.8); run aisignoff under a Python that reads it") from e
             self._dirs_before[sha] = ("/".join(p for p in folder.split("/") if p not in ("", ".")) or None
                                       if isinstance(folder, str) else None)
         folder = self._dirs_before[sha]

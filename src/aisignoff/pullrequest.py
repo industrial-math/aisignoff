@@ -296,27 +296,36 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
                        "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
 
 
-def self_review(records: list, own=None):
-    """The AI review of a change as a whole: the highest of the "self" entries of the record files it adds (RECORDS),
-    named by all the reviewers of the entries of that level, in the order of the record files' paths and their
-    entries, as contract 5.5 names them on a line (the commit that lands the change records them at once); OWN (the
-    description's A0) without one. Its findings are the most severe of all the entries (with_worst_findings), which
-    may be another entry's than the reviewers named. Its reviewer is judged with the description, as its A box was
-    before 0.37.0."""
+def self_review(records: list, own=None, files=None):
+    """The AI review of a change as a whole (0.46.0): the lowest over FILES, the files in which it lands lines, of each
+    file's review, the highest of the "self" entries of the record files it adds (RECORDS) that name the file. A file
+    without such an entry is A0, and so is a change that lands no line: OWN (the description's A0) is returned then.
+    The whole is never more than its least reviewed file, so that a review of one file of two doesn't read as a
+    review of the change. Its reviewers are all those of the entries of that level, in the order of the record files'
+    paths and their entries, as contract 5.5 names them on a line (the commit that lands the change records them at
+    once); its findings are the most severe of all the entries (with_worst_findings), which may be another entry's
+    than the reviewers named. FILES None: not known (no history), every file an entry names."""
     from .config import SELF
     from .history import _level_value, pieces_from_values
-    found = []
+    found, by_file = [], {}
     for a in sorted(records, key=lambda a: (a.filename, a.index)):
         piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
             if a.commit == SELF else None
         if piece is not None:
             found.append(piece)
-    if not found:
+            by_file.setdefault(a.path, []).append(piece)
+    files = set(by_file) - {None} if files is None else set(files)
+    if not found or not files:
         return own
-    top = max(_level_value(p.level) for p in found)
-    if own is not None and _level_value(own.level) > top:
+    # an entry without a path (refused before the merge, but read by history) names every file
+    every = by_file.get(None, [])
+    levels = [max((_level_value(p.level) for p in by_file.get(f, []) + every), default=None) for f in sorted(files)]
+    if None in levels:
+        return own  # a file without an entry: A0
+    low = min(levels)
+    if own is not None and _level_value(own.level) > low:
         return own
-    same = [p for p in found if _level_value(p.level) == top]
+    same = [p for p in found if _level_value(p.level) == low]
     best = replace(same[-1], names=tuple(dict.fromkeys(name for p in same for name in p.names)))
     return with_worst_findings(best, found)
 
@@ -369,8 +378,9 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
     push after the review, a fix folded in under the record, a rebase or a merge
     from the base branch that changes the file, each leaves the entry of another state of the file, whatever the shape
     of the branch. An entry of a file the change doesn't change (the same at the merge base and at the tip, or not at
-    the tip) reviews nothing of this change. Nothing else is checked: not where the record's commit is, nor what
-    follows it. Commits only: what isn't committed doesn't count, as with the rest of the check."""
+    the tip) reviews nothing of this change. A file the default branch renamed or deleted since is sync_problems'
+    (the change takes the default branch in first). Nothing else is checked: not where the record's commit is, nor
+    what follows it. Commits only: what isn't committed doesn't count, as with the rest of the check."""
     from .config import SELF
     from .history import _git
     if not base:
@@ -380,7 +390,6 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
         return []
     tip = change_tip(root, head, against or base)
     start = (_git(root, "merge-base", tip, base, check=False) or "").strip() or base
-    target = against or base  # the base branch's tip: what the change lands on
     out: list[str] = []
     for a in records:
         if a.commit != SELF:
@@ -401,16 +410,48 @@ def self_record_problems(root: Path, base: str | None, records: list, against: s
             what = "doesn't have it" if now is None else "doesn't change it"
             out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "
                        "Delete it ('aisignoff attest --self' removes it when it records the review again)")
-        elif before is not None and _entry_at(root, target, a.path) is None:
-            # the default branch renamed or deleted the file since the change started: git may land the edit under
-            # another name, which the entry doesn't name. Renames aren't followed: the reviewer records the file again
-            out.append(f"{where} reviewed {a.path}, which the default branch no longer has (renamed or deleted since "
-                       "the change started): after the merge the review would cover no line. Take the default branch "
-                       "in (merge or rebase), then record the file again under its name there ('aisignoff attest "
-                       "--self')")
         elif now[1] != a.blob:
             out.append(f"{where} reviewed {a.path} as {a.blob[:12]}, and the change has it as {now[1][:12]} now: "
                        f"review it again ({again})")
+    return out
+
+
+def _blob(root: Path, rev: str, path: str) -> str | None:
+    from .history import _git
+    return (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}:./{path}", check=False) or "").strip() or None
+
+
+def sync_problems(root: Path, start: str, tip: str, target: str, protected: list[str]) -> list[str]:
+    """Where the default branch and a change touch the same thing, the change takes the default branch in first
+    (0.46.0): START is the merge base of the change's tip TIP with TARGET, the base commit the check compares with.
+    A file that START has, that the change modifies, deletes or renames, and that TARGET doesn't have (the default
+    branch renamed or deleted it since) fails: git would land the edit under another name or not at all, so every
+    other check would judge a file that doesn't land. And a file of PROTECTED (paths relative to ROOT: the files whose
+    content the protected settings live in, as the caller found them changed) that the change changes and the default
+    branch changed too since START fails: the check validates the file at the change's tip, so it must be the file
+    that lands, and a merge of two edits is neither side's. The answer is the same on the branch and in the merge
+    preview: both compare the change's tip with its merge base and with TARGET."""
+    from .history import _git
+    out: list[str] = []
+    # -z and --no-renames: a rename of the change is a deletion of the old name, which the rule covers as a change
+    edited = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", start, tip, "--", check=False) or ""
+    fields = edited.split("\0")
+    paths = [fields[k + 1] for k in range(0, len(fields) - 1, 2) if fields[k] and fields[k][:1] != "A"]
+    gone = set((_git(root, "diff", "--name-only", "-z", "--no-renames", "--relative", "--diff-filter=D", start,
+                     target, "--", check=False) or "").split("\0")) - {""}
+    stale = [p for p in paths if p in gone]
+    for path in stale:
+        out.append(f"the change edits {path}, which the default branch no longer has: it renamed or deleted the file "
+                   "since the change started, so the change's edit would land somewhere else or nowhere. Take the "
+                   "default branch in (merge or rebase) and check again")
+    for path in dict.fromkeys(protected):
+        if path in stale:
+            continue
+        before = _blob(root, start, path)
+        if before != _blob(root, tip, path) and before != _blob(root, target, path):
+            out.append(f"the change changes {path}, and the default branch changed it too since the change started: "
+                       "the check validates the file the change leaves, which a merge of the two wouldn't be. Take "
+                       "the default branch in (merge or rebase) and check again")
     return out
 
 

@@ -1,0 +1,38 @@
+description = "A change that edits a landed record file while the default branch moves the review folder fails the check before the merge (0.46), on the branch and in the merge preview, which would otherwise compare the old path with the new folder and pass: the file isn't at its path on the default branch any more. Once the branch takes the default branch in, the add-only check sees the edit in the new folder and fails it there, on the branch and in the merge preview. The landed review keeps its findings."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.txt" = ["a"] }
+commit = "init\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "c1"
+[[step]]
+write = { "reviews/r.toml" = ["version = 1", "[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6 (OpenAI), new session\"", "AI-Review-Findings = \"major\""] }
+commit = "its review"
+[[step]]
+branch = "pr"
+write = { "reviews/r.toml" = ["version = 1", "[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6 (OpenAI), new session\"", "AI-Review-Findings = \"none\""] }
+commit = "the review rewritten"
+[[step]]
+switch = "main"
+[[step]]
+move = { "reviews" = "checks" }
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true", "[review]", "dir = \"checks\""] }
+commit = "move the review folder\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+switch = "pr"
+preview = ""
+lint = 1
+[[step]]
+merge_preview = ""
+lint = 1
+[[step]]
+sync = "main"
+[[step]]
+preview = ""
+lint = 1
+[[step]]
+merge_preview = ""
+lint = 1
+[[step]]
+switch = "main"
+[expect]
+"f.txt" = ["G0 H1 A1 F2"]
