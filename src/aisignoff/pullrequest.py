@@ -296,27 +296,36 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
                        "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
 
 
-def self_review(records: list, own=None):
-    """The AI review of a change as a whole: the highest of the "self" entries of the record files it adds (RECORDS),
-    named by all the reviewers of the entries of that level, in the order of the record files' paths and their
-    entries, as contract 5.5 names them on a line (the commit that lands the change records them at once); OWN (the
-    description's A0) without one. Its findings are the most severe of all the entries (with_worst_findings), which
-    may be another entry's than the reviewers named. Its reviewer is judged with the description, as its A box was
-    before 0.37.0."""
+def self_review(records: list, own=None, files=None):
+    """The AI review of a change as a whole (0.46.0): the lowest over FILES, the files in which it lands lines, of each
+    file's review, the highest of the "self" entries of the record files it adds (RECORDS) that name the file. A file
+    without such an entry is A0, and so is a change that lands no line: OWN (the description's A0) is returned then.
+    The whole is never more than its least reviewed file, so that a review of one file of two doesn't read as a
+    review of the change. Its reviewers are all those of the entries of that level, in the order of the record files'
+    paths and their entries, as contract 5.5 names them on a line (the commit that lands the change records them at
+    once); its findings are the most severe of all the entries (with_worst_findings), which may be another entry's
+    than the reviewers named. FILES None: not known (no history), every file an entry names."""
     from .config import SELF
     from .history import _level_value, pieces_from_values
-    found = []
+    found, by_file = [], {}
     for a in sorted(records, key=lambda a: (a.filename, a.index)):
         piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
             if a.commit == SELF else None
         if piece is not None:
             found.append(piece)
-    if not found:
+            by_file.setdefault(a.path, []).append(piece)
+    files = set(by_file) - {None} if files is None else set(files)
+    if not found or not files:
         return own
-    top = max(_level_value(p.level) for p in found)
-    if own is not None and _level_value(own.level) > top:
+    # an entry without a path (refused before the merge, but read by history) names every file
+    every = by_file.get(None, [])
+    levels = [max((_level_value(p.level) for p in by_file.get(f, []) + every), default=None) for f in sorted(files)]
+    if None in levels:
+        return own  # a file without an entry: A0
+    low = min(levels)
+    if own is not None and _level_value(own.level) > low:
         return own
-    same = [p for p in found if _level_value(p.level) == top]
+    same = [p for p in found if _level_value(p.level) == low]
     best = replace(same[-1], names=tuple(dict.fromkeys(name for p in same for name in p.names)))
     return with_worst_findings(best, found)
 

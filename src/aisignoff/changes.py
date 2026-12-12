@@ -5,7 +5,8 @@ but not files (no SIGNOFF.toml needed).
 
 Where the repository has a SIGNOFF.toml, its [[commits]] corrections count. A message declares generation and human
 review only: a change's AI review is that of the record files the commit added to the review folder with commit =
-"self" (the review of the change, added to it before the merge), the highest of them, else A0 (0.37.0). Commits are
+"self" (the review of the change, added to it before the merge): the lowest over the files in which it lands lines
+of their reviews, a file without one A0 (0.46.0). Commits are
 counted by the hard rules only, as lint reads history: an axis with conflicting levels in one message, or a level that
 isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change is judged before
 the merge, never here."""
@@ -15,8 +16,8 @@ from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import load
-from .history import (History, HistoryError, _git, _git_bytes, _level_value, commit_of_hash, default_tip, combine, _records,
+from .config import FILENAME, load
+from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
                       check_git, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
@@ -92,19 +93,40 @@ def _check_settings(root: Path, config) -> None:
         if not since or since not in chain:
             raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
 
-def self_reviews(root: Path, rev: str, folder: str) -> dict[str, Piece]:
-    """Commit -> its AI review from the "self" entries of the record files it added to the review folder FOLDER (as
-    SIGNOFF.toml names it now): the highest of them. A record file moved with the folder isn't added by the commit
-    that moves it: it is deleted with the same content in the same commit. A record file that can't be read counts
-    for nothing here (lint reports it)."""
+def _landed_files(root: Path, sha: str, config) -> set[str]:
+    """The files in which commit SHA lands lines against its first parent (a file with an added line, or a binary
+    one), outside the review folder, SIGNOFF.toml and the files excluded: the files whose lines its review would
+    cover. With ignore-whitespace, a file whose only change is whitespace lands none, as git blame -w reads it."""
+    space = ["-w"] if config.history.enabled and config.history.ignore_whitespace else []
+    out = _git(root, "diff-tree", "-r", "--root", "--no-commit-id", "--numstat", "-z", "--no-renames", "--relative",
+               *space, "-m", "--first-parent", sha, check=False) or ""
+    files = set()
+    for row in out.split("\0"):
+        added, _, rest = row.partition("\t")
+        _deleted, _, name = rest.partition("\t")
+        if not name or added == "0":
+            continue
+        folder = config.review_dir
+        if (folder and name.startswith(folder + "/")) or name == FILENAME or config.is_excluded(name):
+            continue
+        files.add(name)
+    return files
+
+
+def self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
+    """Commit -> its AI review as a whole from the "self" entries of the record files it added to the review folder (as
+    SIGNOFF.toml names it now): the lowest over the files in which it lands lines of each file's highest entry (a file
+    without an entry, or no line at all: A0), as the check before the merge shows it (pullrequest.self_review). A
+    record file moved with the folder isn't added by the commit that moves it: it is deleted with the same content in
+    the same commit. A record file that can't be read counts for nothing here (lint reports it)."""
     from .config import SELF, ConfigError, read_record_file
-    from .pullrequest import with_worst_findings
+    from .pullrequest import self_review
+    folder = config.review_dir
     if not folder:
         return {}
     out = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD", "--no-renames", "--raw",
                "--no-abbrev", "-z", "--relative", "--format=%x1e%H", rev, check=False) or ""
-    found: dict[str, Piece] = {}
-    every: dict[str, list[Piece]] = {}
+    every: dict[str, list] = {}
     for sha, changes in log_changes(out):
         gone = {old for status, old, _new, _paths in changes if status == "D"}
         for status, _old, new, paths in changes:
@@ -116,15 +138,13 @@ def self_reviews(root: Path, rev: str, folder: str) -> dict[str, Piece]:
                 entries = read_record_file(_git_bytes(root, "cat-file", "blob", new) or b"", name)
             except ConfigError:
                 continue
-            for a in entries:
-                piece = pieces_from_values(a.values, name, "attestation").get(2) if a.commit == SELF else None
-                if piece is None:
-                    continue
-                every.setdefault(sha, []).append(piece)
-                if _level_value(piece.level) >= _level_value(found.get(sha, piece).level):
-                    found[sha] = piece
-    # the findings of the commit are the most severe of its reviews, an entry per file included
-    return {sha: with_worst_findings(piece, every[sha]) for sha, piece in found.items()}
+            every.setdefault(sha, []).extend(a for a in entries if a.commit == SELF)
+    found = {}
+    for sha, records in every.items():
+        piece = self_review(records, None, _landed_files(root, sha, config))
+        if piece is not None:
+            found[sha] = piece
+    return found
 
 
 def count(root: Path, rev: str = "HEAD") -> Changes:
@@ -139,7 +159,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)
-    reviews = self_reviews(root, rev, config.review_dir)
+    reviews = self_reviews(root, rev, config)
     log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
     since = config.history.ai_reviews_since if config.history.enabled else None
     since = commit_of_hash(root, since) if since else None

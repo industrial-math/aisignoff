@@ -570,6 +570,16 @@ def _lands_lines(project: Project, base, rules) -> bool:
     return bool(_whole_files(project, base, rules.config if rules is not None else None))
 
 
+def _landing_files(project: Project, base, rules) -> set[str] | None:
+    """The files in which a change lands a line (or unit) that needs a declaration (_lands_lines): those with a line
+    the history resolves as the change's, and those the description declares as a whole. None without history."""
+    history = project.history
+    if history is None:
+        return None
+    pending = {path for path, origins in history.origins.items() if any(o[0] == "pending" for o in origins)}
+    return pending | set(_whole_files(project, base, rules.config if rules is not None else None))
+
+
 def _whole_files(project: Project, base, before=None) -> list[str]:
     """The files a change adds or modifies that the description declares as a whole (_gate_file_problems)."""
     files = _change_files(project, base)
@@ -742,10 +752,11 @@ def _pull_request(project: Project, args) -> dict | None:
                 problems.append(f"{a.filename} [[attestations]] entry {a.index} names commit = \"{SELF}\", but this "
                                 "pull request only adds files to the review folder, so the commit that lands it lands "
                                 "no line: name the commit it reviewed by its full hash ('aisignoff attest --commit')")
-    # the change's AI review as a whole, as its description's A box gave it before 0.37.0: the highest of its "self"
-    # records (A0 without one), shown with the description; the gate judges it on each line it covers (history), and
-    # with the description against the rules for "**" only when the change lands no line (description_problems)
-    pr.pieces = {**pr.pieces, 2: self_review(records, pr.pieces.get(2))} if 2 in pr.pieces else pr.pieces
+    # the change's AI review as a whole, shown with the description: the lowest over the files in which it lands lines
+    # of their "self" reviews (a file without one, or no line at all: A0, 0.46.0). The gate judges the lines, each with
+    # the change's own entries that cover it (history), never this whole against a minimum
+    pr.pieces = ({**pr.pieces, 2: self_review(records, pr.pieces.get(2), _landing_files(project, base, rules))}
+                 if 2 in pr.pieces else pr.pieces)
     declaration = out["declaration"] = combine([pr.pieces.get(i) for i in range(3)])
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
