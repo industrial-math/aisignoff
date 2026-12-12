@@ -709,6 +709,16 @@ def _pull_request(project: Project, args) -> dict | None:
     folder = (review_folder_changes(project.root, start, project.config.review_dir, _dead_record_file(project, start),
                                     base_dir, tip) if dynamic and head else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
+    if base and head and against and rules is not None and rules.config is not None:
+        # where the default branch and the change touch the same file, the change takes the default branch in first:
+        # a file it edits that the default branch renamed or deleted, and a protected file both changed (0.46.0). A
+        # repository whose base has no SIGNOFF.toml declares nothing: only the description is checked
+        from .gate import FILE as GATE_FILE
+        from .pullrequest import sync_problems
+        protected = [FILENAME] if rules.changed or project.config.path is None else []
+        protected += [rules.ignore_revs] if rules.ignore_revs else []
+        protected += [GATE_FILE] if rules.gate else []
+        problems = sync_problems(project.root, start, tip, against, protected) + problems
     from .config import SELF
     added = set(folder.added)
     records = [a for a in project.config.review_attestations if a.filename in added]

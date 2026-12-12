@@ -90,6 +90,10 @@ request (its merge or squash commit, with the description) declares all its line
 that says a higher `AI-Generation:` than the description fails the check: declare the highest
 generation of the whole change in the description.
 
+Take the default branch in (merge or rebase) when the check says so: when your change edits a file
+that the default branch renamed or deleted since you started, or changes a protected file (such as
+the gate file) that the default branch changed too. Then the edit is where it will land.
+
 ## After an independent review
 
 - The reviewer reports and changes nothing; the fixes are yours, in this change or a later one.

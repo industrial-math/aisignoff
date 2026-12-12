@@ -83,4 +83,6 @@ ee047807ce1564c218f9023be36ff646ece76b6ba735853c5bbab27e0e9c3857  87-a-descripti
 15e8c5062b2f44b309d148b737b03fcb25ececbe7608aa8bfc8bd4751d3ce6b2  88-a-commit-and-path-entry-names-the-file-as-the-commit-had-it.toml
 532274ad4c85e994e3697d63e799ef0c2236306eff2d3f7f70a8ad54faf8240f  89-a-commit-and-path-entry-with-the-name-now-keeps-its-meaning.toml
 1fc33eafe778b9dc3e2d67836b95c833cd21bc5d2c176f0b9ae7917f6a6591f5  90-a-record-that-covers-a-line-cant-be-deleted.toml
+62d2afee5e3844bb256977e3f90aba8ced5636c46535c14ebb91919e93d444ea  91-an-edit-of-a-file-the-default-branch-renamed-fails.toml
+5a7ac811d08d94fea689d8303abb9f1f08397a91e7dfe230d164b63c2bd05946  92-an-edit-of-a-record-in-a-review-folder-the-default-branch-moved-fails.toml
 125d2d155e3d971c4bff53837612b30fb608a00b48e3d307e5cd966e58334f54  runner.py
