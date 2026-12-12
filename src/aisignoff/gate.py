@@ -318,7 +318,16 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
     a line it lands (its description's generation and human review, its own "self" reviews), which the gate's rules
     judge instead of D, the line as the record combines it (contract 6.7)."""
     from .model import LEVEL_KEYS, error_axes, validate
-    out = validate(d, gate=True, words=rules is None or not rules.models)
+    words = rules is None or not rules.models
+    if own is None:
+        out = validate(d, gate=True, words=words)
+    else:
+        # the hard rules of the line as the record combines it, and the word checks ("a self-check is A0", "A2 and A3
+        # need a different model") of what the change declares: a review recorded elsewhere isn't the change's, with
+        # or without a ranking (0.46.0)
+        out = validate(d)
+        plain = validate(own)
+        out += [e for e in validate(own, gate=True, words=words) if e not in plain and e not in out]
     if axes is not None:
         # only what the declaration sets anew is judged (a correction): the commit's other axes are history
         wanted = {LEVEL_KEYS[i] for i in axes}
