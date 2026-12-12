@@ -773,9 +773,16 @@ def _pull_request(project: Project, args) -> dict | None:
                                 "level, so its description needs no declaration")
     else:
         problems += [f"the pull request description: {p}" for p in pr.problems]
+    from .gate import load as load_gate
+    if rules is not None and rules.config is not None and rules.config.history.enabled and against:
+        # the base branch's gate rules are loaded for every pull request into it, whatever the change does (it may add
+        # only a report, or turn [history] off): rules that can't be used stop every check alike (exit code 2, 0.46.0)
+        if project.history is not None:
+            project.history.gate_rules()
+        else:
+            load_gate(project.root, against)
     gate_rules = None
     if not review_only:
-        from .gate import load as load_gate
         # one source per run: the rules the lines were judged with, where the history read them
         gate_rules = (None if not dynamic else project.history.gate_rules() if project.history is not None
                       else load_gate(project.root, against))
@@ -817,11 +824,17 @@ def _pull_request(project: Project, args) -> dict | None:
 def _gate_change_problems(project: Project, text: str | None) -> list[str]:
     """With --allow-protected-change, the gate file a change leaves (TEXT, as its tip has it; None: it deletes the
     file) must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
-    together. Else it would stop the check of every pull request after it (exit code 2), so it fails this one (exit
-    code 1). A default of the organisation that can't be read stops this check too (GateError)."""
-    from .gate import FILE, DefaultUnreadable, GateError, rules
+    together, and a default it requires (inherit = "required") must be found. Else it would stop the check of every
+    pull request after it (exit code 2), so it fails this one (exit code 1). A default of the organisation that can't
+    be reached or understood stops this check too (GateError)."""
+    from .gate import FILE, DefaultMissing, DefaultUnreadable, GateError, rules
     try:
         rules(project.root, text)
+    except DefaultMissing as e:
+        # the change's file requires a default that isn't found: it is the change's file that can't be used (exit
+        # code 1, 0.46.0); a default that can't be reached or understood is the host's state, which stops the check
+        return [f"the change's {FILE} can't be used as the gate's rules ({e}): once landed, it would stop the check "
+                "of every pull request"]
     except DefaultUnreadable:
         raise
     except GateError as e:
