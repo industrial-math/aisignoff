@@ -14,7 +14,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 6. **The report of an A2 or A3 review is committed.** The check before the merge looks for it in the change's commits; a report only in the work tree doesn't count. Commit it before a local check, as CI does.
 7. **A record that covers a line can't be deleted,** decided as `gc` decides it. A pull request that deleted such a record file passed before; delete only what `aisignoff gc --dry-run` lists.
 8. **Recording a review again after `ai-reviews-since`:** an entry of a file's content keeps its `blob` and names the file by its path now ([Starting fresh](reviews.md#starting-fresh)).
-9. **Write TOML 1.0** in `SIGNOFF.toml`, record files and gate files: what TOML 1.1 adds is read only from CPython 3.15 on ([known limitations](limitations.md#supported-environment)).
+9. **Prefer TOML 1.0** in `SIGNOFF.toml`, record files and gate files: what TOML 1.1 adds is read only from CPython 3.15 on, so use it only where every run of aisignoff is on 3.15 or later ([known limitations](limitations.md#supported-environment)).
 10. **The corpus** has three new cases (88 to 90); the lines of the existing cases and of the runner don't change. A fork that keeps its own cases writes the manifest again with `python scripts/corpus_manifest.py`.
 11. **Raise the pin** to 0.45.
 
