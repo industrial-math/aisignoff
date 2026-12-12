@@ -480,7 +480,10 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
         if base_attestations[entry]:
             base_attestations[entry] -= 1
             continue
-        where = {"path": a.path, "blob": a.blob} if a.blob else {"commit": a.commit, "path": a.path}
+        # a "self" entry has a blob too: commit says it reviews the lines the change lands in the file, not the whole
+        # content (0.46.0)
+        where = ({"path": a.path, "blob": a.blob, **({"commit": a.commit} if a.commit else {})} if a.blob
+                 else {"commit": a.commit, "path": a.path})
         item = {**where, "levels": {k: v for k, v in a.values.items() if k in (GEN, HUM, AIR)}}
         if isinstance(a.values.get(FINDINGS), str) and a.values.get(AIR) in FINDINGS_REVIEWS:
             item["findings"] = a.values[FINDINGS]  # what the review found sets the findings of the file's lines

@@ -186,7 +186,7 @@ A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, 
 | `history` | whether lines were resolved from history: `true` where `mode` is `"history"` (both are kept) |
 | `rows` | one per folder (or file with `--files`): `name`, `added`, `removed`, `levels_added`, `levels_removed` (per axis, lines by level) |
 | `total` | the same for the whole change |
-| `attested` | attestations the change adds, or entries it changes: `path` and `blob` for a review of a file, or `commit` and `path` (`null` for every file) for a review of a commit's lines; `levels`; and `findings` for an AI review of A1, A2 or A3 |
+| `attested` | attestations the change adds, or entries it changes: `path` and `blob` for a review of a file, `commit` and `path` (`null` for every file) for a review of a commit's lines, and `commit` (`"self"`) with `path` and `blob` for the change's own review of a file (the lines the change lands in it, its content as reviewed); `levels`; and `findings` for an AI review of A1, A2 or A3 |
 | `before`, `after` | the repository's shares by lines, per axis and level, in percent (0 to 100) |
 | `problems` | what is wrong with the repository (as in `report --json`) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
 | `notes`, `note` | messages for the reader (`note` is `null` when there is none) |
