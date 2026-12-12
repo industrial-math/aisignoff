@@ -2,6 +2,10 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.45.1
+
+- **Changed: the TOML version follows the Python that runs aisignoff** (contract 4.2.8, 2.4). 0.45.0 wrote that the files are TOML 1.0 and that later syntax isn't covered. Now: TOML 1.0 is recommended, since every supported Python reads it alike, and what TOML 1.1 adds may be used where every run is on CPython 3.15 or later; an earlier Python refuses such a file (exit code `2`) and never gives another result. No behaviour changes.
+
 ## 0.45.0
 
 The decisions after an independent review of 0.44.0 (GPT Astra 6.3, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-11-v0.44.0-astra.md)). The gate's rules become a protected setting, which removes what existed because a pull request could change them. [Upgrading](migrating.md#to-045) says what a repository has to do.
