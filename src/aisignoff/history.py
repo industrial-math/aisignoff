@@ -1436,15 +1436,19 @@ class History:
             # the file as the commit had it (contract 5.3), followed through the renames after it: the commit names the
             # lines, so another file that has the old name since isn't the attested one. Only that name: a name the file
             # got later could be another file's after further renames, so it would move the review (0.46.0)
-            if a.path not in self._commit_names(sha):
-                problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit and "
-                                f"path names a file the commit {sha[:12]} changed, by its name in that commit")
-                return None
             path = a.path
-            after = self.order[sha]
-            for row_sha, old, new in self._rename_rows():
-                if old == path and self.order.get(row_sha, self.newest) > after:
-                    path = new
+            if a.path not in self._commit_names(sha):
+                if a.commit != SELF:
+                    problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit "
+                                    f"and path names a file the commit {sha[:12]} changed, by its name in that commit")
+                    return None
+                # a landed "self" entry of a file its landing commit didn't change (merged past the check before the
+                # merge, which fails it): it covers no line, as that commit landed none there
+            else:
+                after = self.order[sha]
+                for row_sha, old, new in self._rename_rows():
+                    if old == path and self.order.get(row_sha, self.newest) > after:
+                        path = new
             if not present(self.root, path):
                 if self._existed(path):
                     return "gone"
