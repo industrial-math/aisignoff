@@ -1,9 +1,5 @@
 # Instructions for AI agents
 
 <!-- aisignoff:begin -->
-## AI signoff
-
-This repository declares AI use with [aisignoff](https://www.industrial-mathematics.org/aisignoff/).
-Before you commit or open a pull request, run `aisignoff guide --role dev` and follow it.
-If you are reviewing a change instead, run `aisignoff guide --role review`: a reviewer only reviews and changes nothing.
+Before starting, use the aisignoff version pinned by this repository's CI and follow `aisignoff guide --role dev` for writing or `aisignoff guide --role review` for independent review. A reviewer changes no reviewed content.
 <!-- aisignoff:end -->

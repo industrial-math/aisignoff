@@ -1,10 +1,12 @@
 """aisignoff guide: the role guides for AI agents, the AGENTS.md section and the Claude skills."""
+import re
+import shlex
 from pathlib import Path
 
 import pytest
 
-from aisignoff import __version__, gate, guide, prbody
-from aisignoff.cli import main
+from aisignoff import __version__, gate, guide, history, prbody
+from aisignoff.cli import _parser, main
 from aisignoff.guide import MARK_BEGIN, MARK_END
 from test_review_018 import Repo
 
@@ -20,16 +22,41 @@ path = "**"
 
 
 @pytest.mark.parametrize("role,must", [
-    # 0.37.0: the developer declares generation and human review; the reviewer records its review with attest --self
-    ("dev", ["Human-Review:", "AI review: not in the description", "AI-Review-Findings", "no A box"]),
-    ("review", ["Read-only", "critical", "major", "minor", "trivial", "attest --self", "--findings", "F0", "F3", "F-"]),
+    ("dev", ["Human-Review:", "Leave AI review fields", "leave the H boxes unticked", "aisignoff pr-body"]),
+    ("review", ["findings and change nothing", "critical", "major", "minor", "trivial",
+                "attest --self", "--findings", "F0", "F3", "F-"]),
 ])
 def test_guide_text(role, must):
     text = guide.text(role)
     assert f"aisignoff {__version__}" in text
-    assert "{{version}}" not in text
+    assert "{{" not in text
+    assert "## Protected settings" in text
     for phrase in must:
         assert phrase in text
+
+
+@pytest.mark.parametrize("role", guide.ROLES)
+def test_shell_examples_parse(role):
+    parser = _parser()
+    commands = []
+    for block in re.findall(r"^```bash\n(.*?)^```$", guide.text(role), re.M | re.S):
+        for line in block.replace("\\\n", "").splitlines():
+            if line.startswith("aisignoff "):
+                command = line.partition(" > ")[0]  # redirection belongs to the shell
+                commands.append(parser.parse_args(shlex.split(command, comments=True)[1:]))
+    assert commands
+    if role == "review":
+        record, = commands
+        assert record.self and record.findings == "none"
+        assert record.finding == ["minor=src/solver.py", "major=src/input.py"]
+
+
+def test_key_line_example_declares_generation():
+    declaration, = re.findall(r"^```text\n(.*?)^```$", guide.text("dev"), re.M | re.S)
+    pieces = history.parse_trailers(declaration, "developer guide")
+    assert set(pieces) == {0}
+    assert pieces[0].level == "G3"
+    assert pieces[0].names == ("<model name and version> (<vendor>) [effort=<effort>]",)
 
 
 def test_guide_unknown_role():
@@ -76,7 +103,7 @@ def test_base_snapshot_for_both_roles(repo, capsys):
     gatefile.parent.mkdir()
     gatefile.write_text('version = 1\ninherit = false\n' + RULES)
     signoff = repo.d / "SIGNOFF.toml"
-    signoff.write_text(HISTORY + '[review]\ndir = "base-reviews"\n')
+    signoff.write_text(HISTORY + '[review]\ndir = "audit/base reviews"\n')
     base = repo.commit("base policy")
     repo.g("update-ref", "refs/remotes/origin/main", base)
     repo.g("switch", "-qc", "feature")
@@ -93,17 +120,21 @@ def test_base_snapshot_for_both_roles(repo, capsys):
         assert "- develop `**`: min-tier 1" in out
         assert "- develop `**`: min-tier 2" not in out
         assert "the review folder (disabled in the working tree)" in out
-        assert "The review folder is `base-reviews/`" in out
+        assert "The review folder is `audit/base reviews/`" in out
         assert f"`{gate.FILE}` from base commit `{base}`" in out
         assert "Organisation lookup disabled" in out
         assert out.index("## This repository") < out.index("## The gate")
-        assert out.endswith(guide.text(role).split("\n\n", 1)[1])
+        if role == "review":
+            assert "review_dir='audit/base reviews'" in out
+            assert ' --to "${review_dir}/pull12.toml"' in out
+        assert out.endswith(guide.text(role, "audit/base reviews").split("\n\n", 1)[1])
 
     assert repo.g("status", "--short") == f"M {gate.FILE}"
-    out = run_guide(repo, capsys, "--base", "feature")
+    out = run_guide(repo, capsys, "--base", "feature", role="review")
     assert f"Target base: `feature` at `{feature}`" in out
     assert "- develop `**`: min-tier 2" in out
     assert "AI attestation is unavailable" in out
+    assert "review_dir=REVIEW_DIR" in out
 
     assert main(["--root", str(repo.d), "guide", "--role", "dev", "--base", "missing", "--skills"]) == 2
     assert "does not name a local commit" in capsys.readouterr().err
@@ -221,7 +252,13 @@ def test_effective_gate_sources(repo, capsys, monkeypatch, repository_gate):
 def test_init_points_agents_md(tmp_path):
     assert main(["--root", str(tmp_path), "init"]) == 0
     text = (tmp_path / "AGENTS.md").read_text(encoding="utf-8")
-    assert "aisignoff guide --role dev" in text and "aisignoff guide --role review" in text
+    begin, pointer, end = text[text.index(MARK_BEGIN):].splitlines()
+    assert (begin, end) == (MARK_BEGIN, MARK_END)
+    assert "version pinned by this repository's CI" in pointer
+    assert "`aisignoff guide --role dev` for writing" in pointer
+    assert "`aisignoff guide --role review` for independent review" in pointer
+    assert "A reviewer changes no reviewed content." in pointer
+    assert __version__ not in pointer
     assert not (tmp_path / "CLAUDE.md").exists()  # only added to when it exists
 
 
@@ -247,14 +284,44 @@ def test_agents_md_appended_once_and_updated(tmp_path):
     assert text.startswith("before\n") and text.endswith(f"{MARK_END}\nafter\n") and "old text" not in text
 
 
-def test_skills(tmp_path, capsys):
-    assert main(["--root", str(tmp_path), "guide", "--skills"]) == 0
+def test_agents_md_crlf_and_links(tmp_path, capsys):
+    agents = tmp_path / "AGENTS.md"
+    claude = tmp_path / "CLAUDE.md"
+    gemini = tmp_path / "GEMINI.md"
+    claude.symlink_to(agents.name)
+    gemini.symlink_to(agents.name)
+    example = f"# Ours\r\n\r\n```markdown\r\n{MARK_BEGIN}\r\nExample\r\n{MARK_END}\r\n```\r\n\r\n"
+    agents.write_bytes(f"{example}{MARK_BEGIN}\r\n## AI signoff\r\n{MARK_END}\r\nKeep these.\r\n".encode())
+    args = ["--root", str(tmp_path), "guide", "--agents-md"]
+    assert main(args) == 0
+    assert "Updated the aisignoff section in" in capsys.readouterr().out
+    snippet = guide.AGENTS_SNIPPET.replace("\n", "\r\n")
+    expected = f"{example}{snippet}Keep these.\r\n".encode()
+    assert main(args) == 0
+    assert "up to date" in capsys.readouterr().out
+    for path in (claude, gemini):
+        assert path.readlink() == Path("AGENTS.md")
+        assert path.read_bytes() == expected
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_skills(tmp_path, monkeypatch, custom):
+    monkeypatch.chdir(tmp_path)
+    root = tmp_path / "repo"
+    root.mkdir()
+    args = ["--root", str(root), "guide", "--skills"]
+    if custom:
+        args.append("elsewhere")
+    directory = tmp_path / "elsewhere" if custom else root / ".claude" / "skills"
+    assert main(args) == 0
+    snapshots = {}
     for role in guide.ROLES:
-        skill = (tmp_path / ".claude" / "skills" / f"aisignoff-{role}" / "SKILL.md").read_text(encoding="utf-8")
-        head, body = skill.split("\n---\n", 1)
-        assert head.startswith(f"---\nname: aisignoff-{role}\ndescription: \"")  # quoted: the text has colons
-        assert f"aisignoff guide --role {role}" in body
-        assert guide.text(role) in body  # the same text as the command, so the two can't drift
-    other = tmp_path / "elsewhere"
-    assert main(["--root", str(tmp_path), "guide", "--skills", str(other)]) == 0
-    assert (other / "aisignoff-dev" / "SKILL.md").exists()
+        path = directory / f"aisignoff-{role}" / "SKILL.md"
+        snapshots[path] = path.read_bytes()
+        head, body = snapshots[path].decode().split("\n---\n", 1)
+        assert head.startswith(f'---\nname: aisignoff-{role}\ndescription: "')
+        command = f"aisignoff guide --role {role}"
+        label = f"**Offline snapshot generated by aisignoff {__version__}.**"
+        assert body.index(command) < body.index(label) < body.index(guide.text(role))
+    assert main(args) == 0
+    assert {path: path.read_bytes() for path in snapshots} == snapshots

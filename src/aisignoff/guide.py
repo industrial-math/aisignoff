@@ -1,12 +1,13 @@
 """Role guides for AI agents: what a developing agent declares, and how a reviewing agent reviews.
 
-The text lives once, in guides/<role>.md. `aisignoff guide --role ROLE` prints a repository briefing followed by that text. `--skills` writes the same text as Claude skills, and
-`--agents-md` (and `init`) point AGENTS.md at the command.
+The text lives in guides/. `aisignoff guide --role ROLE` prints a repository briefing followed by the role text.
+`--skills` writes snapshots as Claude skills, and `--agents-md` (and `init`) point AGENTS.md at the command.
 """
 from __future__ import annotations
 
 import json
 import re
+import shlex
 
 from importlib.resources import files
 from pathlib import Path
@@ -26,21 +27,21 @@ SKILL_DESCRIPTIONS = {
 MARK_BEGIN = "<!-- aisignoff:begin -->"
 MARK_END = "<!-- aisignoff:end -->"
 AGENTS_SNIPPET = f"""{MARK_BEGIN}
-## AI signoff
-
-This repository declares AI use with [aisignoff](https://www.industrial-mathematics.org/aisignoff/).
-Before you commit or open a pull request, run `aisignoff guide --role dev` and follow it.
-If you are reviewing a change instead, run `aisignoff guide --role review`: a reviewer only reviews and changes nothing.
+Before starting, use the aisignoff version pinned by this repository's CI and follow `aisignoff guide --role dev` for writing or `aisignoff guide --role review` for independent review. A reviewer changes no reviewed content.
 {MARK_END}
 """
 
 
-def text(role: str) -> str:
-    """The guide for ROLE, for the installed version of aisignoff."""
+def text(role: str, review_dir: str | None = None) -> str:
+    """The guide for ROLE, with a generic example path if no review folder is available."""
     if role not in ROLES:
         raise ValueError(f"unknown role {role!r} (use {' or '.join(ROLES)})")
-    raw = files("aisignoff").joinpath("guides", f"{role}.md").read_text(encoding="utf-8")
-    return raw.replace("{{version}}", __version__)
+    guides = files("aisignoff").joinpath("guides")
+    raw = guides.joinpath(f"{role}.md").read_text(encoding="utf-8")
+    protected = guides.joinpath("protected-settings.md").read_text(encoding="utf-8").rstrip()
+    return (raw.replace("{{version}}", __version__)
+               .replace("{{protected_settings}}", protected)
+               .replace("{{review_dir}}", shlex.quote(review_dir or "REVIEW_DIR")))
 
 
 CI_VARIABLE = "AISIGNOFF_VERSION"
@@ -96,8 +97,8 @@ def resolve_base(root: Path, rev: str) -> str:
     return sha
 
 
-def repository_notes(root: Path, rev: str | None = None) -> list[str]:
-    """Briefing on the applicable configuration and gate."""
+def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str | None]:
+    """Briefing on the applicable configuration and gate, with its active review folder."""
     snapshot = (rev, resolve_base(root, rev)) if rev is not None else None
     url = prbody.remote_url(prbody.git_toplevel(root), None)
     remote = prbody.repository_of(url) if url else None
@@ -107,9 +108,9 @@ def repository_notes(root: Path, rev: str | None = None) -> list[str]:
         data = read_toml(root)
         work = parse(data, path) if data is not None else None
     except ConfigError as e:
-        return out + ["", f"`SIGNOFF.toml` doesn't load: {e}"]
+        return out + ["", f"`SIGNOFF.toml` doesn't load: {e}"], None
     if work is None:
-        return out + ["", "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."]
+        return out + ["", "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."], None
 
     if snapshot is None:
         try:
@@ -128,12 +129,12 @@ def repository_notes(root: Path, rev: str | None = None) -> list[str]:
         raw = history._git(root, "show", f"{base}:./{FILENAME}", check=False)
         if raw is None:
             return out + ["", "`SIGNOFF.toml` is absent from the target base. "
-                          "Check the target before relying on repository policy."]
+                          "Check the target before relying on repository policy."], None
         try:
             config = load_text(raw, path)
         except ConfigError as e:
             return out + ["", f"`SIGNOFF.toml` of the target base doesn't load: {e}. "
-                          "The check before the merge stops (exit 2)."]
+                          "The check before the merge stops (exit 2)."], None
         changed = []
         if config.history != work.history:
             enabled = "enabled" if work.history.enabled else "disabled"
@@ -169,13 +170,12 @@ def repository_notes(root: Path, rev: str | None = None) -> list[str]:
     if config.exclude:
         out.append(f"- Need no declaration (`exclude`): {', '.join(f'`{p}`' for p in config.exclude)}.")
     if h.enabled:
-        out.append('- Get the pull request description with `aisignoff pr-body --model "<your model and version>"`.')
         if remote:
             out.append(f"- Organisation defaults use owner `{remote[1]}` on `{remote[0]}`, from the Git remote. "
                        "For a fork, verify the upstream target and use `aisignoff pr-body --remote upstream` "
                        "for its template.")
         out += gate_notes(root, base, remote)
-    return out
+    return out, config.review_dir if h.enabled else None
 
 
 def gate_notes(root: Path, base: str | None, remote: tuple[str, str, str] | None) -> list[str]:
@@ -230,17 +230,18 @@ def gate_notes(root: Path, base: str | None, remote: tuple[str, str, str] | None
 
 
 def full(role: str, root: Path, base: str | None = None) -> str:
-    heading, body = text(role).split("\n\n", 1)
-    return heading + "\n\n" + "\n".join(repository_notes(root, base)) + "\n\n" + body
+    notes, review_dir = repository_notes(root, base)
+    heading, body = text(role, review_dir).split("\n\n", 1)
+    return heading + "\n\n" + "\n".join(notes) + "\n\n" + body
 
 
 def skill(role: str) -> str:
     """A Claude skill (SKILL.md) that hands over to the command and carries the guide as a fallback."""
     return (f"---\nname: aisignoff-{role}\ndescription: {json.dumps(SKILL_DESCRIPTIONS[role])}\n---\n\n"
-            f"Run `aisignoff guide --role {role}` in the repository's root and follow what it prints: it matches "
-            "the aisignoff version this repository uses and adds what its `SIGNOFF.toml` sets.\n\n"
-            f"If aisignoff isn't installed, follow the guide below, written by aisignoff {__version__} "
-            f"(`aisignoff guide --skills` rewrites it).\n\n" + text(role))
+            f"Prefer the live guide. Use the repository's CI-pinned release and run `aisignoff guide --role {role}` "
+            "from the repository root to get its settings, gate and role instructions.\n\n"
+            f"**Offline snapshot generated by aisignoff {__version__}.** Use this fallback when the live guide "
+            "is unavailable. Refresh it with `aisignoff guide --skills`.\n\n" + text(role))
 
 
 def write_skills(directory: Path) -> list[Path]:

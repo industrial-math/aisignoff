@@ -76,7 +76,9 @@ A person's review after the merge goes into `SIGNOFF.toml`: `aisignoff attest sr
 
 ## AI agents
 
-The section `init` adds to `AGENTS.md` tells agents to run `aisignoff guide --role dev` before committing and `aisignoff guide --role review` to review a change. Run the relevant guide before starting work to see the target base's settings and gate alongside the instructions for the installed release. If the briefing reports a mismatch with the [CI pin](ci.md#the-version-pin), use that release and rerun the guide. For a different pull request target, pass `--base REV`. See [`guide`](commands.md#guide) for how it selects the default base and reports an unknown pin.
+Before starting, use the actual release installed by your repository's pull request check. For example, run `uvx --from "aisignoff==RELEASE" aisignoff guide --role dev`, replacing `RELEASE` with that pin. Use `--role review` for independent review. The live guide shows the target base's settings and gate. For a different pull request target, pass `--base REV`. If the guide warns of a mismatch, use the pinned release and rerun it. When the pin is unknown, check the workflow and its variables. See [the CI version pin](ci.md#the-version-pin) and [the guide command](commands.md#guide).
+
+In an existing repository, run `aisignoff guide --agents-md` once with the updated release to refresh the pointer that `init` adds to `AGENTS.md` and an existing `CLAUDE.md`. The pointer works across releases. If you also use generated skills, run `aisignoff guide --skills` to refresh their offline snapshots.
 
 ## Without pull requests
 

@@ -2166,7 +2166,7 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_USAGE
 
 
-def _main(argv: list[str] | None = None) -> int:
+def _parser() -> argparse.ArgumentParser:
     # only full option names: a new option in a later release must not make a prefix that a workflow uses ambiguous
     parser = argparse.ArgumentParser(allow_abbrev=False, prog="aisignoff", description="Declare and check AI generation (G0-G3), "
                                      "human review (H0-H3) and AI review (A0-A3) of the files in a repository.")
@@ -2307,7 +2307,11 @@ def _main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", metavar="FILE", help="write it to FILE instead of standard output")
     p.set_defaults(func=cmd_template)
 
-    args = parser.parse_args(argv)
+    return parser
+
+
+def _main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
     from .diff import DiffError
     from .gate import GateError
     from .history import HistoryError
