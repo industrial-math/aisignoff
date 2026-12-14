@@ -167,11 +167,14 @@ With `--commits`, it counts changes instead of files: the declaration of each co
 ```bash
 aisignoff guide --role dev       # the agent that writes the change and declares it
 aisignoff guide --role review    # the independent AI reviewer
+aisignoff guide --role dev --base origin/release  # inspect a different local target
 aisignoff guide --agents-md      # point AGENTS.md (and an existing CLAUDE.md) at the two commands
 aisignoff guide --skills [DIR]   # write both guides as Claude skills (default: the repository's .claude/skills)
 ```
 
-Prints a one-page brief for an AI agent, so that it doesn't have to read the documentation or the package. The text comes with the installed aisignoff, so it matches the version the repository pins, and ends with what the repository's `SIGNOFF.toml` sets: whether the pull request description or the file-level annotations declare the change, the review folder, `exclude`, and the [gate's](gate.md) rules with their minimum levels.
+Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
+
+The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. Without a local default branch, the briefing labels the working-tree settings and gate as a preview. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
 
 - **dev:** which generation level and `Assisted-by` to declare, that human review is left empty for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
 - **review:** that the review must be context-free and read-only, how to tell A1, A2 and A3 apart, what to check, the two lists of findings and the [severity scale](levels.md#severity), how to record the result with `attest` (a `self` record on the pull request's branch, recorded again after any change of a file it reviewed, a review pull request for what has landed), and how the result becomes F0–F3.

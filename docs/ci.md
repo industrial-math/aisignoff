@@ -48,6 +48,17 @@ With [line-level declarations](history.md), check out the whole history (`fetch-
 
 `lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
 
+## The version pin
+
+To advertise the CI pin to `aisignoff guide`, set a GitHub Actions variable named `AISIGNOFF_VERSION` to the release CI installs. In the repository or organisation settings, go to **Secrets and variables → Actions → Variables** and add the variable. Give the repository access to any organisation variable it uses. Workflow maintainers should pass the variable to the reusable workflows' version input.
+
+```yaml
+with:
+  aisignoff-version: ${{ vars.AISIGNOFF_VERSION }}
+```
+
+The guide looks for the repository variable first and tries the organisation variable if GitHub returns HTTP 404. It uses the existing GitHub access through `gh` or `GH_TOKEN` / `GITHUB_TOKEN`. The token needs read access to Actions variables. The guide reports an unknown version if the variable is missing, denied, or unreachable, or if GitHub access is unavailable on the remote host. The comparison uses the variable alone. Keep the workflow's installation and the variable in sync. A mismatch warns and the guide still exits 0.
+
 ## Pull requests
 
 On pull requests, also run [the check before the merge](pull-requests.md#in-ci): `lint --declare-from` with the pull request's description, so that an incomplete description, or one outside the [gate](gate.md), fails before the merge. The example workflows do, and run it again when the description is edited. For the description to land in git, set *Settings → General → Pull Requests* → the default commit message of merge and squash commits to **Pull request title and description**, and don't allow rebase merging.

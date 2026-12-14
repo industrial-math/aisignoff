@@ -76,7 +76,7 @@ A person's review after the merge goes into `SIGNOFF.toml`: `aisignoff attest sr
 
 ## AI agents
 
-The section `init` adds to `AGENTS.md` tells agents to run `aisignoff guide --role dev` before committing and `aisignoff guide --role review` to review a change. Each prints a one-page brief for that role, for the installed version and this repository's settings ([`guide`](commands.md#guide)).
+The section `init` adds to `AGENTS.md` tells agents to run `aisignoff guide --role dev` before committing and `aisignoff guide --role review` to review a change. Run the relevant guide before starting work to see the target base's settings and gate alongside the instructions for the installed release. If the briefing reports a mismatch with the [CI pin](ci.md#the-version-pin), use that release and rerun the guide. For a different pull request target, pass `--base REV`. See [`guide`](commands.md#guide) for how it selects the default base and reports an unknown pin.
 
 ## Without pull requests
 
