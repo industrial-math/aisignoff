@@ -137,6 +137,12 @@ def shown_url(url: str) -> str:
 def owner_of(url: str) -> tuple[str, str] | None:
     """(host, owner) of a git remote URL: https://host/owner/repo(.git), git@host:owner/repo.git or
     ssh://git@host/owner/repo. A local host (a proxy in front of GitHub) reads as github.com."""
+    remote = repository_of(url)
+    return remote[:2] if remote else None
+
+
+def repository_of(url: str) -> tuple[str, str, str] | None:
+    """(host, owner, repository) of a git remote URL."""
     url = url.strip()
     m = re.match(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)/?(.+)$", url)  # scp-like: git@host:owner/repo
     if m and "://" not in url:
@@ -151,7 +157,7 @@ def owner_of(url: str) -> tuple[str, str] | None:
         return None
     if host in ("localhost", "127.0.0.1", "::1") or re.fullmatch(r"[\d.]+", host):
         host = "github.com"
-    return host.lower(), parts[-2]
+    return host.lower(), parts[-2], parts[-1].removesuffix(".git")
 
 
 def remote_url(top: Path, remote: str | None) -> str | None:
@@ -178,6 +184,10 @@ class Unreachable(Exception):
     """GitHub couldn't be asked: no network, no gh and not github.com, or an error other than 404."""
 
 
+class Forbidden(Unreachable):
+    """The credentials used for an API request received HTTP 403."""
+
+
 class NotSignedIn(Unreachable):
     """The host isn't github.com, and gh isn't signed in to it: nothing can ask it, so no request is made. The gate
     takes this as "no organisation's default"; pr-body falls back to the built-in template."""
@@ -199,10 +209,16 @@ def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
     """GET /repos/REPO/contents/PATH: the file itself (RAW) or the listing of a folder. With gh where
     it's installed and signed in (private repositories, GitHub Enterprise), else directly. A host other than
     github.com is asked only through gh signed in to it (NotSignedIn otherwise)."""
-    if host != "github.com" and not gh_signed_in(host):
-        raise NotSignedIn(f"{host} isn't github.com, and gh isn't signed in to it")
     endpoint = f"repos/{repo}/contents/{urllib.parse.quote(path)}".rstrip("/")
     accept = "application/vnd.github.raw" if raw else "application/vnd.github+json"
+    return fetch_github_api(host, endpoint, accept)
+
+
+def fetch_github_api(host: str, endpoint: str, accept: str = "application/vnd.github+json",
+                     *, report_forbidden: bool = False) -> bytes | None:
+    """Read an API endpoint via gh or a token. None denotes HTTP 404."""
+    if host != "github.com" and not gh_signed_in(host):
+        raise NotSignedIn(f"{host} isn't github.com, and gh isn't signed in to it")
     if shutil.which("gh"):
         args = ["gh", "api", "-H", f"Accept: {accept}", endpoint]
         if host != "github.com":
@@ -214,6 +230,8 @@ def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
         if r is not None:
             if r.returncode == 0:
                 return r.stdout
+            if report_forbidden and b"(HTTP 403)" in r.stderr:
+                raise Forbidden("GitHub answered HTTP 403")
             # gh says "... (HTTP 404)", and the answer's message is "Not Found": only that is a missing file (not a
             # host name with 404 in it in an error of the network)
             if re.search(rb"\(HTTP 404\)", r.stderr) or re.search(rb'"message"\s*:\s*"Not Found"', r.stdout):
@@ -231,6 +249,8 @@ def fetch_github(host: str, repo: str, path: str, raw: bool) -> bytes | None:
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
+        if e.code == 403 and report_forbidden:
+            raise Forbidden("GitHub answered HTTP 403") from e
         raise Unreachable(f"GitHub answered {e.code} {e.reason}") from e
     except (urllib.error.URLError, OSError) as e:
         raise Unreachable(f"can't reach GitHub: {getattr(e, 'reason', e)}") from e

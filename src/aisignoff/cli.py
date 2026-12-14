@@ -263,6 +263,9 @@ def cmd_guide(args) -> int:
     root = Path(args.root)
     if not (args.role or args.skills or args.agents_md):
         raise UsageError("give --role dev or --role review (or --skills, --agents-md)")
+    if args.base is not None and not args.role:
+        raise UsageError("--base needs --role")
+    briefing = guide.full(args.role, root, args.base) if args.role else None
     if args.skills or args.agents_md:
         if not root.is_dir():
             raise UsageError(f"project root {root} is not a directory")
@@ -274,8 +277,8 @@ def cmd_guide(args) -> int:
             directory = root / DEFAULT_SKILLS if args.skills is True else Path(args.skills)
             for path in guide.write_skills(directory):
                 print(f"Wrote {path}")
-    if args.role:
-        print(guide.full(args.role, root), end="")
+    if briefing is not None:
+        print(briefing, end="")
     return 0
 
 
@@ -2275,6 +2278,7 @@ def _main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("guide", help="what an AI agent needs to know: the developer's or the reviewer's brief")
     p.add_argument("--role", choices=guide.ROLES, help="dev: the agent that writes the change and declares it; "
                    "review: the independent AI reviewer")
+    p.add_argument("--base", metavar="REV", help="with --role: use this local commit as the target base")
     p.add_argument("--agents-md", action="store_true", help="add the section that points AI agents to this "
                    "command to AGENTS.md (created if missing) and to CLAUDE.md (if it exists), or update it")
     p.add_argument("--skills", nargs="?", const=True, metavar="DIR", help="write both guides as "

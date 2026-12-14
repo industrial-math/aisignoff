@@ -120,6 +120,7 @@ class Gate:
     develop: list[Rule] = field(default_factory=list)
     review: list[Rule] = field(default_factory=list)
     sources: list[str] = field(default_factory=list)
+    inherit: bool | str = True
 
     def rule(self, kind: str, path: str | None) -> "Rule":
         """The last rule of KIND that matches PATH; for None (a pull request's description as a whole), the last
@@ -537,7 +538,9 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
                                     "in its .github repository) can't be found: check that the token may read it")
     if repo is None and org is None:
         return None
-    return merge(org, repo)
+    effective = merge(org, repo)
+    effective.inherit = inherit
+    return effective
 
 
 _org_cache: dict = {}
@@ -577,14 +580,17 @@ def _org_default(root: Path, fetch=None) -> str | None:
     return _org_cache[(host, owner)]
 
 
-def summary(gate: Gate) -> str:
+def summary(gate: Gate, *, sources: bool = False) -> str:
     """The rules, for the guides of the agents."""
     lines = ["Models the gate allows (name them exactly so in Assisted-by and AI-Reviewed-by, with the effort):", ""]
+    def provenance(source: str) -> str:
+        return f" ({source})" if sources and source else ""
+
     for m in gate.models:
         tiers = (f"tier {m.tiers[None]}" if None in m.tiers else
                  ", ".join(f"effort {e}: tier {t}" for e, t in m.tiers.items())
                  + (f"; without an effort: {m.default_effort}" if m.default_effort else "; without an effort: the smallest"))
-        lines.append(f"- `{m.label()} [effort=...]`: {tiers}")
+        lines.append(f"- `{m.label()} [effort=...]`: {tiers}{provenance(m.source)}")
     lines += ["", "Rules by path (the last matching rule counts):", ""]
     for kind in ("develop", "review"):
         for r in getattr(gate, kind):
@@ -595,7 +601,7 @@ def summary(gate: Gate) -> str:
             if kind == "review":
                 what.append(f"tier-diff {shown('tier-diff', r.tier_diff)}")
                 what += [f"{k} {v}" for k, v in (("min-human", r.min_human), ("min-ai", r.min_ai)) if v]
-            lines.append(f"- {kind} `{', '.join(r.paths)}`: {', '.join(what)}")
+            lines.append(f"- {kind} `{', '.join(r.paths)}`: {', '.join(what)}{provenance(r.source)}")
     return "\n".join(lines) + "\n"
 
 

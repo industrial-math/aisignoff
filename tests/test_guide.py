@@ -3,9 +3,20 @@ from pathlib import Path
 
 import pytest
 
-from aisignoff import __version__, guide
+from aisignoff import __version__, gate, guide, prbody
 from aisignoff.cli import main
 from aisignoff.guide import MARK_BEGIN, MARK_END
+from test_review_018 import Repo
+
+HISTORY = 'version = 4\n[history]\nenabled = true\n'
+RULES = """
+[[develop]]
+path = "**"
+min-tier = 1
+
+[[review]]
+path = "**"
+"""
 
 
 @pytest.mark.parametrize("role,must", [
@@ -46,6 +57,165 @@ def test_guide_without_or_with_broken_signoff_toml(tmp_path, capsys):
 
 def test_guide_needs_something_to_do(tmp_path):
     assert main(["--root", str(tmp_path), "guide"]) == 2
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    monkeypatch.delenv("GITHUB_EVENT_PATH", raising=False)
+    monkeypatch.setattr(gate, "_org_cache", {})
+    return Repo(tmp_path, HISTORY)
+
+
+def run_guide(repo, capsys, *args, role="dev"):
+    assert main(["--root", str(repo.d), "guide", "--role", role, *args]) == 0
+    return capsys.readouterr().out
+
+
+def test_base_snapshot_for_both_roles(repo, capsys):
+    gatefile = repo.d / gate.FILE
+    gatefile.parent.mkdir()
+    gatefile.write_text('version = 1\ninherit = false\n' + RULES)
+    signoff = repo.d / "SIGNOFF.toml"
+    signoff.write_text(HISTORY + '[review]\ndir = "base-reviews"\n')
+    base = repo.commit("base policy")
+    repo.g("update-ref", "refs/remotes/origin/main", base)
+    repo.g("switch", "-qc", "feature")
+    # Leave the local main behind the remote-tracking ref, then commit a different policy on the feature.
+    repo.g("branch", "-f", "main", "HEAD^")
+    gatefile.write_text(gatefile.read_text().replace("min-tier = 1", "min-tier = 2"))
+    signoff.write_text(HISTORY + '[review]\ndir = ""\n')
+    feature = repo.commit("branch policy")
+    gatefile.write_text("invalid working-tree policy")
+
+    for role in guide.ROLES:
+        out = run_guide(repo, capsys, role=role)
+        assert f"Target base: `origin/main` at `{base}`" in out
+        assert "- develop `**`: min-tier 1" in out
+        assert "- develop `**`: min-tier 2" not in out
+        assert "the review folder (disabled in the working tree)" in out
+        assert "The review folder is `base-reviews/`" in out
+        assert f"`{gate.FILE}` from base commit `{base}`" in out
+        assert "Organisation lookup disabled" in out
+        assert out.index("## This repository") < out.index("## The gate")
+        assert out.endswith(guide.text(role).split("\n\n", 1)[1])
+
+    assert repo.g("status", "--short") == f"M {gate.FILE}"
+    out = run_guide(repo, capsys, "--base", "feature")
+    assert f"Target base: `feature` at `{feature}`" in out
+    assert "- develop `**`: min-tier 2" in out
+    assert "AI attestation is unavailable" in out
+
+    assert main(["--root", str(repo.d), "guide", "--role", "dev", "--base", "missing", "--skills"]) == 2
+    assert "does not name a local commit" in capsys.readouterr().err
+    assert not (repo.d / ".claude").exists()
+    assert main(["--root", str(repo.d), "guide", "--base", "HEAD", "--skills"]) == 2
+
+
+def test_base_ref_identifies_head_local_and_preview(repo, capsys):
+    sha = repo.g("rev-parse", "HEAD")
+    assert f"`HEAD (main)` at `{sha}`" in run_guide(repo, capsys)
+    repo.g("switch", "-qc", "feature")
+    assert f"`main` at `{sha}`" in run_guide(repo, capsys)
+    repo.g("branch", "-D", "main")
+    out = run_guide(repo, capsys)
+    assert "Working-tree preview" in out and "fetch" in out.lower()
+
+
+def test_static_base_skips_gate_lookup(repo, capsys, monkeypatch):
+    path = repo.d / "SIGNOFF.toml"
+    path.write_text("version = 4\n")
+    repo.commit("static base")
+    path.write_text(HISTORY)
+    monkeypatch.setattr(gate, "load", lambda *args: pytest.fail("static base looked up gate"))
+    out = run_guide(repo, capsys)
+    assert "history enabled there" in out
+    assert "declarations are per file" in out
+
+
+def test_bad_base_config_does_not_report_working_tree_rules(repo, capsys):
+    path = repo.d / "SIGNOFF.toml"
+    path.write_text("invalid TOML")
+    repo.commit("broken base")
+    path.write_text(HISTORY)
+    out = run_guide(repo, capsys)
+    assert "`SIGNOFF.toml` of the target base doesn't load" in out
+    assert "## The gate" not in out
+
+
+@pytest.mark.parametrize("inherit,body,expected", [
+    ("true", None, ("Optional organisation gate returned HTTP 404", "private file")),
+    ('"required"', None, ("Gate unresolved", "check that the token may read it", "exit 2")),
+    ("true", prbody.Unreachable("network offline"), ("Gate unresolved", "network offline", "exit 2")),
+    ("true", b"version = [", ("Gate unresolved", "invalid TOML", "corrects its default", "exit 2")),
+    ("true", b"version = 99", ("Gate unresolved", "needs a newer aisignoff", "exit 2")),
+    ("false", None, ("Organisation lookup disabled",)),
+])
+def test_gate_default_diagnostics(repo, monkeypatch, capsys, inherit, body, expected):
+    repo.g("remote", "add", "origin", "https://github.com/acme/widget.git")
+    monkeypatch.setattr(guide, "ci_pin", lambda remote: (None, "unavailable in test"))
+
+    def fetch(*args):
+        assert inherit != "false", "disabled inheritance made an organisation request"
+        if isinstance(body, Exception):
+            raise body
+        return body
+
+    monkeypatch.setattr(prbody, "fetch_github", fetch)
+    repo.write(gate.FILE, [f"version = 1\ninherit = {inherit}", RULES])
+    repo.commit("gate")
+    out = run_guide(repo, capsys)
+    assert all(phrase in out for phrase in expected)
+
+
+@pytest.mark.parametrize("inherit", ["true", '"required"'])
+def test_non_github_gate(repo, capsys, monkeypatch, inherit):
+    repo.g("remote", "add", "origin", "https://forge.example/acme/widget")
+    monkeypatch.setattr(prbody, "gh_signed_in", lambda host: False)
+    repo.write(gate.FILE, [f"version = 1\ninherit = {inherit}", RULES])
+    repo.commit("gate")
+    out = run_guide(repo, capsys)
+    assert "forge.example isn't github.com" in out
+    if inherit == "true":
+        assert "no default lookup" in out
+    else:
+        assert "sign gh in to that host" in out and "exit 2" in out
+
+
+def test_invalid_repository_gate(repo, capsys):
+    repo.write(gate.FILE, ["version = 1", "broken TOML"])
+    repo.commit("broken gate")
+    out = run_guide(repo, capsys)
+    assert "Gate unresolved" in out and "invalid TOML" in out and "exit 2" in out
+    assert "correct .github/aisignoff-gate.toml by a commit to the default branch" in out
+
+
+def test_pin_mismatch_leaves_guide_advisory(repo, capsys, monkeypatch):
+    monkeypatch.setattr(guide, "ci_pin", lambda remote: ("1.0.0rc9", "test variable"))
+    assert "**WARNING: PR check expects `1.0.0rc9`" in run_guide(repo, capsys)
+
+
+@pytest.mark.parametrize("repository_gate", [False, True])
+def test_effective_gate_sources(repo, capsys, monkeypatch, repository_gate):
+    repo.g("remote", "add", "origin", "https://github.com/acme/widget")
+    monkeypatch.setattr(guide, "ci_pin", lambda remote: (__version__, "test variable"))
+    model = '\n[[model]]\nname = "Writer"\ntier = {}\n'
+    org = 'version = 1\n' + model.format(1) + RULES
+    monkeypatch.setattr(prbody, "fetch_github", lambda *args: org.encode())
+    if repository_gate:
+        repo.write(gate.FILE, ['version = 1', model.format(3), '[[develop]]\npath = "src/**"\nmin-tier = 3'])
+        repo.commit("override model and development rule")
+    out = run_guide(repo, capsys)
+    effective = gate.load(repo.d, repo.g("rev-parse", "HEAD"))
+    assert gate.summary(effective, sources=True).rstrip() in out
+    assert "acme/.github/aisignoff/gate.toml" in out
+    assert "Organisation defaults use owner `acme`" in out
+    assert "pr-body --remote upstream" in out
+    assert "PR check expects" in out and "(match," in out
+    if repository_gate:
+        assert "Writer [effort=...]`: tier 3" in out and "min-tier 3" in out
+        assert gate.FILE in effective.models[0].source
+    else:
+        assert "Writer [effort=...]`: tier 1" in out and "Repository gate: none" in out
 
 
 def test_init_points_agents_md(tmp_path):
