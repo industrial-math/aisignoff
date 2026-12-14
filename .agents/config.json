@@ -1,11 +1,41 @@
 {
-  "_comment": "Aliases name a backend and model as backend[:model] (backends: claude, codex, agy/gemini). The orchestrator routes work to them with dispatch. Keep the expensive model for planning and review, the cheap ones for the rest.",
+  "_comment": "Aliases name a backend and model as backend[:model]. Planning and review: GPT Astra; implementation: GPT Sol, cheap work: GPT Terra, all at medium reasoning effort (set in the codex backend below), to spare Claude's limits.",
   "aliases": {
-    "worker": "codex",
-    "cheap": "claude:haiku",
-    "planner": "claude:opus",
-    "reviewer": "claude:opus"
+    "planner": "codex:gpt-6.3-astra",
+    "reviewer": "codex:gpt-6.3-astra",
+    "worker": "codex:gpt-6.2-sol",
+    "cheap": "codex:gpt-6.1-terra",
+    "planner-high": "codex-high:gpt-6.3-astra"
   },
   "worker_timeout_minutes": 120,
-  "backends": {}
+  "backends": {
+    "codex": {
+      "command": [
+        "codex",
+        "exec",
+        "--skip-git-repo-check",
+        "-c",
+        "model_reasoning_effort=\"medium\"",
+        "-"
+      ],
+      "model_args": [
+        "-m",
+        "{model}"
+      ]
+    },
+    "codex-high": {
+      "command": [
+        "codex",
+        "exec",
+        "--skip-git-repo-check",
+        "-c",
+        "model_reasoning_effort=\"high\"",
+        "-"
+      ],
+      "model_args": [
+        "-m",
+        "{model}"
+      ]
+    }
+  }
 }

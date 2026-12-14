@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "next_id": 4,
+  "next_id": 8,
   "tasks": [
     {
-      "id": "T1",
+      "id": "aisignoff-T1",
       "title": "Protected-settings check: compare against the merge base, not the base tip",
       "status": "todo",
       "owner": "",
@@ -18,7 +18,7 @@
       "created_by": "claude-code"
     },
     {
-      "id": "T2",
+      "id": "aisignoff-T2",
       "title": "Independent review of aisignoff 0.46.0 (Astra and/or Opus + Sol)",
       "status": "todo",
       "owner": "",
@@ -33,7 +33,7 @@
       "created_by": "claude-code"
     },
     {
-      "id": "T3",
+      "id": "aisignoff-T3",
       "title": "Organisation follow-ups after the aisignoff releases",
       "status": "todo",
       "owner": "",
@@ -46,6 +46,134 @@
       "created": "2026-12-14T10:57:49+00:00",
       "updated": "2026-12-14T10:57:49+00:00",
       "created_by": "claude-code"
+    },
+    {
+      "id": "aisignoff-T4",
+      "title": "Plan: point agents to the current aisignoff information (templates, gate, syntax)",
+      "status": "done",
+      "owner": "codex:gpt-6.3-astra",
+      "model": "planner",
+      "description": "Problem (user): aisignoff changes a lot (0.36-0.46 in a week), so an agent's knowledge of the PR template, the gate rules, the declaration syntax, the review commands is quickly outdated. The user wants agents to be pointed at the CURRENT information they need whenever they work in a repository that uses aisignoff. Planning only: no code, no edits. Read first: AGENTS.md, src/aisignoff/guide.py, src/aisignoff/guides/dev.md and review.md, src/aisignoff/prbody.py and templates/, `aisignoff guide --role dev|review`, `aisignoff pr-body`, `aisignoff template`, docs/commands.md, docs/gate.md, docs/ci.md, docs/getting-started.md; the organisation's defaults live in industrial-math/.github (PULL_REQUEST_TEMPLATE.md, aisignoff/gate.toml, CONTRIBUTING.md, SETUP.md, actions/setup-aisignoff/action.yml with the pinned org version). Questions: what do agents currently get and where does it go stale or missing (the gate rules and ranking of the repo and org, the template, key lines vs boxes, attest/--self/--finding, protected files, the exact aisignoff version the repo's CI pins)? Propose the smallest mechanism that makes the information always current (ideas to evaluate, not a menu to fill: one `aisignoff` command that prints everything an agent needs for THIS repo and version; making AGENTS.md section a one-line pointer so it never goes stale; generated skills; checking the installed version against the repo's pin and saying so). Constraints: aisignoff is heading to 1.0 and the user wants restriction over new mechanisms; Python stdlib only, no new dependencies; the contract (docs/contract.md section 6.5 `guide`) freezes the roles dev/review, the markers and skill folder names, so changes must be additions; the gate and org defaults are fetched with `gh` or a token and may be unreachable (say what then). Return: current state in 10 lines, the recommended design in exact terms (commands, output, files), what changes in code, docs, tests and the corpus (if any), risks, one alternative, open questions for the user, and a split into at most 3 implementation tasks sized for a medium-effort worker with acceptance checks.",
+      "next_step": "Dispatch to the planner alias (Astra medium); review the plan; ask the user the open questions.",
+      "depends_on": [],
+      "notes": [
+        {
+          "at": "2026-12-14T14:13:25+00:00",
+          "by": "claude-code",
+          "text": "dispatched to planner as run T4-20261214-141325-codex"
+        },
+        {
+          "at": "2026-12-14T14:16:58+00:00",
+          "by": "run T4-20261214-141325-codex",
+          "text": "run T4-20261214-141325-codex finished; output in .agents/runs/T4-20261214-141325-codex.md"
+        },
+        {
+          "at": "2026-12-14T14:34:14+00:00",
+          "by": "claude-code",
+          "text": "Plan delivered by Astra (run T4-20261214-141325-codex, ~3.5 min, 73k tokens; full text in .agents/runs/T4-20261214-141325-codex.md from line 4122). Summary: keep `guide --role dev|review` as the entry points; put a repository briefing on top (installed version, base snapshot, gate with sources, review folder); add `guide --base REV`; make `pr-body` the live template source; shrink the AGENTS.md section to a one-line version-independent pointer; label skills as a snapshot; optional advisory CI-pin detector (src/aisignoff/ci_version.py) for the reusable workflow + example workflows. Split: T5 guide shows the base branch's gate, T6 CI pin detector, T7 refresh role texts + pointer + skills. Open questions for the user are in the orchestrator's message; implementation waits for his answers."
+        }
+      ],
+      "runs": [
+        "T4-20261214-141325-codex"
+      ],
+      "created": "2026-12-14T14:13:22+00:00",
+      "updated": "2026-12-14T14:34:14+00:00",
+      "created_by": "claude-code"
+    },
+    {
+      "id": "aisignoff-T5",
+      "title": "Guide: briefing from the base branch's gate, --base, CI pin from an Actions variable",
+      "status": "review",
+      "owner": "codex:gpt-6.2-sol",
+      "model": "worker",
+      "description": "Implements the plan /workspace/python/aisignoff-review/T4-plan-astra.md (read it fully), with user decisions of 2026-12-14: (1) CI pin: NOT detected by parsing workflow files. The pin lives in a GitHub Actions variable named AISIGNOFF_VERSION (repository variable, else organisation variable); `guide` reads it with the existing GitHub access (gh or token: gh api repos/OWNER/REPO/actions/variables/AISIGNOFF_VERSION, then orgs/OWNER/actions/variables/AISIGNOFF_VERSION) and prints installed vs pinned: match, mismatch (prominent warning, exit 0), or unknown with the reason (variable absent, token without variable read: HTTP 403, unreachable, non-GitHub host). No ci_version.py, no workflow scanning, no new dependency. (2) A version mismatch is a warning with exit 0. (3) Skills keep their offline fallback, labelled as a snapshot of the generating version. Scope of this task = plan tasks 1 and the version line of task 2: repository briefing on top of both guides (installed version, pinned version, base branch + commit and where the gate comes from, effective gate with sources, review folder, one-line how to get the PR body via `pr-body`), `guide --base REV`, gate loaded for the base snapshot (gate.load(root, base)), distinct advice for the failure states in plan section 4. Not in this task: rewriting guides/dev.md and review.md texts, the AGENTS.md pointer, skills wording (next task). Contract: section 6.5 freezes roles dev/review, markers and skill names; additions only; guide text is not covered. Tests: extend tests/test_guide.py, add tests for the variable reader with a stub gh (see how tests stub gh in tests/test_review_0282.py and prbody tests); no live network. Done when: full suite green normally (PATH with .venv/bin) and in the CI-like env of decision D2, `aisignoff lint` shows no problem, corpus manifest check passes. Return: branch, commits, how tested, the exact guide output for this repository (paste it), open questions, and the changelog bullets for the next release.",
+      "next_step": "Dispatch to worker (Sol medium) in worktree /tmp/wt/aisignoff-guide, branch claude/guide-current.",
+      "depends_on": [],
+      "notes": [
+        {
+          "at": "2026-12-14T14:42:47+00:00",
+          "by": "claude-code",
+          "text": "dispatched to worker as run T5-20261214-144247-codex"
+        },
+        {
+          "at": "2026-12-14T15:01:43+00:00",
+          "by": "run T5-20261214-144247-codex",
+          "text": "run T5-20261214-144247-codex finished; output in .agents/runs/T5-20261214-144247-codex.md"
+        }
+      ],
+      "runs": [
+        "T5-20261214-144247-codex"
+      ],
+      "created": "2026-12-14T14:42:32+00:00",
+      "updated": "2026-12-14T15:01:43+00:00",
+      "created_by": "claude-code"
+    },
+    {
+      "id": "aisignoff-T6",
+      "title": "Refresh the role texts, the one-line AGENTS.md pointer and the skills wording",
+      "status": "done",
+      "owner": "codex:gpt-6.2-sol",
+      "model": "worker",
+      "description": "Plan task 3 of /workspace/python/aisignoff-review/T4-plan-astra.md sections 3.4, 3.5, 3.7 and 5 (read them), on top of T5 (branch claude/guide-current in worktree /tmp/wt/aisignoff-guide, which already has the briefing, --base and the AISIGNOFF_VERSION pin line). User decisions: skills keep their offline fallback, labelled as a snapshot of the generating version with the live command preferred; a version mismatch is a warning, exit 0. Do: (1) src/aisignoff/guides/dev.md and review.md: concise current content, `pr-body` as the final step for the description (table of its options from plan 3.4), placeholders instead of a fixed model in examples (the gate may reject it), protected-settings section shared by both roles (SIGNOFF.toml, the gate file, ignore-revs entries, take the default branch in first, never tell an agent to use --allow-protected-change), review recording decision table with one complete example using --findings none and repeated --finding SEVERITY=PATH, the configured review folder rendered in the examples, remove the stale heading reference \"The gate\" now that the briefing prints it. (2) The generated pointer (AGENTS_SNIPPET in guide.py, written by init and `guide --agents-md`): one version-independent paragraph between the same two markers, text from plan 3.7 (use the CI-pinned release; dev guide for writing, review guide for independent review; a reviewer changes no reviewed content). The repository's own AGENTS.md gets the new text by running `aisignoff guide --agents-md` (also an existing CLAUDE.md is updated; CLAUDE.md and GEMINI.md here are links to AGENTS.md: check that the update leaves the links intact and idempotent). (3) `guide --skills`: keep both skill folders and descriptions; add the prominent snapshot label. (4) Tests: pointer and skills generation keep marker recognition, CRLF, idempotence, custom dirs; examples in the guides parse against the real CLI (a test that extracts the aisignoff commands of the guide code blocks and checks them with the argparse parser, no execution). (5) docs: docs/commands.md, docs/getting-started.md (refresh the pointer once, use the actual CI release). Done when: suite green normally and in the CI-like env of D2, corpus manifest check passes, `aisignoff lint` shows no problem. Return: commits, how tested, the final pointer text, changelog bullets for 0.47.0 (T5's bullets are in /workspace/python/aisignoff/.agents/runs/T5-20261214-144247-codex.md), open questions.",
+      "next_step": "Dispatch to worker (Sol medium) in the same worktree as T5.",
+      "depends_on": [],
+      "notes": [
+        {
+          "at": "2026-12-14T18:16:32+00:00",
+          "by": "claude-code",
+          "text": "dispatched to worker as run T6-20261214-181632-codex"
+        },
+        {
+          "at": "2026-12-14T18:28:22+00:00",
+          "by": "run T6-20261214-181632-codex",
+          "text": "run T6-20261214-181632-codex finished; output in .agents/runs/T6-20261214-181632-codex.md"
+        },
+        {
+          "at": "2026-12-14T19:02:22+00:00",
+          "by": "claude-code",
+          "text": "Done by Sol: commit 42c576f on claude/guide-current (on T5). 1250 tests pass in both envs, manifest and lint ok. Next: open PR (changelog 0.47.0 + set_version by orchestrator), plus T1 PR in .github (claude/stale-ai-review-docs ab008cd)."
+        },
+        {
+          "at": "2026-12-14T19:19:56+00:00",
+          "by": "claude-code",
+          "text": "PR industrial-math/aisignoff#153 (0.47.0, T5+T6 + changelog/bump; 1250 pass). .github PR #23 holds T1 docs. Waiting for H ticks/merge."
+        }
+      ],
+      "runs": [
+        "T6-20261214-181632-codex"
+      ],
+      "created": "2026-12-14T18:15:16+00:00",
+      "updated": "2026-12-14T19:19:56+00:00",
+      "created_by": "claude-code"
+    },
+    {
+      "id": "aisignoff-T7",
+      "title": "Plan: make the core logic robust for 1.0 (design, not bugs)",
+      "status": "review",
+      "owner": "codex-high:gpt-6.3-astra",
+      "model": "planner-high",
+      "description": "You are the planner (read-only: change no file in the repository; write the plan to /workspace/python/aisignoff-review/T7-core-logic-plan-astra.md). Read /workspace/python/aisignoff, main at 0.46.0 (the 0.47.0 guide work in PR #153 doesn't touch the logic). Goal: a plan to make the CORE LOGIC robust for 1.0, i.e. the rules that turn a git history into levels (G/H/A), how lines are attributed and resolved (contract section 5), how declarations and reviews are recorded and combined (4.3-4.4, 5.3, history.py, pullrequest.py, gate.py), and the check before the merge. NOT a bug hunt: no list of individual defects; instead structure and invariants. Read first: docs/contract.md (whole), docs/levels.md, docs/reviews.md, docs/pull-requests.md, docs/gate.md, docs/limitations.md, the 'Decisions' in the contract, reviews/ (earlier independent reports, esp. 0.44.0 and 0.45.1 by Astra, and the 0.35.3 contract review) and docs/changelog.md 0.36-0.46. Observation from the maintainer's own rounds: each review round found new cases of the same few causes (tip-vs-merge-base comparisons plus renames, several meanings of one term, special cases accumulating). Question to answer: what is the smallest set of rules and invariants from which the whole behaviour follows, and what would it take to get the code there? Deliver: (1) the model: the core concepts and invariants stated precisely (what a line is, what 'covers' means, what one review attaches to, when two records combine, what 'as a whole' means, what the merge check promises relative to the record after merge), in few sentences each; (2) where the code and docs have more than one rule or meaning for one concept, or rules that are special cases of another (cite file:function); (3) candidate simplifications and restrictions (the maintainer prefers restriction over a new mechanism, stays close to git semantics, and wants no fix that adds more edge cases than it removes), each with: what it removes, what it costs/breaks, migration effect, and whether it changes the contract; (4) a testing strategy for the invariants (property/differential tests against a simple reference model on random histories with renames, merges, squashes, reverts; what a reference model would be), so that robustness is shown by construction, not by reviewers finding cases; (5) a staged order of work (small PRs, each independently releasable, which need decisions from the maintainer first, which are breaking), and what must be decided before 1.0 vs can wait for 1.x. Be concrete and short where possible (aim for 400-700 lines max). Mark guesses. Return a 15-line summary as your final message.",
+      "next_step": "",
+      "depends_on": [],
+      "notes": [
+        {
+          "at": "2026-12-14T20:44:27+00:00",
+          "by": "claude-code",
+          "text": "dispatched to planner-high as run aisignoff-T7-20261214-204427-codex-high"
+        },
+        {
+          "at": "2026-12-14T20:54:58+00:00",
+          "by": "run aisignoff-T7-20261214-204427-codex-high",
+          "text": "run aisignoff-T7-20261214-204427-codex-high finished; output in .agents/runs/aisignoff-T7-20261214-204427-codex-high.md"
+        }
+      ],
+      "runs": [
+        "aisignoff-T7-20261214-204427-codex-high"
+      ],
+      "created": "2026-12-14T20:44:25+00:00",
+      "updated": "2026-12-14T20:54:58+00:00",
+      "created_by": "claude-code"
     }
-  ]
+  ],
+  "prefix": "aisignoff"
 }
