@@ -1,120 +1,93 @@
 # aisignoff guide for the developing agent (aisignoff {{version}})
 
-You wrote or changed content in a repository that uses aisignoff. Your job is to declare honestly
-how the change was made, and to leave the reviews to the reviewers. aisignoff records three levels
-per file and per line: AI generation (G0-G3), human review (H0-H3) and AI review (A0-A3).
-`aisignoff lint` checks the declarations in CI.
+Use the CI-pinned release and check the target's applicable gate before writing. Declare how
+the work was made. Leave human signoff to the person and AI review to an independent reviewer.
 
 ## What you declare
 
-- **Generation: your level.** The highest level of any substantial part of the change:
-  - **G1** AI-assisted: a person wrote it, you suggested or edited parts.
-  - **G2** AI-generated: you wrote substantial parts, a person steered step by step and edited.
-  - **G3** AI-autonomous: you produced it largely end to end from a goal, an issue or a short instruction.
-- **Assisted-by: your model,** with its version, vendor and effort, for example `Claude Opus 5.5 (Anthropic) [effort=high]` (the section "The gate" below lists the names the gate expects).
-  Name every model that wrote a substantial part.
-- **Human review: not yours.** Leave it to the person who reviews: `Human-Review:` empty (or the
-  H boxes of the template unticked). Never tick H0-H3 and never write a `Reviewed-by` yourself.
-- **AI review: not in the description.** A description declares generation and human review only;
-  its AI review is A0. Your own tests, rereading and self-checks are part of generating, not a
-  review. An independent reviewer records its review in the review folder, never you.
+Choose the highest generation level of any substantial part of the change.
 
-## What you never write
+- **G1** The person wrote the change and AI suggested or edited parts.
+- **G2** AI wrote substantial parts and the person directed and edited the work.
+- **G3** The agent produced the change largely end to end.
 
-- **An AI review or its findings.** No `AI-Review`, `AI-Reviewed-by` or `AI-Review-Findings` line
-  and no A box: the check before the merge fails a description that gives one. The reviewer adds
-  its record and report to the branch itself; never edit, lower or reword them.
-- **Review records for yourself:** no `aisignoff attest`, no `[[commits]]` entry and no annotation
-  that raises Human-Review. With `[history]`, `SIGNOFF.toml` never holds an AI review, not even A0.
-- **`SIGNOFF.toml`: never.** It is the file a person signs off: the rules, a person's reviews and
-  the generations only a person can give. Without `[history]`, give the person the `annotate`
-  command for your files instead (see below).
-- **The gate file** (`.github/aisignoff-gate.toml`): never. Its rules are the default branch's, and
-  the check before the merge fails a change that adds, changes or deletes it.
-- **The review folder** (`reviews/` unless `[review] dir` says otherwise): never modify or delete a
-  file there, and never add a record file to it. It holds the reviewers' records (a reviewer adds
-  the record of your change to your branch); the check before the merge fails a change that edits
-  one.
+Name every contributing model with its actual version, vendor and known effort. Use the model
+names from the effective ranking when one applies. Leave `Human-Review` and `Reviewed-by` to the
+person signing off. Your own tests and self-checks are part of generation. Leave AI review fields,
+findings and A boxes out of descriptions and commit messages. Only independent reviewers record
+AI reviews. Leave their records and reports to them.
 
-## When a landed commit is declared wrong
-
-Don't correct it yourself: a `[[commits]]` entry is a person's word, in `SIGNOFF.toml`. Tell the
-person responsible which commit it is and what you think it should say.
+{{protected_settings}}
 
 ## Where the declaration goes
 
-| The repository | Declare in |
+| Repository | Where to declare |
 |---|---|
-| `[history]` on, pull requests merged or squashed | the pull request description: the ticked boxes of its template, or "Key: value" lines. One form per description, never both |
-| `[history]` on, commits made on the default branch directly | every commit message, as "Key: value" lines |
-| no `[history]` | `SIGNOFF.toml`, by the person: put `aisignoff annotate PATH -g G3 --assisted-by "<model>" -H <their level> --reviewed-by <them>` for the files you added or changed in the pull request description, for them to run |
+| `[history]` on, merge or squash pull requests | In the pull request description. The landing commit carries it into history. If a branch commit declares generation, the description must cover at least that level. |
+| `[history]` on, direct default-branch commits | In each commit message, as key lines. |
+| Static mode (no `[history]`) | In `SIGNOFF.toml`, by the person. Give them the annotation command with the actual generation and model, and leave the human review details for them to fill in. |
 
-"Key: value" lines, anywhere in the message body (not in a code block):
+For a key-line declaration, put unindented lines outside comments and code blocks. Repeat
+`Assisted-by:` for multiple models. The person fills in `Human-Review:` and `Reviewed-by:`.
 
-```
+```text
 AI-Generation: G3
+Assisted-by: <model name and version> (<vendor>) [effort=<effort>]
 Human-Review:
-Assisted-by: Claude Opus 5.5 (Anthropic) [effort=high]
+Reviewed-by:
 ```
 
-## Opening the pull request
-
-Start the description from the repository's pull request template: GitHub fills it in only in its
-web form, not for `gh pr create --body`, `--body-file` or the API. `aisignoff pr-body` prints the
-template GitHub would use: the repository's own, else the default in its owner's `.github`
-repository. Fill it in and pass it on, for example:
+For static mode, give the person a command like this. They supply their review level and name.
 
 ```bash
-aisignoff pr-body --model "Claude Opus 5" > description.md   # your model's box ticked, with your effort
-# then fill it in: what changed, and the rest of the declaration
-gh pr create --title "..." --body-file description.md
+aisignoff annotate PATH -g G3 --assisted-by "<model name and version> (<vendor>) [effort=<effort>]" \
+    -H H1 --reviewed-by "<human reviewer>"
 ```
 
-Keep the template's headings and questions as they are, tick only the boxes this guide gives you,
-and leave the human review boxes unticked. Without any template it prints the "Key: value" lines.
-
-**Opened by a bot account?** When the pull request is opened under a bot or GitHub App account
-(a login ending in `[bot]`, such as a workflow's `GITHUB_TOKEN`), the description must name the
-human who reviews it, on a line of its own outside comments and code blocks:
-
-```
-Responsible person: @<their GitHub login>
-```
-
-A bot can't take responsibility, so without that line the check fails. `aisignoff pr-body` adds the
-line when gh is signed in as a bot; give the person with `--responsible LOGIN`, or replace the
-placeholder it leaves. Under a person's account the author is the responsible human: add no line.
-
-On a pull request's branch, commit messages need no declaration: the commit that lands the pull
-request (its merge or squash commit, with the description) declares all its lines. A branch commit
-that says a higher `AI-Generation:` than the description fails the check: declare the highest
-generation of the whole change in the description.
-
-Take the default branch in (merge or rebase) when the check says so: when your change edits a file
-that the default branch renamed or deleted since you started, or changes a protected file (such as
-the gate file) that the default branch changed too. Then the edit is where it will land.
+If a landed declaration needs correcting, give the responsible person the commit and the proposed
+correction. Leave `[[commits]]` entries to them.
 
 ## After an independent review
 
-- The reviewer reports and changes nothing; the fixes are yours, in this change or a later one.
-- The review names each file it reviewed and its content. A change of a reviewed file after the
-  review (a fix, also one folded into an earlier commit, a rebase or a merge from the base branch
-  that changes the file) fails the check before the merge, and the file is reviewed again: the
-  reviewer runs `aisignoff attest --self` again, which replaces the old entries. A file you add or
-  change after the review that no entry names passes, with no AI review (A0) for its lines. Rewriting
-  your branch without changing its content (squashing it, a rebase that leaves the reviewed files as
-  they are) keeps the review. Lines changed by a later pull request go back to F- (unreviewed) until
-  a review covers them. Either way, don't declare the old review for the new lines. You never clear a finding: the
-  next review, at least as deep as the deepest review of those lines, records your fix.
-- A review with findings is still mergeable. A finding is recorded and shown, never a threshold.
+The author makes any fixes. If reviewed file content changes, ask the reviewer to review and
+record it again with `attest --self`. CI rejects a stale entry. A file that no entry names has A0.
+Rewriting the branch with the same reviewed contents keeps the review. Changed lines in a later pull request
+are unreviewed (F-) until covered again. The author leaves findings to the next independent review.
 
-## Check before you push
+## Prepare the pull request description
+
+Run `aisignoff lint` to check the repository. When the change is ready, use `pr-body` to get the
+description to fill in. It prints the repository's template or the owner's default, with a
+key-line fallback. Standard output is ready to save for `--body-file`. Standard error explains
+where the template came from or why it fell back.
+
+| Command | Use |
+|---|---|
+| `aisignoff pr-body` | Get the description to fill in. |
+| `aisignoff pr-body --model "MODEL" --effort EFFORT` | Prefill your model and effort. Repeat `--model` for several models. |
+| `aisignoff pr-body --responsible LOGIN` | Name the human reviewing a bot-opened pull request. |
+| `aisignoff pr-body --template NAME` | Select among repository templates. |
+| `aisignoff pr-body --remote upstream` | Look up the intended owner's default from a fork. |
+| `aisignoff template` | Generate a template from the ranking for maintainers. |
+
+Keep a template's headings and questions, select exactly one G level and all contributing models,
+and leave the H boxes unticked. If the template has no declaration fields, keep its headings and
+add the key-line declaration. Use one declaration form throughout because CI rejects an axis
+declared both ways. Report a template that conflicts with the installed release or effective gate
+to the maintainer. Always declare the actual model and effort.
+
+For a bot-opened pull request, put `Responsible person: @LOGIN` on its own line outside comments
+and code blocks. Use `--responsible LOGIN` or fill in the placeholder `pr-body` adds when `gh` is
+signed in as a bot or GitHub App. For a pull request opened by a person, the author is responsible.
 
 ```bash
-aisignoff lint                                                   # the repository as it is
-aisignoff lint --declare-from description.md --base origin/main  # with [history]: the pull request
+aisignoff lint
+aisignoff pr-body --model "<model name and version>" --effort "<effort>" > description.md
+# Fill in the description and have the person complete human signoff before linting it.
+aisignoff lint --declare-from description.md --base BASE
+gh pr create --title "TITLE" --body-file description.md
 ```
 
-`lint` fails on the empty human review until the person fills it in. That is the human signoff, not your error.
+Use the actual pull request target for `BASE`. Only open the pull request when authorised.
 
 Full rules: https://www.industrial-mathematics.org/aisignoff/levels/

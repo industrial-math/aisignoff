@@ -167,16 +167,21 @@ With `--commits`, it counts changes instead of files: the declaration of each co
 ```bash
 aisignoff guide --role dev       # the agent that writes the change and declares it
 aisignoff guide --role review    # the independent AI reviewer
+aisignoff guide --role dev --base origin/release  # inspect a different local target
 aisignoff guide --agents-md      # point AGENTS.md (and an existing CLAUDE.md) at the two commands
 aisignoff guide --skills [DIR]   # write both guides as Claude skills (default: the repository's .claude/skills)
 ```
 
-Prints a one-page brief for an AI agent, so that it doesn't have to read the documentation or the package. The text comes with the installed aisignoff, so it matches the version the repository pins, and ends with what the repository's `SIGNOFF.toml` sets: whether the pull request description or the file-level annotations declare the change, the review folder, `exclude`, and the [gate's](gate.md) rules with their minimum levels.
+Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
 
-- **dev:** which generation level and `Assisted-by` to declare, that human review is left empty for the person, that its own checks are A0, that it never writes `AI-Review-Findings` or records a review for itself, where the declaration goes, to start the pull request description from [`pr-body`](#pr-body), and how to check it with `lint`.
-- **review:** that the review must be context-free and read-only, how to tell A1, A2 and A3 apart, what to check, the two lists of findings and the [severity scale](levels.md#severity), how to record the result with `attest` (a `self` record on the pull request's branch, recorded again after any change of a file it reviewed, a review pull request for what has landed), and how the result becomes F0–F3.
+The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. Without a local default branch, the briefing labels the working-tree settings and gate as a preview. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
 
-`--agents-md` adds the section between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, or brings an existing one up to date, and leaves the rest of the file as it is. `--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md` into `.claude/skills` of `--root`, or into `DIR`, which is relative to the current directory, not to `--root`: each tells the agent to run the command and carries the same text as a fallback for where aisignoff isn't installed. Rerun it after an upgrade.
+- **dev** covers generation, model and effort, and where the declaration goes. It leaves human signoff to the person and AI review to an independent reviewer. When the change is ready, use [`pr-body`](#pr-body) to get the description to fill in.
+- **review** covers independent review, severity and how to report findings. When authorised to record, use the example for the applicable review type. The live guide uses the target's configured review folder in its example.
+
+`--agents-md` inserts or updates a one-paragraph pointer between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->` in `AGENTS.md` and an existing `CLAUDE.md`. It tells agents to use the release pinned by CI and run the live guide for their role. Run it once in existing repositories to refresh the pointer.
+
+`--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md` into `.claude/skills` of `--root`, or into `DIR` relative to the current directory. Each skill points to the live guide and includes a labelled snapshot of the generating release for offline use. Rerun `aisignoff guide --skills` to refresh existing snapshots.
 
 ## pr-body
 
@@ -185,7 +190,7 @@ aisignoff pr-body                    # the template GitHub would use for a pull 
 aisignoff pr-body --template bugfix  # one of a PULL_REQUEST_TEMPLATE folder
 aisignoff pr-body --offline          # only the repository's own template
 aisignoff pr-body --responsible alice  # opened by a bot: alice reviews it
-aisignoff pr-body --model "Claude Opus 6" --effort high   # your model's box ticked, with its effort
+aisignoff pr-body --model "<model name and version>" --effort "<effort>"
 aisignoff pr-body > description.md && gh pr create --body-file description.md
 ```
 
@@ -204,7 +209,7 @@ A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub A
 - `--bot` adds the line with the placeholder `@<human login>`, which is no login, so the check fails until it is replaced.
 - Without either, it asks `gh` who it is signed in as (not with `--offline`), and adds the placeholder line for a bot or a GitHub App.
 
-The [developer's guide](#guide) tells an agent to start its pull request description from this command.
+When the change is ready, the [developer's guide](#guide) uses this command to prepare the pull request description.
 
 With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A model without a box goes into the box **Other:** (several of them separated by commas, as an `Assisted-by` value lists them), and in the "Key: value" fallback into the `Assisted-by` line.
 

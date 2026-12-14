@@ -172,13 +172,20 @@ def default_branch_names(root: Path, setting: str | None) -> list[str]:
 def branch_tip(root: Path, names: list[str]) -> str | None:
     """The tip of the first of NAMES that exists: origin's, or the local branch when it is ahead of origin's (commits
     that aren't pushed yet) or the only one."""
+    snapshot = _branch_snapshot(root, names)
+    return snapshot[1] if snapshot else None
+
+
+def _branch_snapshot(root: Path, names: list[str]) -> tuple[str, str] | None:
     for n in names:
         remote, local = _commit(root, f"refs/remotes/origin/{n}"), _commit(root, f"refs/heads/{n}")
         if remote and local and subprocess.run([*GIT, "-C", str(root), "merge-base", "--is-ancestor", remote, local],
                                                env=git_env(), capture_output=True).returncode == 0:
-            return local
-        if remote or local:
-            return remote or local
+            return n, local
+        if remote:
+            return f"origin/{n}", remote
+        if local:
+            return n, local
     return None
 
 
@@ -195,11 +202,18 @@ def commit_of_hash(root: Path, rev: str) -> str | None:
 def default_tip(root: Path, setting: str | None) -> str | None:
     """The tip of the default branch as lint reads it (HEAD when it is checked out), for the commands that only
     need where it is (badge --commits)."""
+    snapshot = default_snapshot(root, setting)
+    return snapshot[1] if snapshot else None
+
+
+def default_snapshot(root: Path, setting: str | None) -> tuple[str, str] | None:
+    """The local ref and commit selected by default_tip."""
     names = default_branch_names(root, setting)
     current = (_git(root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
     if current and current in names:
-        return _commit(root, "HEAD")
-    return branch_tip(root, names)
+        head = _commit(root, "HEAD")
+        return (f"HEAD ({current})", head) if head else None
+    return _branch_snapshot(root, names)
 
 
 def _event_default_branch() -> list[str]:

@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.46.0"
+      - run: pip install "aisignoff==0.47.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -47,6 +47,17 @@ Then require the check in the branch protection of the default branch, so no und
 With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, a shallow checkout is enough. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
 
 `lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
+
+## The version pin
+
+To advertise the CI pin to `aisignoff guide`, set a GitHub Actions variable named `AISIGNOFF_VERSION` to the release CI installs. In the repository or organisation settings, go to **Secrets and variables → Actions → Variables** and add the variable. Give the repository access to any organisation variable it uses. Workflow maintainers should pass the variable to the reusable workflows' version input.
+
+```yaml
+with:
+  aisignoff-version: ${{ vars.AISIGNOFF_VERSION }}
+```
+
+The guide looks for the repository variable first and tries the organisation variable if GitHub returns HTTP 404. It uses the existing GitHub access through `gh` or `GH_TOKEN` / `GITHUB_TOKEN`. The token needs read access to Actions variables. The guide reports an unknown version if the variable is missing, denied, or unreachable, or if GitHub access is unavailable on the remote host. The comparison uses the variable alone. Keep the workflow's installation and the variable in sync. A mismatch warns and the guide still exits 0.
 
 ## Pull requests
 
@@ -126,7 +137,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.46.0   # the same version as in your workflows
+    rev: v0.47.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
