@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "next_id": 4,
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Protected-settings check: compare against the merge base, not the base tip",
+      "status": "todo",
+      "owner": "",
+      "model": "claude:opus",
+      "description": "Found by the 0.46 worker, not fixed: the check of SIGNOFF.toml's protected settings compares the base's tip with the branch head, so a stale branch that never touched SIGNOFF.toml gets \"alters exclude\" on the branch but not in the merge preview. Compare against the merge base (fits the 0.46 closure). Orchestrator told the user it would go into the next round unless he objects. Done when: a stale-branch test passes on branch and preview; suite green normally and in the CI-like env.",
+      "next_step": "Brief an Opus worker (see decision D2 for the process); needs a new review round afterwards.",
+      "depends_on": [],
+      "notes": [],
+      "runs": [],
+      "created": "2026-12-14T10:57:44+00:00",
+      "updated": "2026-12-14T10:57:44+00:00",
+      "created_by": "claude-code"
+    },
+    {
+      "id": "T2",
+      "title": "Independent review of aisignoff 0.46.0 (Astra and/or Opus + Sol)",
+      "status": "todo",
+      "owner": "",
+      "model": "codex:gpt-6.3-astra",
+      "description": "After 0.46.0 (PR #151, merged) run the next neutral review round. Brief template: /workspace/python/aisignoff-review/BRIEF-0.45.1.md (update version, commit, scope = git diff 7551353..e6d56b5, decisions D1-D15 count as design). Record at A1/A2 per file, open review PR, summary artifact. Open items from the 0.45.1 review that remain decisions: none besides the closure already implemented; copy-under-old-name stays a limitation.",
+      "next_step": "Ask the user whether to include the protected-settings fix first.",
+      "depends_on": [],
+      "notes": [],
+      "runs": [],
+      "created": "2026-12-14T10:57:47+00:00",
+      "updated": "2026-12-14T10:57:47+00:00",
+      "created_by": "claude-code"
+    },
+    {
+      "id": "T3",
+      "title": "Organisation follow-ups after the aisignoff releases",
+      "status": "todo",
+      "owner": "",
+      "model": "",
+      "description": "For the user, not workers: (1) tick H boxes / merge the open PRs; (2) raise the organisation's aisignoff version in industrial-math/.github (setup-aisignoff ORG_VERSION, was 0.35.2) only after repositories ran the migrations (full hashes 0.36 done; 0.37 migration script examples/migrate-ai-reviews.py not run anywhere, 30 landed commits in aisignoff itself declare A1 in messages); (3) PRs editing a gate file now fail unless the reusable workflow's allow-protected-change covers the author; (4) regenerate the organisation PR template without the AI review section (aisignoff template); (5) HyperCloud.jl#84 had a File-signoff failure that could not be diagnosed (log host blocked).",
+      "next_step": "Remind the user at the next opportunity.",
+      "depends_on": [],
+      "notes": [],
+      "runs": [],
+      "created": "2026-12-14T10:57:49+00:00",
+      "updated": "2026-12-14T10:57:49+00:00",
+      "created_by": "claude-code"
+    }
+  ]
+}
