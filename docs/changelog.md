@@ -2,6 +2,15 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.47.0
+
+Agents are pointed to the current information instead of a copy of it. Nothing about how levels are computed changes.
+
+- **Added: the guides brief the reader on the repository.** `guide --role dev` and `--role review` show the installed version, the target base and commit, the configuration, the review folder and the effective gate with its sources. `guide --base REV` picks a local target.
+- **Added: the guide compares the installed release with the CI pin,** read from the `AISIGNOFF_VERSION` Actions variable (repository, then organisation). A mismatch is a warning (exit code 0); if the pin can't be read, the guide says why.
+- **Changed: the role guides are rewritten.** The developer guide ends with `pr-body` for the description; the reviewer guide separates reading from recording an authorised review and uses the configured review folder in its examples. A test checks that the commands in the guides parse.
+- **Changed: the generated agent instructions are one version-independent paragraph** that points to the live guide (between the same markers); `guide --agents-md` updates an older text. Generated skills keep the offline fallback, labelled as a snapshot of the version that wrote them.
+
 ## 0.46.0
 
 The decisions after an independent review of 0.45.1 (GPT Astra 6.3, [report](https://github.com/industrial-math/aisignoff/blob/main/reviews/2026-12-12-v0.45.1-astra.md)). One rule for where the default branch and a change touch the same file: take the default branch in first. [Upgrading](migrating.md#to-046) says what a repository has to do.
