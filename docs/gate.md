@@ -7,7 +7,7 @@ aisignoff has two layers, and keeping them apart is what keeps it stable:
 
 So a stricter or looser rule, a new model or a model that slips a tier applies to the next pull request, never to history. A line keeps the levels it was accepted with.
 
-The gate needs `[history]` on the target. A [static](files.md) target uses the built-in checks for the description, file declarations and protected settings, and the binding check still verifies its candidate.
+The gate applies to history-mode declarations and reads the target’s rules. A history-mode target also needs usable rules for a proposal that turns history off. When both target and candidate are [static](files.md), the check uses the built-in rules and protected settings, and the binding check still verifies its candidate.
 
 `.github/aisignoff-gate.toml` is a protected setting, like `exclude` or `[history]` in `SIGNOFF.toml`: its rules have one state, the default branch's. A pull request whose commits add, change or delete it fails the check before the merge; maintainers commit a change of the gate's rules to the default branch directly, or the workflow passes `--allow-protected-change` for pull requests it trusts. Such a pull request is still checked with the default branch's rules, and the check adds one thing: the file it leaves (none when it deletes the file), together with the organisation's default as it reads now, must be usable (valid, with a catch-all rule of each kind together), since it would otherwise stop the check of every pull request after it; else it fails (exit code `1`). The binding check compares the gate file in the pinned target and the committed candidate. Keep a permitted gate edit in an isolated maintenance change.
 
