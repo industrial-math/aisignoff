@@ -11,7 +11,13 @@ fcfcf58c7486b6397a37c3e7407594f067ebae3f6f7ca1d8398ce7693f9d799c  06-a-rename-ke
 7334c9128002f3c0e1d208e5089162b81c33f68a31c6b9db7e0e80af9947f16e  100-ambiguous-human-binding-gives-no-credit.toml
 79a514c6aed24bd78c21d27b6336492861f96fe3cf773a2492235c726551e339  105-disjoint-topic-must-contain-target.toml
 0ea410d74945fcb84d6e15d4c2ffe0290a80f04e41fa1fddcf6f4d614f703056  106-an-override-refuses-a-new-self-entry.toml
+5034449f3a2c7dae700106226ad11692a2bd57f52b10966c39f3210c3b3b7627  107-self-freshness-compares-bytes-across-types.toml
+e30c0ce3bee426f4733794482de3dad937c72db1ee15c3c1f00037a1831ae883  108-exact-folder-moves-preserve-records-in-maintenance.toml
+354b53322cb807e4dd8339e02d1da5a9e4b07d1eac666c07c93c37807fd0e4db  109-annotation-scope-maintenance-is-isolated.toml
 c6871f6e102f56018adc632c3a8c10cd6be6f15a5272b0a1eddc644dc55b9f2e  11-a-review-never-lowers.toml
+a3645a0470ac079c958637c1407414c0100ae8f478898ad4a132bf5c9f5b420c  110-disabling-reviews-keeps-the-files.toml
+3f5d09b70d8e611a2cf9b90d3a2b709916510bb7cb2af8afe09be57b11979838  111-dormant-content-review-requires-an-existing-binding.toml
+b399bcdc4cae5022f79aeb7a4f569bba83feebb5585b9639c19b57ed431aa5aa  112-a-split-folder-move-fails-the-preview.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
 bdea12edb84ceee801a43ee8e2346e52efbee6c4068d708501ad5dfb20f3fc30  14-a-record-of-older-content-covers-what-it-had.toml
@@ -94,4 +100,4 @@ c245d34022aa70e5767dfad63ee67b0d45911e7acf4b76300de15c455ec9a28d  96-a-readded-f
 e99f3199b129a49c5788c8e34645af266fcdc7ce5bc5533b50d2f7b4143e0278  97-a-rename-keeps-only-reviewed-content.toml
 b7979af78e768132668ea6ee3372d402ea76ae1201365adf9801d25765b25d69  98-commit-review-covers-duplicate-origins.toml
 72a3767498c95c5ab20c80707de21300e4c4c5bd5b2534cb17f650be505bd109  99-commit-targets-stay-in-a-nested-project.toml
-0e0be83a4fcb93ae740b2cca16d69cc7dbc27a3b6ad53cbc63f401b3fee2dbac  runner.py
+42912d492f7e3ac1dc14eed92555800e8ece222cadc635c96beef06d05ab489d  runner.py

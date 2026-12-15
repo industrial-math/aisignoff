@@ -23,7 +23,7 @@ variant), and preview = "the pull request description", which checks the change 
 merge with lint --declare-from: its expect and lint go next to it. merge_preview = "the pull request description"
 checks the change as a pull request's CI run does: on a merge of the current branch into main's tip (detached), with
 --base main and --preview-topic BRANCH; its expect and lint go next to it, and the step returns to the branch after it. A step has preview or
-merge_preview, not both.
+merge_preview, not both. `allow_protected_change = true` gives either lint check the maintenance flag.
 
     [expect]                         # after the last step: each file's lines as "G H A F" ("--" for none)
     "f.py" = ["G0 H1 A0 F-", "G3 H1 A0 F-"]
@@ -55,7 +55,7 @@ AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
 NAMES = {"reviewers": "AI-Reviewed-by", "reviewed-by": "Reviewed-by"}  # [expect] tables of names, and their key
 CASE_KEYS = {"description", "contract", "land", "root", "step", "expect"}
 STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch", "commit", "sync", "land_pr", "label",
-             "preview", "merge_preview", "expect", "lint"}
+             "preview", "merge_preview", "expect", "lint", "allow_protected_change"}
 LAND_PR_KEYS = {"branch", "message"}
 # section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
 # the runner itself, per run)
@@ -73,8 +73,10 @@ def check_case(spec: dict, name: str) -> list[str]:
         out += [f"{name} step {n}: unknown key {k!r} (a step has {', '.join(sorted(STEP_KEYS))})"
                 for k in sorted(set(s) - STEP_KEYS)]
         out += [f"{name} step {n}: {k!r} goes with preview or merge_preview, which this step hasn't: it would be "
-                "checked by nothing" for k in ("expect", "lint") if k in s and "preview" not in s
+                "checked by nothing" for k in ("expect", "lint", "allow_protected_change") if k in s and "preview" not in s
                 and "merge_preview" not in s]
+        if "allow_protected_change" in s and type(s["allow_protected_change"]) is not bool:
+            out.append(f"{name} step {n}: allow_protected_change must be a boolean")
         if "preview" in s and "merge_preview" in s:
             out.append(f"{name} step {n}: preview and merge_preview in one step: their expect would be shared")
         if "land_pr" in s:
@@ -174,11 +176,13 @@ class Built:
             self.labels[s["label"]] = self.git("rev-parse", "HEAD")
         if "commit" in s or "land_pr" in s or "sync" in s:
             self.cli("report", "--json", cache=True)  # the cache, carried forward from commit to commit
+        options = ("--allow-protected-change",) if s.get("allow_protected_change") else ()
         if "preview" in s:
             description = self.root.parent / f"description-{self.tick}.md"
             description.write_text(self.sub(s["preview"]), encoding="utf-8")
             args = ("--declare-from", str(description), "--base", "main")
-            self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0))
+            self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0),
+                         lint_options=options)
         if "merge_preview" in s:
             # Build the preview and identify its two expected parents independently.
             branch = self.git("symbolic-ref", "--short", "HEAD")
@@ -188,7 +192,7 @@ class Built:
             description.write_text(self.sub(s["merge_preview"]), encoding="utf-8")
             args = ("--declare-from", str(description), "--base", "main")
             self.compare(s.get("expect", {}), problems, f"{where} (merge preview)", args, s.get("lint", 0),
-                         lint_options=("--preview-topic", branch))
+                         lint_options=("--preview-topic", branch, *options))
             self.git("switch", "-q", branch)
 
     def lines(self, args: tuple = (), cache: bool = False, key: str | None = None) -> tuple[dict, dict]:

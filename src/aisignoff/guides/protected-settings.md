@@ -10,3 +10,4 @@
 - Sync the topic with the current default branch before a binding check. The author can merge or
   rebase the target into the topic. Fetch the actual target tip and run the check in a clean checkout.
 - Land changes to scope, mode, attribution, the review folder or the gate as separate maintenance.
+  This also applies when adding the first `SIGNOFF.toml` or changing annotation path scopes.

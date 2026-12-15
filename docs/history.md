@@ -11,9 +11,9 @@ enabled = true
 
 Every line has **one owner**: the commit that landed it on the default branch, as `git blame --first-parent` finds it. That is a commit made on the default branch directly, or the merge or squash commit of a pull request.
 
-- **The owner declares the line**, with its message: generation and human review. Its AI review is A0; the review of the change, a [`self` record](reviews.md#what-a-review-covers) its reviewer adds to the pull request (one entry per file, which the check before the merge holds to the content it names), and later reviews raise it. For a pull request that message is its description, so a pull request declares the lines Git attributes to its landing commit, whether it lands as a merge or a squash commit.
+- **The owner declares the line**, with its message: generation and human review. Its AI review is A0; the review of the change, a [`self` record](reviews.md#what-a-review-covers) its reviewer adds to the pull request (one entry per file, which the check before the merge holds to the content it names), and later reviews raise it. For a pull request that message is its description. A merge and a squash with the same first parent, tree and declaration cover the same lines. A later commit-targeted review names the actual landing hash.
 - **Nothing else declares it.** The commits inside a merged pull request declare nothing. Later, only a person's [correction](#correcting-a-commit) in `SIGNOFF.toml` changes the owner's generation or human review, and only [reviews](reviews.md) raise its reviews.
-- **A changed line has a new owner,** with that commit's levels and no review until one covers it again. Generation follows the line: it changes only when the line changes.
+- **A new blame origin has a new owner,** with that commit’s levels. A content review in the same file sequence can still cover the line if its blob is restored. Generation follows the line: it changes only when the line changes.
 - **Lines whose owner declares nothing** take the [annotation](files.md) of their file: the history before aisignoff, a quick push. [`undeclared = "error"`](#commits-that-declare-nothing) makes that a failure instead.
 
 Merge and squash give the same levels when they land the same tree with the same description and the same reviews apply ([contract 2.6](contract.md#2-what-a-result-depends-on)). Don't land pull requests by rebase: each commit of the branch would own its lines, and the description would declare nothing.
@@ -98,6 +98,6 @@ aisignoff finds the default branch as `origin`'s default branch, else the one Gi
 - **Whitespace-only changes** keep a line's owner (`git blame -w`). Where indentation has meaning, set `ignore-whitespace = false`.
 - **Reformatting commits** would own every line they touch: list them in `.git-blame-ignore-revs`, and their lines go back to the commits before them. `lint` warns about a listed commit that declares levels, is a merge or looks like a pull request.
 - **Binary and empty files and symlinks** are one unit, counted as one line, owned by the commit that last changed them (the ignore-revs file doesn't apply to them). A text file after a binary version of it follows git's line diff.
-- **Moved lines** belong to the commit that moved them; a renamed file keeps its owners.
+- **Moved lines** normally belong to the commit that moved them between files. Git decides which origins survive a rename or copy. See [Duplicate origins](limitations.md#reviews-are-declarations).
 - **Pull requests into another branch** declare nothing: the pull request that lands their lines on the default branch does. In a stacked pull request merged into its base, the base's description declares everything.
 - **Outside a git work tree,** history mode falls back to the annotations, with a warning (which `lint --strict` fails on), and the results are marked like static mode's.

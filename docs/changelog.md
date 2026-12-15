@@ -2,6 +2,15 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.51.0
+
+Fourth of the changes toward 1.0 that follow the core-logic review. The draft contract, the upgrade path, the role guides and the examples are reconciled with the rules of 0.48 to 0.50, and generated histories test the rules. No behaviour changes and no upgrade step.
+
+- **Fixed: the draft contract, `docs/migrating.md`, the role guides and the examples describe the first-parent review model and the committed binding check** of 0.50. Sentences about the fork point, side-branch credit and the earlier collision rules are gone.
+- **Added: `scripts/check_docs.py`,** run by a test: every command in a fenced example parses with the real parser, relative links and anchors resolve, and every **Breaking** release has an upgrade entry.
+- **Added: tests on generated histories** (renames, name reuse, reverts, merge against squash, cold against warm cache, GC) and an independent table test of the H, A and F reduction. `AISIGNOFF_GENERATED=N` runs more histories.
+- **Added: conformance cases 107 to 112** (byte-only `self` freshness, exact maintenance moves, isolated scope changes, a folder disabled with its files left in place, dormant bound and unbound content, a split move behind a folded preview).
+
 ## 0.50.0
 
 Third of the changes toward 1.0 that follow the core-logic review: the check before the merge compares one committed tree with the current target, and maintenance of the settings travels alone. [Upgrading](migrating.md#to-050) says what a repository's CI has to do.

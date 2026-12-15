@@ -27,7 +27,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.50.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.51.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   diff:
@@ -52,6 +52,7 @@ jobs:
         run: |
           # the merge preview's first parent: the base branch as this run merged it (the event's
           # base.sha can be older, and then the change would include the base branch's new commits)
+          # Use the preview parent for this working diff estimate. Binding lint fetches the actual target.
           BASE=$(git rev-parse HEAD^1)
           printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
           {

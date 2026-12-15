@@ -8,7 +8,7 @@
 | Annotations | the declaration of lines whose commit declares nothing; generation and human review only | the declaration, AI review included |
 | AI reviews | the record files of the [review folder](reviews.md) | in the annotation (`annotate -a`) |
 | `[[commits]]`, `[[attestations]]`, `attest`, `correct` | available | a configuration error, refused |
-| The [gate](gate.md) | on | off: the check of a pull request checks its description's built-in rules only |
+| The [gate](gate.md) | on | off. The binding check still verifies the candidate and checks the description, protected settings and file declarations |
 | Results | worked out from git's history | marked *self-declared* in the report, the badges and `--json` (`"mode": "static"`) |
 
 The two don't mix: a repository lets its history declare its lines, or declares its files by hand. History mode is the one for code developed through pull requests. Static mode suits a repository that declares little and has no review workflow, such as a folder of results or a paper; nothing checks its declarations against what happened.
@@ -50,7 +50,7 @@ Each call appends one annotation for all the paths it's given. It refuses an inc
 
 ## `precedence = "override"`
 
-In history mode, by default (`precedence = "closest"`), each line is declared by the commit that wrote it, and the annotation declares the lines whose commits declare nothing. With `precedence = "override"` on an annotation, the annotation alone counts: its files are never resolved line by line, which suits vendored or generated code. Their AI review is A0, and their reviews and findings are set aside: attestations of them don't count. Which annotations have it is a protected setting, which a pull request can't change on its own.
+In history mode, by default (`precedence = "closest"`), each line is declared by the commit that wrote it, and the annotation declares the lines whose commits declare nothing. With `precedence = "override"` on an annotation, the annotation alone counts: its files are never resolved line by line, which suits vendored or generated code. Their AI review is A0, and their reviews and findings are set aside: attestations of them don't count. Changing override scope needs an isolated maintenance change and `--allow-protected-change`. Changing the list of annotation paths also travels as maintenance.
 
 ## Which files are checked
 

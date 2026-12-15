@@ -1,0 +1,14 @@
+description = "When reviewed bytes appear for the first time on the default branch, only a record bound to the existing file can start covering lines."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], "f" = ["base"], "source" = ["target bytes"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+write = { "reviews/bound.toml" = ["[[attestations]]", "path = \"f\"", "blob = \"{blob:HEAD:source}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"major\""], "reviews/unbound.toml" = ["[[attestations]]", "path = \"g\"", "blob = \"{blob:HEAD:source}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"critical\""] }
+commit = "legacy records\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+write = { f = ["target bytes"], g = ["target bytes"] }
+commit = "reviewed bytes arrive\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[expect]
+f = ["G0 H1 A1 F2"]
+g = ["G0 H1 A0 F-"]

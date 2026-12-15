@@ -16,11 +16,12 @@ def test_conformance(case, land, tmp_path):
     assert not problems, "\n".join(problems)
 
 
-def test_the_corpus_covers_section_5():
+def test_the_corpus_covers_review_rules_and_section_5():
     import tomllib
-    pinned = {tomllib.loads(c.read_text(encoding="utf-8")).get("contract", "") for c in runner.cases()}
-    for section in ("5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"):
-        assert any(p == section or p.startswith(section + " ") for p in pinned), f"no case pins contract {section}"
+    pinned = {section for case in runner.cases()
+              for section in tomllib.loads(case.read_text(encoding="utf-8")).get("contract", "").split()}
+    for section in ("4.4.3", "4.4.4", "4.4.7", "4.5", "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"):
+        assert section in pinned, f"no case pins contract {section}"
 
 
 def test_every_case_file_has_its_line_in_the_manifest():
