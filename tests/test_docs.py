@@ -22,10 +22,12 @@ def test_checker_reports_bad_examples_and_references(tmp_path):
     (docs / "migrating.md").write_text("## To 0.71\n", encoding="utf-8")
     (docs / "index.md").write_text(
         '## A heading\n\n[Good](#a-heading) [Missing](#different)\n\n'
-        '```sh\n$ aisignoff report --json \\\n  --tree > report.json\n'
-        'aisignoff lint --nonexistent\n```\n', encoding="utf-8")
+        '```sh\n$ aisignoff report --json \\\n  --tree --depth 2 > report.json 2> error.log\n'
+        'env AISIGNOFF_NO_CACHE=1 aisignoff lint > /dev/null --nonexistent\n'
+        'python3 -m aisignoff report --depth invalid\n```\n', encoding="utf-8")
     issues = check(tmp_path)
-    assert len(issues) == 3, issues
+    assert len(issues) == 4, issues
     assert any("--nonexistent" in problem for problem in issues)
+    assert any("--depth" in problem for problem in issues)
     assert any("#different" in problem for problem in issues)
     assert any("To 0.71.1" in problem for problem in issues)

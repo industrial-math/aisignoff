@@ -4,6 +4,7 @@
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
 import io
+from itertools import chain
 from pathlib import Path
 import re
 import shlex
@@ -21,6 +22,7 @@ LINK = re.compile(r"(?<!\\)\]\(\s*(?:<([^>]+)>|([^\s)]+))")
 REFERENCE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?")
 HTML_LINK = re.compile(r"\b(?:href|src)=[\"']([^\"']+)[\"']")
 EXPLICIT_ID = re.compile(r"\s*\{:\s*#([\w.-]+)\s*\}$")
+SHELL_FD = re.compile(r"""('(?:[^']*)'|"(?:\\.|[^"\\])*")|(?<!\S)[0-9]+(?=[<>])""")
 BREAKING = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?\*\*Breaking\b")
 
 
@@ -51,23 +53,26 @@ def shell_calls(line):
     line = re.sub(r"^\s*(?:\$\s+|run:\s*)?", "", line)
     if not re.search(r"(?:^|\s|[;&|])aisignoff(?:\s|$)", line):
         return
+    # An attached descriptor belongs to the redirection, while a spaced
+    # number (such as --depth 2) is still an argument.
+    line = SHELL_FD.sub(lambda match: match[1] or "", line)
     lexer = shlex.shlex(line, posix=True, punctuation_chars=";&|<>")
     lexer.whitespace_split = True
     command = []
-    for token in [*lexer, ";"]:
+    tokens = chain(lexer, (";",))
+    for token in tokens:
         if token in {";", "&", "&&", "|", "||"}:
             while command and re.fullmatch(r"(?:[A-Za-z_]\w*=.*|env|time|if|then|do|!)", command[0]):
                 command.pop(0)
             if command[:1] == ["aisignoff"]:
                 yield command[1:]
+            if (command and command[1:3] == ["-m", "aisignoff"]
+                    and re.fullmatch(r"python(?:3(?:\.\d+)?)?", command[0])):
+                yield command[3:]
             command = []
         elif re.fullmatch(r"[<>]+&?", token):
-            # The rest of the simple shell command is a redirection.
-            if command and command[-1].isdigit():
-                command.pop()
-            if command[:1] == ["aisignoff"]:
-                yield command[1:]
-            command = ["redirect"]
+            # Omit the shell's redirection target. Options can follow it.
+            next(tokens, None)
         else:
             command.append(token)
 
