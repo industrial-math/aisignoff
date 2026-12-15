@@ -7,7 +7,9 @@ import os
 
 import pytest
 
+from aisignoff.config import Attestation
 from aisignoff.history import History, Piece
+from aisignoff.pullrequest import self_review
 from generated_history import HistoryBuilder, Kind, actions
 
 
@@ -146,3 +148,25 @@ def test_review_reduction_table():
                     _, human, ai = history._combine(owner, reviews, {}, None, "owner", ats=list(groups))
                     actual = human.level, human.names, ai.level, ai.names, ai.findings
                     assert actual == review_table(entries, groups, cutoff), (entries, groups, cutoff)
+
+
+def test_proposal_reduction_takes_the_least_reviewed_landing_path():
+    paths = ("a", "a", "b", "untouched")
+    severities = (None, "major", "none", "minor")
+    a0 = Piece("A0", (), "description", "declared")
+    populations = ((), (("a", True),), (("a", True), ("b", True)), (("a", False), ("b", True)))
+    for depths in product(range(4), repeat=len(paths)):
+        records = [Attestation(index=n + 1, path=path, blob=None, filename="reviews/own.toml", commit="self",
+                               values={"AI-Review": f"A{depth}", "AI-Reviewed-by": str(n),
+                                       "AI-Review-Findings": severities[depth]})
+                   for n, (path, depth) in enumerate(zip(paths, depths)) if depth]
+        # Raw findings are independent of whether the named path lands a line.
+        found = [severities[depth] for depth in depths if depth]
+        severity = max(found, key=SEVERITIES.index, default=None)
+        for population in populations:
+            maxima = [max((depth for path, depth in zip(paths, depths) if path == name), default=0)
+                      if eligible else 0 for name, eligible in population]
+            level = min(maxima, default=0)
+            names = tuple(str(n) for n, depth in enumerate(depths) if level and depth == level)
+            ai, raw = self_review(records, a0, lambda: population)
+            assert (ai.level, ai.names, raw) == (f"A{level}", names, severity), (depths, population)
