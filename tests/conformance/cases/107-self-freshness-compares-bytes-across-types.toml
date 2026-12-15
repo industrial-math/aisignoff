@@ -1,0 +1,27 @@
+description = "A self review stays fresh when a regular file becomes a symlink with the same blob. The landing unit gets the self review."
+contract = "4.4.3 5.3"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], "starter" = ["base"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "topic"
+binary = { "file" = "746172676574" }
+commit = "add regular file with bytes target"
+[[step]]
+write = { "reviews/r.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"file\"", "blob = \"{blob:HEAD:file}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"major\""] }
+commit = "review the file"
+[[step]]
+delete = ["file"]
+commit = "remove the file"
+[[step]]
+symlink = { "file" = "target" }
+commit = "add symlink with the same blob"
+[[step]]
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { file = ["G0 H1 A1 F2"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "topic", message = "land the file\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" }
+[expect]
+file = ["G0 H1 A1 F2"]

@@ -1,0 +1,20 @@
+description = "The preview tree can match the new folder exactly, but the topic must change the setting and move the files in the same commit."
+contract = "4.4.4 4.4.7"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], "f" = ["base"], "reviews/report.md" = ["report"] }
+commit = "base and evidence\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "topic"
+move = { "reviews" = "checks" }
+commit = "move evidence first"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]", "[review]", "dir = \"checks\""] }
+commit = "switch folder later"
+[[step]]
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+allow_protected_change = true
+lint = 1
+[[step]]
+switch = "main"
+[expect]
+f = ["G0 H1 A0 F-"]
