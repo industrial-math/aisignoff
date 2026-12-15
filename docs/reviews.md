@@ -13,7 +13,7 @@ A line's reviews start with what its owner declared (its human review; its AI re
 
 A review is of what its record covers. A1 is a new session, without the generating conversation, that reviewed everything its entries cover: for a `self` entry or a `commit` + `path` entry, the whole diff of that file in that change; for a `commit` entry without a `path`, the whole diff of the commit; for an entry of a file's content, the whole file. A reviewer who read part of a change names the files it read, and each of those is reviewed at the level declared; the change as a whole has that level only where every line it lands is covered. A2 and A3 add to A1 what [their rows](levels.md#ai-review-a0-to-a3) say.
 
-A review names what it checked, in one of two ways:
+A review names the checked content or the change that it checked:
 
 - **A file's content** (`blob`). Use `aisignoff attest src/solver.py …` when the reviewer read the whole file. The stored path is its name at recording. `--at REV` selects earlier bytes, following the file to its name at `REV` when that path can be established. The bytes must occur in a first-parent snapshot of the file or in the current file. Content that only a topic branch held gives no review credit after either merge or squash.
 - **A commit's lines** (`commit`): `aisignoff attest --commit 6686c01 …` covers the lines that commit landed on the default branch and that are still there, in every file or in the files named. Use it for a review of a pull request's diff after it landed: name its merge or squash commit.
@@ -29,7 +29,7 @@ AI-Review-Findings = "minor"
 
 A content review binds to one file sequence. Git's whole-tree rename pairs carry it through renames. Deletion and re-addition, a switch between regular file and symbolic link, and leaving the project end a sequence. An executable bit change preserves it. An exact blob match in the bound file covers every line. Otherwise the review covers only the lines in that file whose Git blame origins match the latest snapshot containing the blob. A later copy under an old name cannot extend coverage.
 
-A commit together with a file is the finest unit of a review: an entry may give `commit` and `path`, so that a review of one commit gives each file its own findings. Its `path` names the file as that commit had it. Git blame supplies the origin path for each surviving line. A named review covers every current line with that commit and origin path, including in multiple files when Git gives them the same origin. Both forms are scoped to origins within the project at that commit. A file that leaves the project loses this coverage on return. One name, the commit's: `attest --commit` refuses a path that names no file the commit changed, and when the path is the name now of a file the commit had under another name, its message names that name. An entry whose `path` names no file the commit changed is an error of `lint`, like an entry of a commit that isn't on the default branch: it covers no line. `aisignoff attest --commit REV -a A2 --findings none --finding major=src/solver.py …` writes one such entry per file the commit changed. Lines are never named in a record; the report names them.
+A commit together with a file is the finest unit of a review: an entry may give `commit` and `path`, so that a review of one commit gives each file its own findings. Its `path` names the file as that commit had it. Git blame supplies the origin path for each surviving line. A named review covers every current line with that commit and origin path, including in multiple files when Git gives them the same origin. Both forms are scoped to origins within the project at that commit. A file that leaves the project loses this coverage on return. One name, the commit's: `attest --commit` refuses a path that names no file the commit changed, and when the path is the name now of a file the commit had under another name, its message names that name. An entry whose `path` names no file the commit changed is an error of `lint`, like an entry of a commit that isn't on the default branch: it covers no line. `aisignoff attest --commit REV -a A2 --findings none --finding major=src/solver.py …` writes one such entry per eligible surviving file the commit changed. Lines are never named in a record; the report names them.
 
 ```toml
 [[attestations]]
@@ -138,7 +138,7 @@ A change carries its review: its `self` record and its report. `git revert` of i
 
 ## On the default branch directly
 
-A commit made on the default branch directly (the way protected settings change) is a maintainer's act that no check sees. For the records it does what the rules say:
+A commit made directly on the default branch is a maintainer's act that no check sees. For the records it does what the rules say:
 
 - **Deleting a record file** removes its reviews: its lines fall back to their other reviews. A pull request can delete only a record file that covers no line.
 - **Editing a record file in place** keeps the commit that added it: its place in the order of recording, and the commit its `self` entries name, with the entries it holds now. The upgrade steps of [Upgrading](migrating.md) do this; for anything else, record a new review instead.
