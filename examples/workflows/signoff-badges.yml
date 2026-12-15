@@ -27,12 +27,13 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.49.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.50.0"   # pin a release, so a new version can't break your CI unannounced
   WEIGHT: files                # or "lines": weight each file by its number of lines
 
 jobs:
@@ -69,16 +70,25 @@ jobs:
           path: ${{ runner.temp }}/aisignoff-report.html
       - name: Check declarations
         run: aisignoff lint
-      # The pull request's description declares its lines (it lands as the message of its merge or squash commit):
-      # checked before the merge, again when it is edited. The description goes through a file, never into the script.
       - name: Check the pull request's declaration
         if: github.event_name == 'pull_request'
         env:
-          DESCRIPTION: ${{ github.event.pull_request.body }}
-          AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
-          printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
-          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" --base HEAD^1
+          PR_DATA="$RUNNER_TEMP/aisignoff-pr.json"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$PR_DATA"
+          BASE=$(jq -er .base.ref "$PR_DATA")
+          AUTHOR=$(jq -er .user.login "$PR_DATA")
+          jq -r '.body // ""' "$PR_DATA" > "$RUNNER_TEMP/description.md"
+          # Fetch target and topic separately from the preview. Keep the event's preview on PR runs.
+          git fetch origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" \
+            "+refs/pull/$PR/head:refs/aisignoff/topic"
+          if [ "$(git rev-parse refs/aisignoff/topic)" != "$(jq -er .head.sha "$PR_DATA")" ]; then
+            echo "The pull request changed while fetching it. Run the check again." >&2
+            exit 1
+          fi
+          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" \
+            --base "origin/$BASE" --preview-topic refs/aisignoff/topic
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6   # only the default branch's runs write it: a pull request never changes the cache
         with:

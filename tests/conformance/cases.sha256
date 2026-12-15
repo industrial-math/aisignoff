@@ -9,6 +9,8 @@ fcfcf58c7486b6397a37c3e7407594f067ebae3f6f7ca1d8398ce7693f9d799c  06-a-rename-ke
 8f4d345ae8377ad01539df241ca97c1c3cade75397ed172d946478225f930b2a  09-a-branch-commit-above-the-description-fails.toml
 66af642c54c2dd7b87a130423b94bee203a105c75c6c49163a6bb07ca3d01d89  10-a-human-attestation-raises-the-review.toml
 7334c9128002f3c0e1d208e5089162b81c33f68a31c6b9db7e0e80af9947f16e  100-ambiguous-human-binding-gives-no-credit.toml
+79a514c6aed24bd78c21d27b6336492861f96fe3cf773a2492235c726551e339  105-disjoint-topic-must-contain-target.toml
+0ea410d74945fcb84d6e15d4c2ffe0290a80f04e41fa1fddcf6f4d614f703056  106-an-override-refuses-a-new-self-entry.toml
 c6871f6e102f56018adc632c3a8c10cd6be6f15a5272b0a1eddc644dc55b9f2e  11-a-review-never-lowers.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
@@ -77,7 +79,7 @@ dfd8020e415b4f1472e9ccc2b1eb19494ec0f2d488387afd6e79608c3cbb8862  80-a-self-entr
 0ec44df4fb3eff31bb8fdfd98498eb1486ce3644fbf628bef5f4a336992354e9  81-a-file-of-the-change-without-an-entry-has-no-ai-review.toml
 3d48cce4b6b713f6c47ba3d72b35c05a8ed2316807e4320b23fb5b19d14ac88b  82-the-findings-anchor-is-the-commit-that-recorded-the-deepest-reviews.toml
 8d1d3577444218a36524a04c91ff59e4bac8e1613f720f8e7e654d1fdc112f0c  83-a-review-of-a-commit-gives-each-file-its-own-findings.toml
-426c56abfb7013e75c5b59e1393de72ad857f101103f35b0b06a4b6e19065392  84-a-review-is-compared-with-the-branchs-content.toml
+c17c23e05e63c9e685e8d9384d3c8188f735601a7b688b0e763fddf5f12cd01e  84-a-review-is-compared-with-the-branchs-content.toml
 6075eb17e40d5e373de7b7e0d076373d5a0fcadd8d3f72a2c958b8012c8024a0  85-a-change-that-lands-no-line-meets-a-minimum-ai-review.toml
 201b5d4600233094709f77269df350608024b54786b9953b157d0d062d32062e  86-a-self-entry-of-a-file-the-default-branch-renamed-fails.toml
 ee047807ce1564c218f9023be36ff646ece76b6ba735853c5bbab27e0e9c3857  87-a-description-gives-each-axis-in-one-form.toml
@@ -92,4 +94,4 @@ c245d34022aa70e5767dfad63ee67b0d45911e7acf4b76300de15c455ec9a28d  96-a-readded-f
 e99f3199b129a49c5788c8e34645af266fcdc7ce5bc5533b50d2f7b4143e0278  97-a-rename-keeps-only-reviewed-content.toml
 b7979af78e768132668ea6ee3372d402ea76ae1201365adf9801d25765b25d69  98-commit-review-covers-duplicate-origins.toml
 72a3767498c95c5ab20c80707de21300e4c4c5bd5b2534cb17f650be505bd109  99-commit-targets-stay-in-a-nested-project.toml
-93dd39ad664f3818ca15df96c3107ee550dc16b0db685297290db608cc0edc0b  runner.py
+0e0be83a4fcb93ae740b2cca16d69cc7dbc27a3b6ad53cbc63f401b3fee2dbac  runner.py

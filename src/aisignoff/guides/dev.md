@@ -88,10 +88,10 @@ signed in as a bot or GitHub App. For a pull request opened by a person, the aut
 aisignoff lint
 aisignoff pr-body --model "<model name and version>" --effort "<effort>" > description.md
 # Fill in the description and have the person complete human signoff before linting it.
-aisignoff lint --declare-from description.md --base BASE
+aisignoff lint --declare-from description.md --base BASE  # clean checkout of the synced topic
 gh pr create --title "TITLE" --body-file description.md
 ```
 
-Use the actual pull request target for `BASE`. Only open the pull request when authorised.
+Fetch the actual pull request target and use its tip for `BASE`. Only a clean, synchronized proposal can pass the binding check. Only open the pull request when authorised.
 
 Full rules: https://www.industrial-mathematics.org/aisignoff/levels/

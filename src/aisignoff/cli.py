@@ -158,9 +158,9 @@ def _gate_command_problems(root: Path, d: Declaration, paths: list[str | None], 
     return out
 
 
-def _open(root, committed: bool = False) -> Project:
+def _open(root, committed: bool = False, snapshot: bool = False) -> Project:
     try:
-        return Project(root, committed)
+        return Project(root, committed, snapshot=snapshot)
     except (ConfigError, ProjectError) as e:
         raise UsageError(str(e))
 
@@ -408,6 +408,8 @@ class _PullRequest:
     notes: list = dataclasses.field(default_factory=list)
     rules: object = None  # pullrequest.BaseRules of --base
     merge_base: str | None = None
+    binding: bool = False
+    proposed_gate_problems: list[str] | None = None
 
 
 def _pr(args) -> _PullRequest:
@@ -421,7 +423,8 @@ def _load_base_rules(project: Project, args) -> None:
     alters (pullrequest.base_rules): that is refused unless --allow-protected-change lets the change alter them."""
     from .pullrequest import base_rules
     try:
-        rules = _pr(args).rules = base_rules(project.root, args.base, project.config)
+        rules = _pr(args).rules = base_rules(project.root, args.base, project.config, _pr(args).merge_base or args.base,
+                                               _pr(args).binding)
     except ConfigError as e:
         raise UsageError(str(e))
     if rules.config is not None and rules.config.history.enabled and project.config.history.enabled:
@@ -436,6 +439,76 @@ def _load_base_rules(project: Project, args) -> None:
             return a is not None and a.precedence == "override"
         if any(covered(rules.config, f) != covered(project.config, f) for f in project.files()):
             rules.changed.append('precedence = "override"')
+
+
+def _prepare_binding(args) -> tuple[Project | None, list[str]]:
+    """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
+    from .history import QUEUE_REF, _commit, _git, check_git, default_tip
+    from .config import committed_config
+    from .pullrequest import proposal_problem
+
+    preview = args.preview_topic
+    if preview is not None and (not args.base or args.declare_from is None):
+        raise UsageError("--preview-topic needs --base and --declare-from")
+    if args.declare_from is None or not args.base or args.landed or os.environ.get("GITHUB_REF", "").startswith(QUEUE_REF):
+        return None, []
+    root = Path(args.root).resolve()
+    head, base = _commit(root, "HEAD"), _commit(root, args.base)
+    if base is None or head is None:
+        raise UsageError(f"can't read HEAD or the target {args.base} as a commit: fetch the target and topic")
+    old = committed_config(root, base)
+    project = _open(root, snapshot=True)
+    setting = (old or project.config).history.default_branch
+    target = default_tip(root, setting)
+    if old is None and project.config.path is None and (target is None or committed_config(root, target) is None):
+        return project, []
+    if target is None:
+        raise UsageError("can't find the default branch tip: fetch it before checking the proposal")
+    if _git(root, "merge-base", target, base, check=False) != base + "\n":
+        return None, []  # the declaration exemption for a PR into another branch
+    args.base = target
+    _pr(args).binding = True
+
+    # Read required inputs before returning a refusal. In particular every kind of change into
+    # a history-mode base needs its gate, even a stale proposal or one that disables history.
+    _declared(args)
+    current = old if base == target else committed_config(root, target)
+    if current is not None and current.history.enabled:
+        from .gate import load
+        load(root, target)
+    if project.config.history.enabled or (current is not None and current.history.enabled):
+        check_git()
+        if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
+            raise UsageError("this is a shallow clone: fetch the whole history before checking the proposal")
+    if project.config.history.enabled:
+        from .history import ignored_revs
+        ignored_revs(root, project.config.history.ignore_revs_file, [], tip=head)
+        _committed_records(project)
+
+    topic = _commit(root, preview) if preview is not None else None
+    if preview is not None and topic is None:
+        raise UsageError(f"can't read the expected preview topic {preview} as a commit: fetch the topic")
+    if base != target:
+        return project, ["the target moved: --base does not name its current tip. Fetch the target, take it in "
+                         "(merge or rebase) and check again"]
+    if topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
+            and os.environ.get("GITHUB_SHA") == head:
+        return project, ["the preview is ambiguous without an independently fetched topic. Pass --preview-topic and "
+                         "refresh the preview from the current target and topic"]
+    problem = proposal_problem(root, target, head, topic)
+    if problem:
+        return project, [problem]
+
+    project.proposal_topic = topic
+    _load_base_rules(project, args)
+    pr = _pr(args)
+    if pr.rules.gate and args.allow_protected_change:
+        pr.proposed_gate_problems = _gate_change_problems(project, pr.rules.gate_text)
+    problems = []
+    if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
+        problems.append("the binding check needs a clean checkout: commit or restore changes to tracked inputs "
+                        "and check again")
+    return project, problems
 
 
 def _default_base(project: Project, args) -> None:
@@ -461,14 +534,13 @@ def _history_results(project: Project, args, quiet: bool = False):
     """The results as lint and report see them: with the change that hasn't landed declared from
     --declare-from (from --base on), or with HEAD as a commit of the default branch (--landed). QUIET: the caller
     shows the warnings (lint)."""
-    if args.base and args.declare_from is not None:
-        _load_base_rules(project, args)
     declared = _declared(args)
     base = None
     if args.landed and declared is not None:
         raise UsageError("--landed says that nothing is waiting for a pull request: it can't go with --declare-from")
     if declared is not None and project.config.history.enabled:
-        _committed_records(project)
+        if not _pr(args).binding:
+            _committed_records(project)
     elif project.config.unread_records:
         raise UsageError(project.config.unread_records[0])
     if args.base:
@@ -476,10 +548,12 @@ def _history_results(project: Project, args, quiet: bool = False):
             raise UsageError("--base needs --declare-from")
         from .diff import DiffError, merge_base
         try:
-            base = merge_base(project.root, args.base)
+            base = args.base if _pr(args).binding else merge_base(project.root, args.base)
         except DiffError as e:
             raise UsageError(str(e))
         _pr(args).merge_base = base
+        if _pr(args).rules is None:
+            _load_base_rules(project, args)
     elif getattr(args, "allow_protected_change", False):
         raise UsageError("--allow-protected-change needs --base")
     project.landed = args.landed
@@ -542,18 +616,21 @@ def _change_files(project: Project, base) -> set[str] | None:
     """The files a change adds or modifies since BASE, as the history read them when it has that base."""
     from .pullrequest import change_files
     history = project.history
-    return history._change_files() if history is not None and history.base == base else change_files(project.root, base)
+    if history is not None and history.base == base:
+        return history._change_files()
+    if project.snapshot:
+        from .pullrequest import committed_change_files
+        return committed_change_files(project.root, base)
+    return change_files(project.root, base)
 
 
-def _gate_file_problems(project: Project, gate_rules, declaration, base, before=None) -> list[str]:
+def _gate_file_problems(project: Project, gate_rules, declaration, base) -> list[str]:
     """The gate's path rules for the files a change adds or modifies that aren't resolved line by line (no
     [history], or an annotation with precedence = "override"): the description declares them as a whole, so each
-    is checked with its path's rules, as a line of it would be. Also those the change itself takes out of the check
-    (excludes, or puts under an override, with --allow-protected-change): the change is judged by the rules of the
-    branch it goes into (BEFORE: its SIGNOFF.toml), so its new settings don't lower the bar for itself."""
+    is checked with its path's rules, as a line of it would be."""
     from .gate import check
     out = []
-    for rel in _whole_files(project, base, before):
+    for rel in _whole_files(project, base):
         annotation = project.config.match(rel)
         # an override declares its file A0 as a whole (contract 5, step 1): it is judged for generation and human
         # review only, so neither min-ai nor the reviewers of other files' "self" records judge it
@@ -562,7 +639,7 @@ def _gate_file_problems(project: Project, gate_rules, declaration, base, before=
     return out
 
 
-def _lands_lines(project: Project, base, rules) -> bool:
+def _lands_lines(project: Project, base) -> bool:
     """Whether a change lands a line (or unit) that needs a declaration: one the history resolves as the change's, or
     one of a file the description declares as a whole (_whole_files). The review folder's files need none."""
     history = project.history
@@ -570,7 +647,7 @@ def _lands_lines(project: Project, base, rules) -> bool:
         return True
     if any(o[0] == "pending" for origins in list(history.origins.values()) for o in origins):
         return True
-    return bool(_whole_files(project, base, rules.config if rules is not None else None))
+    return bool(_whole_files(project, base))
 
 
 def _landing_files(project: Project):
@@ -591,7 +668,7 @@ def _landing_files(project: Project):
     return landing_files(project.config, project.config.review_dir, changes, paths=paths, owns_line=owns_line)
 
 
-def _whole_files(project: Project, base, before=None) -> list[str]:
+def _whole_files(project: Project, base) -> list[str]:
     """The files a change adds or modifies that the description declares as a whole (_gate_file_problems)."""
     files = _change_files(project, base)
     if not files:
@@ -602,16 +679,11 @@ def _whole_files(project: Project, base, before=None) -> list[str]:
         if not name.startswith(prefix):
             continue
         rel = name[len(prefix):]
-        if rel == FILENAME:
+        if rel == FILENAME or project.config.is_excluded(rel):
             continue
-        if project.config.is_excluded(rel):
-            if before is None or before.is_excluded(rel) or not (project.root / fs_name(rel)).exists():
-                continue
-            # excluded by this change: judged as the branch it goes into would judge it
-        else:
-            annotation = project.config.match(rel)
-            if project.history_used and not (annotation is not None and annotation.precedence == "override"):
-                continue  # resolved line by line: each line is checked with its path's rules
+        annotation = project.config.match(rel)
+        if project.history_used and not (annotation is not None and annotation.precedence == "override"):
+            continue  # resolved line by line: each line is checked with its path's rules
         out.append(rel)
     return out
 
@@ -622,7 +694,7 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
     the gate's rules for its path (an annotation the file had on the base branch already is history). Deleting or
     moving an annotation hands its files to another one, which is checked as if the change had written it. An
     annotation that matches no file yet is checked as written."""
-    from .gate import check
+    from .gate import judge
     if project.config.path is None or not base:
         return []
     history = project.history
@@ -646,13 +718,11 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
     # annotation can raise, so the gate's min-ai isn't the annotation's to meet (it is the lines' reviews')
     axes = {0, 1} if project.config.history.enabled else None
 
-    def add(a, path):
-        # the built-in rules of what it declares (a level's names), and the gate's for the path
-        from .model import error_axes
-        built_in = [e for e in validate(a.declaration()) if not e.startswith("missing ")
-                    and (axes is None or {LEVEL_KEYS[i] for i in axes} & set(error_axes(e)))]
-        out.extend(p for p in (f"{FILENAME} [[annotations]] {a.index} ({path}): {x}"
-                               for x in built_in + check(gate_rules, path, a.declaration(), axes=axes)) if p not in out)
+    def add(a, path, *, pattern=False):
+        lookup = None if pattern and path == "**" else path
+        errors = judge(a.declaration(), gate_rules, lookup, axes=axes)
+        out.extend(f"{FILENAME} [[annotations]] {a.index} ({path}): {e}"
+                   for e in errors if not e.startswith("missing "))
     files = project.files()
     old = {key(a) for a in before.annotations} if before is not None else set()
     for f in files:
@@ -665,7 +735,7 @@ def _gate_annotation_problems(project: Project, gate_rules, base) -> list[str]:
     for a in project.config.annotations:
         if key(a) not in old and not any(a.matches(f) for f in files):
             for path in a.paths:
-                add(a, path)
+                add(a, path, pattern=True)
     return out
 
 
@@ -715,35 +785,17 @@ def _pull_request(project: Project, args) -> dict | None:
                                    "--allow-protected-change")
         return out
     base = pr.merge_base or (project.history.base if project.history else None)
-    # the branch the change goes into as it is now (--base names it, else the default branch's tip), not the merge
-    # base: its gate rules apply, and a merge at HEAD whose first parent it is is the merge preview (change_tip)
-    against = (getattr(args, "base", None) or (project.history.default_tip if project.history else None) or base)
-    base_dir = rules.config.review_dir if rules is not None and rules.config is not None else None
-    # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
-    # gate checks what the change declares (its description lands nowhere): only that the description is complete
-    dynamic = project.config.history.enabled
-    from .pullrequest import ReviewFolderChange, change_tip, folder_maintenance_problems
-    # the change's commits: its tip (the branch's head in a merge preview) against its merge base with the base branch
-    head = _git_out(project.root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
-    tip = change_tip(project.root, head, against) if head and against else "HEAD"
-    start = (_git_out(project.root, "merge-base", tip, against) if base and against else None) or base
+    against = getattr(args, "base", None) or (project.history.default_tip if project.history else None) or base
     base_dynamic = rules is not None and rules.config is not None and rules.config.history.enabled
-    folder = (review_folder_changes(project.root, start, (base_dir or "") if base_dynamic else "",
-                                    _dead_record_file(project, start), tip, against)
-              if (dynamic or base_dynamic) and head else ReviewFolderChange())
+    base_dir = rules.config.review_dir if base_dynamic else ""
+    dynamic = project.config.history.enabled
+    from .pullrequest import ReviewFolderChange, maintenance_problems
+    folder = (review_folder_changes(project.root, base, base_dir, _dead_record_file(project, base),
+                                    topic=project.proposal_topic)
+              if (dynamic or base_dynamic) and base else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
-    if start and head:
-        problems += folder_maintenance_problems(project.root, start, tip, against or start, folder.moved)
-    if base and head and against and rules is not None and rules.config is not None:
-        # where the default branch and the change touch the same file, the change takes the default branch in first:
-        # a file it edits that the default branch renamed or deleted, and a protected file both changed (0.46.0). A
-        # repository whose base has no SIGNOFF.toml declares nothing: only the description is checked
-        from .gate import FILE as GATE_FILE
-        from .pullrequest import sync_problems
-        protected = [FILENAME] if rules.changed or project.config.path is None else []
-        protected += [rules.ignore_revs] if rules.ignore_revs else []
-        protected += [GATE_FILE] if rules.gate else []
-        problems = sync_problems(project.root, start, tip, against, protected) + problems
+    if base and rules is not None:
+        problems += maintenance_problems(project.root, base, rules, project.config, folder.moved)
     from .config import SELF
     added = set(folder.added)
     records = [a for a in project.config.review_attestations if a.filename in added]
@@ -760,7 +812,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 f"of its own, which only adds files to the review folder ({project.config.review_dir}/)")
         # a "self" entry names the file it reviewed and that file's content as reviewed: the change must still land
         # that content, whatever happened to the branch since
-        problems += self_record_problems(project.root, base, records, against)
+        problems += self_record_problems(project.root, base, records, project.config)
     else:
         for a in records:
             if a.commit == SELF:
@@ -806,12 +858,12 @@ def _pull_request(project: Project, args) -> dict | None:
         gate_rules = (None if not dynamic else project.history.gate_rules() if project.history is not None
                       else load_gate(project.root, against))
         problems += [f"the pull request description: {p}"
-                     for p in description_problems(pr.pieces, gate_rules, _lands_lines(project, base, rules))
+                     for p in description_problems(pr.pieces, gate_rules, _lands_lines(project, base))
                      if p not in problems]
         if gate_rules is not None:
-            before = rules.config if rules is not None else None
-            problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base, before)
+            problems += [p for p in _gate_file_problems(project, gate_rules, declaration, base)
                          if p not in problems]
+        if dynamic:
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
     if not review_only and rules is not None:
         problems += [p for p in _removed_entry_problems(project, rules.config) if p not in problems]
@@ -831,7 +883,10 @@ def _pull_request(project: Project, args) -> dict | None:
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
             out["notes"].append(f"the change {what} (allowed by --allow-protected-change)")
             if rules.gate:
-                problems += [p for p in _gate_change_problems(project, rules.gate_text) if p not in problems]
+                gate_problems = pr.proposed_gate_problems
+                if gate_problems is None:
+                    gate_problems = _gate_change_problems(project, rules.gate_text)
+                problems += [p for p in gate_problems if p not in problems]
         elif what:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
@@ -919,7 +974,7 @@ def _description_only(project: Project, args) -> int:
     if args.base:
         from .diff import DiffError, merge_base
         try:
-            _pr(args).merge_base = merge_base(project.root, args.base)
+            _pr(args).merge_base = args.base if _pr(args).binding else merge_base(project.root, args.base)
         except DiffError as e:
             raise UsageError(str(e))
         _load_base_rules(project, args)
@@ -937,15 +992,20 @@ def _description_only(project: Project, args) -> int:
 
 
 def cmd_lint(args) -> int:
-    project = _open(args.root, committed=args.declare_from is not None)
+    project, binding_problems = _prepare_binding(args)
+    if binding_problems:
+        for problem in binding_problems:
+            print(f"✗ {printable(problem)}")
+        return EXIT_PROBLEMS
+    if project is None:
+        project = _open(args.root, committed=args.declare_from is not None)
     _default_base(project, args)
     if args.declare_from is not None and project.config.path is None:
         return _description_only(project, args)
     results = _history_results(project, args, quiet=True)  # its warnings are shown below, with the others
+    pr = _pull_request(project, args)
     if not results:
         print(f"✗ no files found below {project.root}")
-        return 1
-    pr = _pull_request(project, args)
     pr_problems, pr_notes = (pr["problems"], pr["notes"]) if pr else ([], [])
     files = [r.path for r in results]
     unused = project.unused_annotations(files)
@@ -985,7 +1045,7 @@ def cmd_lint(args) -> int:
         lines = sum(p.lines for r in results for p in r.parts or ())
         bad_lines = sum(p.lines for r in results for p in r.parts or () if p.errors and not p.advisory)
         print(f"{lines - bad_lines} of {lines} lines have a valid declaration (line by line, from git history).")
-    failed = bad > 0 or bool(project.history_problems) or bool(pr_problems) or (args.strict and (unused or project.history_warnings))
+    failed = not results or bad > 0 or bool(project.history_problems) or bool(pr_problems) or (args.strict and (unused or project.history_warnings))
     if failed:
         print(f"See {SPEC_URL}")
     else:
@@ -2185,6 +2245,8 @@ def _parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_init)
 
     p = sub.add_parser("lint", help="check that every file has a valid declaration")
+    p.add_argument("--preview-topic", metavar="REV", help="with --base and --declare-from: check HEAD as a "
+                   "two-parent CI merge preview of the target and the independently supplied topic tip")
     p.add_argument("--strict", action="store_true", help="also fail on warnings: annotations that match no file, "
                    "attestations that can't count, entries of the blame ignore file that declare levels")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")

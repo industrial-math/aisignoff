@@ -38,11 +38,11 @@ def test_the_merge_preview_fails_too(repo, tmp_path):
     change_gate(repo, GATE + "\n# changed\n")
     repo.g("switch", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "preview", "gate")
-    code, out = check(repo, tmp_path, base="HEAD^1")
+    code, out = check(repo, tmp_path, "--preview-topic", "gate")
     assert code == 1 and "changes .github/aisignoff-gate.toml" in out, out
 
 
-def test_a_change_that_isnt_committed_doesnt_count(repo, tmp_path):
+def test_an_uncommitted_gate_edit_refuses_the_binding_check(repo, tmp_path):
     # the check works on the change's commits: the work tree is no change of the gate file
     gated(repo)
     repo.g("switch", "-qc", "other")
@@ -50,7 +50,7 @@ def test_a_change_that_isnt_committed_doesnt_count(repo, tmp_path):
     repo.commit("b")
     repo.write(".github/aisignoff-gate.toml", [GATE + "\n# not committed\n"])
     code, out = check(repo, tmp_path)
-    assert code == 0 and "aisignoff-gate.toml" not in out, out
+    assert code == 1 and "clean checkout" in out, out
 
 
 def test_a_change_that_restores_the_file_changes_nothing(repo, tmp_path):
@@ -71,6 +71,7 @@ def test_the_base_rules_judge_an_allowed_change(repo, tmp_path):
     repo.commit("s")
     code, out = check(repo, tmp_path, "--allow-protected-change")
     assert code == 1 and "the gate needs at least A1 for src/s.py" in out, out
+    assert "Put the maintenance in its own change" in out, out
 
 
 # ---------------------------------------------------------------- the one check with --allow-protected-change

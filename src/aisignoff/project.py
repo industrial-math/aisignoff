@@ -138,12 +138,14 @@ def resolve(root: Path, config: Config, path: str) -> Declaration:
 
 
 class Project:
-    def __init__(self, root: Path, committed: bool = False):
+    def __init__(self, root: Path, committed: bool = False, *, snapshot: bool = False):
         root = Path(root)
         if not root.is_dir():
             raise ProjectError(f"project root {root} is not a directory")
         self.root = root.resolve()
-        self.config = load(self.root, committed)  # COMMITTED: see config.load
+        self.snapshot = snapshot
+        self.proposal_topic: str | None = None
+        self.config = load(self.root, committed, snapshot=snapshot)  # COMMITTED: see config.load
         self.history_problems: list[str] = []
         self.history_warnings: list[str] = []  # lint shows them; --strict fails on them
         self.history_notes: list[str] = []  # for the reader: never a failure
@@ -157,8 +159,13 @@ class Project:
         return self.config.history.enabled
 
     def files(self) -> list[str]:
-        return [f for f in list_files(self.root)
-                if f not in ALWAYS_SKIPPED and not self.config.is_excluded(f)]
+        if self.snapshot:
+            from .history import _git
+            names = [entry.partition("\t")[2] for entry in _git(self.root, "ls-tree", "-r", "-z", "HEAD").split("\0")
+                     if entry.startswith(("100", "120000 "))]
+        else:
+            names = list_files(self.root)
+        return [f for f in names if f not in ALWAYS_SKIPPED and not self.config.is_excluded(f)]
 
     def results(self, declared=None, base: str | None = None, quiet: bool = False) -> list[FileResult]:
         """Every file's declaration. With [history] enabled (and full git history at hand), line
@@ -220,7 +227,8 @@ class Project:
         try:
             from .cache import BlameCache
             history = History(self.root, self.config, declared, base, self.landed,
-                              BlameCache(self.root) if self.use_cache else None)
+                              BlameCache(self.root) if self.use_cache else None, snapshot=self.snapshot,
+                              proposal_topic=self.proposal_topic)
         except HistoryError as e:
             raise ProjectError(str(e))
         self.history_used = True

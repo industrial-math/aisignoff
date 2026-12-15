@@ -79,7 +79,8 @@ class Repo:
         desc = tmp / "description.md"
         desc.write_text(description)
         try:
-            return self.cli("lint", "--declare-from", str(desc), "--author", "dev", "--base", "HEAD^1")
+            return self.cli("lint", "--declare-from", str(desc), "--author", "dev", "--base", "main",
+                            "--preview-topic", branch)
         finally:
             self.g("checkout", "-q", "main")
 

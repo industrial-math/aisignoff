@@ -204,14 +204,35 @@ def read_toml(root: Path) -> dict | None:
         raise ConfigError(f"{path.name} can't be read: {e.strerror or e}") from e
 
 
-def load(root: Path, committed: bool = False) -> Config:
-    """SIGNOFF.toml and the record files. COMMITTED: for the check before the merge, which reads the record files as
-    HEAD has them: a record file of the work tree that can't be read is kept in unread_records instead of stopping."""
+def committed_config(root: Path, rev: str = "HEAD") -> Config | None:
+    """Load a checked-out revision's configuration without consulting the index or work tree."""
+    from .history import _git, _git_bytes
+    entry = _git(root, "ls-tree", "-z", rev, "--", FILENAME)
+    if not entry:
+        return None
+    mode, _, blob = entry.partition("\t")[0].split()
+    path = config_path(root) if rev == "HEAD" else Path(f"{FILENAME} on {rev}")
+    if not mode.startswith("100"):
+        raise ConfigError(f"{path.name} must be a regular file of the repository")
+    data = _git_bytes(root, "cat-file", "blob", blob)
+    if data is None:
+        raise ConfigError(f"can't read the committed {path.name}")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"{path.name}: not UTF-8 text, as TOML must be: {e}") from e
+    return load_text(text, path)
+
+
+def load(root: Path, committed: bool = False, *, snapshot: bool = False) -> Config:
+    """Load the configuration and records. A binding lint reads the configuration at HEAD."""
+    if snapshot:
+        return committed_config(root) or Config(path=None)
     data = read_toml(root)
     if data is None:
         return Config(path=None)
     config = parse(data, config_path(root))
-    if config.history.enabled:  # record files count only with [history]: without it, nothing reads them (4.4.6)
+    if config.history.enabled:
         config.review_attestations = load_review_records(root, config, config.unread_records if committed else None)
     return config
 
@@ -288,8 +309,15 @@ def committed_review_records(root: Path, config: Config) -> tuple[list[Attestati
             raise ConfigError(f"{name} is a symbolic link: a record file must be a file of its own, so that a "
                               "change outside the review folder can't rewrite the review it records")
         data = _git_bytes(root, "cat-file", "blob", parts[2])
-        if data is not None and parts[1] == "blob":
+        if parts[1] == "blob":
+            if data is None:
+                raise ConfigError(f"can't read the committed review record {name}")
             out += read_record_file(data, name, root)
+    for parent in (Path(config.review_dir), *Path(config.review_dir).parents[:-1]):
+        entry = _git(root, "ls-tree", "HEAD", "--", parent.as_posix(), check=False)
+        if entry and entry.startswith("120000"):
+            raise ConfigError(f"the review folder {config.review_dir}/ is (inside) a symbolic link: "
+                              "it must be a folder of the repository")
     head = listed is not None
     differ: set[str] = set()
     for args in (("diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--", folder),

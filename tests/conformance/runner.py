@@ -22,7 +22,7 @@ Other steps: delete = ["f"], move = { "old" = "new" }, binary = { "x.bin" = "00f
 variant), and preview = "the pull request description", which checks the change on the current branch before its
 merge with lint --declare-from: its expect and lint go next to it. merge_preview = "the pull request description"
 checks the change as a pull request's CI run does: on a merge of the current branch into main's tip (detached), with
---base HEAD^1; its expect and lint go next to it, and the step returns to the branch after it. A step has preview or
+--base main and --preview-topic BRANCH; its expect and lint go next to it, and the step returns to the branch after it. A step has preview or
 merge_preview, not both.
 
     [expect]                         # after the last step: each file's lines as "G H A F" ("--" for none)
@@ -59,7 +59,7 @@ STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch",
 LAND_PR_KEYS = {"branch", "message"}
 # section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
 # the runner itself, per run)
-CLEARED = ("GITHUB_REF", "GITHUB_EVENT_PATH", "GH_TOKEN", "GITHUB_TOKEN", "AISIGNOFF_NO_CACHE")
+CLEARED = ("GITHUB_REF", "GITHUB_SHA", "GITHUB_EVENT_PATH", "GH_TOKEN", "GITHUB_TOKEN", "AISIGNOFF_NO_CACHE")
 
 
 def check_case(spec: dict, name: str) -> list[str]:
@@ -180,14 +180,15 @@ class Built:
             args = ("--declare-from", str(description), "--base", "main")
             self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0))
         if "merge_preview" in s:
-            # GitHub's merge preview: the branch merged into the base's tip, checked against its first parent
+            # Build the preview and identify its two expected parents independently.
             branch = self.git("symbolic-ref", "--short", "HEAD")
             self.git("switch", "-q", "--detach", "main")
             self.git("merge", "-q", "--no-ff", "-m", f"Merge {branch} into main", branch)
             description = self.root.parent / f"description-{self.tick}.md"
             description.write_text(self.sub(s["merge_preview"]), encoding="utf-8")
-            args = ("--declare-from", str(description), "--base", "HEAD^1")
-            self.compare(s.get("expect", {}), problems, f"{where} (merge preview)", args, s.get("lint", 0))
+            args = ("--declare-from", str(description), "--base", "main")
+            self.compare(s.get("expect", {}), problems, f"{where} (merge preview)", args, s.get("lint", 0),
+                         lint_options=("--preview-topic", branch))
             self.git("switch", "-q", branch)
 
     def lines(self, args: tuple = (), cache: bool = False, key: str | None = None) -> tuple[dict, dict]:
@@ -210,7 +211,7 @@ class Built:
             files[f["path"]] = levels
         return files, data
 
-    def compare(self, expect: dict, problems: list, where: str, args: tuple = (), lint: int = 0) -> None:
+    def compare(self, expect: dict, problems: list, where: str, args: tuple = (), lint: int = 0, lint_options: tuple = ()) -> None:
         """Every expectation, without the blame cache and with the one carried forward from commit to commit."""
         for cache in (False, True):
             at = f"{where}{' (cache)' if cache else ''}"
@@ -230,7 +231,7 @@ class Built:
                         problems.append(f"{at}: {path} {table}: expected {want}, got {names.get(path)}")
             if "mode" in expect and data.get("mode") != expect["mode"]:
                 problems.append(f"{at}: mode: expected {expect['mode']}, got {data.get('mode')}")
-            code, out = self.cli("lint", *args, cache=cache)
+            code, out = self.cli("lint", *args, *lint_options, cache=cache)
             if code != expect.get("lint", lint):
                 problems.append(f"{at}: lint exited {code}, expected {expect.get('lint', lint)}:\n{out}")
 

@@ -276,14 +276,14 @@ def test_a_rebase_or_merge_from_main_passes_unless_it_changes_the_file(repo):
     assert code == 0, out
 
 
-def test_the_ci_merge_preview_gives_the_branchs_result(repo):
+def test_the_synced_ci_merge_preview_gives_the_branchs_result(repo):
     branch(repo)
     review(repo)
     repo.g("checkout", "-q", "main")
-    edit(repo, "a.py", 19, "main changes a.py")
-    repo.commit("main changes a.py\n\n" + DECL)
-    # the branch itself: its own tip has the reviewed content
+    edit(repo, "b.py", 1, "main changes an unreviewed file")
+    repo.commit("main changes b.py\n\n" + DECL)
     repo.g("checkout", "-q", "pr")
+    repo.g("merge", "-q", "--no-ff", "-m", "sync main", "main")
     code, out = check(repo)
     assert code == 0, out
     code, out = repo.pr_check("pr", DECL, repo.tmp)

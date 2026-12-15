@@ -2,6 +2,16 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.50.0
+
+Third of the changes toward 1.0 that follow the core-logic review: the check before the merge compares one committed tree with the current target, and maintenance of the settings travels alone. [Upgrading](migrating.md#to-050) says what a repository's CI has to do.
+
+- **Breaking (the check before the merge): a change into the default branch has to contain the current target tip, and binding `lint` reads a clean checkout.** The target must be reachable from the topic (a rebase or a merge of the target works). A CI merge preview must have the parents target and topic and the topic's tree, or the check fails and asks to take the target in. Dirty tracked inputs refuse a binding check; working reports, `diff` and the writers stay estimates. CI supplies the topic independently with `--preview-topic`. This replaces the path-collision rules (D13, D15) and the same-file clean-merge exception: a review of a file the target also changed has to be recorded again after the sync, and an unchanged reviewed file needs nothing. Case 84 is changed accordingly.
+- **Breaking: maintenance of the scope, the mode, the attribution settings, the review folder and the gate file travels alone.** A change that alters one of them may contain only that and the files it needs (the configuration, the ignore file, an exact folder move). Otherwise it fails and names the setting.
+- **Breaking: binding `lint` refuses a new `self` entry for a file that an override holds at A0.** Landed entries stay.
+- **Changed: the gate judges each new claim separately,** including a new human attestation in `SIGNOFF.toml` (the H hard rules, no path minimum) and an AI entry that wins no tie. An input that can't be used or reached (exit code `2`) comes before a refusal (exit code `1`).
+- **Added: conformance cases 105 and 106** (a disjoint sync; an override entry).
+
 ## 0.49.0
 
 Second of the changes toward 1.0 that follow the core-logic review: a review's coverage follows one file's first-parent history, and a commit review follows git's origins. [Upgrading](migrating.md#to-049) says what to do; `scripts/compare_reports.py` shows what changes for a repository.

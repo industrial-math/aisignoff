@@ -1,7 +1,4 @@
-"""A self entry of a file the default branch renamed or deleted (0.44.0, GPT Sol's first finding of the review of
-0.43.0). git lands the edit under the new name, which the entry doesn't name, so the review would cover no line after
-the merge: the check before the merge fails the entry, on the branch and in the merge preview alike, and says to take
-the default branch in and record the file again. Renames aren't followed. A file that is new in the change is fine."""
+"""A target rename or deletion requires a sync before diagnosing individual self entries."""
 from test_reviews_0331 import desc, repo  # noqa: F401
 
 D2 = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
@@ -36,22 +33,22 @@ def reviewed_then_renamed(repo, delete=False):
 def test_a_rename_on_the_default_branch_fails_the_entry(repo, tmp_path):
     reviewed_then_renamed(repo)
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
-    assert code == 1 and "the change edits old.txt, which the default branch no longer has" in out, out
-    assert "Take the default branch in" in out, out
+    assert code == 1 and "target moved" in out, out
+    assert "Take the target in" in out, out
 
 
 def test_the_merge_preview_gives_the_same_answer(repo, tmp_path):
     reviewed_then_renamed(repo)
     repo.g("switch", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "preview", "pr")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "HEAD^1")
-    assert code == 1 and "the change edits old.txt, which the default branch no longer has" in out, out
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main", "--preview-topic", "pr")
+    assert code == 1 and "preview tree differs" in out, out
 
 
 def test_a_deletion_on_the_default_branch_fails_it_too(repo, tmp_path):
     reviewed_then_renamed(repo, delete=True)
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
-    assert code == 1 and "no longer has" in out, out
+    assert code == 1 and "target moved" in out, out
 
 
 def test_recorded_again_under_the_new_name_it_passes(repo, tmp_path):
@@ -74,5 +71,8 @@ def test_a_file_that_is_new_in_the_change_is_fine(repo, tmp_path):
     repo.write("other.txt", ["main moves on"])
     repo.commit("main moves on\n\n" + D2)
     repo.g("switch", "-q", "pr")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
+    assert code == 1 and "target moved" in out, out
+    repo.g("merge", "-q", "--no-ff", "-m", "sync", "main")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
     assert code == 0, out

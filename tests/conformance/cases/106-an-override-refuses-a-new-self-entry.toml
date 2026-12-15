@@ -1,0 +1,16 @@
+description = "An override holds the edited file at A0. The proposed self review is refused."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"f\"", "precedence = \"override\"", "AI-Generation = \"G0\"", "Human-Review = \"H1\"", "Reviewed-by = \"Jane\"", "[history]"], "f" = ["base"] }
+commit = "Init"
+[[step]]
+branch = "topic"
+write = { "f" = ["edit"] }
+commit = "Edit f"
+[[step]]
+write = { "reviews/r.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f\"", "blob = \"{blob:HEAD:f}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol (OpenAI)\"", "AI-Review-Findings = \"none\""] }
+commit = "Propose review"
+[[step]]
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 1
+expect = { "f" = ["G0 H1 A0 F-"] }

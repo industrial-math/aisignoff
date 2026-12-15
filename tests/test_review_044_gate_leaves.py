@@ -91,4 +91,7 @@ def test_the_gate_file_is_read_from_the_commits(repo, tmp_path):
     repo.commit("an unusable gate file")
     repo.write(".github/aisignoff-gate.toml", ["version = 1", "inherit = false", DEVELOP, REVIEW])
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    assert code == 1 and "clean checkout" in out, out
+    repo.g("restore", ".github/aisignoff-gate.toml")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
     assert code == 1 and "unknown-key" in out, out

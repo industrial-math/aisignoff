@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.49.0"
+      - run: pip install "aisignoff==0.50.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -44,7 +44,7 @@ jobs:
 
 Then require the check in the branch protection of the default branch, so no undeclared file is merged. Pin the version, so that a new release can't change your check unannounced, and raise the pin when you update.
 
-With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, a shallow checkout is enough. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
+With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, plain lint can use a shallow checkout. For binding pull request checks, fetch the ancestry needed to verify the sync. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
 
 `lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
 
@@ -61,11 +61,41 @@ The guide looks for the repository variable first and tries the organisation var
 
 ## Pull requests
 
-On pull requests, also run [the check before the merge](pull-requests.md#in-ci): `lint --declare-from` with the pull request's description, so that an incomplete description, or one outside the [gate](gate.md), fails before the merge. The example workflows do, and run it again when the description is edited. For the description to land in git, set *Settings → General → Pull Requests* → the default commit message of merge and squash commits to **Pull request title and description**, and don't allow rebase merging.
+For a binding pull request check, use a clean, full checkout and fetch the actual target tip immediately before the check. The topic must contain that tip. When checking GitHub's merge preview, also fetch the pull request head ref. Pass the target as `--base` and the topic as `--preview-topic`. The two commits must be the preview's parents in that order, and the preview's tree must equal the topic's tree. A stale preview calls for a fresh run or a fresh preview.
 
-With a merge queue, add `merge_group:` to the triggers: the queue's run checks the commit that will land ([Merge queues](pull-requests.md#merge-queues)).
+Keep the check required when the base moves. On GitHub, require branches to be up to date before merging, and rerun after the topic has merged or rebased the target. Recheck description edits as well as topic pushes. Set the default message for merge and squash commits to **Pull request title and description** and disable rebase merging so the description lands in git.
 
-A pull request that changes a protected setting (`exclude`, `[history]`, `[review] dir` or which annotations have `precedence = "override"` in `SIGNOFF.toml`, the entries of the ignore-revs file, the gate file `.github/aisignoff-gate.toml`) fails the check. Commit such a change to the default branch directly, or pass `--allow-protected-change` for the pull requests you trust (the organisation's reusable workflow has an `allow-protected-change` input). A permitted review-folder change or switch from static mode to history must still land on its own. See [Review-folder maintenance](pull-requests.md#what-it-checks).
+### Update a reusable workflow
+
+In the workflow that runs the pull request check, keep the full checkout and use the following step. A workflow called from this repository's `.github/workflows/file-signoff.yml` can use the same step. Add `edited` to the caller's pull request event types alongside `opened`, `synchronize` and `reopened`. Give the job `contents: read` and `pull-requests: read`, and install aisignoff 0.50 or later before running it.
+
+```yaml
+      - name: Check the pull request's declaration
+        if: github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          PR_DATA="$RUNNER_TEMP/aisignoff-pr.json"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$PR_DATA"
+          BASE=$(jq -er .base.ref "$PR_DATA")
+          AUTHOR=$(jq -er .user.login "$PR_DATA")
+          jq -r '.body // ""' "$PR_DATA" > "$RUNNER_TEMP/description.md"
+          # Fetch target and topic separately from the preview. Keep the event's preview on PR runs.
+          git fetch origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" \
+            "+refs/pull/$PR/head:refs/aisignoff/topic"
+          if [ "$(git rev-parse refs/aisignoff/topic)" != "$(jq -er .head.sha "$PR_DATA")" ]; then
+            echo "The pull request changed while fetching it. Run the check again." >&2
+            exit 1
+          fi
+          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" \
+            --base "origin/$BASE" --preview-topic refs/aisignoff/topic
+```
+
+For a dispatched check, the [lint example](#example-workflows) fetches and checks out `refs/pull/N/merge` after reading the pull request. It checks the same current target and independently fetched topic. Pass the description through a file as above. Treat its contents as data.
+
+With a merge queue, add `merge_group:` to the triggers. The queue checks the landed message and lines. Keep the earlier check of claims on the pull request. See [Merge queues](pull-requests.md#merge-queues).
+
+Maintainers can commit protected settings directly or authorize a maintenance pull request with `--allow-protected-change`. Keep scope, mode, attribution, review-folder and gate changes in maintenance pull requests of their own. See [what the check reads](pull-requests.md#what-it-checks).
 
 ## Releases
 
@@ -137,7 +167,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.49.0   # the same version as in your workflows
+    rev: v0.50.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

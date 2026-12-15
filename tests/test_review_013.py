@@ -87,7 +87,7 @@ def test_a_pull_requests_run_needs_the_default_branch(tmp_path, capsys, monkeypa
     body = tmp_path.parent / "body.md"
     body.write_text("Just a description.\n")
     code, out = lint(tmp_path, capsys, "--declare-from", str(body), "--base", "HEAD^1")
-    assert code == 1 and "there is no default branch here" in out
+    assert code == 2, out
     # GitHub's event names it
     event = tmp_path.parent / "event.json"
     event.write_text(json.dumps({"repository": {"default_branch": "develop"}}))
