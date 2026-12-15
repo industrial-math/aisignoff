@@ -108,6 +108,18 @@ def test_the_units_of_a_sha256_repository_are_found_in_one_pass(tmp_path, monkey
     (d / "empty").write_bytes(b"")
     subprocess.run(["git", "-C", str(d), "add", "-A"], check=True)
     subprocess.run(["git", "-C", str(d), "commit", "-qm", "add\n\n" + DECL], check=True)
+    from aisignoff.history import History
+    calls = []
+    read_steps = History._file_steps
+
+    def steps(self, span):
+        calls.append(span)
+        return read_steps(self, span)
+
+    monkeypatch.setattr(History, "_file_steps", steps)
     project = Project(d)
-    project.results(quiet=True)
-    assert {"image.bin", "empty"} <= set(project.history._unit_owners())
+    files = {f.path: f for f in project.results(quiet=True)}
+    assert len(calls) == 1
+    for path in ("image.bin", "empty"):
+        assert files[path].parts[0].lines == 1
+        assert project.history.origins[path] == {("landed", calls[0], path, None)}

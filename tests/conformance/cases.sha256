@@ -8,6 +8,7 @@ fcfcf58c7486b6397a37c3e7407594f067ebae3f6f7ca1d8398ce7693f9d799c  06-a-rename-ke
 5e64b13eb8a2afe23459ad143eed73655b02ea5797f6379ff354596696a361fe  08-the-landing-commit-declares.toml
 8f4d345ae8377ad01539df241ca97c1c3cade75397ed172d946478225f930b2a  09-a-branch-commit-above-the-description-fails.toml
 66af642c54c2dd7b87a130423b94bee203a105c75c6c49163a6bb07ca3d01d89  10-a-human-attestation-raises-the-review.toml
+7334c9128002f3c0e1d208e5089162b81c33f68a31c6b9db7e0e80af9947f16e  100-ambiguous-human-binding-gives-no-credit.toml
 c6871f6e102f56018adc632c3a8c10cd6be6f15a5272b0a1eddc644dc55b9f2e  11-a-review-never-lowers.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
@@ -86,4 +87,9 @@ ee047807ce1564c218f9023be36ff646ece76b6ba735853c5bbab27e0e9c3857  87-a-descripti
 5a7ac811d08d94fea689d8303abb9f1f08397a91e7dfe230d164b63c2bd05946  92-an-edit-of-a-record-in-a-review-folder-the-default-branch-moved-fails.toml
 21c4d5d52a0465f4bee24843746ef981e37f390ead642cb965422c881d72cab1  93-an-exact-folder-move-keeps-a-reset-review-reset.toml
 2eb8289f100a95cd1c3dee87700ce8e07f4ea92f9aa24617e48fdae5d2fb083e  94-a-folder-move-with-a-new-relative-name-records-anew.toml
-125d2d155e3d971c4bff53837612b30fb608a00b48e3d307e5cd966e58334f54  runner.py
+8ec80de69eb5397912905876c09c7a18b661e2bdb2da7364cd8829cf21d3f6b8  95-side-only-review-covers-nothing.toml
+c245d34022aa70e5767dfad63ee67b0d45911e7acf4b76300de15c455ec9a28d  96-a-readded-file-starts-a-new-sequence.toml
+e99f3199b129a49c5788c8e34645af266fcdc7ce5bc5533b50d2f7b4143e0278  97-a-rename-keeps-only-reviewed-content.toml
+b7979af78e768132668ea6ee3372d402ea76ae1201365adf9801d25765b25d69  98-commit-review-covers-duplicate-origins.toml
+72a3767498c95c5ab20c80707de21300e4c4c5bd5b2534cb17f650be505bd109  99-commit-targets-stay-in-a-nested-project.toml
+93dd39ad664f3818ca15df96c3107ee550dc16b0db685297290db608cc0edc0b  runner.py

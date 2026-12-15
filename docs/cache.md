@@ -1,6 +1,6 @@
 # The blame cache
 
-With `[history]`, aisignoff works out every line from the whole history on every run: the commit that landed it (`git blame --first-parent`), and where needed the commit that wrote it. On a long history that is most of the time a run takes, so aisignoff keeps what `git blame` found in a cache, and the next run only blames the commits since.
+With `[history]`, aisignoff works out every line from the whole history on every run: its origin in the commit that landed it (`git blame --first-parent`). On a long history that is most of the time a run takes, so aisignoff keeps what `git blame` found in a cache, and the next run only blames the commits since.
 
 | Repository | Commits | Lines | Without the cache | With it, one commit behind | With it, at the same commit |
 |---|---|---|---|---|---|

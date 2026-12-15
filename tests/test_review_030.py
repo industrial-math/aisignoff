@@ -73,7 +73,7 @@ def core(tmp_path, monkeypatch):
     return repo
 
 
-def test_a_record_of_a_merged_branchs_content_that_covers_lines_cant_be_removed(core, tmp_path):
+def test_a_record_of_side_only_content_can_be_removed_after_merge(core, tmp_path):
     repo = core
     repo.g("switch", "-qc", "feat")
     repo.write("f.py", ["1", "two", "3", "4", "5", "6", "7", "8"])
@@ -81,17 +81,20 @@ def test_a_record_of_a_merged_branchs_content_that_covers_lines_cant_be_removed(
     repo.g("switch", "-q", "main")
     repo.write("f.py", ["1", "2", "3", "4", "5", "6", "seven", "8"])
     repo.commit("main edits line 7\n\n" + D0)
-    repo.g("merge", "-q", "--no-ff", "feat", "-m", "Merge pull request #1\n\n" + D0.replace("G0", "G2"))
+    repo.g("merge", "-q", "--no-ff", "feat", "-m", "Merge pull request #1\n\n" + D0)
     code, out = repo.cli("attest", "f.py", "--at", pr_head, "-H", "H3", "--reviewed-by", "Jane Doe")
-    assert code == 0, out
-    repo.commit("attest f.py as reviewed in the pull request\n\n" + D0)
+    assert code == 2 and "no matching snapshot" in out, out
+    blob = repo.g("rev-parse", f"{pr_head}:f.py")
+    (repo.d / "SIGNOFF.toml").write_text(BASE + f'\n[[attestations]]\npath = "f.py"\nblob = "{blob}"\n'
+                                       'Human-Review = "H3"\nReviewed-by = "Jane Doe"\n')
+    repo.commit("legacy review of the side version\n\n" + D0)
     repo.g("switch", "-qc", "drop")
     (repo.d / "SIGNOFF.toml").write_text(BASE)
     repo.commit("remove the attestation")
     desc = tmp_path / "d.md"
     desc.write_text(D0)
     code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main")
-    assert code == 1 and "which still covers lines" in out
+    assert code == 0, out
 
 
 def test_an_attestation_squashed_away_counts_for_no_line_and_can_go(core, tmp_path):

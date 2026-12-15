@@ -100,7 +100,7 @@ def test_conflicting_generations_of_a_branch_commit_count_with_the_highest(repo,
 
 
 # ---------------------------------------------------------------- major 6: the attested file, not its copy
-def test_a_blob_attestation_reads_the_attested_file_not_a_copy(repo):
+def test_a_matching_blob_in_another_file_does_not_give_content_credit(repo):
     repo.write("f", ["1", "2", "3"])
     repo.commit("f\n\n" + D0)
     repo.g("switch", "-qc", "feat")
@@ -113,9 +113,10 @@ def test_a_blob_attestation_reads_the_attested_file_not_a_copy(repo):
     repo.commit("edit again")
     repo.g("switch", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "feat", "-m", "Merge #1\n\n" + D0)
+    repo.write("a-copy", ["1", "2", "three"])
     repo.write("reviews/r.toml", [f'[[attestations]]\npath = "f"\nblob = "{blob}"\n' + A1.format(f="major")])
     repo.commit("review of f as it was\n\n" + D0)
-    assert part(repo, "f", "AI-Review", "Findings")[0] == [[[1, 2]], "A1", "F2"]
+    assert all(p[1:] == ["A0", "F-"] for p in part(repo, "f", "AI-Review", "Findings"))
 
 
 # ---------------------------------------------------------------- major 7, 8: records the check repairs or refuses

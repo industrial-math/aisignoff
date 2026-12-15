@@ -54,7 +54,7 @@ correction. Leave `[[commits]]` entries to them.
 ## After an independent review
 
 The author makes any fixes. If reviewed file content changes, ask the reviewer to review and
-record it again with `attest --self`. CI rejects a stale entry. A file that no entry names has A0.
+record it again with `attest --self`. CI compares the blob bytes. Changes to mode or a symbolic link with identical bytes preserve freshness. A file that no entry names has A0.
 Rewriting the branch with the same reviewed contents keeps the review. Changed lines in a later pull request
 are unreviewed (F-) until covered again. The author leaves findings to the next independent review.
 

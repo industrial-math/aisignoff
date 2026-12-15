@@ -581,7 +581,14 @@ def _landing_files(project: Project):
         return ()
     paths = set(project.files())
     changes = {**{p: (None, [], []) for p in paths - history.base_blobs.keys()}, **history.changes}
-    return landing_files(project.config, project.config.review_dir, changes, paths=paths)
+
+    def owns_line(path):
+        origins = history.origins.get(path)
+        if origins is None:  # an override is still part of the landing population
+            origins = history.line_origins(path)
+        return any(origin[0] == "pending" for origin in origins)
+
+    return landing_files(project.config, project.config.review_dir, changes, paths=paths, owns_line=owns_line)
 
 
 def _whole_files(project: Project, base, before=None) -> list[str]:
@@ -1058,6 +1065,8 @@ def cmd_report(args) -> int:
     if args.json:
         out = {**_json_header(), "mode": _mode(project), "files": [_result_json(r) for r in results],
                "problems": _repository_problems(project, results)}
+        if project.history is not None:
+            out["review_entries"] = project.history.review_entries()
         pr = _pull_request(project, args)
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
@@ -1458,35 +1467,10 @@ def _stale_entries(project: Project, start: str, blobs: dict[str, str], files: d
     return out
 
 
-def _names_now(root: Path, sha: str, names: list[str]) -> dict[str, str]:
-    """Each of NAMES (files of the commit SHA, by their names there) -> its name now, followed through the renames of
-    the first-parent history after SHA, as history follows an attestation of a commit and a path."""
-    from .history import log_changes
-    log = _git_out(root, "log", "--first-parent", "--diff-merges=first-parent", "-M", "--diff-filter=R",
-                   "--name-status", "--relative", "-z", "--format=%x1e%H", "--reverse", f"{sha}..HEAD", strip=False)
-    now = {name: name for name in names}
-    for _commit, changes in log_changes(log or ""):
-        for status, _old, _new, paths in changes:
-            if status.startswith("R") and len(paths) == 2:
-                old, new = git_name(paths[0]), git_name(paths[1])
-                now = {name: new if current == old else current for name, current in now.items()}
-    return now
-
-
-def _commit_changes(root: Path, sha: str) -> list[str]:
-    """The files commit SHA changed against its first parent and still has, by their names in it."""
-    changed = _git_out(root, "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=d", "--no-renames",
-                       "--relative", "-z", f"{sha}^", sha, strip=False)
-    if changed is None:  # a commit without a parent
-        changed = _git_out(root, "diff-tree", "-r", "--root", "--no-commit-id", "--name-only", "--diff-filter=d",
-                           "--no-renames", "--relative", "-z", sha, strip=False) or ""
-    return [git_name(f) for f in changed.split("\0") if f]
-
-
-def _not_in_commit(sha: str, path: str, now: dict[str, str], what: str) -> None:
+def _not_in_commit(sha: str, path: str, now: dict[str, set[str]], what: str) -> None:
     """A path that names no file of commit SHA as the commit had it: refused, with the name the commit had when it is
     the name now of one of its files (contract 5.3: one name, the commit's)."""
-    was = [name for name, current in now.items() if current == path]
+    was = [name for name, current in now.items() if path in current]
     if was:
         raise UsageError(f"{what} {path}, which {sha[:7]} had as {was[0]}: a file of a commit is named as the commit "
                          f"had it, so give {was[0]}")
@@ -1494,12 +1478,12 @@ def _not_in_commit(sha: str, path: str, now: dict[str, str], what: str) -> None:
                      "had it)")
 
 
-def _commit_paths(project: Project, args, sha: str, files: set[str]) -> tuple[list[str], dict[str, str]]:
+def _commit_paths(project: Project, args, sha: str, files: set[str], history) -> tuple[list[str], dict[str, set[str]]]:
     """attest --commit: the files given (args.paths, files or folders), each by its name in commit SHA, and each file
-    the commit changed -> its name now. A file of a commit is named as the commit had it (contract 5.3), whatever it is
-    called now, so a path that names no file the commit changed is refused."""
+    the commit changed maps to its current target names. Paths given to the command must name files the commit
+    changed, in their commit-time spelling (contract 5.3)."""
     root = project.root
-    now = _names_now(root, sha, _commit_changes(root, sha))
+    now = {name: history.commit_targets(sha, name) for name in sorted(history.commit_names(sha))}
     chosen: list[str] = []
     for arg in args.paths:
         rel = os.path.relpath(os.path.abspath(arg), str(root))
@@ -1509,7 +1493,7 @@ def _commit_paths(project: Project, args, sha: str, files: set[str]) -> tuple[li
         found = [name for name in now if not rel or name == rel or name.startswith(rel + "/")]
         if not found:
             _not_in_commit(sha, rel, now, "the path given is")
-        present = [name for name in found if now[name] in files]
+        present = [name for name in found if now[name] & files]
         if not present:
             raise UsageError(f"{arg}: {sha[:7]} changed it, but there is no such file that needs a declaration now "
                              "(deleted since, or excluded)")
@@ -1719,21 +1703,21 @@ def cmd_attest(args) -> int:
         if _git_out(root, "cat-file", "-e", f"{start}:./{relative}") is not None:
             raise UsageError(f"{relative} already exists at the start of this branch: choose a new record file")
         return _attest_self(project, args, values, target_file, per, start, files)
+    history = project._history(None, None, quiet=True)
     sha = None
     if args.commit:
-        sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
+        sha = history._resolve(args.commit)
         if not sha:
             raise UsageError(f"{args.commit} is not a commit")
-        if project.config.history.enabled and sha not in _landed_chain(project):
-            # lint would refuse the record it writes: only a commit of the default branch's first-parent history lands
+        if sha not in history.order:
             raise UsageError(f"{args.commit} isn't a commit of the default branch's first-parent history (a commit inside a "
                              "merged branch?): an attestation of a commit covers the lines that commit landed on the "
                              "default branch, so name its merge or squash commit")
     files = set(project.files())
     chosen: list[str] = []
-    now: dict[str, str] = {}  # with --commit: each file the commit changed, by its name there -> its name now
+    now: dict[str, set[str]] = {}
     if sha:
-        chosen, now = _commit_paths(project, args, sha, files)
+        chosen, now = _commit_paths(project, args, sha, files, history)
     for arg in [] if sha else args.paths:
         if not os.path.lexists(arg):
             raise UsageError(f"{arg} does not exist")
@@ -1751,20 +1735,19 @@ def cmd_attest(args) -> int:
                 chosen.append(rel)
         else:
             raise UsageError(f"{arg} is not a file that needs a declaration (excluded or ignored?)")
-    # a file of a commit is named as the commit had it (contract 5.3); the rules of today apply to its name now
-    touched = [name for name, current in now.items() if current in files]
-    current = [now.get(rel, rel) for rel in chosen]
+    touched = [name for name, targets in now.items() if targets & files]
+    if not sha:
+        current = set(chosen)
+    elif chosen or per:
+        current = set().union(*(now[name] for name in (chosen or touched)))
+    else:
+        current = history.commit_targets(sha)
     if AIR in values:
-        # the reviewer, as the gate's ranking names models (the writers are history), by the rules of the files it
-        # reviewed: those given, else the ones the commit changed, as the check before the merge judges each line
-        paths: list = current or [now[name] for name in touched]
-        # a file of the commit that is gone has no path of its own: the rules for "**", as the check judges it (0.46.0)
-        paths = [p if p is None or os.path.lexists(root / fs_name(p)) else None for p in paths]
         gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
-                                               paths or [None], scope="review")
+                                               sorted(current) or [None], scope="review")
         if gate_problems:
             raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
-    for rel in current:
+    for rel in sorted(current if not sha or chosen else ()):
         annotation = project.config.match(rel)
         if annotation is not None and annotation.precedence == "override":
             raise UsageError(f'{rel} is declared by an annotation with precedence = "override", which an '
@@ -1773,7 +1756,7 @@ def cmd_attest(args) -> int:
     left_out: list[str] = []
     if sha and per:
         # a finding per file: one entry per file the commit changed against its first parent and that it has, by its
-        # name in the commit (history follows it through the renames after it); none without a path, which would
+        # name in the commit; none without a path, which would
         # cover the same lines again
         left_out = [name for name in now if name not in touched]  # said, never left out silently
         for path in per:
@@ -1789,19 +1772,7 @@ def cmd_attest(args) -> int:
         entries = [_Entry(sha, rel, None) for rel in chosen or [None]]
     else:
         _unrecorded(per, chosen, "is not among the files given")
-        entries = []
-        for rel in chosen:
-            if args.at:
-                blob = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.at}:./{rel}")  # relative to root
-                if not blob:
-                    raise UsageError(f"{rel} does not exist at {args.at} (for a file renamed since, write the entry "
-                                     "by hand with the blob of its old path)")
-            else:
-                from .history import hash_file
-                blob = hash_file(root, rel)  # a symlink: its target text, as git stores it
-            if not blob:
-                raise UsageError(f"cannot hash {rel}")
-            entries.append(_Entry(None, rel, blob))
+        entries = [_Entry(None, rel, history.checked_blob(rel, args.at, HUM in values)) for rel in chosen]
     block = []
     for e in entries:
         block += ["", "[[attestations]]"] + [f'commit = "{e.commit}"'] * bool(e.commit)
@@ -1813,7 +1784,8 @@ def cmd_attest(args) -> int:
         what = " ".join(values[k] for k in given)
         scope = f"{len(entries)} file(s)" if per else f"{len(chosen)} file(s)" if chosen else "all its files"
         print(f"Attested the lines of {sha[:7]} in {scope} at {what} in {_shown(root, target)}{'.' * bool(more)}{more}")
-        moved = [f"{e.path} (now {now[e.path]})" for e in entries if e.path and now.get(e.path, e.path) != e.path]
+        moved = [f"{e.path} (now {_named_files(sorted(now[e.path]))})" for e in entries
+                 if e.path and now.get(e.path) and now[e.path] != {e.path}]
         if moved:
             # the entries name the files as the commit had them (contract 5.3): say where they are now
             print(f"Named as {sha[:7]} had them: {_named_files(moved)}")

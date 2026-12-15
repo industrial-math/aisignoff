@@ -197,7 +197,7 @@ def test_a_git_pull_merge_on_main_owns_what_it_brought_in(repo, capsys):
     assert by_line(r)[2].declaration.short() == "G3 H2 A0" and project.history_warnings == []
 
 
-def test_attestation_from_a_pull_request_survives_a_change_on_main(repo):
+def test_side_only_human_attestation_gives_no_credit_after_merge(repo):
     git(repo, "checkout", "-q", "-b", "fix")
     edit_lines(repo, [1], text="fixed")
     commit(repo, "fix", D("G3", "H1", "A1"))
@@ -212,9 +212,9 @@ def test_attestation_from_a_pull_request_survives_a_change_on_main(repo):
     r, project = result(repo)
     assert project.history_problems == []
     lines = by_line(r)
-    assert all(lines[n].declaration.short().startswith("G") and lines[n].declaration.get("Human-Review") == "H3"
-               for n in range(1, 10))
-    assert lines[10].declaration.short() == "G0 H2 A0"  # main's change since: not what was checked
+    assert all(lines[n].declaration.human != "H3" for n in range(1, 11))
+    assert lines[10].declaration.short() == "G0 H2 A0"
+    assert any("counts for no line" in w for w in project.history_warnings)
 
 
 # ------------------------------------------------------------------ the merge preview

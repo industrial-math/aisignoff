@@ -69,7 +69,7 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
   for the files you leave unnamed, including findings that concern the change as a whole. Put
   line references in the report. Records take file paths and their findings apply to all the
   lines they cover in that file.
-- `--self` uses committed content at `HEAD`, one path and blob per reviewed file. It records
+- `--self` uses committed content at `HEAD`, one path and blob per reviewed file. Freshness compares bytes only, including the target text of a symbolic link. It records
   all eligible changed files unless you name a subset. Check the list it prints and commit only
   the review record, report and any evidence. Files without a review entry have A0.
 - If a reviewed file changes, review it again, including earlier findings. Write a new report and
@@ -79,7 +79,10 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
 - For a landed change, use its merge or squash commit. With `--commit`, give paths as they were
   named in that commit, including in `--finding`. The command accepts file paths only, with
   neither current-name fallback nor line ranges. The record covers the lines the commit landed
-  that still exist. Whole-file reviews can use `--at REV` to review the file as of a commit.
+  that still exist, using the origin path in that commit and the current path for the gate.
+  For a whole-file review, `--at REV` selects bytes while the record uses the file's current name.
+  The blob must match a snapshot in that file's first-parent sequence. Review the landed bytes
+  when a topic version never appeared in that sequence.
 - A review-only pull request adds only files in the review folder and needs no declaration. Put
   new A3 tests or scripts in a subfolder. Only the TOML files directly in the review folder are
   read as records. At A2 and A3, name the report your change adds or supply a link in
