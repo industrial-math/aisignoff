@@ -447,7 +447,11 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     maintainer's: a commit to the default branch, or for the organisation's default a newer release or a reachable
     host."""
     from .history import _git
-    repo_text = _git(root, "show", f"{base}:./{FILE}", check=False) if base else change_file(root)
+    if base:
+        entry = _git(root, "ls-tree", "-z", base, "--", FILE)
+        repo_text = _git(root, "show", f"{base}:./{FILE}") if entry else None
+    else:
+        repo_text = change_file(root)
     try:
         return rules(root, repo_text, fetch)
     except DefaultUnreadable:

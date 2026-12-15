@@ -140,3 +140,13 @@ def test_untracked_ignore_revs_cannot_change_binding_inputs(repo):
     assert code == 0, out
     code, out = repo.cli("lint", "--declare-from", repo.desc)
     assert code == 1 and "is not a commit" in out, out
+
+
+
+def test_a_committed_invalid_utf8_configuration_is_unusable(repo):
+    branch(repo)
+    config = repo.d / "SIGNOFF.toml"
+    config.write_bytes(config.read_bytes() + b"# invalid UTF-8: \xff\n")
+    repo.commit("commit unreadable configuration")
+    code, out = binding(repo)
+    assert code == 2 and "not UTF-8" in out, out

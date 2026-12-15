@@ -204,16 +204,30 @@ def read_toml(root: Path) -> dict | None:
         raise ConfigError(f"{path.name} can't be read: {e.strerror or e}") from e
 
 
+def committed_config(root: Path, rev: str = "HEAD") -> Config | None:
+    """Load a checked-out revision's configuration without consulting the index or work tree."""
+    from .history import _git, _git_bytes
+    entry = _git(root, "ls-tree", "-z", rev, "--", FILENAME)
+    if not entry:
+        return None
+    mode, _, blob = entry.partition("\t")[0].split()
+    path = config_path(root) if rev == "HEAD" else Path(f"{FILENAME} on {rev}")
+    if not mode.startswith("100"):
+        raise ConfigError(f"{path.name} must be a regular file of the repository")
+    data = _git_bytes(root, "cat-file", "blob", blob)
+    if data is None:
+        raise ConfigError(f"can't read the committed {path.name}")
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise ConfigError(f"{path.name}: not UTF-8 text, as TOML must be: {e}") from e
+    return load_text(text, path)
+
+
 def load(root: Path, committed: bool = False, *, snapshot: bool = False) -> Config:
     """Load the configuration and records. A binding lint reads the configuration at HEAD."""
     if snapshot:
-        from .history import _git
-        entry = _git(root, "ls-tree", "HEAD", "--", FILENAME)
-        if not entry:
-            return Config(path=None)
-        if not entry.startswith("100"):
-            raise ConfigError(f"{FILENAME} must be a regular file of the repository")
-        return load_text(_git(root, "show", f"HEAD:./{FILENAME}"), config_path(root))
+        return committed_config(root) or Config(path=None)
     data = read_toml(root)
     if data is None:
         return Config(path=None)

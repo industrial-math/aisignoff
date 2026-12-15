@@ -444,7 +444,8 @@ def _load_base_rules(project: Project, args) -> None:
 def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
     from .history import QUEUE_REF, _commit, _git, check_git, default_tip
-    from .pullrequest import config_at, proposal_problem
+    from .config import committed_config
+    from .pullrequest import proposal_problem
 
     preview = args.preview_topic
     if preview is not None and (not args.base or args.declare_from is None):
@@ -455,11 +456,11 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     head, base = _commit(root, "HEAD"), _commit(root, args.base)
     if base is None or head is None:
         raise UsageError(f"can't read HEAD or the target {args.base} as a commit: fetch the target and topic")
-    old = config_at(root, base)
+    old = committed_config(root, base)
     project = _open(root, snapshot=True)
     setting = (old or project.config).history.default_branch
     target = default_tip(root, setting)
-    if old is None and project.config.path is None and (target is None or config_at(root, target) is None):
+    if old is None and project.config.path is None and (target is None or committed_config(root, target) is None):
         return project, []
     if target is None:
         raise UsageError("can't find the default branch tip: fetch it before checking the proposal")
@@ -471,7 +472,7 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     # Read required inputs before returning a refusal. In particular every kind of change into
     # a history-mode base needs its gate, even a stale proposal or one that disables history.
     _declared(args)
-    current = old if base == target else config_at(root, target)
+    current = old if base == target else committed_config(root, target)
     if current is not None and current.history.enabled:
         from .gate import load
         load(root, target)

@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .config import FILENAME, Config, load_text
+from .config import FILENAME, Config, committed_config
 from .model import AI_REVIEWED
 
 _RESPONSIBLE = re.compile(r"^\s*Responsible person:\s*@?([A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?)\s*$", re.I)
@@ -80,20 +80,11 @@ def _revs(text: str | None) -> set[str]:
     return {line.split("#", 1)[0].strip() for line in (text or "").split("\n")} - {""}
 
 
-def config_at(root: Path, rev: str) -> Config | None:
-    from .history import _git
-    entry = _entry_at(root, rev, FILENAME)
-    if entry is None:
-        return None
-    if not entry[0].startswith("100"):
-        from .config import ConfigError
-        raise ConfigError(f"{FILENAME} on {rev} must be a regular file of the repository")
-    return load_text(_git(root, "cat-file", "blob", entry[1]), Path(f"{FILENAME} on {rev}"))
-
-
 def base_rules(root: Path, base: str, head: Config, start: str, committed: bool = False) -> BaseRules:
     """The target's policy and protected settings changed by the proposal."""
-    config = config_at(root, base)
+    from .history import _git
+
+    config = committed_config(root, base)
     if config is None:
         return BaseRules(None)
     changed = []
@@ -112,7 +103,6 @@ def base_rules(root: Path, base: str, head: Config, start: str, committed: bool 
     if committed:
         proposed = _show(root, "HEAD", ignore)
     else:
-        from .history import _git
         visible = _git(root, "ls-files", "--", ignore) or _git(root, "ls-files", "--others", "--exclude-standard",
                                                              "--", ignore)
         proposed = _read(root / ignore) if visible else None
@@ -123,7 +113,7 @@ def base_rules(root: Path, base: str, head: Config, start: str, committed: bool 
         before, after = _entry_at(root, start, FILE), _entry_at(root, "HEAD", FILE)
         if before != after:
             gate = "adds" if before is None else "deletes" if after is None else "changes"
-            gate_text = _show(root, "HEAD", FILE) if after is not None else None
+            gate_text = _git(root, "show", f"HEAD:./{FILE}") if after is not None else None
     return BaseRules(config, changed, ignored, gate, gate_text)
 
 

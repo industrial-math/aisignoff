@@ -108,3 +108,15 @@ def test_untracked_alias_is_no_committed_report(repo, tmp_path):
     repo.g("commit", "-qm", "add evidence and record")
     code, out = check(repo, tmp_path)
     assert code == 1 and "the review report" in out, out
+
+
+def test_a_missing_target_gate_blob_is_a_required_input_error(repo, tmp_path):
+    repo.write(GATE_FILE, [GATE])
+    repo.commit("gate\n\n" + D0)
+    blob = repo.g("rev-parse", f"HEAD:{GATE_FILE}")
+    repo.g("switch", "-qc", "topic")
+    repo.write("a.py", ["change"])
+    repo.commit("edit")
+    (repo.d / ".git" / "objects" / blob[:2] / blob[2:]).unlink()
+    code, out = check(repo, tmp_path)
+    assert code == 2 and "git show failed" in out, out
