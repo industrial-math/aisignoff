@@ -186,11 +186,12 @@ EMPTY_BLOBS = frozenset({"e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
 
 
 def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
-                  units: bool = False) -> dict[tuple[str | None, str | None], tuple[list[int], list[int]]]:
+                  units: bool = False, tip: str | None = None
+                  ) -> dict[tuple[str | None, str | None], tuple[list[int], list[int]]]:
     """(old path, new path) -> (removed line numbers at BASE, added line numbers now).
 
-    Compares BASE with the working tree (tracked files, renames detected); untracked files
-    are added by the caller. Paths are relative to root, and only files below root count.
+    Compares BASE with TIP when given, else the working tree (tracked files, renames detected).
+    The caller adds any untracked files. Paths are relative to root, and only files below root count.
 
     With ignore_whitespace, lines that differ only in whitespace are no change (git diff -w), as
     for git blame -w.
@@ -205,12 +206,13 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
             "--no-ext-diff", "--no-textconv", "--diff-algorithm=myers", "--src-prefix=a/", "--dst-prefix=b/", *(["-w"] if ignore_whitespace else [])]
     suppressed: list[tuple[str, str]] = []
     binary_old: set = set()
-    result = _parse_diff(root, _git(root, *args, base, "--"), suppressed, binary_old)
+    endpoints = [base, tip] if tip is not None else [base]
+    result = _parse_diff(root, _git(root, *args, *endpoints, "--"), suppressed, binary_old)
     if suppressed:
         # text files whose patch git left out ('-diff' or a 'binary' diff driver in .gitattributes): their
         # lines, from a text diff of those files alone
         paths = sorted({p for pair in suppressed for p in pair})  # literal: git_env sets GIT_LITERAL_PATHSPECS
-        forced = _parse_diff(root, _git(root, *args, "--text", base, "--", *paths), [], binary_old)
+        forced = _parse_diff(root, _git(root, *args, "--text", *endpoints, "--", *paths), [], binary_old)
         for key in suppressed:
             if key in forced:
                 result[key] = forced[key]

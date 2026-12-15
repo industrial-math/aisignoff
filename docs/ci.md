@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.47.0"
+      - run: pip install "aisignoff==0.48.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -65,7 +65,7 @@ On pull requests, also run [the check before the merge](pull-requests.md#in-ci):
 
 With a merge queue, add `merge_group:` to the triggers: the queue's run checks the commit that will land ([Merge queues](pull-requests.md#merge-queues)).
 
-A pull request that changes a protected setting (`exclude`, `[history]`, `[review] dir` or which annotations have `precedence = "override"` in `SIGNOFF.toml`, the entries of the ignore-revs file, the gate file `.github/aisignoff-gate.toml`) fails the check. Commit such a change to the default branch directly, or pass `--allow-protected-change` for the pull requests you trust (the organisation's reusable workflow has an `allow-protected-change` input).
+A pull request that changes a protected setting (`exclude`, `[history]`, `[review] dir` or which annotations have `precedence = "override"` in `SIGNOFF.toml`, the entries of the ignore-revs file, the gate file `.github/aisignoff-gate.toml`) fails the check. Commit such a change to the default branch directly, or pass `--allow-protected-change` for the pull requests you trust (the organisation's reusable workflow has an `allow-protected-change` input). A permitted review-folder change or switch from static mode to history must still land on its own. See [Review-folder maintenance](pull-requests.md#what-it-checks).
 
 ## Releases
 
@@ -137,7 +137,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.47.0   # the same version as in your workflows
+    rev: v0.48.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

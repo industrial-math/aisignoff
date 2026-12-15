@@ -44,8 +44,22 @@ def test_one_file_of_two_reviewed_is_a0_as_a_whole(repo, tmp_path):
     change_two_files(repo)
     attest(repo, "a.py", "A2", "none", "GPT Sol (OpenAI)", "pr")
     repo.commit("review of a.py")
-    assert whole(repo) == ("A0", [], None)
+    assert whole(repo) == ("A0", [], "none")
     assert badge(repo, tmp_path) == ["A0 100%"]
+
+
+def test_a_major_finding_stays_visible_at_partial_a0(repo, tmp_path):
+    change_two_files(repo)
+    attest(repo, "a.py", "A1", "major", "GPT Terra (OpenAI)", "partial")
+    repo.commit("review of a.py")
+    assert whole(repo) == ("A0", [], "major")
+    code, out = repo.cli("lint", "--declare-from", repo.desc, "--base", "main")
+    assert code == 0 and "Pull request AI review: A0 (findings: major)" in out, out
+
+
+def test_no_self_findings_are_null(repo):
+    change_two_files(repo)
+    assert whole(repo) == ("A0", [], None)
 
 
 def test_the_lowest_file_gives_the_level_and_its_reviewers(repo, tmp_path):

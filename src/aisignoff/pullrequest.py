@@ -162,52 +162,41 @@ class ReviewFolderChange:
     outside: list[str] = field(default_factory=list)  # the files it adds, modifies or deletes elsewhere
 
 
-def review_folder_changes(root: Path, base: str | None, review_dir: str, may_delete=None,
-                          base_dir: str | None = None, tip: str = "HEAD") -> ReviewFolderChange:
-    """What a change does to the review folder REVIEW_DIR, from BASE (its start) to TIP (its tip, change_tip): commits
-    only, as everywhere in the check before the merge, so that what isn't committed changes nothing: whether it only adds files
-    there, so that it is a review and declares no lines, and the problems. The folder keeps every
-    review as it was recorded: a change may add files to it, never modify, delete or rename one.
-    The one exception: may_delete(path) says whether a record file (*.toml) the change deletes
-    covers no line any more, so that deleting it changes no level (git history keeps it).
-    BASE_DIR: the review folder of the branch the change goes into, when the change moves it: the
-    files of both folders are add-only."""
-    from .history import _git
-    folders = [d for d in dict.fromkeys((review_dir, base_dir)) if d]
-    if not base or not folders:
+def review_folder_changes(root: Path, base: str | None, base_dir: str, may_delete=None,
+                          tip: str = "HEAD", target: str | None = None) -> ReviewFolderChange:
+    """Check the branch's committed changes under the base's current folder and any folder it reconfigures."""
+    from .review_history import branch_folder_moves, changes_between, folder_at, in_folder
+    if not base:
         return ReviewFolderChange()
-    # -z: a name is a name, whatever bytes it has (a line separator in a name would split it otherwise)
-    out = _git(root, "diff", "--name-status", "-z", "--no-renames", "--relative", base, tip, "--", check=False)
-    if out is None:
+    start_dir, tip_dir = folder_at(root, base), folder_at(root, tip)
+    folders = [base_dir]
+    if tip_dir != start_dir:
+        folders += [start_dir, tip_dir]
+    if not any(folders):
         return ReviewFolderChange()
-    fields = out.split("\0")
-    changes = [(fields[k][:1], fields[k + 1]) for k in range(0, len(fields) - 1, 2) if fields[k]]
+    raw = changes_between(root, base, tip)
+    changes = [(c.status, c.paths[0]) for c in raw]
+
     def folder(path: str) -> str | None:
-        return next((d for d in folders if path.startswith(d + "/")), None)
+        return next((d for d in folders if in_folder(path, d)), None)
+
     inside = [(status, path) for status, path in changes if folder(path)]
     verbs = {"M": "modifies", "D": "deletes", "T": "changes the type of"}
     got = ReviewFolderChange(outside=[path for _, path in changes if not folder(path)])
-    added = {path for status, path in inside if status == "A"}
-
-    def moved(path: str) -> bool:
-        # the review folder moves ([review] dir, a protected setting): a file of the old folder deleted and added
-        # under the same name, with the same content, in the new one keeps its review
-        if not (base_dir and review_dir and base_dir != review_dir and path.startswith(base_dir + "/")):
-            return False
-        target = review_dir + "/" + path[len(base_dir) + 1:]
-        if target not in added:
-            return False
-        old = (_git(root, "rev-parse", "--verify", "--quiet", f"{base}:./{path}", check=False) or "").strip()
-        new = (_git(root, "rev-parse", "--verify", "--quiet", f"{tip}:./{target}", check=False) or "").strip()
-        return bool(old) and old == new
+    moves = branch_folder_moves(root, base, tip, start_dir, tip_dir, raw)
 
     refused = []
     for status, path in inside:
         if status == "A":
-            got.added.append(path)
-        elif status == "D" and moved(path):
+            # Compare with the base's current folder even if the branch forked before that folder was active.
+            there = _entry_at(root, target, path) if target and target != base and folder(path) == base_dir else None
+            if there is None:
+                got.added.append(path)
+            elif there != _entry_at(root, tip, path):
+                refused.append(("M", path))
+        elif status == "D" and path in moves:
             got.deleted.append(path)
-            got.moved.append(review_dir + "/" + path[len(base_dir) + 1:])
+            got.moved.append(moves[path])
         elif status == "D" and path.endswith(".toml") and may_delete is not None and may_delete(path):
             got.deleted.append(path)
         else:
@@ -224,6 +213,38 @@ def review_folder_changes(root: Path, base: str | None, review_dir: str, may_del
     got.added = [p for p in got.added if p not in got.moved]  # a moved file isn't a new review
     got.review_only = bool(changes) and not got.outside and not got.problems
     return got
+
+
+def folder_maintenance_problems(root: Path, start: str, tip: str, target: str, moved: list[str]) -> list[str]:
+    """A configured folder change or adoption of history travels with only its exact moves."""
+    before, after = _show(root, start, FILENAME), _show(root, tip, FILENAME)
+    if before is None or after is None or before == after:
+        return []
+    old = load_text(before, Path(FILENAME))
+    new = load_text(after, Path(FILENAME))
+    adopts = not old.history.enabled and new.history.enabled
+    reconfigures = old.review_dir != new.review_dir
+    if not (adopts or reconfigures):
+        return []
+    from .review_history import changes_between, overlapping, tree_paths
+    problems = []
+    if reconfigures and overlapping(old.review_dir, new.review_dir):
+        problems.append("the old and new review folders overlap: choose a separate review folder")
+    if new.review_dir and (tree_paths(root, start, new.review_dir) or
+                           (start != target and tree_paths(root, target, new.review_dir))):
+        problems.append(f"the new review folder ({new.review_dir}/) already contains tracked files: "
+                        "choose an empty review folder")
+    sources = {old.review_dir + path[len(new.review_dir):] for path in moved}
+    allowed = {FILENAME, *moved, *sources}
+    changed = {c.paths[0] for c in changes_between(root, start, tip)}
+    if changed - allowed:
+        problems.append("review-folder changes and enabling [history] must travel alone, with only exact moves "
+                        f"of review-folder files: the change also changes {min(changed - allowed)}")
+    if reconfigures and old.history.enabled and new.history.enabled and old.review_dir and new.review_dir:
+        left = tree_paths(root, start, old.review_dir) - sources
+        if left:
+            problems.append(f"a review-folder move must carry every file at its same relative path: {min(left)}")
+    return problems
 
 
 def _report_paths(root: Path, item: str) -> list[str]:
@@ -296,17 +317,15 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
                        "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
 
 
-def self_review(records: list, own=None, files=None):
-    """The AI review of a change as a whole (0.46.0): the lowest over FILES, the files in which it lands lines, of each
-    file's review, the highest of the "self" entries of the record files it adds (RECORDS) that name the file. A file
-    without such an entry is A0, and so is a change that lands no line: OWN (the description's A0) is returned then.
-    The whole is never more than its least reviewed file, so that a review of one file of two doesn't read as a
-    review of the change. Its reviewers are all those of the entries of that level, in the order of the record files'
-    paths and their entries, as contract 5.5 names them on a line (the commit that lands the change records them at
-    once); its findings are the most severe of all the entries (with_worst_findings), which may be another entry's
-    than the reviewers named. FILES None: not known (no history), every file an entry names."""
+def self_review(records: list, own=None, landing=None):
+    """The whole-change level and the raw finding for the PR summary.
+
+    LANDING is called only if a self record could raise the level. A missing review or empty
+    population gives A0. The finding is independent of that level and never part of its declaration.
+    """
     from .config import SELF
     from .history import _level_value, pieces_from_values
+    from .model import FINDINGS_REVIEWS, worst_findings
     found, by_file = [], {}
     for a in sorted(records, key=lambda a: (a.filename, a.index)):
         piece = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "declared").get(2) \
@@ -314,31 +333,24 @@ def self_review(records: list, own=None, files=None):
         if piece is not None:
             found.append(piece)
             by_file.setdefault(a.path, []).append(piece)
-    files = set(by_file) - {None} if files is None else set(files)
-    if not found or not files:
-        return own
-    # an entry without a path (refused before the merge, but read by history) names every file
+    if not found:
+        return own, None
+    files = landing() if landing is not None else ((p, True) for p in by_file if p is not None)
+    # Pathless historical records name every file. An override holds its file at A0.
     every = by_file.get(None, [])
-    levels = [max((_level_value(p.level) for p in by_file.get(f, []) + every), default=None) for f in sorted(files)]
-    if None in levels:
-        return own  # a file without an entry: A0
-    low = min(levels)
-    if own is not None and _level_value(own.level) > low:
-        return own
-    same = [p for p in found if _level_value(p.level) == low]
-    best = replace(same[-1], names=tuple(dict.fromkeys(name for p in same for name in p.names)))
-    return with_worst_findings(best, found)
-
-
-def with_worst_findings(best, pieces: list):
-    """BEST, the AI review that a change (or a commit) records, with the most severe findings of all its reviews
-    PIECES (contract 5.5: the reviews one commit records are recorded at once, and an entry of a file gives its own
-    findings): one file's finding is not lost because the last entry, or a deeper review, found nothing."""
-    from .model import FINDINGS_REVIEWS, worst_findings
-    given = [p.findings for p in pieces if p.level in FINDINGS_REVIEWS and p.findings]
-    if best is None or not given or best.level not in FINDINGS_REVIEWS:
-        return best
-    return replace(best, findings=worst_findings(given))
+    low = None
+    for path, eligible in files:
+        level = max((_level_value(p.level) for p in by_file.get(path, []) + every), default=0) if eligible else 0
+        low = level if low is None else min(low, level)
+        if low <= 0:
+            break  # more blame cannot change the whole at A0
+    low = low or 0
+    best = own
+    if low > 0 and (own is None or _level_value(own.level) <= low):
+        same = [p for p in found if _level_value(p.level) == low]
+        best = replace(same[-1], names=tuple(dict.fromkeys(name for p in same for name in p.names)), findings=None)
+    given = [p.findings for p in found if p.level in FINDINGS_REVIEWS and p.findings is not None]
+    return best, worst_findings(given) if given else None
 
 
 def _parents(root: Path, rev: str) -> list[str]:

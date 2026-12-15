@@ -573,14 +573,15 @@ def _lands_lines(project: Project, base, rules) -> bool:
     return bool(_whole_files(project, base, rules.config if rules is not None else None))
 
 
-def _landing_files(project: Project, base, rules) -> set[str] | None:
-    """The files in which a change lands a line (or unit) that needs a declaration (_lands_lines): those with a line
-    the history resolves as the change's, and those the description declares as a whole. None without history."""
+def _landing_files(project: Project):
+    """The population of the preview, including its overridden files and visible new files."""
+    from .landing import landing_files
     history = project.history
     if history is None:
-        return None
-    pending = {path for path, origins in history.origins.items() if any(o[0] == "pending" for o in origins)}
-    return pending | set(_whole_files(project, base, rules.config if rules is not None else None))
+        return ()
+    paths = set(project.files())
+    changes = {**{p: (None, [], []) for p in paths - history.base_blobs.keys()}, **history.changes}
+    return landing_files(project.config, project.config.review_dir, changes, paths=paths)
 
 
 def _whole_files(project: Project, base, before=None) -> list[str]:
@@ -696,7 +697,7 @@ def _pull_request(project: Project, args) -> dict | None:
         _declared(args)
     rules = pr.rules
     out = {"applies": True, "declaration": combine([pr.pieces.get(i) for i in range(3)]), "problems": [],
-           "notes": list(pr.notes)}
+           "notes": list(pr.notes), "findings": None}
     if project.history is not None and project.history.declared is None:
         out["applies"] = False  # it doesn't go into the default branch: the pull request that lands it there declares it
         if rules is not None and rules.config is not None and rules.changed \
@@ -714,14 +715,18 @@ def _pull_request(project: Project, args) -> dict | None:
     # without [history], the declarations are static: no record is read, so the review folder isn't add-only, and no
     # gate checks what the change declares (its description lands nowhere): only that the description is complete
     dynamic = project.config.history.enabled
-    from .pullrequest import ReviewFolderChange, change_tip
+    from .pullrequest import ReviewFolderChange, change_tip, folder_maintenance_problems
     # the change's commits: its tip (the branch's head in a merge preview) against its merge base with the base branch
     head = _git_out(project.root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}")
     tip = change_tip(project.root, head, against) if head and against else "HEAD"
     start = (_git_out(project.root, "merge-base", tip, against) if base and against else None) or base
-    folder = (review_folder_changes(project.root, start, project.config.review_dir, _dead_record_file(project, start),
-                                    base_dir, tip) if dynamic and head else ReviewFolderChange())
+    base_dynamic = rules is not None and rules.config is not None and rules.config.history.enabled
+    folder = (review_folder_changes(project.root, start, (base_dir or "") if base_dynamic else "",
+                                    _dead_record_file(project, start), tip, against)
+              if (dynamic or base_dynamic) and head else ReviewFolderChange())
     review_only, problems = folder.review_only, list(folder.problems)
+    if start and head:
+        problems += folder_maintenance_problems(project.root, start, tip, against or start, folder.moved)
     if base and head and against and rules is not None and rules.config is not None:
         # where the default branch and the change touch the same file, the change takes the default branch in first:
         # a file it edits that the default branch renamed or deleted, and a protected file both changed (0.46.0). A
@@ -758,9 +763,13 @@ def _pull_request(project: Project, args) -> dict | None:
     # the change's AI review as a whole, shown with the description: the lowest over the files in which it lands lines
     # of their "self" reviews (a file without one, or no line at all: A0, 0.46.0). The gate judges the lines, each with
     # the change's own entries that cover it (history), never this whole against a minimum
-    pr.pieces = ({**pr.pieces, 2: self_review(records, pr.pieces.get(2), _landing_files(project, base, rules))}
-                 if 2 in pr.pieces else pr.pieces)
-    declaration = out["declaration"] = combine([pr.pieces.get(i) for i in range(3)])
+    summary, findings = self_review(records, pr.pieces.get(2), lambda: _landing_files(project))
+    out["declaration"] = combine([pr.pieces.get(0), pr.pieces.get(1), summary])
+    out["findings"] = findings
+    declaration = combine([pr.pieces.get(i) for i in range(3)])
+    if dynamic and summary and not review_only:
+        display = f"Pull request AI review: {summary.level}"
+        out["notes"].append(display + (f" (findings: {findings})" if findings is not None else ""))
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
         # attests is in its attestation files, which lint checks with the others
@@ -770,7 +779,7 @@ def _pull_request(project: Project, args) -> dict | None:
                                 + (" and deletes record files there that cover no line" if folder.deleted else "")
                                 + ": it is a review, so its description needs no declaration; its record files "
                                 "record what it reviewed")
-        else:
+        elif folder.deleted:
             out["notes"].append(f"this change only deletes record files of the review folder "
                                 f"({project.config.review_dir}/) that cover no line (aisignoff gc): it changes no "
                                 "level, so its description needs no declaration")
@@ -855,9 +864,12 @@ def _dead_record_file(project: Project, base: str | None):
         return None
     from .config import read_record_file
     from .history import _git_bytes
+    from .review_history import folder_at
+    folder = folder_at(project.root, base)
 
     def dead(path: str) -> bool:
-        if not project.config.is_record_file(path):
+        from .review_history import is_record
+        if not is_record(path, folder):
             return False  # evidence in a subfolder, never read: add-only like every other file there
         data = _git_bytes(project.root, "show", f"{base}:./{path}")
         if data is None:
@@ -1030,7 +1042,7 @@ def cmd_report(args) -> int:
             pr = _pull_request(project, args)
             if pr is not None:  # as report --json: what the description declares, and what is wrong with it
                 out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
-                                       "AI-Review-Findings": pr["declaration"].findings, "errors": pr["problems"]}
+                                       "AI-Review-Findings": pr["findings"], "errors": pr["problems"]}
             print(json.dumps(out, indent=2, ensure_ascii=False))
         elif args.markdown:
             print(visualize.render_markdown(tree, args.weight, args.depth, args.files))
@@ -1050,7 +1062,7 @@ def cmd_report(args) -> int:
         if pr is not None:
             # the levels for labels and the like: what the description declares, and whether it applies
             out["pull_request"] = {"applies": pr["applies"], **pr["declaration"].as_dict(),
-                                   "AI-Review-Findings": pr["declaration"].findings, "errors": pr["problems"]}
+                                   "AI-Review-Findings": pr["findings"], "errors": pr["problems"]}
         print(json.dumps(out, indent=2, ensure_ascii=False))
         return 0
     if args.files:
@@ -1350,7 +1362,7 @@ class _Entry:
     blob: str | None
 
 
-def _self_files(project: Project) -> tuple[str, dict[str, str]]:
+def _self_files(project: Project) -> tuple[str, str, dict[str, str]]:
     """For attest --self: the merge base of HEAD with the default branch, and the files the change on this branch
     changes outside the review folder (they differ between that merge base and HEAD, and HEAD has them), each with its
     blob at HEAD (a symbolic link's: its target). A submodule is no file. Paths relative to the project root."""
@@ -1374,7 +1386,14 @@ def _self_files(project: Project) -> tuple[str, dict[str, str]]:
         _old_mode, mode, _old, blob, status = meta[1:].split()[:5]
         if status != "D" and mode != "160000" and not project.config.in_review_dir(git_name(path)):
             files[git_name(path)] = blob
-    return start, files
+    return start, head, files
+
+
+def _self_folder_changed(project: Project, start: str, head: str) -> bool:
+    from .review_history import folder_at, review_steps
+    root = project.root
+    return (folder_at(root, start) != project.config.review_dir
+            or any(step.old != step.folder for step in review_steps(root, head, start)))
 
 
 def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
@@ -1542,13 +1561,13 @@ def _named_files(paths: list[str]) -> str:
     return ", ".join(paths[:10]) + (f" and {len(paths) - 10} more" if len(paths) > 10 else "")
 
 
-def _attest_self(project: Project, args, values: dict, target_file: Path, per: dict[str, str]) -> int:
+def _attest_self(project: Project, args, values: dict, target_file: Path, per: dict[str, str],
+                 start: str, files: dict[str, str]) -> int:
     """attest --self: the AI review of the change on this branch, one entry per file it reviewed, each with the file's
     content at HEAD (blob), which the check before the merge compares with what the change lands. Entries of the
     branch's record files that name another content of a file it records now are removed: a state that is gone."""
     from .config import SELF
     root = project.root
-    start, files = _self_files(project)
     if not files:
         raise UsageError("the change on this branch changes no file outside the review folder since it left the "
                          "default branch: there is nothing to record")
@@ -1666,6 +1685,13 @@ def cmd_attest(args) -> int:
                          "lands it: it goes without --at, --commit and -H")
     if not args.paths and not args.commit and not args.self:
         raise UsageError("give the files to attest, --commit or --self")
+    self_files = _self_files(project) if args.self else None
+    if self_files is not None:
+        start, head, files = self_files
+        if _self_folder_changed(project, start, head):
+            print("aisignoff attest: --self refuses a change that reconfigures [review] dir or moves the review "
+                  "folder. Land that maintenance on its own, without --self.", file=sys.stderr)
+            return EXIT_PROBLEMS
     target_file = None
     if AIR in values and HUM in values:
         raise UsageError(f"an AI review goes into a record file of the review folder, never into {FILENAME} (0.27.0): "
@@ -1689,7 +1715,10 @@ def cmd_attest(args) -> int:
             raise UsageError("an attestation file in the review folder records an independent AI review: give -a "
                              "A1, A2 or A3")
     if args.self:
-        return _attest_self(project, args, values, target_file, per)
+        relative = git_name(target_file.relative_to(root).as_posix())
+        if _git_out(root, "cat-file", "-e", f"{start}:./{relative}") is not None:
+            raise UsageError(f"{relative} already exists at the start of this branch: choose a new record file")
+        return _attest_self(project, args, values, target_file, per, start, files)
     sha = None
     if args.commit:
         sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
