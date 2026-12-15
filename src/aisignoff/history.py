@@ -28,6 +28,7 @@ import os
 import re
 import subprocess
 import threading
+from bisect import bisect_right
 from dataclasses import dataclass, replace
 from typing import NamedTuple
 from pathlib import Path
@@ -789,16 +790,116 @@ def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | N
                    for c in changes]) for sha, changes in change_log(out)]
 
 
+class Snapshot(NamedTuple):
+    at: int
+    path: str  # relative to the repository, including any project prefix
+    mode: str
+    blob: str | None  # work tree changes are hashed on demand
+    sequence: int
+    unit_owner: tuple[int, str]  # last content or type change, even outside the project
+
+
+class FileHistory:
+    """File positions on one first-parent chain, plus its proposed landing and working edits."""
+
+    def __init__(self, root: Path, prefix: str):
+        self.root, self.prefix = root, prefix
+        self.current: dict[str, Snapshot] = {}
+        self.positions: dict[str, list[tuple[int, Snapshot | None]]] = {}
+        self.versions: list[list[Snapshot]] = []
+        self.blobs: dict[int, dict[str, list[Snapshot]]] = {}  # indexed on demand after the chain is read
+        self.moves_in: set[int] = set()
+        self.touched: dict[int, set[str]] = {}
+
+    def advance(self, at: int, changes: list[Change]) -> None:
+        # Pair against the old tree before changing any paths. Git pairs renames over the whole tree.
+        after = {}
+        before = set()
+        for change in changes:
+            old, new = change.paths[0], change.paths[-1]
+            status = change.status[0]
+            if status != "C":
+                before.add(old)
+            if change.after is None or not change.after[0].startswith(("100", "120")):
+                continue  # deletion or gitlink
+            mode, blob = change.after
+            previous = self.current.get(old) if status in "MRT" else None
+            same_type = previous is not None and previous.mode[:3] == mode[:3]
+            stays = old.startswith(self.prefix) == new.startswith(self.prefix)
+            if same_type and stays:
+                sequence = previous.sequence
+            else:
+                sequence = len(self.versions)
+                self.versions.append([])
+                if previous is not None and not stays and new.startswith(self.prefix):
+                    self.moves_in.add(sequence)
+            owner = previous.unit_owner if same_type and blob == previous.blob else (at, new)
+            snap = Snapshot(at, new, mode, None if not blob.strip("0") else blob, sequence, owner)
+            self.versions[sequence].append(snap)
+            after[new] = snap
+        for path in before | after.keys():
+            snapshot = after.get(path)
+            if snapshot is None and path not in self.current:
+                continue
+            self.positions.setdefault(path, []).append((at, snapshot))
+            if snapshot is None:
+                self.current.pop(path, None)
+            else:
+                self.current[path] = snapshot
+        self.touched[at] = {p[len(self.prefix):] for p in after if p.startswith(self.prefix)}
+
+    def position(self, path: str, at: int) -> Snapshot | None:
+        positions = self.positions.get(path, ())
+        i = bisect_right(positions, at, key=lambda row: row[0])
+        return positions[i - 1][1] if i else None
+
+    def descendant(self, sequence: int) -> Snapshot | None:
+        last = self.versions[sequence][-1]
+        return last if self.current.get(last.path) == last else None
+
+    def sequences_at(self, path: str, blob: str, landed_at: int) -> set[int]:
+        found = {s.sequence for at, s in self.positions.get(path, ())
+                 if s is not None and at <= landed_at and self.blob(s) == blob}
+        current = self.current.get(path)
+        if current is not None and self.blob(current) == blob:
+            found.add(current.sequence)
+        return found
+
+    def blob(self, snapshot: Snapshot) -> str:
+        if snapshot.blob is not None:
+            return snapshot.blob
+        blob = hash_file(self.root, snapshot.path)
+        if blob is None:
+            raise HistoryError(f"cannot hash {snapshot.path}")
+        return blob
+
+    def latest(self, sequence: int, blob: str, limit: int) -> tuple[int, Snapshot] | None:
+        """Last tree with this blob, including commits that didn't touch its file."""
+        if sequence not in self.blobs:
+            blobs: dict[str, list[Snapshot]] = {}
+            for snapshot in self.versions[sequence]:
+                if snapshot.blob is not None:
+                    blobs.setdefault(snapshot.blob, []).append(snapshot)
+            self.blobs[sequence] = blobs
+        matches = self.blobs[sequence].get(blob, ())
+        n = bisect_right(matches, limit, key=lambda snap: snap.at)
+        if not n:
+            return None
+        snapshot = matches[n - 1]
+        # The next event at this path was an edit, rename, or end of the sequence.
+        positions = self.positions[snapshot.path]
+        i = bisect_right(positions, snapshot.at, key=lambda row: row[0])
+        return (min(limit, positions[i][0] - 1) if i < len(positions) else limit, snapshot)
+
+
 class Checked(NamedTuple):
-    """What one attestation checked, as _load_attestations reads it (see there)."""
-    until: int | None  # the ordinal of the last commit of the default branch with the checked content
-    commit: str | None  # the commit that wrote that content elsewhere (a merged branch, the change)
-    pieces: dict  # axis -> Piece
-    blob: str | None
-    scope: str | None  # for an attestation of a commit: that commit
-    seq: int  # the order of recording
-    at: int | None = None  # its ordinal in the order of recording
-    names: frozenset = frozenset()  # the attested file's names (renames), to find it in a commit's tree
+    """One attestation's evidence and its order of recording."""
+    pieces: dict
+    seq: int
+    at: int
+    scope: str | None = None  # a commit, or CHANGE for a pending self review
+    path: str | None = None  # commit-time path, or current path for self or content
+    evidence: frozenset[tuple] | None = None  # None for an exact match, otherwise snapshot origins
 
 
 def entry_identity(e) -> tuple:
@@ -959,7 +1060,6 @@ class History:
         self._ancestor: dict[tuple[str, str], bool] = {}
         self._noted: set[str] = set()
         self._silent: list[str] = []  # commits that look like pull requests, own lines and declare nothing
-        self._renames: list[tuple[str | None, str, str]] | None = None  # see _rename_rows
         self._resolved: dict[str, str | None] = {}  # see _resolve
         self.head = self._resolve("HEAD")
         if self.head is None:
@@ -1001,33 +1101,36 @@ class History:
         self.pending: set[str] = set()
         if self.head and self.head != self.base:
             self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}", check=False) or "").split())
-        self.head_files = self._tree("HEAD") if self.head else {}
+        self.head_files = self._tree(self.head) if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
         if self._declared_given:
             self.base_config()  # the check before the merge stops on a default branch it can't read (exit code 2)
         self.corrections = self._load_corrections()
         self._check_branch_generations()
-        self._check_entries()
         self.since = self._ordinal_of_setting(config.history.require_trailers_since)
         self.blame_options = (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + self._ignore_revs()
         self.cache = cache.open(self) if cache is not None and self.base else None
         self.converted = self._converted()  # before the files are resolved, which runs in threads
         self.gone: list = []  # attestations of files deleted since: they cover no line
-        self.attestation_keys: list[tuple] = []  # (attestation, the file it is listed under, its Checked)
+        self.attestation_keys: list[tuple] = []  # (attestation, its Checked)
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
 
-        self._blob_logs: dict[str, str] = {}  # see _blob_until
-        self._blob_history: tuple[set[str], str] | None = None  # see _attested_history
-        self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
         self._record_orders: dict[str, int] | None = None
-        self._lines_memo: dict[tuple[str, str], set] = {}  # see _lines_of
-        self._hashes: dict[str, str | None] = {}  # see _hash
-        self._units: dict[str, str] | None = None  # see _unit_owners
-        self._units_lock = threading.Lock()
-        self._top = Path(fs_name((_git(self.root, "rev-parse", "--show-toplevel", check=False) or "").rstrip("\n"))
-                         or self.root)
+        self._evidence: dict[tuple[int, str, bool], frozenset[tuple]] = {}
+        self._file_history: FileHistory | None = None
+        self._file_history_lock = threading.Lock()
+        self._preview_removed: set[str] = set()
+        removed = self.base_blobs.keys() - self.head_files.keys()
+        if self.base and self.head and self.head != self.base and removed:
+            if self.base in _git(self.root, "rev-list", "--first-parent", self.head).splitlines():
+                self._preview_removed = {self.prefix + path for path in removed}
+        self._target_paths: dict[str, dict[str, set[str]]] = {}
+        self._owned_paths: dict[str, dict[str, set[str]]] | None = None
+        self._target_origins: dict[str, list[tuple]] = {}
+        self._top = Path(fs_name(_git(self.root, "rev-parse", "--show-toplevel").rstrip("\n")))
+        self._check_entries()
         self.attestations = self._load_attestations()
 
     # ------------------------------------------------------------ the default branch
@@ -1104,7 +1207,7 @@ class History:
 
     def _tree(self, rev: str) -> dict[str, str]:
         """path (relative to root) -> blob of the files of a commit."""
-        out = _git(self.root, "ls-tree", "-r", "-z", rev, check=False) or ""
+        out = _git(self.root, "ls-tree", "-r", "-z", rev)
         tree = {}
         for row in out.split("\0"):
             meta, _, name = row.partition("\t")
@@ -1167,15 +1270,9 @@ class History:
             if _FULL_HASH.fullmatch(rev):
                 self._resolved[rev] = commit_of_hash(self.root, rev)
             else:
-                out = _git(self.root, "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}", check=False)
+                out = _git(self.root, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}", check=False)
                 self._resolved[rev] = out.strip() if out else None
         return self._resolved[rev]
-
-    def _hash(self, path: str) -> str | None:
-        """hash_file, once per file and run."""
-        if path not in self._hashes:
-            self._hashes[path] = hash_file(self.root, path)
-        return self._hashes[path]
 
     def _check_branch_generations(self) -> None:
         """Before the merge, the description declares every line of the change: a commit of its branch that says
@@ -1238,28 +1335,13 @@ class History:
                 # judged with the rules of each file whose lines the commit landed and that is still there (the rules
                 # for "**" when there is none): a path's stricter rule applies to a correction of its lines as well
                 found = []
-                for path in self._files_of(sha) or [None]:
+                for path in sorted(p for p in self.commit_targets(sha) if not self._held(p)) or [None]:
                     found += [e for e in judge(d, self.gate_rules(), path=path, axes=axes) if e not in found]
             else:
                 found = [e for e in validate(d) if keys & set(error_axes(e))]
             errors = [e for e in found if not e.startswith("missing ")]
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({short(entry.commit)}): {error}")
-
-    def _files_of(self, sha: str, held: bool = False) -> list[str]:
-        """The files of today that commit SHA of the default branch changed, by their names now: each followed through
-        the renames after the commit (another file that took an old name since isn't one of them). HELD: also those
-        excluded or under an override, whose lines a record may cover once that is lifted."""
-        names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id", "--name-only",
-                     "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
-        after = self.order.get(sha, self.newest)
-        now = set()
-        for n in (n for n in names.split("\0") if n):
-            for row_sha, old, new in self._rename_rows():
-                if old == n and self.order.get(row_sha, self.newest) > after:
-                    n = new
-            now.add(n)
-        return sorted(n for n in now if present(self.root, n) and (held or not self._held(n)))
 
     def _ignore_revs(self) -> list[str]:
         self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems)
@@ -1342,7 +1424,7 @@ class History:
         # that no record entry names yet (the migration records them by their hash)
         from .config import SELF
         named = {self._resolve(a.commit) for a in self.config.review_attestations if a.commit and a.commit != SELF}
-        named |= {t.scope for a, _key, t in self.attestation_keys if a.commit == SELF}
+        named |= {t.scope for a, t in self.attestation_keys if a.commit == SELF}
         found = sorted((sha for sha in self._message_reviews if not self.ai_reviews_reset(sha) and sha not in named),
                        key=lambda sha: -self.order.get(sha, 0))
         if found:
@@ -1364,174 +1446,258 @@ class History:
 
     # ------------------------------------------------------------ attestations
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
-        """Per file: the Checked (until, commit, pieces, blob, scope, seq, at) of each attestation.
-        'until' is the ordinal of the last commit of the default branch at which the
-        file still was the checked content (newest: it is the file as it is now). The commit is set
-        instead when no commit of the default branch had that content, only a merged branch or the
-        change that hasn't landed (a pull request whose file the default branch changed meanwhile):
-        then the attestation covers the lines whose commit the checked content contained.
-        scope: for an attestation of a commit, the commit (its full hash): it covers the lines that
-        commit landed on the default branch and that are still there, as they are now. Those without
-        a path are listed under None: they cover the lines of every file.
-        at: the ordinal the order of recording has for it (0 for an entry of SIGNOFF.toml that has landed, whose
-        recording commit can't be told, one past the newest commit for one that hasn't landed).
-        The order (seq) is the order they were recorded in: by the commit of the default branch that
-        added the entry to SIGNOFF.toml or the record file to the review folder, whichever file it is
-        in, those that haven't landed last. Of two reviews of the same content, the later one counts."""
-        out: dict[str | None, list] = {}
+        """Reviews indexed by their current target paths, in recording order."""
+        out: dict[str | None, list[Checked]] = {}
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
         for seq, (a, _recorded, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
-            if a in self.config.review_attestations and pending:
-                # the evidence of a review (its findings, its report) is the gate's to check, when the record is
-                # added: what has landed is read as it is, also when a report was moved or deleted since (0.28.0)
-                self._review_record(a, where, pending)
             if a in self.config.review_attestations and not pending and self.ai_since is not None and at <= self.ai_since:
-                self.gone.append(a)  # recorded up to [history] ai-reviews-since: reset, it counts for no line
+                self.gone.append(a)
                 continue
-            got = self._attestation(a, where, seq, self.problems, self._warnings, at=at)
+            got = self._attestation(a, where, seq, self.problems, self._warnings, at)
+            if a in self.config.review_attestations and pending:
+                self._review_record(a, where, pending, got if isinstance(got, Checked) else None)
             if got == "gone":
                 self.gone.append(a)
-            elif got is not None:
-                path, t = got
-                t = t._replace(at=at)
-                self.attestation_keys.append((a, path, t))
-                if t.pieces:
-                    out.setdefault(path, []).append(t)
+            elif isinstance(got, Checked):
+                self.attestation_keys.append((a, got))
+                if got.pieces:
+                    for path in self._review_targets(got):
+                        out.setdefault(path, []).append(got)
         return out
 
-    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int | None = None):
-        """(the file it is listed under, the tuple of _load_attestations) of one attestation, "gone"
-        when the file it names was deleted (it covers no line any more, which is no error), or None
-        when it is wrong, which is added to problems. AT: the ordinal of the commit that recorded it, where known."""
-        if a.commit:
-            return self._scoped(a, where, seq, problems, warnings, at)
-        names = self._names_since(a.path)  # the attested file's names, the current one last
-        path = names[-1]
-        moves = [(old, new) for old, new in self.renames() if a.path in (old, new)]
-        away = [new for old, new in moves if old == a.path]
-        if at and at < self.newest:
-            # a record that has landed names the file its path had when it was recorded: followed through the renames
-            # after that commit, also when another file (a copy of the same bytes) takes the old name later
-            chain = [a.path]
-            for row_sha, old, new in self._rename_rows():
-                if old == chain[-1] and self.order.get(row_sha, self.newest) > at:
-                    chain.append(new)
-            if len(chain) > 1:
-                earlier = [n for n in self._names_since(a.path) if n not in chain]
-                names, path, away = earlier + chain, chain[-1], []
-        if present(self.root, a.path) and away and self._hash(a.path) != a.blob \
-                and not self._content_since_renamed_away(a.path, a.blob):
-            # the name was given up once, and another file has it since. Where the checked content was at that name
-            # on the default branch, the attested file is the one renamed away after it: follow it from there
-            until, _ = self._blob_until({a.path}, a.path, a.blob)
-            if until is not None:
-                chain = [a.path]
-                for row_sha, old, new in self._rename_rows():
-                    if old == chain[-1] and self.order.get(row_sha, self.newest) > until:
-                        chain.append(new)
-                if len(chain) > 1 and present(self.root, chain[-1]):
-                    names, path, away = chain, chain[-1], []
-        if present(self.root, a.path) and away and self._hash(a.path) != a.blob \
-                and not self._content_since_renamed_away(a.path, a.blob):
-            # the name was given up once, and another file (or this one, renamed back) has it since: which of them
-            # was checked can't be told from the path, and the content alone would credit the other one. It counts
-            # for no line, as for a deleted file: no error, which no pull request could fix (records are add-only),
-            # and 'aisignoff gc' may remove it
-            warnings.append(f"{where}: {a.path} was renamed to {away[-1]}, and another file has the name {a.path} "
-                            "since, so the attestation counts for no line; attest the file that was checked again")
-            return "gone"
-        if not present(self.root, path):
-            if self._existed(path):
-                return "gone"
-            problems.append(f"{where}: {a.path} does not exist" + (f" (renamed to {path})" if path != a.path else ""))
+    def _review_targets(self, target: Checked) -> set[str | None]:
+        if target.scope not in (None, CHANGE):
+            return self.commit_targets(target.scope, target.path)
+        return {target.path}
+
+    def _files(self) -> FileHistory:
+        with self._file_history_lock:
+            if self._file_history is None:
+                self._file_history = self._read_file_history()
+            return self._file_history
+
+    def _read_file_history(self) -> FileHistory:
+        index = FileHistory(self._top, self.prefix)
+        raw = ("-M", "--raw", "--no-abbrev", "-z")
+        if self.base:
+            for sha, changes in self._file_steps(self.base):
+                index.advance(self.order[sha], changes)
+        if self.head and self.head != self.base:
+            parent = self.base or _git(self._top, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
+            diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head)
+            index.advance(self.newest, change_log("\x1e\0" + diff)[0][1])
+        work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head) if self.head else ""
+        changes = change_log("\x1e\0" + work)[0][1]
+        untracked = _git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
+        for path in untracked.split("\0"):
+            if path and present(self.root, path) and self.prefix + path not in index.current:
+                mode = "120000" if (self.root / fs_name(path)).is_symlink() else "100644"
+                changes.append(Change("A", [self.prefix + path], after=(mode, "0")))
+        index.advance(self.newest + 1, changes)
+        return index
+
+    def _file_steps(self, span: str) -> list[tuple[str, list[Change]]]:
+        log = _git(self._top, "log", "--first-parent", "--diff-merges=first-parent", "--root", "--reverse",
+                   "--format=%x1e%H", "-M", "--raw", "--no-abbrev", "-z", span)
+        return change_log(log)
+
+    def _content_binding(self, path: str, blob: str, at: int) -> tuple[int | None, str | None]:
+        index = self._files()
+        full = self.prefix + path
+        if at == 0:  # human tables have order, but no recording commit
+            sequences = index.sequences_at(full, blob, self.newest - 1)
+            if len(sequences) > 1:
+                return None, (f"ambiguous human attestation of {path} ({blob[:7]}): the path and blob occur in more "
+                              "than one file sequence; re-attest under the current name or use a commit target")
+            return next(iter(sequences), None), None
+        snapshot = index.position(full, at)
+        return (snapshot.sequence if snapshot is not None else None), None
+
+    def _content_target(self, a, where: str, seq: int, problems: list, warnings: list, at: int) -> Checked | str | None:
+        index = self._files()
+        recording = self.newest + 1 if at == self.newest and a.filename not in self.head_files else at
+        sequence, problem = self._content_binding(a.path, a.blob, recording)
+        if problem:
+            problems.append(f"{where}: {problem}")
             return None
-        until, commit = self._blob_until(set(names), path, a.blob)
-        if until is None:
-            # not in the history of this branch any more (the commits of a squashed pull request) or never: it covers
-            # no line, with a warning, and 'aisignoff gc' may delete it; an error here could never be cleared
-            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) is neither in the history of "
-                            "this file on this branch nor its current content, so the attestation counts for no line "
-                            "(attest the file as it landed; 'aisignoff gc' deletes this one)")
+        if self.prefix + a.path not in index.positions:
+            problems.append(f"{where}: {a.path} does not exist in first-parent history or the current tree")
+            return None
+        if sequence is None:
+            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no bound snapshot "
+                            "in first-parent history, so the attestation counts for no line; attest the landed file")
             return "gone"
+        current = index.descendant(sequence)
+        exact = current is not None and index.blob(current) == a.blob
+        latest = index.latest(sequence, a.blob, self.newest - 1) if not exact else None
+        if not exact and latest is None:
+            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no snapshot in the "
+                            "file's first-parent sequence, so the attestation counts for no line; attest the landed file")
+            return "gone"
+        if current is None:
+            return "gone"
+        path = current.path[len(self.prefix):]
+        evidence = None
+        if latest is not None:
+            ordinal, snapshot = latest
+            unit = self._is_unit(path)
+            key = (ordinal, snapshot.path, unit)
+            if key not in self._evidence:
+                if unit:
+                    owner, name = snapshot.unit_owner
+                    origins = [self._landed_origin(self._by_ordinal.get(owner), name, None)]
+                else:
+                    sha = self._by_ordinal[ordinal]
+                    name = snapshot.path[len(self.prefix):]
+                    origins = self._text_origins(self._base_blame(name) if sha == self.base
+                                                 else self._blame(sha, name, True, None))
+                self._evidence[key] = frozenset(o for o in origins if o[1] is not None)
+            evidence = self._evidence[key]
         annotation = self.config.match(path)
         if annotation is not None and annotation.precedence == "override":
             warnings.append(f'{where}: {path} is declared by an annotation with precedence = "override", '
                             "so the attestation doesn't count; change the annotation instead")
-        pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
-        return path, Checked(until, commit, pieces, a.blob, None, seq, names=frozenset(names))
+        return Checked(self._attestation_pieces(a), seq, at, path=path, evidence=evidence)
 
-    def _scoped(self, a, where: str, seq: int, problems: list, warnings: list, at: int | None = None):
-        """An attestation of a commit: of the lines it landed on the default branch, in one file or all. commit =
-        "self": the commit that recorded it (AT: its ordinal, as the order of recording places the record file, so
-        that a file moved with the review folder keeps its first commit), or the change under check when it hasn't
-        landed."""
-        from .config import SELF
-        if a.commit == SELF:
-            if at is None:
-                at = self._review_order([a]).get(a.filename, self.newest)
-            if at >= self.newest:
-                # the review of the change under check: the lines it lands, in one file (its name in the change) or all
-                if a.path is not None and not present(self.root, a.path):
-                    if self.declared is None:
-                        # the check before the merge says it once, with what to do (pullrequest.self_record_problems)
-                        problems.append(f"{where}: {a.path} does not exist")
-                    return None
-                pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
-                return a.path, Checked(None, None, pieces, None, CHANGE, seq)
-            sha = self._by_ordinal.get(at)
-        else:
-            sha = self._resolve(a.commit)
-        if sha is None or sha not in self.order:
-            problems.append(f"{where}: {a.commit} isn't a commit of the default branch's history (the "
-                            "merge or squash commit of a pull request, or a commit made there directly); an "
-                            "attestation of a commit covers the lines that commit landed there")
-            return None
-        path = None
-        if a.path is not None:
-            # the file as the commit had it (contract 5.3), followed through the renames after it: the commit names the
-            # lines, so another file that has the old name since isn't the attested one. Only that name: a name the file
-            # got later could be another file's after further renames, so it would move the review (0.46.0)
-            path = a.path
-            if a.path in self._commit_names(sha):
-                path = self._name_since(sha, a.path)
+    def checked_blob(self, path: str, rev: str | None, human: bool) -> str:
+        """The writer uses the same file binding and first-parent snapshot lookup as the reader."""
+        index = self._files()
+        current = index.current.get(self.prefix + path)
+        if current is None:
+            raise HistoryError(f"cannot establish the recording path {path} in the current tree")
+        current_blob = blob = index.blob(current)
+        if rev:
+            sha = self._resolve(rev)
+            if sha is None:
+                raise HistoryError(f"{rev} is not a commit")
+            if sha in self.order or sha == self.head:
+                at = self.order.get(sha, self.newest)
+                old = next((s for s in reversed(index.versions[current.sequence]) if s.at <= at), None)
             else:
-                if a.commit != SELF:
-                    problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit "
-                                    f"and path names a file the commit {sha[:12]} changed, by its name in that commit")
-                    return None
-                # a landed "self" entry of a file its landing commit didn't change (merged past the check before the
-                # merge, which fails it): it covers no line, as that commit landed none there
-            if not present(self.root, path):
-                if self._existed(path):
-                    return "gone"
-                problems.append(f"{where}: {a.path} does not exist" + (f" (renamed to {path})" if path != a.path else ""))
+                old = self._side_position(index, current.sequence, sha)
+            if old is None:
+                raise HistoryError(f"cannot establish the historical path of {path} at {rev} in its file sequence")
+            blob = index.blob(old)
+        if current_blob != blob and index.latest(current.sequence, blob, self.newest - 1) is None:
+            raise HistoryError(f"{path} at {rev} has no matching snapshot in the file's first-parent sequence; "
+                               "attest the landed file or review the landing commit")
+        if human:
+            sequence, problem = self._content_binding(path, blob, 0)
+            if problem:
+                raise HistoryError(problem)
+            if sequence != current.sequence:
+                raise HistoryError(f"{path} and the selected blob do not identify the current file sequence; "
+                                   "attest the current content or use a commit target")
+        # Reading the object is required when the selected bytes come from a commit.
+        if rev:
+            _git(self._top, "cat-file", "-e", f"{blob}^{{blob}}")
+        return blob
+
+    def _side_position(self, index: FileHistory, sequence: int, sha: str) -> Snapshot | None:
+        """Find the selected path via the fork. These snapshots select bytes only."""
+        anchor = next((s for s in reversed(index.versions[sequence]) if s.at <= self.newest), None)
+        if self.head != self.base and anchor is not None:
+            # A topic's intermediate snapshots can select bytes too, including a file it added.
+            steps = self._file_steps(self.head)
+            if any(commit == sha for commit, _ in steps):
+                topic = FileHistory(self._top, self.prefix)
+                for i, (commit, changes) in enumerate(steps, start=1):
+                    topic.advance(i, changes)
+                    if commit == sha:
+                        at = i
+                tip = topic.current.get(anchor.path)
+                return (next((s for s in reversed(topic.versions[tip.sequence]) if s.at <= at), None)
+                        if tip else None)
+        chain = _git(self._top, "rev-list", "--first-parent", sha).splitlines()
+        fork = next((c for c in chain if c in self.order), None)
+        if fork is None:
+            return None
+        at = self.order[fork]
+        old = next((s for s in reversed(index.versions[sequence]) if s.at <= at), None)
+        if old is None:
+            # A file born after the fork can still identify exact bytes under its birth name.
+            birth = index.versions[sequence][0]
+            row = _git(self._top, "ls-tree", "-z", sha, "--", birth.path)
+            meta, _, _ = row.partition("\t")
+            if meta:
+                mode, kind, blob = meta.split()
+                if kind == "blob" and mode[:3] == birth.mode[:3] and blob == index.blob(birth):
+                    return birth
+            return None
+        side = FileHistory(self._top, self.prefix)
+        side.advance(1, [Change("A", [old.path], after=(old.mode, old.blob))])
+        for i, (_, changes) in enumerate(self._file_steps(f"{fork}..{sha}"), start=2):
+            side.advance(i, changes)
+        return side.descendant(0)
+
+    @staticmethod
+    def _attestation_pieces(a) -> dict:
+        return pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
+
+    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int) -> Checked | str | None:
+        if not a.commit:
+            return self._content_target(a, where, seq, problems, warnings, at)
+        from .config import SELF
+        if a.commit == SELF and at >= self.newest:
+            if a.path is not None and not present(self.root, a.path):
+                if self.declared is None:  # the PR check already diagnoses this with a remedy
+                    problems.append(f"{where}: {a.path} does not exist")
                 return None
-        pieces = pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
-        return path, Checked(None, None, pieces, None, sha, seq)
+            return Checked(self._attestation_pieces(a), seq, at, CHANGE, a.path)
+        sha = self._by_ordinal.get(at) if a.commit == SELF else self._resolve(a.commit)
+        if sha is None or sha not in self.order:
+            problems.append(f"{where}: {a.commit} isn't a commit of the default branch's history (the merge or "
+                            "squash commit of a pull request, or a commit made there directly)")
+            return None
+        if a.path is not None and a.path not in self.commit_names(sha):
+            if a.commit == SELF:
+                return "gone"  # a landed self of a file its landing didn't change
+            problems.append(f"{where}: names {a.path}, a file that commit didn't change: an entry with commit and "
+                            f"path names a file the commit {sha[:12]} changed, by its name in that commit")
+            return None
+        return Checked(self._attestation_pieces(a), seq, at, sha, a.path)
 
-    def _name_since(self, sha: str, name: str) -> str:
-        """NAME, a file of commit SHA of the default branch by its name there, by its name now: followed through the
-        renames after SHA (another file that took the old name since isn't it)."""
-        after = self.order.get(sha, self.newest)
-        for row_sha, old, new in self._rename_rows():
-            if old == name and self.order.get(row_sha, self.newest) > after:
-                name = new
-        return name
+    def commit_names(self, sha: str) -> set[str]:
+        """Project paths the commit changed and still has, in their commit-time spelling."""
+        return self._files().touched.get(self.order.get(sha), set())
 
-    def _commit_names(self, sha: str) -> set[str]:
-        """The files commit SHA of the default branch changed against its first parent, by their names in it."""
-        cache = self.__dict__.setdefault("_names_of_commit", {})
-        if sha not in cache:
-            names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id",
-                         "--name-only", "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
-            cache[sha] = {n for n in names.split("\0") if n}
-        return cache[sha]
-
-    def _existed(self, path: str) -> bool:
-        """Whether a file of this path was ever in the history of HEAD: an attestation of it then
-        covers no line any more, since the file was deleted, rather than naming a file by mistake."""
-        return bool(_git(self.root, "log", "-1", "--format=%H", self.head or "HEAD", "--", path, check=False))
+    def commit_targets(self, sha: str, name: str | None = None) -> set[str]:
+        """Current names of a commit review's targets, including excluded paths and overrides."""
+        if sha not in self.order:
+            return set()
+        index = self._files()
+        if self._owned_paths is None:
+            from .project import ALWAYS_SKIPPED, list_files
+            self._owned_paths = {}
+            for path in list_files(self.root):
+                if path in ALWAYS_SKIPPED or self.config.in_review_dir(path):
+                    continue
+                if (not self._preview_removed and path not in self.base_blobs
+                        and self.changes.get(path, (None,))[0] is None):
+                    continue  # entirely pending: no landed origins
+                origins = self.line_origins(path)
+                self._target_origins[path] = origins
+                for origin in set(origins):
+                    if origin[0] != "landed" or origin[1] is None or not origin[2].startswith(self.prefix):
+                        continue
+                    owner, original = origin[1:3]
+                    current = index.current.get(self.prefix + path)
+                    if current is not None and current.sequence in index.moves_in and (
+                            self.order[owner] < index.versions[current.sequence][0].at):
+                        continue  # this file left the project before arriving under its current name
+                    self._owned_paths.setdefault(owner, {}).setdefault(original[len(self.prefix):], set()).add(path)
+        if sha not in self._target_paths:
+            by_name = dict(self._owned_paths.get(sha, {}))
+            for original in self.commit_names(sha) - by_name.keys():
+                # With no surviving origins, still check policy at the paired file, if it survives.
+                snapshot = index.position(self.prefix + original, self.order[sha])
+                current = index.descendant(snapshot.sequence)
+                if current is not None and not self.config.in_review_dir(current.path[len(self.prefix):]):
+                    by_name[original] = {current.path[len(self.prefix):]}
+            self._target_paths[sha] = by_name
+        by_name = self._target_paths[sha]
+        return by_name.get(name, set()) if name is not None else set().union(*by_name.values())
 
     # ------------------------------------------------------------ records that cover no line any more
     def _touched(self) -> set[str]:
@@ -1539,57 +1705,49 @@ class History:
         (a commit inside a merged pull request declares nothing), so a correction of another commit covers none."""
         return {o[1] for origins in self.origins.values() for o in origins if o[1]}
 
-    def _covers_any(self, key: str | None, t: tuple) -> bool:
-        files = self.origins.values() if key is None else [self.origins.get(key, ())]
-        return any(self._covers(t, o) for origins in files for o in origins)
+    def _covers_any(self, target: Checked, *, held: bool = False) -> bool:
+        for path in self._review_targets(target):
+            if path is None:
+                return any(self._covers(target, o) for origins in self.origins.values() for o in origins)
+            origins = self.origins.get(path, ())
+            if held and self._held(path):
+                if target.scope is None:
+                    return True  # a content claim can survive a temporary override or exclusion
+                origins = self._target_origins.get(path, ())
+            if any(self._covers(target, o) for o in origins):
+                return True
+        return False
+
+    def review_entries(self) -> list[dict]:
+        """Whether each attestation reaches a reported line, even when another review wins."""
+        targets = {id(a): target for a, target in self.attestation_keys}
+        return [dict(file=a.filename, entry=a.index, path=a.path, commit=a.commit, blob=a.blob,
+                     covers_lines=id(a) in targets and self._covers_any(targets[id(a)]))
+                for a in self.config.attestations + self.config.review_attestations]
 
     def dead_records(self) -> list:
-        """The [[attestations]] and [[commits]] entries (of SIGNOFF.toml and the review folder) that
-        cover no line of the files resolved so far: the file was deleted, every line it checked has
-        changed since, or the commit owns and wrote no line any more. They change nothing, and can
-        be deleted without changing a level; git history keeps them. Call it after every file was
-        resolved. An entry that is wrong (it names no commit or file of the history) is a problem
-        of lint instead, and not listed."""
+        """Valid reviews and corrections that cover no line, including in files hidden from reports."""
         touched = self._touched()
         out = list(self.gone)
-        out += [a for a, key, t in self.attestation_keys if not self._record_covers(key, t)]
+        out += [a for a, target in self.attestation_keys if not self._covers_any(target, held=True)]
         for entry in self.config.commits:
             sha = self._resolve(entry.commit)
             if sha is not None and sha in self.corrections and not self._commit_covers(sha, touched):
                 out.append(entry)
         return out
 
-    # the one rule of "covers no line", for gc (dead_records), a record file a change deletes (is_dead) and an entry
-    # of SIGNOFF.toml a change removes (covers_lines): an entry that covers a line may not go
-    def _record_covers(self, key: str | None, t: tuple) -> bool:
-        """Whether a loaded attestation (the file it is listed under, its tuple) covers a line, or may cover one of
-        an excluded file."""
-        return self._covers_any(key, t) or self._may_cover_excluded(key, t.scope)
-
     def _commit_covers(self, sha: str, touched: set[str]) -> bool:
-        """Whether the commit of a [[commits]] entry owns or wrote a line (TOUCHED: _touched()), or may own one of
-        an excluded file."""
-        return sha in touched or self._may_cover_excluded(None, sha)
+        return sha in touched or any(self._held(p) for p in self.commit_targets(sha))
 
     def covers_lines(self, entry, name: str, at: int | None = None) -> bool:
-        """Whether an [[attestations]] or [[commits]] entry that isn't loaded (one a change deletes or removes)
-        covers a line: then removing it changes a level. An attestation that is wrong (a lint error: a commit prefix
-        that no longer resolves, a file that never was) counts for no line, so a change may delete it, as the one way
-        to clear that error in an add-only folder; a correction of a commit that isn't in the history declares nothing.
-        AT: the ordinal of the commit that recorded it, which decides which file it names, as loading reads it (gc)."""
+        """Whether a removed entry still covers a line."""
         if hasattr(entry, "blob"):
-            got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [], at=at)
-            if got is None or got == "gone":
-                return False
-            path, t = got
-            if t.commit and path is not None:
-                # content of a merged branch: which lines it has takes the writer of each line, which the files were
-                # resolved without when no loaded attestation needed it
-                return (any(self._covers(t, o) for o in set(self.line_origins(path, writers=True)))
-                        or self._may_cover_excluded(path, t.scope))
-            return self._record_covers(path, t)
+            if at is None:
+                from .config import FILENAME
+                at = 0 if name == FILENAME else self._review_order([entry]).get(name, self.newest)
+            got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [], at)
+            return isinstance(got, Checked) and self._covers_any(got, held=True)
         sha = self._resolve(entry.commit)
-        # a commit off the first-parent history owns no line (lint says so): its entry may go, whatever it touched
         return sha is not None and sha in self.order and self._commit_covers(sha, self._touched())
 
     def _held(self, path: str) -> bool:
@@ -1601,23 +1759,6 @@ class History:
         annotation = self.config.match(path)
         return annotation is not None and annotation.precedence == "override"
 
-    def _may_cover_excluded(self, key: str | None, sha: str | None) -> bool:
-        """Whether a record may cover lines of a file that isn't resolved from history now (_held), so that it can't
-        be told dead: an attestation of such a file, or a record of a commit that changed one that is still there,
-        under the name it had then or the one it was renamed to since."""
-        if key is not None:
-            return self._held(key)
-        if sha is None or sha == CHANGE or not (self.config.exclude
-                                                 or any(a.precedence == "override" for a in self.config.annotations)):
-            return False
-        if sha not in self._excluded_touch:
-            # --root: the files of the first commit, which has no parent to compare with
-            names = _git(self.root, "-c", "core.quotePath=false", "diff-tree", "--root", "--no-commit-id", "--name-only",
-                         "-r", "-z", "--relative", "-m", "--first-parent", sha, check=False) or ""
-            now = {self._names_since(n)[-1] for n in names.split("\0") if n}
-            self._excluded_touch[sha] = any(self._held(n) and present(self.root, n) for n in now)
-        return self._excluded_touch[sha]
-
     def is_dead(self, attestations: list, name: str) -> bool:
         """Whether every entry of a record file that isn't loaded (one a change deletes) covers no
         line: then deleting it changes no level. One recorded up to [history] ai-reviews-since counts for nothing."""
@@ -1628,7 +1769,7 @@ class History:
             return True
         return not any(self.covers_lines(a, name, at) for a in attestations)
 
-    def _review_record(self, a, where: str, pending: bool) -> None:
+    def _review_record(self, a, where: str, pending: bool, target: Checked | None) -> None:
         """An attestation file of the review folder records an independent AI review like a pull
         request description does: with its findings, and for A2 and A3 its report. A record file
         that hasn't landed (PENDING: the change under check adds it) names a report the change adds
@@ -1656,17 +1797,11 @@ class History:
                 paths = sorted(n[len(self.prefix):] for n in self._change_files() or ()
                                if n.startswith(self.prefix) and not self.config.in_review_dir(n[len(self.prefix):])
                                ) or [None]
-            elif a.commit and a.path is None:
-                # a record of a commit's lines in every file: judged with the rules of each file the commit changed,
-                # also one excluded or under an override now, whose lines it covers once that is lifted
-                sha = self._resolve(a.commit)
-                paths = (self._files_of(sha, held=True) if sha in self.order else []) or [None]
             elif a.commit and a.commit != SELF:
-                # a record of a commit's lines in one file, named as the commit had it: judged with the rules of the
-                # file's name now, where its lines are, as without a path (0.46.0); with those for "**" when it is gone
-                sha = self._resolve(a.commit)
-                now = self._name_since(sha, a.path) if sha in self.order else a.path
-                paths = [now if present(self.root, now) else None]
+                paths = sorted(self._review_targets(target)) if target is not None else []
+                paths = paths or [None]
+            elif target is not None:
+                paths = [target.path]
             for path in paths:
                 for e in judge(combine([None, None, piece]), self.gate_rules(), path=path, scope="review", axes={2}):
                     if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
@@ -1770,223 +1905,61 @@ class History:
         self._record_orders = at
         return at
 
-    def _content_since_renamed_away(self, path: str, blob: str) -> bool:
-        """Whether PATH had the content BLOB in a commit of HEAD's first-parent history at or after the last one that
-        renamed a file away from PATH: then the content is the one of the file that has the name now (a review of the
-        replacement), not of the file that left."""
-        last_away = next((sha for sha, old, _new in reversed(self._rename_rows()) if sha and old == path), None)
-        if last_away is None:
-            return False
-        found = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%H",
-                     f"--find-object={blob}", "HEAD", "--", path, check=False) or ""
-        for sha in found.split():  # newest first: the first commit after which PATH has the content
-            here = (_git(self.root, "rev-parse", "--verify", "--quiet", f"{sha}:./{path}", check=False) or "").strip()
-            if here == blob:
-                return sha == last_away or self.is_ancestor(last_away, sha)
-        return False
-
-    def _rename_rows(self) -> list[tuple[str | None, str, str]]:
-        """(the commit, old path, new path) of the renames on this branch, relative to root, oldest first, then those
-        not committed yet (commit None)."""
-        if self._renames is None:
-            rows: list[tuple[str | None, str, str]] = []
-            if self.head:
-                log = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "-M", "--diff-filter=R",
-                           "--name-status", "--relative", "-z", "--format=%x1e%H", "--reverse", "HEAD", check=False)
-                rows += [(sha, paths[0], paths[1]) for sha, changes in log_changes(log or "")
-                         for status, _o, _n, paths in changes if status.startswith("R") and len(paths) == 2]
-                work = _git(self.root, "diff", "-M", "--diff-filter=R", "--name-status", "--relative", "-z", "HEAD",
-                            check=False)
-                rows += [(None, paths[0], paths[1]) for _sha, changes in log_changes("\x1e\0" + (work or ""))
-                         for status, _o, _n, paths in changes if status.startswith("R") and len(paths) == 2]
-            self._renames = rows
-        return self._renames
-
-    def renames(self) -> list[tuple[str, str]]:
-        """(old, new) paths relative to root of the renames on this branch, oldest first,
-        then those not committed yet."""
-        return [(old, new) for _sha, old, new in self._rename_rows()]
-
-    def _names_since(self, path: str) -> list[str]:
-        """The names of a file, oldest first: the names it had before path, path, and the names it
-        was renamed to since (the last is its current name)."""
-        names = [path]
-        renames = self.renames()
-        for old, new in reversed(renames):
-            if new == names[0] and old not in names:
-                names.insert(0, old)
-        if not present(self.root, path):
-            # forward, in the order of the renames: a file may come back to a name it had (a.py -> b.py -> a.py)
-            for old, new in renames:
-                if old == names[-1] and new != old:
-                    names.append(new)
-        return names
-
-    def _attested_history(self) -> tuple[set[str], str]:
-        """The first-parent history of every name the files attested by content had ('git log --raw' limited to those
-        names), read once: where each checked content was, for all attestations, instead of one 'git log
-        --find-object' per content. The names it covers, and the log."""
-        if self._blob_history is None:
-            names: set[str] = set()
-            for a in self.config.attestations + self.config.review_attestations:
-                if getattr(a, "blob", None) and a.path:
-                    names.update(self._names_since(a.path))
-            out = []
-            ordered = sorted(names)  # none: no log (git would read every path)
-            for start in range(0, len(ordered), 500):  # the names go on the command line
-                out.append(_git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--no-abbrev", "--raw",
-                                "--no-renames", "--relative", "-z", "--format=%x1e%H", self.base, "--",
-                                *ordered[start:start + 500], check=False) or "")
-            self._blob_history = (names, "".join(out))
-        return self._blob_history
-
-    def _blob_until(self, names: set[str], path: str, blob: str) -> tuple[int | None, str | None]:
-        """Where the checked content was the attested file's content, under any of its names. The
-        same content in another file doesn't count, so a copy can't extend an attestation to lines
-        added since. The current file counts as newest (an attestation written before its commit):
-        then every line is the checked content. On the default branch: the ordinal of the last
-        commit that still had it. Only elsewhere (a merged branch, or the change that hasn't
-        landed): the commit that wrote it there."""
-        current = self._hash(path)
-        is_current = current == blob
-        if is_current:
-            return self.newest, None
-        if not self.order:
-            return (self.newest if is_current else None), None
-        log = ["log", "--no-abbrev", "--raw", "--no-renames", "--relative", "-z", "--format=%x1e%H", f"--find-object={blob}"]
-        indexed, history = self._attested_history()
-        out = history if names <= indexed else self._blob_logs.get(blob)
-        if out is None:
-            out = _git(self.root, log[0], "--first-parent", "--diff-merges=first-parent", *log[1:], self.base,
-                       check=False) or ""
-            self._blob_logs[blob] = out
-        wrote, removed = self._find_blob(out, names, blob)
-        for sha in wrote:
-            if sha in self.order:
-                later = [self.order[r] for r in removed if self.order.get(r, 0) > self.order[sha]]
-                return (min(later) - 1 if later else len(self.order)), None
-        for sha in self._find_blob(_git(self.root, *log, "HEAD", check=False) or "", names, blob)[0]:
-            return 0, sha
-        return None, None
-
-    @staticmethod
-    def _find_blob(out: str, names: set[str], blob: str) -> tuple[list[str], list[str]]:
-        """The commits of 'git log --raw -z' output that wrote the blob at one of the names, and
-        those that replaced it there, each newest first."""
-        wrote, removed = [], []
-        for sha, changes in log_changes(out):
-            for _status, old, new, paths in changes:
-                if paths and paths[-1] in names and blob in (old, new):
-                    (wrote if new == blob else removed).append(sha)
-                    break
-        return wrote, removed
-
-    def _covers(self, attestation, origin) -> bool:
-        """Whether the content an attestation checked had a line."""
-        if attestation.scope == CHANGE:  # a "self" record of the change under check: the lines it lands
+    def _covers(self, attestation: Checked, origin: tuple) -> bool:
+        """The caller has already selected the attestation's current target path."""
+        if attestation.scope == CHANGE:
             return origin[0] == "pending"
-        if attestation.scope is not None:  # an attestation of a commit: the lines it landed, as they are
-            return origin[0] == "landed" and origin[1] == attestation.scope
-        until, commit = attestation.until, attestation.commit
-        if until == self.newest:
-            return True
-        kind = origin[0]
-        if kind == "landed":
-            owner, writer = origin[1], origin[2] or origin[1]
-            if owner is None:  # older than anything we can see
-                return True
-            if not commit:
-                return until >= self.order[owner]
-            # content of a merged branch: the line must be in it, not only written before it (the branch may have
-            # dropped a line that the default branch kept)
-            line = origin[3] if len(origin) > 3 else None
-            return (self.is_ancestor(writer, commit) and line is not None
-                    and (writer, line) in self._lines_of(commit, attestation.blob, attestation.names))
-        writer = origin[1]
-        return bool(commit and writer and self.is_ancestor(writer, commit))
-
-    def _lines_of(self, commit: str, blob: str, names: frozenset = frozenset()) -> set[tuple[str, int]]:
-        """(the commit that wrote it, its line number there) of each line of the file with content BLOB in COMMIT: the
-        attested file under one of its NAMES, where it has them (another file of the same content has other lines)."""
-        key = (commit, blob, names)
-        if key not in self._lines_memo:
-            tree = self._tree(commit)
-            name = (next((n for n in sorted(names) if tree.get(n) == blob), None)
-                    or next((n for n, b in tree.items() if b == blob), None))
-            rows = self._blame(commit, name, False, None) if name else []
-            self._lines_memo[key] = {(sha, line) for sha, line, _stopped, _path in rows}
-        return self._lines_memo[key]
+        if attestation.scope is not None:
+            return (origin[0] == "landed" and origin[1] == attestation.scope
+                    and origin[2].startswith(self.prefix)
+                    and (attestation.path is None or origin[2] == self.prefix + attestation.path))
+        return attestation.evidence is None or origin in attestation.evidence
 
     # ------------------------------------------------------------ blame
     def _blame(self, rev: str | None, path: str, first_parent: bool, stop: str | None) -> list[tuple[str, int, bool, str]]:
         return blame(self.root, rev, path, first_parent, stop, self.blame_options, self.prefix)
 
-    def _base_origins(self, path: str, need_writer: bool) -> list[tuple]:
-        """Where each line of a file of the default branch (at self.base) comes from:
-        ("landed", the commit that landed it, the commit that wrote it if that is another one)."""
-        landed = self._base_blame(path, True)
-        written = None
-        if need_writer:  # attestations of content that a merged branch had: which commit wrote each line
-            written = self._base_blame(path, False, landed)
-            if len(written) != len(landed):
-                written = None
-        out = []
-        for n, (sha, line, stopped, name) in enumerate(landed):
-            if stopped or sha not in self.order:
-                out.append(("landed", None, None))  # a shallow boundary: older than anything we can see
-            elif written is None:
-                out.append(("landed", sha, None))
-            else:
-                # with the writer's own line number: whether the content an attestation checked on a merged branch
-                # had this line, not only a commit after the writer (_covers)
-                writer = written[n][0] if not written[n][2] else None
-                out.append(("landed", sha, writer if writer != sha else None, written[n][1] if writer else None))
-        return out
+    @staticmethod
+    def _landed_origin(sha: str | None, path: str, line: int | None) -> tuple:
+        return ("landed", sha, path, line)
 
-    def _base_blame(self, path: str, first_parent: bool, landed: list | None = None) -> list[tuple[str, int, bool, str]]:
-        """The whole history's blame of a file of the default branch at self.base (first_parent: the
-        commits that landed its lines, else those that wrote them), as _blame gives it. With a cache
-        of an earlier run at a first-parent commit of the default branch (the newest one there), git
-        only blames the commits since, and the lines from before come from the cache: blame passes a
-        line that a commit didn't change on to that commit's parent, so the rest is what blame
-        found at the cached commit. landed: the first-parent rows, for a line the cache can't place
-        otherwise (blame of the writers stopped at another commit than the cached one)."""
+    def _text_origins(self, rows: list[tuple[str, int, bool, str]]) -> list[tuple]:
+        return [self._landed_origin(sha, name, line) if not stopped and sha in self.order
+                else self._landed_origin(None, name, line) for sha, line, stopped, name in rows]
+
+    def _base_blame(self, path: str) -> list[tuple[str, int, bool, str]]:
+        """First-parent blame at the base, reusing earlier first-parent rows where possible."""
         cache = self.cache
         full = self.prefix + path
         if cache is None:
-            return self._blame(self.base, path, first_parent, None)
-        rows = cache.rows(self.base, full, first_parent)
+            return self._blame(self.base, path, True, None)
+        rows = cache.rows(self.base, full)
         if rows is not None:
             return rows
         start = cache.start
         if start is not None and start != self.base:
-            rows = self._through_cache(self._blame(self.base, path, first_parent, start), start, first_parent, landed)
+            rows = self._through_cache(self._blame(self.base, path, True, start), start)
         if rows is None:
-            rows = self._blame(self.base, path, first_parent, None)
-        cache.record(full, first_parent, rows)
+            rows = self._blame(self.base, path, True, None)
+        cache.record(full, rows)
         return rows
 
-    def _through_cache(self, recent: list, start: str, first_parent: bool, landed: list | None) -> list | None:
-        """The rows of a blame that stopped at the cached commit, with the lines from before it taken
-        from the cache; None where the cache doesn't have them (then git blames the whole history)."""
-        cache = self.cache
+    def _through_cache(self, recent: list, start: str) -> list | None:
+        """Fill in the origins of rows that reached the cached commit."""
         out = []
-        for n, row in enumerate(recent):
+        for row in recent:
             sha, line, stopped, name = row
             if not stopped:
                 out.append(row)
                 continue
             if sha != start:
-                # a writer older than the cached commit, on a branch merged since: the line's place at the
-                # cached commit is where the first-parent blame stopped
-                if first_parent or landed is None or n >= len(landed) or not landed[n][2] or landed[n][0] != start:
-                    return None
-                line, name = landed[n][1], landed[n][3]
-            before = cache.rows(start, name, first_parent)
+                return None
+            before = self.cache.rows(start, name)
             if before is None or not 0 < line <= len(before):
                 return None
             out.append(before[line - 1])
         return out
+
 
     def _writers(self, path: str, lines: int) -> list[str | None]:
         """For a file with lines that aren't on the default branch yet: the commit of the change
@@ -2007,115 +1980,17 @@ class History:
                 writer = (_git(self.root, "log", "-1", "--format=%H", "HEAD", f"^{self.base}", "--", path,
                                check=False) or "").strip() or None
             return ("pending", writer)
-        # the last commit that changed its content, following renames: a commit that only moved it
-        # (R100) leaves it to the one before, as blame does for the lines of a text file. One
-        # 'git log -1' per name, which stops at the first commit, instead of --follow over the whole history.
-        sha = self._unit_owners().get(self.prefix + old)
-        if sha is None:  # a unit here that isn't one on the default branch (a text file there): on its own
-            sha = self._last_content_change(old)
-        if sha not in self.order:
-            return ("landed", None, None)
-        return ("landed", sha, None)
+        snapshot = self._files().position(self.prefix + old, self.newest - 1)
+        if snapshot is None:
+            return self._landed_origin(None, self.prefix + old, None)
+        at, name = snapshot.unit_owner
+        return self._landed_origin(self._by_ordinal.get(at), name, None)
 
-
-    def _base_units(self, top: Path) -> set[str]:
-        """The binary and empty files and the symlinks of the default branch (names from the top of the repository):
-        a symlink by its mode, an empty file by its blob, a binary one as git's numstat marks it ("-")."""
-        from .diff import EMPTY_BLOBS, SYMLINK_MODE
-        units = set()
-        for row in (_git(top, "ls-tree", "-r", "-z", self.base, check=False) or "").split("\0"):
-            meta, _, name = row.partition("\t")
-            parts = meta.split()
-            if name and len(parts) == 3 and (parts[0] == SYMLINK_MODE or parts[2] in EMPTY_BLOBS):
-                units.add(name)
-        # the empty tree in the repository's hash (SHA-1 or SHA-256), not written
-        empty = (_git(top, "hash-object", "-t", "tree", "--stdin", check=False, stdin=b"") or "").strip()
-        stat = _git(top, "diff", "--numstat", "-z", "--no-renames", empty, self.base, check=False) or "" if empty else ""
-        for row in stat.split("\0"):
-            added, _, rest = row.partition("\t")
-            deleted, _, name = rest.partition("\t")
-            if added == "-" and deleted == "-" and name:
-                units.add(name)
-        return units
-
-    def _unit_owners(self) -> dict[str, str]:
-        """The commit that last changed the content of each unit of the default branch (names from the top of the
-        repository; "" for none there), as _last_content_change finds it for one, but for all of them in one pass over
-        the first-parent history, newest first, which stops when every unit has its commit: a rename (R100) or a
-        change of the mode only passes the unit on to the commit before. Read once."""
-        with self._units_lock:
-            if self._units is not None:
-                return self._units
-            owners: dict[str, str] = {}
-            wanted = {name: name for name in self._base_units(self._top)} if self.base else {}
-            if wanted:  # its name in the commits read so far -> its name now
-                proc = subprocess.Popen([*GIT, "-C", str(self._top), "log", "--first-parent",
-                                         "--diff-merges=first-parent", "-M", "--raw", "-z", "--no-abbrev",
-                                         "--format=%x1e%H", self.base],
-                                        env=git_env(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-                pending = b""
-                try:
-                    for chunk in iter(lambda: proc.stdout.read(1 << 16), b""):
-                        # split as bytes, decode whole commits: a name's character may straddle two chunks
-                        done, _, pending = (pending + chunk).rpartition(b"\x1e")
-                        if done:
-                            self._pass_units(done.decode("utf-8", "surrogateescape"), wanted, owners)
-                        if not wanted:
-                            break
-                    else:
-                        self._pass_units(pending.decode("utf-8", "surrogateescape"), wanted, owners)
-                finally:
-                    proc.kill()
-                    proc.wait()
-            owners.update({name: "" for name in wanted.values()})  # no commit of the default branch wrote it
-            self._units = owners
-            return owners
-
-    @staticmethod
-    def _pass_units(text: str, wanted: dict[str, str], owners: dict[str, str]) -> None:
-        for sha, changes in log_changes("\x1e" + text):
-            for status, old, new, paths in changes:
-                if not paths or paths[-1] not in wanted:
-                    continue
-                name = wanted.pop(paths[-1])
-                if status == "R100" and len(paths) == 2:
-                    wanted[paths[0]] = name  # only moved: the content is the one before
-                elif status == "M" and old == new:
-                    wanted[paths[-1]] = name  # only its mode changed (the executable bit)
-                else:
-                    owners[name] = sha
-
-    def _last_content_change(self, old: str) -> str:
-        """The first-parent commit that last changed a file's content, under this name or one it had before. Names
-        from the top of the repository: a project below it (a subfolder with its own SIGNOFF.toml) may have received
-        the file by a rename from outside it, which a name relative to the project would read as an addition."""
-        top = self._top
-        sha, name, rev, seen = "", self.prefix + old, self.base, set()
-        while name and rev and (name, rev) not in seen:
-            seen.add((name, rev))
-            sha = (_git(top, "log", "-1", "--first-parent", "--format=%H", rev, "--", name, check=False) or "").strip()
-            if not sha:
-                break
-            raw = _git(top, "diff-tree", "-r", "-M", "--raw", "-z", "--no-abbrev", "--no-commit-id",
-                       f"{sha}^", sha, check=False)
-            moved = None
-            fields = (raw or "").split("\0")  # -z: ":meta", then one name, or two for a rename or copy
-            k = 0
-            while k < len(fields) and fields[k].startswith(":"):
-                status = fields[k].split()[-1]
-                count = 2 if status[:1] in ("R", "C") else 1
-                parts = fields[k + 1:k + 1 + count]
-                if status == "R100" and len(parts) == 2 and parts[1] == name:
-                    moved = parts[0]
-                elif status == "M" and len(parts) == 1 and parts[0] == name:
-                    meta = fields[k].split()
-                    if len(meta) >= 4 and meta[2] == meta[3]:
-                        moved = name  # only its mode changed (the executable bit): the content is the one before
-                k += 1 + count
-            if moved is None:
-                break
-            name, rev = moved, f"{sha}^"
-        return sha
+    def _is_unit(self, path: str) -> bool:
+        if (self.root / fs_name(path)).is_symlink():
+            return True
+        data = self._stored(path)
+        return not data or b"\x00" in data[:BINARY_PROBE]
 
     def _of_file(self, path: str) -> list[Checked]:
         """The attestations of a file, in the order they were recorded: its own, and the attestations
@@ -2156,7 +2031,7 @@ class History:
         return {fields[k] for k in range(0, len(fields) - 2, 3)  # path, attribute, value
                 if fields[k + 2] not in ("unspecified", "unset")}
 
-    def line_origins(self, path: str, writers: bool = False) -> list[tuple]:
+    def line_origins(self, path: str) -> list[tuple]:
         """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
         that isn't on the default branch."""
         if (self.root / fs_name(path)).is_symlink():  # one unit, as git sees it (never read what it points to)
@@ -2166,10 +2041,22 @@ class History:
             return [self._unit_origin(path)]
         lines = data.count(b"\n") + (not data.endswith(b"\n"))
         old, removed, added = self.changes.get(path, (path if path in self.base_blobs else None, [], []))
-        if old is None:  # a new file: every line is the change's
+        if old is None:
+            # Git can give a second destination the origins of a file deleted from the base even
+            # though the whole-tree diff paired the rename with the first destination only.
+            if (self._preview_removed and path in self.head_files
+                    and not _git(self.root, "status", "--porcelain", "--", path)):
+                rows = self._blame(self.head, path, True, self.base)
+                if len(rows) == lines:
+                    base_rows = {name: self._text_origins(self._base_blame(name[len(self.prefix):]))
+                                 for sha, _, stopped, name in rows
+                                 if stopped and sha == self.base and name in self._preview_removed}
+                    surviving = [base_rows[name][n - 1] if name in base_rows and stopped and sha == self.base
+                                 and 0 < n <= len(base_rows[name]) else None for sha, n, stopped, name in rows]
+                    if any(o is not None for o in surviving):
+                        return self._pending_origins(path, lines, surviving) if None in surviving else surviving
             return self._pending_origins(path, lines, [None] * lines)
-        attestations = self._of_file(path)
-        base = self._base_origins(old, writers or any(a.commit for a in attestations))
+        base = self._text_origins(self._base_blame(old))
         new, gone = set(added), set(removed)
         out: list[tuple | None] = []
         at = 1  # the line of the default branch's file that the next unchanged line is
@@ -2201,7 +2088,9 @@ class History:
         attestations = self._of_file(path)
         keys: list[tuple] = []
         memo: dict[tuple, tuple] = {}
-        origins = self.line_origins(path)
+        origins = self._target_origins.pop(path, None)
+        if origins is None:
+            origins = self.line_origins(path)
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
         late = self.newest
         # the AI reviews that the change under check adds (record files that haven't landed)

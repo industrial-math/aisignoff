@@ -2,6 +2,17 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.49.0
+
+Second of the changes toward 1.0 that follow the core-logic review: a review's coverage follows one file's first-parent history, and a commit review follows git's origins. [Upgrading](migrating.md#to-049) says what to do; `scripts/compare_reports.py` shows what changes for a repository.
+
+- **Breaking: content reviews (a `path` and a `blob`, human and AI) cover lines only along that file's first-parent snapshots.** A blob that only a side branch had gives no credit, after a merge and after a squash alike. A file that is deleted and added again, or changed between a regular file and a symlink, starts a new lifetime: an earlier review doesn't return with the same bytes. `attest` refuses a new content claim with no such snapshot.
+- **Breaking: a human `path` and `blob` claim that matches more than one lifetime of that path fails `lint`.** It earns no credit and blocks GC of that entry. Attest again under the current name, or name a commit.
+- **Changed: a commit review follows git's origins.** It covers the lines the commit owns, restricted to the path the lines had at that commit, inside the project. A commit that renames a file and adds an identical copy gives both files the same origin, so a review of the original covers the copy (documented in the limitations). One function gives the target paths to coverage, the gate's path rule, `attest` and GC.
+- **Changed: a `self` entry's freshness check is byte-only,** which the contract now says: a mode change or a regular file turned into a symlink with the same bytes keeps it.
+- **Added: `scripts/compare_reports.py`** compares two `report --json` outputs and lists changed levels, lost or newly cleared F2 and F3 findings, and reviews that no longer cover any line.
+- **Added: conformance cases** for the side-only review, a new lifetime, a duplicate origin, a nested project root and an ambiguous human claim.
+
 ## 0.48.0
 
 First of the changes toward 1.0 that follow the core-logic review. One rule for a moved review file, one definition of the lines a change lands, and a badge that counts from the records of its time. [Upgrading](migrating.md#to-048) says what to do.

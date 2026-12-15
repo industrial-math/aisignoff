@@ -58,7 +58,8 @@ def test_the_json_keys_of_format_1(repo, capsys):
     commit(repo, "AI change", G3)
     code, out = run(repo, capsys, "report", "--json")
     data = json.loads(out)
-    assert set(data) == {"format", "aisignoff", "mode", "files", "problems"} and data["format"] == 1
+    assert set(data) == {"format", "aisignoff", "mode", "files", "problems", "review_entries"} and data["format"] == 1
+    assert data["review_entries"] == []
     f = next(f for f in data["files"] if f["path"] == "solver.py")
     levels = {"AI-Generation", "Human-Review", "AI-Review", "Assisted-by", "Reviewed-by", "AI-Reviewed-by", "source"}
     assert set(f) == levels | {"path", "Findings", "errors", "parts"}

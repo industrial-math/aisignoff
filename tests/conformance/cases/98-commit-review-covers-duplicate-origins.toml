@@ -1,0 +1,16 @@
+description = "A named commit review covers the same original lines in both destinations when Git attributes them to the same commit and source path. A content review follows the rename pair only."
+contract = "5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]", "enabled = true"], "a" = ["first", "second", "third"] }
+commit = "add a\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "original"
+[[step]]
+write = { "reviews/commit.toml" = ["[[attestations]]", "commit = \"{original}\"", "path = \"a\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"major\""], "reviews/content.toml" = ["[[attestations]]", "path = \"a\"", "blob = \"{blob:original:a}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Content reviewer\"", "AI-Review-Findings = \"critical\""] }
+commit = "review a twice\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+write = { "b" = ["first", "second", "third"], "c" = ["first", "second", "third"] }
+delete = ["a"]
+commit = "rename and duplicate a\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[expect]
+b = ["G0 H1 A1 F3", "G0 H1 A1 F3", "G0 H1 A1 F3"]
+c = ["G0 H1 A1 F2", "G0 H1 A1 F2", "G0 H1 A1 F2"]

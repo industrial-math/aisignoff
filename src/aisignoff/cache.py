@@ -3,8 +3,8 @@ commits, kept in the repository's git folder (.git/aisignoff/) so that the next 
 the commits since.
 
 It holds facts about git history only, never levels: for each line of a file, the commit blame
-gives it and the line's number and path there, once for the commits that landed the lines
-(--first-parent) and, where it was needed, once for those that wrote them. These follow from the
+gives it and the line's number and path there for the commits that landed the lines
+(--first-parent). These follow from the
 history and the blame options alone, so the cache can't be wrong for another SIGNOFF.toml or
 review; a run with other blame options (whitespace, an ignore-revs file) doesn't use it. Deleting
 it only makes the next run slower. AISIGNOFF_NO_CACHE=1 turns it off.
@@ -21,11 +21,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-FORMAT = 6  # 2: unit origins that 0.19.1 and before cached for a quoted name can be stale; 3: a unit renamed into a
-# project below the top of the repository was cached with the renaming commit (0.28.6 and before); 4: no "sides"
-# (0.29, the notes about what merges brought in are gone); 5: no "units" (the owners of binary and empty files and
-# symlinks are found in one pass over the history, uncached)
-# 6: a digest of the content, checked on reading (0.35.1)
+FORMAT = 7  # only first-parent blame rows
 KEEP = 3  # cache files kept, the newest first: one per commit of the default branch
 PREFIX = "blame-"
 SUFFIX = ".json.gz"
@@ -116,8 +112,8 @@ class CacheRun:
         self.folder, self.key, self.base = folder, key, base
         self.start: str | None = None
         self._data: dict = {}  # of the start commit, as read
-        self._rows: dict[tuple[str, bool], list[Row]] = {}  # (path, first_parent) -> rows, decoded when needed
-        self._new: dict[tuple[str, bool], list[Row]] = {}  # this run's blames at base
+        self._rows: dict[str, list[Row] | None] = {}  # decoded when needed
+        self._new: dict[str, list[Row]] = {}  # this run's blames at base
         self._lock = threading.Lock()
         found = []
         for f in folder.glob(f"{PREFIX}*{SUFFIX}") if folder.is_dir() else ():
@@ -147,27 +143,24 @@ class CacheRun:
             return None
         return data
 
-    def rows(self, commit: str, path: str, first_parent: bool) -> list[Row] | None:
-        """The rows of a file (path from the top of the repository) at a commit: the cached
-        commit's, or the ones this run found at the default branch's commit. None: not cached."""
-        if commit == self.base and (path, first_parent) in self._new:
-            return self._new[(path, first_parent)]
+    def rows(self, commit: str, path: str) -> list[Row] | None:
+        """Cached first-parent rows at the start commit, or rows this run found at the base."""
+        if commit == self.base and path in self._new:
+            return self._new[path]
         if commit != self.start:
             return None
-        k = (path, first_parent)
         with self._lock:
-            if k not in self._rows:
-                entry = self._data["files"].get(path)
-                runs = entry.get("fp" if first_parent else "wr") if isinstance(entry, dict) else None
+            if path not in self._rows:
+                runs = self._data["files"].get(path)
                 try:
-                    self._rows[k] = _decode(runs, self._data["shas"], self._data["names"]) if runs is not None else None
+                    self._rows[path] = _decode(runs, self._data["shas"], self._data["names"]) if runs is not None else None
                 except (TypeError, ValueError, IndexError):
-                    self._rows[k] = None
-            return self._rows[k]
+                    self._rows[path] = None
+            return self._rows[path]
 
-    def record(self, path: str, first_parent: bool, rows: list[Row]) -> None:
+    def record(self, path: str, rows: list[Row]) -> None:
         with self._lock:
-            self._new[(path, first_parent)] = rows
+            self._new[path] = rows
 
     def save(self) -> None:
         """Write the cache for the default branch's commit: this run's blames, and those of the
@@ -175,19 +168,16 @@ class CacheRun:
         left out."""
         if not self._new:
             return
-        entries: dict[tuple[str, bool], list[Row]] = {}
+        entries: dict[str, list[Row]] = {}
         if self.start == self.base:
-            for path, entry in self._data["files"].items():
-                for fp in (True, False):
-                    rows = self.rows(self.base, path, fp) if isinstance(entry, dict) else None
-                    if rows is not None:
-                        entries[(path, fp)] = rows
+            for path in self._data["files"]:
+                rows = self.rows(self.base, path)
+                if rows is not None:
+                    entries[path] = rows
         entries.update(self._new)
         shas: dict[str, int] = {}
         names: dict[str, int] = {}
-        files: dict[str, dict] = {}
-        for (path, fp), rows in sorted(entries.items()):
-            files.setdefault(path, {})["fp" if fp else "wr"] = _encode(rows, shas, names)
+        files = {path: _encode(rows, shas, names) for path, rows in sorted(entries.items())}
         data = {"format": FORMAT, "key": self.key, "commit": self.base, "shas": list(shas), "names": list(names),
                 "files": files}
         data["digest"] = _digest(data)

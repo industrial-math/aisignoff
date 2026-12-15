@@ -1,6 +1,6 @@
 # The blame cache
 
-With `[history]`, aisignoff works out every line from the whole history on every run: the commit that landed it (`git blame --first-parent`), and where needed the commit that wrote it. On a long history that is most of the time a run takes, so aisignoff keeps what `git blame` found in a cache, and the next run only blames the commits since.
+With `[history]`, aisignoff works out every line from the whole history on every run: its origin in the commit that landed it (`git blame --first-parent`). On a long history that is most of the time a run takes, so aisignoff keeps what `git blame` found in a cache, and the next run only blames the commits since.
 
 | Repository | Commits | Lines | Without the cache | With it, one commit behind | With it, at the same commit |
 |---|---|---|---|---|---|
@@ -31,7 +31,7 @@ A CI run starts from a fresh checkout, so it has no cache unless the workflow ke
           path: .git/aisignoff
           key: aisignoff-${{ github.sha }}
           restore-keys: aisignoff-
-      - run: pip install "aisignoff==0.48.0"
+      - run: pip install "aisignoff==0.49.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API

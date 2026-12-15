@@ -7,6 +7,7 @@ A case is a TOML file in cases/:
     description = "what the case shows"
     contract = "5.5"                 # the section it pins
     land = ["merge", "squash"]       # optional: build the case once per way of landing its pull requests
+    root = "proj"                   # optional: project below the repository root; step paths remain repository-relative
 
     [[step]]                         # steps run in order
     write = { "f.py" = ["a", "b"] }  # files and their lines; {label} becomes the full hash of a labelled commit,
@@ -52,7 +53,7 @@ from pathlib import Path
 CASES = Path(__file__).parent / "cases"
 AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
 NAMES = {"reviewers": "AI-Reviewed-by", "reviewed-by": "Reviewed-by"}  # [expect] tables of names, and their key
-CASE_KEYS = {"description", "contract", "land", "step", "expect"}
+CASE_KEYS = {"description", "contract", "land", "root", "step", "expect"}
 STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch", "commit", "sync", "land_pr", "label",
              "preview", "merge_preview", "expect", "lint"}
 LAND_PR_KEYS = {"branch", "message"}
@@ -65,6 +66,9 @@ def check_case(spec: dict, name: str) -> list[str]:
     """What the runner can't read in a case: a key it doesn't know, and an expectation it would ignore."""
     out = [f"{name}: unknown key {k!r} (the runner knows {', '.join(sorted(CASE_KEYS))})"
            for k in sorted(set(spec) - CASE_KEYS)]
+    project = spec.get("root", ".")
+    if not isinstance(project, str) or not project or Path(project).is_absolute() or ".." in Path(project).parts:
+        out.append(f"{name}: root must name a directory in the repository")
     for n, s in enumerate(spec.get("step", []), 1):
         out += [f"{name} step {n}: unknown key {k!r} (a step has {', '.join(sorted(STEP_KEYS))})"
                 for k in sorted(set(s) - STEP_KEYS)]
@@ -90,9 +94,10 @@ def variants(case: Path) -> list[str]:
 class Built:
     """One case built into a repository."""
 
-    def __init__(self, root: Path, land: str):
+    def __init__(self, root: Path, land: str, project: str = "."):
         self.root, self.land, self.labels, self.tick = root, land, {}, 0
-        root.mkdir(parents=True)
+        self.project = root / project
+        self.project.mkdir(parents=True)
         self.git("init", "-q", "-b", "main")
 
     def env(self) -> dict:
@@ -124,7 +129,7 @@ class Built:
         env = {k: v for k, v in os.environ.items() if k not in CLEARED}
         if not cache:
             env["AISIGNOFF_NO_CACHE"] = "1"
-        r = subprocess.run([sys.executable, "-m", "aisignoff", "--root", str(self.root), *args], capture_output=True,
+        r = subprocess.run([sys.executable, "-m", "aisignoff", "--root", str(self.project), *args], capture_output=True,
                            text=True, env=env)
         return r.returncode, r.stdout + r.stderr
 
@@ -235,7 +240,7 @@ def run(case: Path, root: Path, land: str) -> list[str]:
     problems = check_case(spec, case.stem)
     if problems:
         return problems
-    built = Built(root, land)
+    built = Built(root, land, spec.get("root", "."))
     for n, s in enumerate(spec.get("step", []), 1):
         built.step(s, problems, f"{case.stem} [{land}] step {n}")
     built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")

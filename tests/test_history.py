@@ -106,7 +106,7 @@ def test_an_attestation_of_content_that_never_landed_counts_for_no_line(repo, ca
     commit(repo, "changed after review", G3)
     _, project = result(repo)
     # 0.30.1: it counts for no line, with a warning (an error could never be cleared, records are add-only)
-    assert any("neither in the history" in w and "counts for no line" in w for w in project.history_warnings)
+    assert any("first-parent history" in w and "counts for no line" in w for w in project.history_warnings)
     assert main(["--root", str(repo), "lint"]) == 0 and main(["--root", str(repo), "lint", "--strict"]) == 1
 
 

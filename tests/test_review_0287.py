@@ -47,8 +47,8 @@ def test_moving_the_folder_keeps_the_place_of_each_of_two_equal_records(repo):
     assert parts(repo)[1] == "F3"
 
 
-# ---------------------------------------------------------------- 2. a merged branch's content without a line
-def test_a_review_of_a_merged_branchs_content_covers_only_its_lines(tmp_path, monkeypatch):
+# ---------------------------------------------------------------- 2. side-only content after a merge
+def test_a_side_only_review_does_not_clear_findings_after_merge(tmp_path, monkeypatch):
     monkeypatch.setenv("AISIGNOFF_NO_CACHE", "1")
     (tmp_path / "r").mkdir()
     repo = Repo(tmp_path / "r", CONFIG)
@@ -65,9 +65,12 @@ def test_a_review_of_a_merged_branchs_content_covers_only_its_lines(tmp_path, mo
     repo.commit("Merge with additional lines\n\n" + G0)
     code, out = repo.cli("attest", "code.txt", "--at", checked, "-a", "A1", "--findings", "none",
                          "--ai-reviewed-by", "Second reviewer", "--to", "reviews/side.toml")
-    assert code == 0, out
-    repo.commit("Record the review of the side version")
-    assert parts(repo) == {1: "F0", 2: "F3", 3: "F0"}  # line 2 wasn't in the content it checked
+    assert code == 2 and "no matching snapshot" in out, out
+    blob = repo.g("rev-parse", f"{checked}:code.txt")
+    repo.write("reviews/side.toml", [f'[[attestations]]\npath = "code.txt"\nblob = "{blob}"\nAI-Review = "A1"\n'
+                                    'AI-Reviewed-by = "Second reviewer"\nAI-Review-Findings = "none"'])
+    repo.commit("Legacy review of the side version")
+    assert parts(repo) == {1: "F3", 2: "F3", 3: "F-"}
 
 
 # ---------------------------------------------------------------- 3. a merge at the tip of the change's branch

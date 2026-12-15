@@ -154,7 +154,9 @@ For a repository that declares its changes in pull requests but not its files, `
 
 `report --json`, `report --tree --json` and `diff --json` also have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files ([Two modes](signoff-toml.md#two-modes)): self-declared, checked against nothing.
 
-**`report --json`:** `files`, a list with one object per file, sorted by path:
+**`report --json`:** `files`, a list with one object per file, sorted by path. In history mode, `review_entries` lists each attestation by record `file` and one-based `entry` number. Each object includes its `path`, `commit` and `blob` (`null` where absent), and `covers_lines`, a boolean. It includes coverage by reviews that another review supersedes. The boolean concerns lines resolved in the report, so an excluded file or one under an override can still keep a record that shows `false` here.
+
+Each file object has these keys.
 
 | Key | Value |
 |---|---|

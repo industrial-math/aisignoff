@@ -1,0 +1,20 @@
+description = "A pathless commit review in a nested project covers only origins from the project. A file that left the project starts afresh on return."
+contract = "5.3"
+root = "proj"
+[[step]]
+write = { "proj/SIGNOFF.toml" = ["version = 4", "[history]", "enabled = true"], "proj/a" = ["stays inside"], "proj/leaves" = ["comes back"], "outside" = ["starts outside"] }
+commit = "add inside and outside paths\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "original"
+[[step]]
+move = { "outside" = "proj/inside", "proj/leaves" = "away" }
+commit = "cross the boundary\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+move = { "away" = "proj/back" }
+commit = "return to the project\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+write = { "proj/reviews/r.toml" = ["[[attestations]]", "commit = \"{original}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"major\""] }
+commit = "review the project paths of a commit\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[expect]
+a = ["G0 H1 A1 F2"]
+inside = ["G0 H1 A0 F-"]
+back = ["G0 H1 A0 F-"]

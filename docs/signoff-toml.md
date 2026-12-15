@@ -139,13 +139,13 @@ Raises the reviews of one file, as of the content that was checked, or of the li
 
 | Key | Value |
 |---|---|
-| `blob` | the full git blob hash of the checked content: the entry covers the whole file as it was then. Give `blob` or `commit`; both only in a record file's `commit = "self"` entry, whose `blob` names the file's content as reviewed, which the check before the merge compares ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)) |
+| `blob` | the full git blob hash of the checked content: the entry covers surviving origins from a matching snapshot in one first-parent file sequence. Give `blob` or `commit`; both only in a record file's `commit = "self"` entry, whose `blob` names the file's content as reviewed, which the check before the merge compares ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)) |
 | `commit` | a commit of the default branch, by its full hash (`attest` writes it): the entry covers the lines it landed and that are still there ([The lines of one commit](reviews.md#what-a-review-covers)). In a record file, `"self"`: the commit that adds the file, the review of a change before it lands; such an entry that a change adds has `path` and `blob` (`attest --self` writes one per file) |
-| `path` | the path of one file (no glob): required with `blob`; optional with `commit`, which without it covers the commit's lines in every file |
+| `path` | the path of one file (no glob): required with `blob`; optional with `commit`, where it restricts the target to that origin path at the commit. Without it, every origin path in the project at the commit is eligible |
 | `Human-Review`, `Reviewed-by` | in `SIGNOFF.toml`: a person's review, the only review an entry there gives |
 | `AI-Review`, `AI-Reviewed-by` | in a record file of the review folder: an AI review of A1, A2 or A3 |
 | `AI-Review-Findings` | in a record file, with `AI-Review`: what that review found, for every line the entry covers (`aisignoff attest --findings`) |
 
 The same tables make up the record files of the [review folder](reviews.md#the-review-folder), where they give only `AI-Review` (A1–A3), `AI-Reviewed-by` and `AI-Review-Findings`. An `AI-Generation` or `Assisted-by` in an `[[attestations]]` entry is a configuration error: correct the generation of a commit with a `[[commits]]` entry.
 
-An entry whose file was deleted, or whose lines have all changed since, covers no line any more. That is no error: `lint` notes it, and [`aisignoff gc`](commands.md#gc) deletes it.
+An entry whose file sequence ended, or whose reviewed lines have all changed since, covers no line. [`aisignoff gc`](commands.md#gc) can remove it. A human entry with the same path and blob in more than one sequence gives no credit and fails `lint`.
