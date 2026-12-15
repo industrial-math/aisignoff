@@ -1,0 +1,26 @@
+description = "A disjoint topic must sync after the target advances. The target may be reached through the second parent of a sync merge."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H1\"", "Reviewed-by = \"Jane\"", "[history]"], "f" = ["base"] }
+commit = "Init"
+[[step]]
+branch = "topic"
+write = { "f" = ["topic"] }
+commit = "Edit f"
+[[step]]
+switch = "main"
+write = { "g" = ["target"] }
+commit = "Add g"
+[[step]]
+switch = "topic"
+[[step]]
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 1
+[[step]]
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 1
+[[step]]
+sync = "main"
+[[step]]
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { "f" = ["G0 H1 A0 F-"], "g" = ["G0 H1 A0 F-"] }

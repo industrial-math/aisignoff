@@ -237,7 +237,7 @@ def environment(gate: Gate, text: str, role: str) -> tuple[Model | None, int | N
 
 # ---------------------------------------------------------------- checks
 def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
-          axes: frozenset[int] | set[int] | None = None) -> list[str]:
+          axes: frozenset[int] | set[int] | None = None, *, qualify_review: bool = True) -> list[str]:
     """The gate's problems with a new declaration of PATH (None: the description as a whole, checked with the
     rules for "**"). scope "review": only its AI review is new (a review pull request's record of landed lines):
     the writers and the human review are history, which the gate doesn't judge; the writers only set the tier
@@ -273,7 +273,7 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     if new(2) and review.min_ai and d.ai in AI and not at_least(d.ai, review.min_ai):
         out.append(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
                    f"{review.source})")
-    if ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
+    if qualify_review and ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
         from .model import _same_model, mentions_self_check
         reviewers: list[tuple[Model, int, str]] = []
         for name in d.ai_reviewed_by:
@@ -304,37 +304,18 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     return out
 
 
-def without_min_ai(gate: Gate) -> Gate:
-    """GATE without its min-ai rules: for what min-ai doesn't judge (a file under an override, a change that lands no
-    line)."""
-    from dataclasses import replace
-    return replace(gate, review=[replace(r, min_ai=None) for r in gate.review])
-
-
 def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: str = "all",
-          axes: frozenset[int] | set[int] | None = None, own: Declaration | None = None) -> list[str]:
-    """A new declaration as the check before the merge judges it: the hard rules (comparing model
-    names by their words only without a ranking), then the gate's rules (check). The one place for both, for the
-    description, a correction and each line, so that they can't drift apart. OWN: what the change itself declares of
-    a line it lands (its description's generation and human review, its own "self" reviews), which the gate's rules
-    judge instead of D, the line as the record combines it (contract 6.7)."""
+          axes: frozenset[int] | set[int] | None = None, *, qualify_review: bool = True) -> list[str]:
+    """Apply the hard rules and gate to a claim. A line's own aggregate A supplies only its minimum."""
     from .model import LEVEL_KEYS, error_axes, validate
     words = rules is None or not rules.models
-    if own is None:
-        out = validate(d, gate=True, words=words)
-    else:
-        # the hard rules of the line as the record combines it, and the word checks ("a self-check is A0", "A2 and A3
-        # need a different model") of what the change declares: a review recorded elsewhere isn't the change's, with
-        # or without a ranking (0.46.0)
-        out = validate(d)
-        plain = validate(own)
-        out += [e for e in validate(own, gate=True, words=words) if e not in plain and e not in out]
+    out = validate(d, gate=qualify_review, words=words)
     if axes is not None:
         # only what the declaration sets anew is judged (a correction): the commit's other axes are history
         wanted = {LEVEL_KEYS[i] for i in axes}
         out = [e for e in out if set(error_axes(e)) & wanted]  # an error that names no axis names all three
     if rules is not None:
-        out += [e for e in check(rules, path, own if own is not None else d, scope, axes) if e not in out]
+        out += [e for e in check(rules, path, d, scope, axes, qualify_review=qualify_review) if e not in out]
     return out
 
 
@@ -476,28 +457,6 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
             raise
         raise GateError(f"{e}. The gate's rules of the default branch can't be used, so no pull request can be "
                         f"checked: correct {FILE} by a commit to the default branch") from e
-
-
-def change_gate_file(root: Path, base: str) -> tuple[str | None, str | None]:
-    """Whether the change under check adds, changes or deletes the gate file ("adds", "changes", "deletes"; None: it
-    doesn't), and its text at the change's tip (None: the tip has none): the file at the change's tip
-    (pullrequest.change_tip) against the one at its merge base with BASE. Commits only, as everywhere in the check
-    before the merge: what the work tree has doesn't count."""
-    from .history import _git
-    from .pullrequest import change_tip
-    head = (_git(root, "rev-parse", "--verify", "--quiet", "HEAD^{commit}", check=False) or "").strip()
-    if not head:
-        return None, None
-    tip = change_tip(root, head, base)
-    start = (_git(root, "merge-base", tip, base, check=False) or "").strip()
-
-    def blob(rev: str) -> str | None:
-        return (_git(root, "rev-parse", "--verify", "--quiet", f"{rev}:./{FILE}", check=False) or "").strip() or None
-    before, after = (blob(start), blob(tip)) if start else (None, None)
-    if before == after:
-        return None, None
-    how = "adds" if before is None else "deletes" if after is None else "changes"
-    return how, _git(root, "show", f"{tip}:./{FILE}", check=False) if after else None
 
 
 def change_file(root: Path) -> str | None:

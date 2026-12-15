@@ -202,7 +202,7 @@ def test_correcting_the_human_review_of_a_commit_by_a_model_no_longer_ranked(rep
 
 
 # ---------------------------------------------------------------- 7. a stacked branch after its parent merged
-def test_a_base_in_the_default_branch_only_through_a_missing_merge_fails(repo, tmp_path):
+def test_a_topic_missing_the_default_branchs_merge_must_sync(repo, tmp_path):
     repo.g("switch", "-qc", "a")
     repo.write("a.py", ["a"])
     repo.commit("a")
@@ -213,4 +213,4 @@ def test_a_base_in_the_default_branch_only_through_a_missing_merge_fails(repo, t
     repo.g("merge", "-q", "--no-ff", "-m", "Merge a\n\n" + DECL, "a")
     repo.g("switch", "-q", "b")
     code, out = repo.cli("lint", "--declare-from", text(tmp_path, ""), "--base", "main")
-    assert code == 1 and "only through a merge that HEAD doesn't have" in out
+    assert code == 1 and "target moved" in out

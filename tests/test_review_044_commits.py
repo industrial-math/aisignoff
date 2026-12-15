@@ -1,8 +1,4 @@
-"""The check before the merge reads the commits, not the work tree (0.44.0, GPT Sol's fourth and Claude Opus's fifth
-finding of the review of 0.43.0): the add-only check of the review folder classifies the change's commits (its tip
-against its merge base), and a record file that isn't committed, also one that can't be read, doesn't stop the check:
-the note that it isn't committed is enough. Plain lint still stops on a record file it can't read. The gate file a
-change brings is read from its tip too (test_review_044_gate_rules)."""
+"""The binding check reads records from commits and requires a clean tracked checkout."""
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 D2 = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
@@ -25,14 +21,17 @@ def test_a_committed_modification_of_a_record_fails_whatever_the_work_tree_has(r
     repo.commit("modify the record")
     (repo.d / "reviews" / "r.toml").write_text(original)  # the old bytes back, in the work tree only
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
+    assert code == 1 and "clean checkout" in out, out
+    repo.g("restore", "reviews/r.toml")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
     assert code == 1 and "the change modifies reviews/r.toml" in out, out
 
 
-def test_an_uncommitted_modification_of_a_record_is_no_change(repo, tmp_path):
+def test_an_uncommitted_modification_of_a_record_refuses_a_binding_check(repo, tmp_path):
     landed_record(repo)
     repo.write("reviews/r.toml", ["# edited, not committed"])
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D2), "--base", "main")
-    assert code == 0 and "reads it as committed" in out, out
+    assert code == 1 and "clean checkout" in out, out
 
 
 def test_an_untracked_record_file_that_cant_be_read_doesnt_stop_the_check(repo, tmp_path):

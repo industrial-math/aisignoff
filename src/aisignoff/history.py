@@ -955,32 +955,33 @@ def format_runs(runs: list[list[int]], limit: int = 3) -> str:
     return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text + more
 
 
-def ignored_revs(root: Path, name: str | None, problems: list[str]) -> list[tuple[str, str]]:
+def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | None = None) -> list[tuple[str, str]]:
     """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
 
     Each entry is resolved first: git blame stops at an entry it can't resolve (an
     abbreviated hash, a commit of other history), which must not pass for "not committed"."""
     required = name is not None
-    if name is None:
-        if not (root / ".git-blame-ignore-revs").is_symlink() and \
-                not (root / ".git-blame-ignore-revs").is_file():
+    name = name or ".git-blame-ignore-revs"
+    if tip is not None:
+        entry = _git(root, "ls-tree", tip, "--", name)
+        if entry and not entry.startswith("100"):
+            raise HistoryError(f"{name}: the blame ignore file must be a regular file of the project")
+        text = _git(root, "show", f"{tip}:./{name}") if entry else None
+    else:
+        path = root / fs_name(name)
+        if path.is_symlink():
+            raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
+        if path.exists() and not _git(root, "ls-files", "--", name, check=False) \
+                and not _git(root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
+            if required:
+                raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
             return []
-        name = ".git-blame-ignore-revs"
-    path = root / fs_name(name)
-    if path.is_symlink():
-        # a link could point at any file outside the project (or in .git), whose lines
-        # would be named in the problems below
-        raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
-    if path.exists() and not _git(root, "ls-files", "--", name, check=False) \
-            and not _git(root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
-        # a file git ignores isn't the project's: it would make the levels depend on one machine's files
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = None
+    if text is None:
         if required:
-            raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
-        return []
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        if required:  # a setting that names nothing
             raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
         return []
     ignored = []
@@ -1038,7 +1039,7 @@ class History:
     """Resolves the declaration of each line of a project's files from git history."""
 
     def __init__(self, root: Path, config, declared: dict[int, Piece] | None = None, base: str | None = None,
-                 landed: bool = False, cache=None):
+                 landed: bool = False, cache=None, *, snapshot: bool = False, proposal_topic: str | None = None):
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
@@ -1047,6 +1048,8 @@ class History:
         check_git()
         self.root = Path(root)
         self.config = config
+        self.snapshot = snapshot
+        self.proposal_topic = proposal_topic
         self.problems: list[str] = []
         self.notes: list[str] = []  # for the reader, never a failure
         self._warnings: list[str] = []
@@ -1091,6 +1094,7 @@ class History:
                                                   "not applied to the lines" if self._declared_given else ""))
         # the newest commit of the default branch that HEAD contains: what is landed
         self.base = self._find_base(base)
+        self._candidate = snapshot and self.head != self.base and self._resolve("HEAD^1") == self.base
         self._load_chain()
         self.newest = len(self.order) + 1  # content that no commit of the default branch has yet
         self._by_ordinal = {n: sha for sha, n in self.order.items()}
@@ -1100,8 +1104,10 @@ class History:
         # the commits of HEAD that aren't on the default branch yet
         self.pending: set[str] = set()
         if self.head and self.head != self.base:
-            self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}", check=False) or "").split())
-        self.head_files = self._tree(self.head) if self.head else {}
+            self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}",
+                                     check=self.snapshot) or "").split())
+        self._head_modes: dict[str, str] = {}
+        self.head_files = self._tree(self.head, self._head_modes if snapshot else None) if self.head else {}
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
         if self._declared_given:
@@ -1111,7 +1117,7 @@ class History:
         self.since = self._ordinal_of_setting(config.history.require_trailers_since)
         self.blame_options = (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + self._ignore_revs()
         self.cache = cache.open(self) if cache is not None and self.base else None
-        self.converted = self._converted()  # before the files are resolved, which runs in threads
+        self.converted = set() if snapshot else self._converted()  # before the files are resolved, which runs in threads
         self.gone: list = []  # attestations of files deleted since: they cover no line
         self.attestation_keys: list[tuple] = []  # (attestation, its Checked)
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
@@ -1166,6 +1172,9 @@ class History:
     def _find_base(self, base: str | None) -> str | None:
         if self.head is None:
             return None
+        if self.snapshot:
+            self.default_tip = base
+            return base
         tip = self._default_tip()
         self.default_tip = tip  # the default branch as it is now: the gate's rules are the ones it has (gate_rules)
         landed = self.head
@@ -1186,12 +1195,7 @@ class History:
             # branch whose parent was merged): which lines are new can't be told from here, and dropping the
             # declaration would let the change pass undeclared
             self.problems.append(f"--declare: {short(base)} is in the default branch only through a merge that HEAD "
-                                 "doesn't have, so it's unclear which lines are new; check the merge preview (the "
-                                 "merge of the change into the default branch, with --base HEAD^1), or merge the "
-                                 "default branch into the change first. In CI right after a stacked pull request's "
-                                 "base landed, the merge preview may be out of date (GitHub rebuilds "
-                                 "refs/pull/N/merge lazily): run the check again, or build the preview from the "
-                                 "current base branch")
+                                 "doesn't have: take the target in (merge or rebase) and check again")
             self.declared = None
             return landed
         if start != landed and self.is_ancestor(landed, start):
@@ -1205,14 +1209,17 @@ class History:
             return landed
         return start
 
-    def _tree(self, rev: str) -> dict[str, str]:
+    def _tree(self, rev: str, modes: dict[str, str] | None = None) -> dict[str, str]:
         """path (relative to root) -> blob of the files of a commit."""
         out = _git(self.root, "ls-tree", "-r", "-z", rev)
         tree = {}
         for row in out.split("\0"):
             meta, _, name = row.partition("\t")
             if name:
-                tree[name] = meta.split()[2]
+                mode, _, blob = meta.split()
+                tree[name] = blob
+                if modes is not None:
+                    modes[name] = mode
         return tree
 
     def _load_changes(self) -> dict[str, tuple[str | None, list[int], list[int]]]:
@@ -1222,7 +1229,8 @@ class History:
             return {}
         from .diff import DiffError, changed_lines
         try:
-            found = changed_lines(self.root, self.base, self.config.history.ignore_whitespace)
+            found = changed_lines(self.root, self.base, self.config.history.ignore_whitespace,
+                                  tip=self.head if self.snapshot else None)
         except DiffError as e:
             raise HistoryError(str(e))
         return {new: (old, removed, added) for (old, new), (removed, added) in found.items() if new}
@@ -1322,12 +1330,13 @@ class History:
             sha = self._resolve(entry.commit)
             if sha is None or sha not in self.corrections:
                 continue  # reported by _load_corrections
-            d = combine([self.commit_pieces(sha).get(i) for i in range(3)])
-            # an entry that the change under check adds is a new declaration: checked as at the gate
+            pieces = pieces_from_values(entry.values, "the correction", "commit")
+            axes = set(pieces)
             new = at >= late
-            # a correction the change adds is a new declaration of the commit's lines: the gate's rules for "**", only
-            # on the axes it gives (the rest is the commit's message, history the gate doesn't judge)
-            axes = set(pieces_from_values(entry.values, "the correction", "commit"))
+            corrected = self.commit_pieces(sha)
+            if new:
+                corrected.update(pieces)  # judge this entry even if a later one supplies the same axis
+            d = combine([corrected.get(i) for i in range(3)])
             # a landed entry too is judged on the axes it sets: the commit's AI review is its message's, which no entry
             # can change (a recorded review replaces it on the lines it covers, where the lines show it)
             keys = {LEVEL_KEYS[i] for i in axes}
@@ -1344,7 +1353,8 @@ class History:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({short(entry.commit)}): {error}")
 
     def _ignore_revs(self) -> list[str]:
-        self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems)
+        self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
+                                     tip=self.head if self.snapshot else None)
         return [arg for sha, _name in self._ignored for arg in ("--ignore-rev", sha)]
 
     def _ordinal_of_setting(self, rev: str | None, key: str = "require-trailers-since") -> int | None:
@@ -1448,6 +1458,15 @@ class History:
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
         """Reviews indexed by their current target paths, in recording order."""
         out: dict[str | None, list[Checked]] = {}
+        from .gate import judge
+        base = self.base_config() if self.declared is not None else None
+        if self.declared is not None:
+            flags, _ = match_in_order(base.attestations if base else [], self.config.attestations)
+            for attestation, landed in zip(self.config.attestations, flags):
+                if not landed:
+                    where = f"{attestation.filename} [[attestations]] entry {attestation.index}"
+                    claim = Declaration.from_mapping(attestation.values, where)
+                    self.problems.extend(f"{where}: {e}" for e in judge(claim, None, axes={1}))
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
         for seq, (a, _recorded, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
@@ -1456,7 +1475,7 @@ class History:
                 continue
             got = self._attestation(a, where, seq, self.problems, self._warnings, at)
             if a in self.config.review_attestations and pending:
-                self._review_record(a, where, pending, got if isinstance(got, Checked) else None)
+                self._review_record(a, where, got if isinstance(got, Checked) else None)
             if got == "gone":
                 self.gone.append(a)
             elif isinstance(got, Checked):
@@ -1487,6 +1506,8 @@ class History:
             parent = self.base or _git(self._top, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
             diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head)
             index.advance(self.newest, change_log("\x1e\0" + diff)[0][1])
+        if self.snapshot:
+            return index
         work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head) if self.head else ""
         changes = change_log("\x1e\0" + work)[0][1]
         untracked = _git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
@@ -1640,7 +1661,7 @@ class History:
             return self._content_target(a, where, seq, problems, warnings, at)
         from .config import SELF
         if a.commit == SELF and at >= self.newest:
-            if a.path is not None and not present(self.root, a.path):
+            if a.path is not None and not (a.path in self.head_files if self.snapshot else present(self.root, a.path)):
                 if self.declared is None:  # the PR check already diagnoses this with a remedy
                     problems.append(f"{where}: {a.path} does not exist")
                 return None
@@ -1670,7 +1691,10 @@ class History:
         if self._owned_paths is None:
             from .project import ALWAYS_SKIPPED, list_files
             self._owned_paths = {}
-            for path in list_files(self.root):
+            paths = ((p for p, entry in index.current.items() if p.startswith(self.prefix) and entry.mode != "160000")
+                     if self.snapshot else (self.prefix + p for p in list_files(self.root)))
+            for full in paths:
+                path = full[len(self.prefix):]
                 if path in ALWAYS_SKIPPED or self.config.in_review_dir(path):
                     continue
                 if (not self._preview_removed and path not in self.base_blobs
@@ -1769,49 +1793,40 @@ class History:
             return True
         return not any(self.covers_lines(a, name, at) for a in attestations)
 
-    def _review_record(self, a, where: str, pending: bool, target: Checked | None) -> None:
-        """An attestation file of the review folder records an independent AI review like a pull
-        request description does: with its findings, and for A2 and A3 its report. A record file
-        that hasn't landed (PENDING: the change under check adds it) names a report the change adds
-        or modifies, or a link, as a description does: an earlier review's report isn't this one's."""
-        from .pullrequest import review_problems
-        piece = pieces_from_values(a.values, where, "attestation").get(2)
-        from .pullrequest import committed_change_files
-        # the report a pending record names is one the change's commits add or modify (contract 4.4.3)
-        changed = (committed_change_files(self.root, self.base) or set()) if pending else None
-        for p in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
-            self.problems.append(f"{where}: {p}")
-        if pending and piece is not None:
-            # the hard rules of the review itself (its reviewer), for every entry the change adds, also one that covers
-            # no line, where no line would report them
-            for e in validate(combine([None, None, piece])):
-                if not e.startswith("missing ") and LEVEL_KEYS[2] in error_axes(e) and f"{where}: {e}" not in self.problems:
-                    self.problems.append(f"{where}: {e}")
-            # and the gate's rules for its reviewer (ranking, effort, tier), for its path, also when it covers no line
-            # now: a record that lands unjudged would count unjudged once its lines resolve (an override lifted)
-            from .gate import judge
-            paths: list = [a.path]
-            from .config import SELF
-            if a.commit == SELF and a.path is None:
-                # the review of the change, of its lines in every file: judged with the rules of each file it changes
-                paths = sorted(n[len(self.prefix):] for n in self._change_files() or ()
-                               if n.startswith(self.prefix) and not self.config.in_review_dir(n[len(self.prefix):])
-                               ) or [None]
-            elif a.commit and a.commit != SELF:
-                paths = sorted(self._review_targets(target)) if target is not None else []
-                paths = paths or [None]
-            elif target is not None:
-                paths = [target.path]
-            for path in paths:
-                for e in judge(combine([None, None, piece]), self.gate_rules(), path=path, scope="review", axes={2}):
-                    if not e.startswith("missing ") and f"{where}: {e}" not in self.problems:
-                        self.problems.append(f"{where}: {e}")
+    def _review_record(self, a, where: str, target: Checked | None) -> None:
+        """Check each new AI entry, including ones with no covered lines."""
+        from .config import SELF
+        from .gate import judge
+        from .pullrequest import committed_change_files, review_problems
+
+        piece = self._attestation_pieces(a).get(2)
+        changed = committed_change_files(self.root, self.base) or set()
+        for error in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
+            self.problems.append(f"{where}: {error}")
+        if piece is None:
+            return
+
+        owner = (self.declared or {}) if a.commit == SELF else {}
+        claim = combine([owner.get(0), None, piece])
+        if a.commit == SELF or target is None:
+            paths = {a.path}
+        elif target.scope not in (None, CHANGE) and target.path is None:
+            paths = set()
+            for name in self.commit_names(target.scope):
+                paths.update(self.commit_targets(target.scope, name) or {None})
+        else:
+            paths = self._review_targets(target)
+        rules = self.gate_rules()
+        for path in sorted(paths or {None}, key=lambda p: p or ""):
+            for error in judge(claim, rules, path, scope="review", axes={2}):
+                self.problems.append(f"{where}: {error}")
 
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""
         if self._changed is False:
-            from .pullrequest import change_files
-            self._changed = change_files(self.root, self.base)
+            from .pullrequest import change_files, committed_change_files
+            files = committed_change_files if self.snapshot else change_files
+            self._changed = files(self.root, self.base)
         return self._changed
 
     def _recorded_order(self, own: list, records: list) -> list[tuple]:
@@ -1899,8 +1914,8 @@ class History:
                             at[name] = ordinal
             folder = step.folder
         if self.head and folder != self.config.review_dir:
-            moves = branch_folder_moves(self.root, self.base, self.head, folder, self.config.review_dir,
-                                        changes_between(self.root, self.base, self.head))
+            moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head,
+                                        folder, self.config.review_dir, changes_between(self.root, self.base, self.head))
             at.update({target: at[path] for path, target in moves.items() if path in at})
         self._record_orders = at
         return at
@@ -1966,7 +1981,7 @@ class History:
         that wrote each line (None: not committed, or not a line of the change)."""
         if not self.pending or path not in self.head_files:
             return [None] * lines
-        rows = self._blame(None, path, False, self.base)
+        rows = self._blame(self.head if self.snapshot else None, path, False, self.base)
         if len(rows) != lines:
             return [None] * lines
         return [sha if not stopped and sha in self.pending else None for sha, _, stopped, _ in rows]
@@ -1986,8 +2001,13 @@ class History:
         at, name = snapshot.unit_owner
         return self._landed_origin(self._by_ordinal.get(at), name, None)
 
+    def _is_symlink(self, path: str) -> bool:
+        if self.snapshot:
+            return self._head_modes.get(path) == "120000"
+        return (self.root / fs_name(path)).is_symlink()
+
     def _is_unit(self, path: str) -> bool:
-        if (self.root / fs_name(path)).is_symlink():
+        if self._is_symlink(path):
             return True
         data = self._stored(path)
         return not data or b"\x00" in data[:BINARY_PROBE]
@@ -2006,6 +2026,11 @@ class History:
         default branch, whose blob is read (UTF-16 text has NUL bytes in the work tree; an LFS file is its
         pointer in git). A converted file that a change edits, adds or renames is read from HEAD's blob when
         the work tree is as committed (a pull request's CI run), else from the work tree."""
+        if self.snapshot:
+            data = _git_bytes(self.root, "cat-file", "blob", self.head_files[path])
+            if data is None:
+                raise HistoryError(f"can't read the committed file {printable(path)}")
+            return data
         if path in self.converted:
             blob = None
             if path not in self.changes and path in self.base_blobs:
@@ -2034,13 +2059,19 @@ class History:
     def line_origins(self, path: str) -> list[tuple]:
         """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
         that isn't on the default branch."""
-        if (self.root / fs_name(path)).is_symlink():  # one unit, as git sees it (never read what it points to)
+        if self._is_symlink(path):  # one unit, as git sees it (never read what it points to)
             return [self._unit_origin(path)]
         data = self._stored(path)
         if not data or b"\x00" in data[:BINARY_PROBE]:
             return [self._unit_origin(path)]
         lines = data.count(b"\n") + (not data.endswith(b"\n"))
         old, removed, added = self.changes.get(path, (path if path in self.base_blobs else None, [], []))
+        if self._candidate and path in self.changes:
+            # A CI preview has the landing's first parent. Ask git to pair its lines directly.
+            rows = self._blame(self.head, path, True, None)
+            if len(rows) == lines:
+                return [("pending", sha) if not stopped and sha == self.head else origin
+                        for (sha, _, stopped, _), origin in zip(rows, self._text_origins(rows))]
         if old is None:
             # Git can give a second destination the origins of a file deleted from the base even
             # though the whole-tree diff paired the rename with the first destination only.
@@ -2122,12 +2153,15 @@ class History:
                 pieces, advisory, gate, reviews, own = origin_key
                 d = combine(pieces)
                 rules = self.gate_rules() if gate and not advisory else None
-                errors = (judge(d, rules, path, own=combine(own) if own is not None else None) if gate == "all"
-                          else validate(d, words=rules is None or not rules.models))
-                for review in reviews:
-                    # the new review as the line's AI review: its reviewer judged as at the gate, against the writers
-                    new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings)
-                    errors += [e for e in judge(new, rules, path, "review") if e not in errors]
+                errors = validate(d)
+                if own is not None:
+                    errors += [e for e in judge(combine(own), rules, path, qualify_review=False) if e not in errors]
+                if gate == "review":
+                    for review in reviews:
+                        # Give each later entry the writers of the particular lines it covers.
+                        new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings,
+                                      problems=review.problems)
+                        errors += [e for e in judge(new, rules, path, "review", axes={2}) if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}
                 errors = [e for e in errors if e not in missing]
                 # lines of the same declaration and the same errors are one part, gate or not

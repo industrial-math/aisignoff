@@ -59,10 +59,10 @@ def test_a_change_cant_name_another_default_branch(repo, tmp_path):
     repo.write("src/new.py", ["x"])
     (repo.d / "SIGNOFF.toml").write_text(TOML + 'default-branch = "stable"\n')
     repo.commit("pr")
-    # GitHub's merge preview: a detached merge of the pull request into main, checked with --base HEAD^1
+    # GitHub's merge preview: a detached merge of the pull request into main, checked against main and the independent topic
     repo.g("switch", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "pr", "-m", "preview")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "HEAD^1")
+    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--preview-topic", "pr")
     assert code == 1, out
 
 
@@ -110,11 +110,13 @@ def test_a_correction_follows_the_file_through_a_rename(repo, tmp_path):
 def test_a_self_check_gives_no_tier(repo, tmp_path):
     repo.g("switch", "-qc", "pr")
     repo.write("src/s.py", ["x"])
-    # the change's review: its "self" record (0.37.0)
-    repo.write("reviews/self.toml", ['[[attestations]]\ncommit = "self"\nAI-Review = "A1"\nAI-Reviewed-by = '
+    repo.commit("add s")
+    blob = repo.g("rev-parse", "HEAD:src/s.py")
+    repo.write("reviews/self.toml", ['[[attestations]]', 'commit = "self"', 'path = "src/s.py"',
+                                     f'blob = "{blob}"', 'AI-Review = "A1"', 'AI-Reviewed-by = '
                                      '["Claude Opus 6 (Anthropic) [effort=high], self-check", '
-                                     '"Claude Sonnet 6 (Anthropic), new session"]\nAI-Review-Findings = "none"'])
-    repo.commit("s")
+                                     '"Claude Sonnet 6 (Anthropic), new session"]', 'AI-Review-Findings = "none"'])
+    repo.commit("record the review")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D0), "--base", "main")
     assert code == 1 and "tier" in out, out
 

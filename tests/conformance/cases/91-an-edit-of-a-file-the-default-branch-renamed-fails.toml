@@ -1,4 +1,4 @@
-description = "A change that edits a file which the default branch renamed since the change started fails the check before the merge (0.46), on the branch and in the merge preview: git would land the edit under the new name, so the check would judge a file that doesn't land. Restriction, not a follow: once the branch takes the default branch in, the edit is at the file's new name, and it lands there with the description's levels."
+description = "A topic with an edit to a file renamed on the target fails until it syncs. After syncing, the committed edit lands at the new path."
 contract = "4.4"
 land = ["merge", "squash"]
 [[step]]

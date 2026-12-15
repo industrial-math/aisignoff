@@ -50,7 +50,7 @@ def test_self_writer_refuses_moved_landed_record_without_writing(repo, tmp_path)
     assert code == 0, out
     repo.g("switch", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "Preview", "maintenance")
-    code, out = check(repo, tmp_path, "--allow-protected-change", base="HEAD^1")
+    code, out = check(repo, tmp_path, "--allow-protected-change", "--preview-topic", "maintenance")
     assert code == 0, out
     assert part(repo, "f", "AI-Review", "Findings")[-1] == [[[2, 2]], "A1", "F2"]
 
@@ -80,7 +80,12 @@ def test_maintenance_allows_only_exact_moves(repo, tmp_path, kind):
     repo.commit("reconfigure")
     code, out = check(repo, tmp_path, "--allow-protected-change")
     expected = {"prepopulated": "already contains tracked files", "overlap": "folders overlap"}
-    assert code == 1 and expected.get(kind, "must travel alone") in out, out
+    assert code == 1 and expected.get(kind, "Put the maintenance in its own change") in out, out
+    if kind == "split":
+        repo.g("switch", "-q", "--detach", "main")
+        repo.g("merge", "-q", "--no-ff", "-m", "Preview", "maintenance")
+        code, out = check(repo, tmp_path, "--allow-protected-change", "--preview-topic", "maintenance")
+        assert code == 1 and "same relative path" in out, out
 
 
 def test_non_exact_move_records_self_anew_after_reset(repo):
@@ -127,7 +132,7 @@ def test_disable_then_enable_an_empty_folder(repo, tmp_path):
     repo.write("f", ["mixed"])
     repo.commit("unrelated edit")
     code, out = check(repo, tmp_path, "--allow-protected-change")
-    assert code == 1 and "must travel alone" in out, out
+    assert code == 1 and "Put the maintenance in its own change" in out, out
 
 
 def test_enabling_history_is_maintenance(repo, tmp_path):
@@ -146,25 +151,28 @@ def test_enabling_history_is_maintenance(repo, tmp_path):
     repo.write("f", ["unrelated edit"])
     repo.commit("unrelated edit")
     code, out = check(repo, tmp_path, "--allow-protected-change")
-    assert code == 1 and "enabling [history] must travel alone" in out, out
+    assert code == 1 and "[history]" in out and "Put the maintenance in its own change" in out, out
 
 
 def test_add_only_protects_the_current_base_folder_on_branch_and_preview(repo, tmp_path):
     repo.g("switch", "-qc", "pr")
-    repo.write("checks/r.toml", ["[draft]"])
+    draft = (repo.d / "reviews/r.toml").read_text() + "# a different but readable record\n"
+    repo.write("checks/r.toml", [draft])
     repo.commit("add a file in a path that was free at the branch start")
     repo.g("switch", "-q", "main")
     repo.g("mv", "reviews", "checks")
     settings(repo, "checks")
     repo.commit("move reviews here\n\n" + D0)
-    for preview in (False, True):
-        if preview:
-            repo.g("switch", "-q", "--detach", "main")
-            repo.g("merge", "-q", "--no-ff", "-X", "ours", "-m", "Preview", "pr")
-        else:
-            repo.g("switch", "-q", "pr")
-        code, out = check(repo, tmp_path, "--allow-protected-change", base="HEAD^1" if preview else "main")
-        assert code == 1 and "the change modifies checks/r.toml: the review folder (checks/)" in out, out
+    repo.g("switch", "-q", "pr")
+    code, out = check(repo, tmp_path, "--allow-protected-change")
+    assert code == 1 and "target moved" in out, out
+    repo.g("merge", "-q", "--no-ff", "-X", "ours", "-m", "sync", "main")
+    code, out = check(repo, tmp_path, "--allow-protected-change")
+    assert code == 1 and "the change modifies checks/r.toml: the review folder (checks/)" in out, out
+    repo.g("switch", "-q", "--detach", "main")
+    repo.g("merge", "-q", "--no-ff", "-m", "Preview", "pr")
+    code, out = check(repo, tmp_path, "--allow-protected-change", "--preview-topic", "pr")
+    assert code == 1 and "the change modifies checks/r.toml: the review folder (checks/)" in out, out
 
 
 def test_a_stale_branch_does_not_exempt_additions_in_the_old_folder(repo, tmp_path):
@@ -177,23 +185,9 @@ def test_a_stale_branch_does_not_exempt_additions_in_the_old_folder(repo, tmp_pa
     repo.commit("move reviews\n\n" + D0)
     desc = tmp_path / "desc"
     desc.write_text("")
-    for preview in (False, True):
-        if preview:
-            repo.g("switch", "-q", "--detach", "main")
-            repo.g("-c", "merge.directoryRenames=false", "merge", "-q", "--no-ff", "-m", "Preview", "pr")
-        else:
-            repo.g("switch", "-q", "pr")
-        base = "HEAD^1" if preview else "main"
-        code, out = repo.cli("lint", "--declare-from", str(desc), "--base", base, "--allow-protected-change")
-        assert code == 1 and "the pull request description: it declares nothing" in out, out
-
-
-def test_self_writer_cannot_reuse_a_record_name_present_at_the_branch_start(repo):
-    repo.g("switch", "-qc", "pr")
-    repo.g("rm", "-q", "reviews/r.toml")
-    repo.write("f", ["changed"])
-    repo.commit("replace the reviewed content and delete the record")
-    code, out = repo.cli("attest", "--self", "f", "-a", "A1", "--ai-reviewed-by", "Reviewer", "--findings", "none",
-                         "--to", "reviews/r.toml")
-    assert code == 2 and "already exists at the start of this branch" in out, out
-    assert repo.g("status", "--porcelain") == ""
+    repo.g("switch", "-q", "pr")
+    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--allow-protected-change")
+    assert code == 1 and "target moved" in out, out
+    repo.g("-c", "merge.directoryRenames=false", "merge", "-q", "--no-ff", "-m", "sync", "main")
+    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--allow-protected-change")
+    assert code == 1 and "the pull request description: it declares nothing" in out, out

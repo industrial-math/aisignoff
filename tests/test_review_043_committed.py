@@ -1,7 +1,4 @@
-"""What isn't committed (0.43.0, GPT Sol's seventh finding of the review of 0.42.0): the check before the merge reads
-the record files of the review folder from the commits, as it reads content (contract 4.4.3): a record file that is
-untracked, or a change of one that isn't committed, doesn't count, and a note says so. attest --self refuses a file it
-records when the index or the work tree differs from HEAD, each compared on its own."""
+"""The binding check admits untracked draft records and refuses dirty tracked inputs."""
 from test_review_018 import no_ci  # noqa: F401
 from test_review_041_self_blobs import attest, branch, check, edit, repo, review  # noqa: F401
 
@@ -12,6 +9,7 @@ def test_an_untracked_record_file_doesnt_count(repo):
     repo.commit("report")
     code, out = attest(repo, findings="major")
     assert code == 0, out
+    repo.g("restore", "reviews/pr.md")
     code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
     assert '"AI-Review": "A0"' in out and '"AI-Review": "A2"' not in out, out
     code, out = check(repo)
@@ -21,13 +19,13 @@ def test_an_untracked_record_file_doesnt_count(repo):
     assert '"AI-Review": "A2"' in out, out
 
 
-def test_an_uncommitted_change_of_a_record_file_doesnt_count(repo):
+def test_a_binding_check_refuses_an_uncommitted_change_to_a_record(repo):
     branch(repo)
     review(repo, findings="minor")
     text = (repo.d / "reviews" / "pr.toml").read_text()
     (repo.d / "reviews" / "pr.toml").write_text(text.replace('"minor"', '"none"'))
     code, out = check(repo)
-    assert code == 0 and "reviews/pr.toml has changes that aren't committed" in out, out
+    assert code == 1 and "clean checkout" in out, out
     code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
     assert '"AI-Review-Findings": "minor"' in out, out
     # deleted in the work tree only: still the committed record

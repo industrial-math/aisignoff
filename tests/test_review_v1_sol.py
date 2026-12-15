@@ -91,7 +91,7 @@ def test_a_correction_of_a_commit_off_the_first_parent_history_may_be_deleted(re
     assert code == 0, out
 
 
-def test_a_file_the_change_excludes_is_judged_by_the_branch_it_goes_into(repo, tmp_path):
+def test_a_change_that_excludes_a_file_it_edits_must_split_the_maintenance(repo, tmp_path):
     repo.write("src/s.py", ["s"])
     repo.commit("s\n\n" + D0.replace("A0", "A1\nAI-Reviewed-by: Claude Opus 6 (Anthropic), new session\nAI-Review-Findings: none"))
     repo.g("switch", "-qc", "pr")
@@ -99,7 +99,7 @@ def test_a_file_the_change_excludes_is_judged_by_the_branch_it_goes_into(repo, t
     (repo.d / "SIGNOFF.toml").write_text(TOML.replace("version = 4\n", 'version = 4\nexclude = ["src/s.py"]\n'))
     repo.commit("edit and exclude")
     code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
-    assert code == 1 and "src/s.py" in out and "A1" in out, out
+    assert code == 1 and "src/s.py" in out and "Put the maintenance in its own change" in out, out
 
 
 def test_the_ignore_revs_file_is_the_projects_and_names_commits(repo):

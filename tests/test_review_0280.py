@@ -70,6 +70,9 @@ def test_a_rule_tightened_after_the_fork_applies(repo, tmp_path):
     repo.commit("tighten\n\n" + DECL)
     repo.g("switch", "-q", "feature")
     code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
+    assert code == 1 and "target moved" in out, out
+    repo.g("merge", "-q", "--no-ff", "-m", "sync main", "main")
+    code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
     assert code == 1 and "below the tier 4" in out
 
 
