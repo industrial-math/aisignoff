@@ -173,7 +173,7 @@ Each part has the six level and name keys above, `Findings` (and `AI-Review-Find
 
 Both `report --json` and `report --tree --json` have `problems`: a list of what `lint` reports about the repository rather than a file (a record that names a commit that doesn't exist, an entry that is wrong), empty when there is none. A consumer that publishes the levels checks it as well as the files' `errors`: `lint` fails on either.
 
-With `--declare-from`, `report --json` and `report --tree --json` also have `pull_request`. It includes the six level and name keys, `source`, `applies` and `errors`. `applies` is `false` for a pull request into a branch other than the default branch. `errors` lists the problems [`lint`](pull-requests.md) would report about the description.
+With `--declare-from`, `report --json` and `report --tree --json` also have `pull_request`. It includes the six level and name keys, `source`, `applies` and `errors`. `applies` is `false` for a pull request into a branch other than the default branch. `errors` lists the problems found in this working estimate. Use [binding lint](pull-requests.md) to check a clean proposal against the current target.
 
 `AI-Review` is the [whole-change level](levels.md#ai-review-a0-to-a3). It is the lowest of the highest `self` review for each file that lands a line or unit. An unreviewed file, an overridden file or an empty population gives `A0`. `AI-Reviewed-by` lists the reviewers of the entries at that level in record path and entry order. At `A0` the reviewer list is empty. `AI-Review-Findings` shows the worst raw severity of any of the change's `self` entries, including at `A0`. It is `null` only if no entry gives findings. This summary field never declares a file or line.
 

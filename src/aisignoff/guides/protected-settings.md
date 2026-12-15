@@ -7,5 +7,6 @@
 - Review files are add-only for ordinary changes. An authorised branch re-review can replace stale
   entries through `attest --self`. A record that covers no lines can be removed under the review
   rules.
-- If the default branch renamed or deleted a file the change edits, or both branches changed the
-  same protected file, the author must merge or rebase the default branch in first.
+- Sync the topic with the current default branch before a binding check. The author can merge or
+  rebase the target into the topic. Fetch the actual target tip and run the check in a clean checkout.
+- Land changes to scope, mode, attribution, the review folder or the gate as separate maintenance.

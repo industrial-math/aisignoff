@@ -2,6 +2,14 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.50
+
+1. **Sync each topic before CI checks it.** Fetch the current target and merge or rebase it into the topic. Run binding `lint --declare-from` with an explicit `--base` in a clean checkout. A topic or preview that was checked against an older target needs a new check.
+2. **Update the pull request and dispatch jobs.** Fetch the target branch ref and topic head independently of the preview. Use the freshly fetched target for `--base` and the topic tip for `--preview-topic` when checking a merge preview. Replace `--base HEAD^1` in older workflows. Require the check after base, topic or description changes. See [CI](ci.md#pull-requests) for the workflow text.
+3. **Restack when each lower pull request lands.** Sync each remaining tip when its turn comes. After a squash, replay the remaining work onto the new target. Repeat a review where the sync changes the reviewed bytes or path.
+4. **Separate maintenance from ordinary edits.** Land scope, mode, attribution, review-folder and gate changes in maintenance pull requests. Give trusted maintenance the existing protected-settings permission when needed.
+5. **Remove proposed `self` entries for overrides.** An override holds the file at A0. Leave existing landed records in place.
+
 ## To 0.49
 
 1. Save `aisignoff report --json --landed > /tmp/aisignoff-before.json` with the old release. After upgrading, run `aisignoff report --json --landed > /tmp/aisignoff-after.json` at the same commit with a clean work tree. Keep the report files outside the project. Run `python scripts/compare_reports.py /tmp/aisignoff-before.json /tmp/aisignoff-after.json` from an aisignoff source checkout. It lists changed G/H/A/F lines, lost or newly cleared F2/F3 and known entries that lost all coverage. Older reports only identify winning entries. Save `aisignoff gc --dry-run` before upgrading if you also want to compare eligibility for deleting records.

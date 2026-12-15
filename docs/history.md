@@ -85,10 +85,10 @@ Reviewed-by = "Jane Doe"
 
 ## Lines that haven't landed yet
 
-On a feature branch, in the merge preview of a pull request's CI run, or with uncommitted changes, some lines aren't on the default branch yet: the diff against the newest commit of the default branch that `HEAD` contains, as GitHub shows a pull request.
+Working estimates compare with the newest default-branch commit that `HEAD` contains. The binding pull request check compares the committed candidate with the current target tip after the topic has synced.
 
 - **Without a declaration for the change,** they show what their commits say about generation, with their reviews left to the pull request. Nothing about them fails `lint`.
-- **With `--declare-from DESCRIPTION`,** they resolve as they will land, declared by the description. That is [the check before the merge](pull-requests.md): the result before the merge is the result after it, with the exceptions of [contract 2.6](contract.md#2-what-a-result-depends-on).
+- **With `--declare-from DESCRIPTION`,** the description supplies the provisional declaration. See [the binding check before the merge](pull-requests.md) and its conditions for matching the landing result in [contract 2.6](contract.md#2-what-a-result-depends-on).
 - **`--landed`** takes `HEAD` as a commit of the default branch, or one that lands on it exactly as it is: a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch.
 
 aisignoff finds the default branch as `origin`'s default branch, else the one GitHub Actions names, else `main` or `master`; set `[history] default-branch` otherwise. CI needs the whole history (`fetch-depth: 0`): in a shallow clone, every command that works out lines stops with exit code `2`.

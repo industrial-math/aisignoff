@@ -54,8 +54,9 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 |---|---|
 | `--declare-from FILE` | declare the change that hasn't landed from its pull request description (`-`: standard input), read as its merge or squash commit's message will be. `lint` then requires it to be complete |
 | `--author NAME` | with `--declare-from`: who the human review of a ticked template is by |
-| `--base REV` | with `--declare-from`: the branch the pull request goes into (default: the default branch). If that isn't the default branch, the description declares nothing |
+| `--base REV` | with `--declare-from`: the current target tip. Binding lint requires an explicit base and a clean checkout. Without an explicit base, lint gives a working estimate. A non-default target leaves the declaration for the eventual default-branch pull request |
 | `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
+| `--preview-topic REV` | `lint` only. Verify a CI preview at `HEAD` with the independently fetched topic revision and explicit `--base` |
 | `--allow-protected-change` | `lint` only, with `--declare-from` (`--base` is then the default branch unless given): let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`, which annotations have `precedence = "override"`), or remove it, change the entries of the blame ignore file, or add, change or delete the gate file (`.github/aisignoff-gate.toml`, whose new rules must then be usable); `lint` notes what it alters |
 
 `lint --declare-from` also checks the description on its own, the gate's rules of the base branch apply, and a change to the protected settings fails: see [Checking the pull request description](pull-requests.md).
@@ -83,7 +84,7 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` an
 ## lint
 
 ```bash
-aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV] [--allow-protected-change] | --landed]
+aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--preview-topic REV]] [--allow-protected-change] | --landed]
 ```
 
 Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only), or alters a protected setting (the gate file among them) without `--allow-protected-change`, or with it leaves a gate file that the next pull requests couldn't use ([The gate](gate.md)). Its report of an A2 or A3 review is a file the change's commits add or modify. A description that gives an AI review (an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by` or `AI-Review-Findings` line) fails: a change's AI review is its `self` records; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.

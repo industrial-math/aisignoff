@@ -70,7 +70,7 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
   line references in the report. Records take file paths and their findings apply to all the
   lines they cover in that file.
 - `--self` uses committed content at `HEAD`, one path and blob per reviewed file. Freshness compares bytes only, including the target text of a symbolic link. It records
-  all eligible changed files unless you name a subset. Check the list it prints and commit only
+  eligible changed files unless you name a subset. Leave out files whose override holds them at A0. Check the list it prints and commit only
   the review record, report and any evidence. Files without a review entry have A0.
 - If a reviewed file changes, review it again, including earlier findings. Write a new report and
   rerun `aisignoff attest --self …`. It can remove superseded entries, including another
