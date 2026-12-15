@@ -2,6 +2,12 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
+## To 0.48
+
+1. Land a review-folder reconfiguration or a switch from static mode to history on its own. To move the folder, move every file to the same relative path in a separate empty destination and change `[review] dir` in the same commit. Preserve type, mode and bytes. To disable the folder, leave its files in place. To re-enable it or adopt history, start with an empty folder. Run these changes without `attest --self`.
+2. Recheck past folder moves that changed the relative name, type, mode or bytes, or used a pre-populated or overlapping destination. Their records may have a new recording date. That can change `self` coverage, findings order and the effect of `ai-reviews-since`.
+3. Refresh the commit badge. It now uses the same landing population as the PR summary and consults the original records under the folder active at each commit. Update readers of `pull_request.AI-Review-Findings` to handle a severity or `none` even when `AI-Review` is `A0` and reviewers are empty.
+
 ## To 0.46
 
 0.46 settles what the review of 0.45.1 asked to decide before 1.0. What can change for a repository:

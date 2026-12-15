@@ -749,13 +749,17 @@ def _records(out: str) -> list[tuple[str, str, str, str, str]]:
     return records
 
 
-def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | None, list[str]]]]]:
-    """The commits of 'git log --format=%x1e%H -z' output with --raw or --name-status: (commit, its changes), each
-    change (status, old blob, new blob, its names: two for a rename or copy, else one); the blobs are None without
-    --raw. The one reader of git's change lists: -z, so a name is a name, whatever bytes it has."""
-    records: list = []
-    # read field by field: a commit's header (\x1e and its hash) is recognised only where a change list's field
-    # starts, never inside a name (a name may hold \x1e, or any byte but NUL)
+class Change(NamedTuple):
+    status: str
+    paths: list[str]
+    before: tuple[str, str] | None = None  # (mode, object ID)
+    after: tuple[str, str] | None = None
+
+
+def change_log(out: str) -> list[tuple[str, list[Change]]]:
+    """Read the NUL-delimited output of git log --format=%x1e%H with --raw or --name-status."""
+    records: list[tuple[str, list[Change]]] = []
+    # Recognise a commit header only at the start of a field. Names can contain any byte but NUL.
     fields = out.split("\0")
     k = 0
     while k < len(fields):
@@ -767,15 +771,22 @@ def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | N
         if not field or not records:
             k += 1
             continue
-        if field.startswith(":"):  # --raw: ":mode mode blob blob status"
-            meta = field[1:].split()
-            status, old, new = (meta[4] if len(meta) > 4 else ""), meta[2], meta[3]
-        else:  # --name-status
-            status, old, new = field, None, None
+        before = after = None
+        if field.startswith(":"):
+            old_mode, new_mode, old, new, status = field[1:].split()
+            before, after = (old_mode, old), (new_mode, new)
+        else:
+            status = field
         count = 2 if status[:1] in ("R", "C") else 1
-        records[-1][1].append((status, old, new, fields[k + 1:k + 1 + count]))
+        records[-1][1].append(Change(status, fields[k + 1:k + 1 + count], before, after))
         k += 1 + count
     return records
+
+
+def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | None, list[str]]]]]:
+    """The changes of each commit in OUT, with object IDs when read from --raw."""
+    return [(sha, [(c.status, c.before[1] if c.before else None, c.after[1] if c.after else None, c.paths)
+                   for c in changes]) for sha, changes in change_log(out)]
 
 
 class Checked(NamedTuple):
@@ -841,6 +852,85 @@ def format_runs(runs: list[list[int]], limit: int = 3) -> str:
     text = ", ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs[:limit])
     more = "" if len(runs) <= limit else f" and {len(runs) - limit} more range(s)"
     return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text + more
+
+
+def ignored_revs(root: Path, name: str | None, problems: list[str]) -> list[tuple[str, str]]:
+    """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
+
+    Each entry is resolved first: git blame stops at an entry it can't resolve (an
+    abbreviated hash, a commit of other history), which must not pass for "not committed"."""
+    required = name is not None
+    if name is None:
+        if not (root / ".git-blame-ignore-revs").is_symlink() and \
+                not (root / ".git-blame-ignore-revs").is_file():
+            return []
+        name = ".git-blame-ignore-revs"
+    path = root / fs_name(name)
+    if path.is_symlink():
+        # a link could point at any file outside the project (or in .git), whose lines
+        # would be named in the problems below
+        raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
+    if path.exists() and not _git(root, "ls-files", "--", name, check=False) \
+            and not _git(root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
+        # a file git ignores isn't the project's: it would make the levels depend on one machine's files
+        if required:
+            raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
+        return []
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        if required:  # a setting that names nothing
+            raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
+        return []
+    ignored = []
+    for number, line in enumerate(text.split("\n"), 1):
+        rev = line.split("#", 1)[0].strip()
+        if not rev:
+            continue
+        if re.fullmatch(r"[0-9a-fA-F]{4,63}", rev) and not _FULL_HASH.fullmatch(rev):
+            # git blame itself takes only full hashes from the file: an abbreviation would stop it
+            from .config import full_name_of
+            found = full_name_of(root, rev)
+            raise HistoryError(f"{name} line {number}: {rev} is abbreviated: a full commit hash is required (40 hex "
+                               f"digits, or 64 in a SHA-256 repository); 'git rev-parse {rev}' prints it"
+                               + (f": here that is {found}" if found else ""))
+        sha = commit_of_hash(root, rev) if _FULL_HASH.fullmatch(rev) else None  # a hash, never a name
+        if sha is None:
+            # only something that looks like a revision is repeated: never a line of another kind of file
+            shown = rev if _REV_LIKE.fullmatch(rev) else "the entry"
+            problems.append(f"{name} line {number}: {shown} is not a commit of this repository; remove it, "
+                                 "or give the full hash")
+        else:
+            ignored.append((sha, name))
+    return ignored
+
+
+def blame(root: Path, rev: str | None, path: str, first_parent: bool, stop: str | None,
+          options: list[str], prefix: str = "") -> list[tuple[str, int, bool, str]]:
+    """(commit, its line number there, whether blame stopped there, the file's path there) of
+    each line of a file, at a commit or (rev None) in the working tree. 'stop' is the commit
+    that blame doesn't look behind: lines from it or before it come back as stopped there,
+    with their line number and path in it. Paths are relative to the top of the repository."""
+    # an empty --ignore-revs-file first clears the list of a personal blame.ignoreRevsFile
+    # --no-textconv: a diff driver's text conversion (git-crypt, a document converter) would move the lines,
+    # or fail where it isn't set up
+    args = ["blame", "--porcelain", "--no-textconv", "--no-ignore-revs-file", *options] + (["--first-parent"] if first_parent else [])
+    out = _git(root, *args, *([f"^{stop}"] if stop else []), *([rev] if rev else []), "--", path)
+    from .diff import _unquote
+    rows: list[tuple[str, int, bool, str]] = []
+    current, line, boundary, names = "", 0, set(), {}
+    for row in out.split("\n"):
+        if row.startswith("\t"):
+            rows.append((current, line, current in boundary, names.get(current, prefix + path)))
+            continue
+        fields = row.split(" ")
+        if len(fields[0]) in (40, 64) and len(fields) >= 3 and fields[1].isdigit():
+            current, line = fields[0], int(fields[1])
+        elif row == "boundary":
+            boundary.add(current)
+        elif row.startswith("filename "):
+            names[current] = _unquote(row[len("filename "):])
+    return rows
 
 
 class History:
@@ -931,7 +1021,7 @@ class History:
         self._blob_history: tuple[set[str], str] | None = None  # see _attested_history
         self._excluded_touch: dict[str, bool] = {}  # see _may_cover_excluded
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
-        self._dirs_before: dict[str, str | None] = {}  # see _was_record
+        self._record_orders: dict[str, int] | None = None
         self._lines_memo: dict[tuple[str, str], set] = {}  # see _lines_of
         self._hashes: dict[str, str | None] = {}  # see _hash
         self._units: dict[str, str] | None = None  # see _unit_owners
@@ -1172,56 +1262,8 @@ class History:
         return sorted(n for n in now if present(self.root, n) and (held or not self._held(n)))
 
     def _ignore_revs(self) -> list[str]:
-        """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
-
-        Each entry is resolved first: git blame stops at an entry it can't resolve (an
-        abbreviated hash, a commit of other history), which must not pass for "not committed"."""
-        self._ignored: list[tuple[str, str]] = []  # (sha, the file that lists it)
-        name = self.config.history.ignore_revs_file
-        if name is None:
-            if not (self.root / ".git-blame-ignore-revs").is_symlink() and \
-                    not (self.root / ".git-blame-ignore-revs").is_file():
-                return []
-            name = ".git-blame-ignore-revs"
-        path = self.root / fs_name(name)
-        if path.is_symlink():
-            # a link could point at any file outside the project (or in .git), whose lines
-            # would be named in the problems below
-            raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
-        if path.exists() and not _git(self.root, "ls-files", "--", name, check=False) \
-                and not _git(self.root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
-            # a file git ignores isn't the project's: it would make the levels depend on one machine's files
-            if self.config.history.ignore_revs_file is not None:
-                raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
-            return []
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            if self.config.history.ignore_revs_file is not None:  # a setting that names nothing
-                raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
-            return []
-        options = []
-        for number, line in enumerate(text.split("\n"), 1):
-            rev = line.split("#", 1)[0].strip()
-            if not rev:
-                continue
-            if re.fullmatch(r"[0-9a-fA-F]{4,63}", rev) and not _FULL_HASH.fullmatch(rev):
-                # git blame itself takes only full hashes from the file: an abbreviation would stop it
-                from .config import full_name_of
-                found = full_name_of(self.root, rev)
-                raise HistoryError(f"{name} line {number}: {rev} is abbreviated: a full commit hash is required (40 hex "
-                                   f"digits, or 64 in a SHA-256 repository); 'git rev-parse {rev}' prints it"
-                                   + (f": here that is {found}" if found else ""))
-            sha = self._resolve(rev) if _FULL_HASH.fullmatch(rev) else None  # a hash, never a name
-            if sha is None:
-                # only something that looks like a revision is repeated: never a line of another kind of file
-                shown = rev if _REV_LIKE.fullmatch(rev) else "the entry"
-                self.problems.append(f"{name} line {number}: {shown} is not a commit of this repository; remove it, "
-                                     "or give the full hash")
-            else:
-                options += ["--ignore-rev", sha]
-                self._ignored.append((sha, name))
-        return options
+        self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems)
+        return [arg for sha, _name in self._ignored for arg in ("--ignore-rev", sha)]
 
     def _ordinal_of_setting(self, rev: str | None, key: str = "require-trailers-since") -> int | None:
         if rev is None:
@@ -1697,105 +1739,36 @@ class History:
             return self._gate
 
     def _review_order(self, entries: list) -> dict[str, int]:
-        """The ordinal of the commit of the default branch that added each record file of the review
-        folder (the files it doesn't have yet, this change's, are missing)."""
-        if not entries:
+        """Recording ordinals, also for the old names of records removed by the change (the GC check)."""
+        if not entries or not self.base:
             return {}
-        added: dict[str, int] = {}
-        if self.base:
-            # -z: the names as they are (git quotes a name with a quote or a control character otherwise).
-            # --no-renames: a commit that deletes a record file and adds a similar one (gc and attest in one review)
-            # adds the new one, which git would otherwise report as a rename of the old. --raw: the content (blob) of
-            # each, so that a record file moved with the folder ([review] dir) keeps the place of the commit that
-            # recorded it: only through a move in one commit, from the review folder of that time
-            out = _git(self.root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD",
-                       "--no-renames", "--raw", "--no-abbrev", "-z", "--relative", "--format=%x1e%H", self.base,
-                       check=False) or ""
-            folder = self.config.review_dir.rstrip("/") + "/"
-            at: dict[str, int] = {}  # a record file of a review folder -> the ordinal of the commit that recorded it
-            for sha, changes in reversed(log_changes(out)):  # oldest first
-                if sha not in self.order:
-                    continue
-                adds, gone = [], []
-                for status, old, new, paths in changes:
-                    name = paths[0] if paths else ""
-                    if not name.endswith(".toml"):
-                        continue
-                    if status == "A":
-                        adds.append((name, new))
-                    elif status == "D" and name in at:
-                        n = at.pop(name)
-                        if self._was_record(name, sha):
-                            # file name, blob, when recorded, its folder
-                            gone.append((name.rsplit("/", 1)[-1], old, n, name.rsplit("/", 1)[0] if "/" in name else ""))
-                # moved: a record file deleted in the same commit with the same content keeps its place, one for one
-                # (two equal records each keep their own). Those of the same file name are matched first, for every
-                # file the commit adds, so that a copy elsewhere can't take the place of the moved file; then the
-                # other ones, those in today's review folder first
-                # Only a move to another folder: deleting a record and adding the same bytes in the same folder records
-                # it anew (a reset record deleted and recorded again counts as recorded now)
-                def elsewhere(name: str, g: tuple) -> bool:
-                    return (name.rsplit("/", 1)[0] if "/" in name else "") != g[3]
-                matched: dict[str, tuple] = {}
-                for name, blob in adds:
-                    base = name.rsplit("/", 1)[-1]
-                    match = next((g for g in gone if g[1] == blob and g[0] == base and elsewhere(name, g)), None)
-                    if match is not None:
-                        gone.remove(match)
-                        matched[name] = match
-                rest = sorted((x for x in adds if x[0] not in matched),
-                              key=lambda x: not (x[0].startswith(folder) and "/" not in x[0][len(folder):]))
-                for name, blob in rest:
-                    match = next((g for g in gone if g[1] == blob and elsewhere(name, g)), None)
-                    if match is not None:
-                        gone.remove(match)
-                        matched[name] = match
-                for name, _blob in adds:
-                    at[name] = matched[name][2] if name in matched else self.order[sha]
-            for name, n in at.items():
-                # only what the default branch has: a record file of the change, even under a name a deleted record
-                # file once had, is new, and checked as such
-                if name.startswith(folder) and "/" not in name[len(folder):] and name in self.base_blobs:
-                    added[name] = n
-            # the change moves the review folder: a record of today's folder that the default branch has under the
-            # same file name in another folder, which the change deletes, with the same content, keeps its place, as
-            # it will after the merge
-            for e in entries:
-                name = getattr(e, "filename", None)
-                if not name or name in added or name in self.base_blobs or not name.startswith(folder):
-                    continue
-                base_name = name.rsplit("/", 1)[-1]
-                for old, n in at.items():
-                    if (old.rsplit("/", 1)[-1] == base_name and old != name and old in self.base_blobs
-                            and not present(self.root, old) and self.base_blobs[old] == self._hash(name)):
-                        added[name] = n
-                        break
-        return added
-
-    def _was_record(self, name: str, sha: str) -> bool:
-        """Whether NAME was a record file (a .toml file directly in the review folder) before commit SHA, by the
-        SIGNOFF.toml SHA's parent had: a file elsewhere (a draft) moved into the folder is recorded when it arrives."""
-        if sha not in self._dirs_before:
-            import tomllib
-            from .config import REVIEW_DIR
-            config = self.config.path.name if self.config.path else "SIGNOFF.toml"
-            text = _git(self.root, "show", f"{sha}^:./{config}", check=False)
-            # only [review] dir, read as written: a file of that time may hold what a later release refuses
-            # ([policy], merge-method = "rebase"), which doesn't change where its review folder was
-            try:
-                review = tomllib.loads(text.removeprefix("\ufeff")).get("review", {}) if text is not None else {}
-                folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
-            except tomllib.TOMLDecodeError as e:
-                # where the folder was can't be told: no result, never another one (contract 2.4, 0.46.0). A Python
-                # that reads an older TOML version than the file's stops here, as on today's files
-                parent = (_git(self.root, "rev-parse", "--verify", "--quiet", f"{sha}^", check=False) or "").strip()
-                raise HistoryError(f"{config} of commit {parent or sha + '^'} can't be read ({e}), so where its review "
-                                   "folder was can't be told: this Python's TOML reader (tomllib) may be older than "
-                                   "the file's TOML (contract 4.2.8); run aisignoff under a Python that reads it") from e
-            self._dirs_before[sha] = ("/".join(p for p in folder.split("/") if p not in ("", ".")) or None
-                                      if isinstance(folder, str) else None)
-        folder = self._dirs_before[sha]
-        return bool(folder) and name.startswith(folder + "/") and "/" not in name[len(folder) + 1:]
+        if self._record_orders is not None:
+            return self._record_orders
+        from .review_history import branch_folder_moves, changes_between, is_record, review_steps, tree_paths
+        at, folder = {}, ""
+        for step in review_steps(self.root, self.base):
+            ordinal = self.order[step.sha]
+            if step.old != step.folder:
+                # A file already there when the folder becomes active is recorded anew. Only an exact move
+                # carries forward an earlier date.
+                at = {name: ordinal for name in tree_paths(self.root, step.sha, step.folder)
+                      if is_record(name, step.folder)} | {target: at[path] for path, target in step.moves.items()
+                                                       if path in at and is_record(target, step.folder)}
+            else:
+                for change in step.changes:
+                    name = change.paths[0]
+                    if is_record(name, step.folder):
+                        if change.status == "D":
+                            at.pop(name, None)
+                        elif change.status == "A":
+                            at[name] = ordinal
+            folder = step.folder
+        if self.head and folder != self.config.review_dir:
+            moves = branch_folder_moves(self.root, self.base, self.head, folder, self.config.review_dir,
+                                        changes_between(self.root, self.base, self.head))
+            at.update({target: at[path] for path, target in moves.items() if path in at})
+        self._record_orders = at
+        return at
 
     def _content_since_renamed_away(self, path: str, blob: str) -> bool:
         """Whether PATH had the content BLOB in a commit of HEAD's first-parent history at or after the last one that
@@ -1946,30 +1919,7 @@ class History:
 
     # ------------------------------------------------------------ blame
     def _blame(self, rev: str | None, path: str, first_parent: bool, stop: str | None) -> list[tuple[str, int, bool, str]]:
-        """(commit, its line number there, whether blame stopped there, the file's path there) of
-        each line of a file, at a commit or (rev None) in the working tree. 'stop' is the commit
-        that blame doesn't look behind: lines from it or before it come back as stopped there,
-        with their line number and path in it. Paths are relative to the top of the repository."""
-        # an empty --ignore-revs-file first clears the list of a personal blame.ignoreRevsFile
-        # --no-textconv: a diff driver's text conversion (git-crypt, a document converter) would move the lines,
-        # or fail where it isn't set up
-        args = ["blame", "--porcelain", "--no-textconv", "--no-ignore-revs-file", *self.blame_options] + (["--first-parent"] if first_parent else [])
-        out = _git(self.root, *args, *([f"^{stop}"] if stop else []), *([rev] if rev else []), "--", path)
-        from .diff import _unquote
-        rows: list[tuple[str, int, bool, str]] = []
-        current, line, boundary, names = "", 0, set(), {}
-        for row in out.split("\n"):
-            if row.startswith("\t"):
-                rows.append((current, line, current in boundary, names.get(current, self.prefix + path)))
-                continue
-            fields = row.split(" ")
-            if len(fields[0]) in (40, 64) and len(fields) >= 3 and fields[1].isdigit():
-                current, line = fields[0], int(fields[1])
-            elif row == "boundary":
-                boundary.add(current)
-            elif row.startswith("filename "):
-                names[current] = _unquote(row[len("filename "):])
-        return rows
+        return blame(self.root, rev, path, first_parent, stop, self.blame_options, self.prefix)
 
     def _base_origins(self, path: str, need_writer: bool) -> list[tuple]:
         """Where each line of a file of the default branch (at self.base) comes from:

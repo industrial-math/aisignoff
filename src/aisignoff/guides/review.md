@@ -85,6 +85,9 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
   read as records. At A2 and A3, name the report your change adds or supply a link in
   `--ai-reviewed-by`. Keep AI review fields out of descriptions and commit messages.
 
+`attest --self` refuses a branch that reconfigures or moves the review folder. Let the author
+land that maintenance on its own before recording other changes.
+
 ## How findings carry forward
 
 | Severity | Recorded finding |

@@ -14,11 +14,13 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
+from functools import cache
 from pathlib import Path
 
-from .config import FILENAME, load
+from .config import FILENAME, Config, config_path, parse, read_toml
 from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
-                      check_git, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai)
+                      check_git, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai,
+                      ignored_revs)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
@@ -93,7 +95,7 @@ def _check_settings(root: Path, config) -> None:
         if not since or since not in chain:
             raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
 
-def _landed_files(root: Path, sha: str, config) -> set[str]:
+def _static_landed_files(root: Path, sha: str, config) -> set[str]:
     """The files in which commit SHA lands lines against its first parent (a file with an added line, or a binary
     one), outside the review folder, SIGNOFF.toml and the files excluded: the files whose lines its review would
     cover. With ignore-whitespace, a file whose only change is whitespace lands none, as git blame -w reads it."""
@@ -113,12 +115,8 @@ def _landed_files(root: Path, sha: str, config) -> set[str]:
     return files
 
 
-def self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
-    """Commit -> its AI review as a whole from the "self" entries of the record files it added to the review folder (as
-    SIGNOFF.toml names it now): the lowest over the files in which it lands lines of each file's highest entry (a file
-    without an entry, or no line at all: A0), as the check before the merge shows it (pullrequest.self_review). A
-    record file moved with the folder isn't added by the commit that moves it: it is deleted with the same content in
-    the same commit. A record file that can't be read counts for nothing here (lint reports it)."""
+def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
+    """Keep the commit counter's existing semantics for repositories without [history]."""
     from .config import SELF, ConfigError, read_record_file
     from .pullrequest import self_review
     folder = config.review_dir
@@ -141,10 +139,33 @@ def self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
             every.setdefault(sha, []).extend(a for a in entries if a.commit == SELF)
     found = {}
     for sha, records in every.items():
-        piece = self_review(records, None, _landed_files(root, sha, config))
+        piece, _ = self_review(records, landing=lambda: ((p, True) for p in _static_landed_files(root, sha, config)))
         if piece is not None:
             found[sha] = piece
     return found
+
+
+def _original_records(root: Path, rev: str, eligible: set[str]):
+    """The original self entries of eligible changes, from the folder active in each commit."""
+    from .config import SELF, ConfigError, read_record_file
+    from .review_history import is_record, review_steps
+    for step in review_steps(root, rev):
+        if step.sha not in eligible or not step.folder:
+            continue
+        moved = set(step.moves.values())
+        records = []
+        for change in step.changes:
+            name = change.paths[0]
+            if (change.status != "A" or name in moved or not is_record(name, step.folder)
+                    or not change.after[0].startswith("100")):
+                continue
+            try:
+                entries = read_record_file(_git_bytes(root, "cat-file", "blob", change.after[1]) or b"", name)
+            except ConfigError:
+                continue  # lint diagnoses the current records independently
+            records.extend(a for a in entries if a.commit == SELF)
+        if records:
+            yield step.sha, (step.folder, records)
 
 
 def count(root: Path, rev: str = "HEAD") -> Changes:
@@ -155,27 +176,43 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         # the counts would be of the commits at hand, not of the history
         raise HistoryError("this is a shallow clone (check out with fetch-depth: 0): the commits of the default "
                            "branch can't all be counted")
-    config = load(root)  # no SIGNOFF.toml: today's scale, no corrections
+    data = read_toml(root)
+    config = parse(data, config_path(root)) if data is not None else Config(path=None)
     _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)
-    reviews = self_reviews(root, rev, config)
     log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
     since = config.history.ai_reviews_since if config.history.enabled else None
     since = commit_of_hash(root, since) if since else None
     reset = set((_git(root, "rev-list", "--first-parent", since, "--", check=False) or "").split()) if since else set()
-    for sha, _parents, _subject, author, message in _records(log or ""):
+    from .landing import historical_landing_files
+    from .pullrequest import self_review
+
+    @cache
+    def options():
+        return (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + [
+            arg for sha, _name in ignored_revs(root, config.history.ignore_revs_file, out.problems)
+            for arg in ("--ignore-rev", sha)]
+
+    declared = {}
+    for sha, parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, _ = parse_landed(body, author, f"commit {short(sha)}")  # with the axes its two forms give differently
-        # generation and human review from the message and its corrections; the AI review A0, raised by the change's
-        # own records unless [history] ai-reviews-since reset them, as in history
+        pieces, _ = parse_landed(body, author, f"commit {short(sha)}")
         pieces = with_owner_ai({**pieces, **corrections.get(sha, {})}, f"commit {short(sha)}")
-        if pieces and sha in reviews and sha not in reset:
-            pieces[2] = reviews[sha]
+        if pieces.get(0) is not None:
+            declared[sha] = (pieces, parents.split()[0] if parents else None)
+    eligible = declared.keys() - reset
+    originals = dict(_original_records(root, rev, eligible)) if config.history.enabled and eligible else {}
+    static = {} if config.history.enabled else _static_self_reviews(root, rev, config)
+    for sha, (pieces, parent) in declared.items():
+        if sha in originals:
+            folder, records = originals[sha]
+            pieces[2], _ = self_review(records, pieces[2],
+                                       lambda: historical_landing_files(root, config, folder, sha, parent, options))
+        elif sha in static:
+            pieces[2] = static[sha]
         g = _level(pieces.get(0), GENERATION)
-        if pieces.get(0) is None:
-            continue  # no generation level at all: a commit from before the policy
         # a generation that is declared but isn't a level ("g3") is unknown; the other axes still count
         if sha in corrections:
             out.corrected += 1
