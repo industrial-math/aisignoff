@@ -2,6 +2,16 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.48.0
+
+First of the changes toward 1.0 that follow the core-logic review. One rule for a moved review file, one definition of the lines a change lands, and a badge that counts from the records of its time. [Upgrading](migrating.md#to-048) says what to do.
+
+- **Breaking: only an exact move of a review file keeps its recording date.** The file has to be added in the new review folder and removed from the old one in the same commit, with the same relative name, type, mode and bytes. Basename and blob guessing is gone. A record moved any other way counts as recorded anew, so coverage, reset (`ai-reviews-since`) and the order of findings can change for a history that relied on the guessing.
+- **Breaking: `badge --commits` counts the lines each commit landed, with the records of its time.** The pull request summary and the badge use one landing population: a pure rename lands nothing, an added or emptied file lands a unit, an override at A0. A commit is counted from its original records in the review folder that applied then, even when GC removed them later; today's corrections, reset, exclusions and overrides still apply. Historical percentages can change.
+- **Fixed: `attest --self` no longer deletes a record that is part of a folder move.** It refuses (exit code `1`) when the branch changes `[review] dir` or moves record files: folder maintenance goes in a commit of its own.
+- **Changed: the pull request summary keeps the worst finding at A0.** For a change that is A0 as a whole, `report --json` gives empty reviewer names and the most severe finding of its `self` entries (`null` only when none was given). It is a summary field, never a line's declaration.
+- **Added: conformance cases 93 and 94** (an exact and a non-exact folder move).
+
 ## 0.47.0
 
 Agents are pointed to the current information instead of a copy of it. Nothing about how levels are computed changes.
