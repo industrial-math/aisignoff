@@ -162,7 +162,7 @@ Each file object has these keys.
 |---|---|
 | `path` | the file, relative to the project root |
 | `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis as declared: a level, an invalid value as written (which `errors` reports), or `null` when it is missing. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts` for the levels of all lines |
-| `Findings` | the [findings level](levels.md#findings-f0-to-f3): `F0`–`F3`, or `F-` without an independent AI review |
+| `Findings` | the [findings level](levels.md#findings-f0-to-f3): `F0`–`F3` for findings on a valid A1–A3 review, or `F-` when the review or its findings do not count |
 | `AI-Review-Findings` | only where a review gave one: its findings value as written (`none`, `minor`, …) |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | lists of names |
 | `source` | where the declaration comes from |

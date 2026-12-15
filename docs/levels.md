@@ -104,18 +104,18 @@ Reports show a fourth axis next to the three that are declared: what the indepen
 
 | Level | Meaning |
 |---|---|
-| **F-** Not reviewed | No independent AI review (A1, A2 or A3 with its findings) has covered the line since it last changed, or since [`ai-reviews-since`](reviews.md#starting-fresh) reset its reviews. The default |
+| **F-** Not reviewed | The line has no applicable independent findings, or its AI review does not count as a valid A1–A3. Reviews reset by [`ai-reviews-since`](reviews.md#starting-fresh) are outside the calculation. |
 | **F0** Reviewed, nothing open | The last review of the deepest level that gave findings, and every review after it, found nothing, or only trivial findings |
 | **F1** Minor finding open | The worst finding since that review is minor |
 | **F2** Major finding open | The worst finding since that review is major |
 | **F3** Critical finding open | The worst finding since that review is critical |
 
-The findings are a state of the code, not of the pull request:
+These per-line findings follow the code through history.
 
-- **A review sets the lines it covered:** a record entry of an A1–A3 review gives its findings to the lines it covers (a review may give each file of the change its own findings); a change's own review, its `self` record, to the lines the commit that lands it lands in each file it names. `SIGNOFF.toml` never records an AI review, so a person can't set or change a finding there, only reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
+- **A review sets the lines it covered:** a record entry of an A1–A3 review gives its findings to the lines it covers (a review may give each file of the change its own findings); a change's own review, its `self` record, to the lines the commit that lands it lands in each file it names. In history mode, use `SIGNOFF.toml` to reset every AI review up to one commit ([Starting fresh](reviews.md#starting-fresh)).
 - **A new line with no covering review that gave findings is F-.** A previously recorded content review can still cover an exact restoration in the same file sequence. See the guidance on fixing a finding ([Fixing a finding](reviews.md#how-reviews-combine)). A `self` entry claims every landing line in its file. The binding check refuses an entry whose path or blob fails to match the committed candidate ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
 - **The deepest review anchors the findings,** and later reviews can only add to them: a review clears a finding only when it is at least as deep as the anchor, the last commit that recorded the deepest review of the line that gave findings; the reviews one commit records count at once ([How reviews combine](reviews.md#how-reviews-combine)).
-- A review of A1–A3 without a findings line (one that landed past the check) leaves the findings as they were. A line's owner declares no AI review, so the lines a commit lands are F- until a review covers them.
+- A valid A1–A3 review without a findings line contributes to the AI level and reviewer names. It is absent from the findings calculation. In history mode a line’s owner supplies no independent findings.
 
 F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attention: the [report](report.md#the-interactive-report) shows both as figures at the top. The findings are per line as far as the review's commit or attestation reaches; a finding that names its lines can't narrow them further, since aisignoff never reads the report.
 
