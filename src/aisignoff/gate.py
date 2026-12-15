@@ -437,6 +437,13 @@ def merge(org: Gate | None, repo: Gate | None) -> Gate:
     return out
 
 
+def committed_file(root: Path, rev: str) -> str | None:
+    """The gate file in a committed tree. A missing blob is a required-input error."""
+    from .history import _git
+    entry = _git(root, "ls-tree", "-z", rev, "--", FILE)
+    return _git(root, "show", f"{rev}:./{FILE}") if entry else None
+
+
 def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     """The gate's rules for a change into the default branch at BASE (its commit): the repository's file as
     BASE has it, on top of the organisation's default. None: neither exists (the gate then checks what aisignoff
@@ -446,12 +453,7 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
     rules of BASE can't be used, the check stops for every pull request (GateError, exit code 2). The way out is the
     maintainer's: a commit to the default branch, or for the organisation's default a newer release or a reachable
     host."""
-    from .history import _git
-    if base:
-        entry = _git(root, "ls-tree", "-z", base, "--", FILE)
-        repo_text = _git(root, "show", f"{base}:./{FILE}") if entry else None
-    else:
-        repo_text = change_file(root)
+    repo_text = committed_file(root, base) if base else change_file(root)
     try:
         return rules(root, repo_text, fetch)
     except DefaultUnreadable:

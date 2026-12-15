@@ -19,7 +19,8 @@ AI reviews. Leave their records and reports to them.
 
 {{protected_settings}}
 
-Land review-folder reconfiguration or a switch to history as maintenance. A folder move uses a
+Land review-folder reconfiguration or a switch to history as maintenance. When adopting history,
+make sure the proposed gate file and any inherited organisation default are usable. A folder move uses a
 separate empty destination and keeps every file's relative path, type, mode and bytes in the same
 commit as the setting change. The author lands that change without `attest --self`.
 

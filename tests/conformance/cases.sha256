@@ -18,6 +18,7 @@ c6871f6e102f56018adc632c3a8c10cd6be6f15a5272b0a1eddc644dc55b9f2e  11-a-review-ne
 a3645a0470ac079c958637c1407414c0100ae8f478898ad4a132bf5c9f5b420c  110-disabling-reviews-keeps-the-files.toml
 3f5d09b70d8e611a2cf9b90d3a2b709916510bb7cb2af8afe09be57b11979838  111-dormant-content-review-requires-an-existing-binding.toml
 b399bcdc4cae5022f79aeb7a4f569bba83feebb5585b9639c19b57ed431aa5aa  112-a-split-folder-move-fails-the-preview.toml
+8ac969073dbd0d2c1dacf319a56f2f907b5c633a25c9debe677ade6c1051702a  113-history-adoption-validates-the-proposed-gate.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
 bdea12edb84ceee801a43ee8e2346e52efbee6c4068d708501ad5dfb20f3fc30  14-a-record-of-older-content-covers-what-it-had.toml

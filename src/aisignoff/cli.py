@@ -502,7 +502,12 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     project.proposal_topic = topic
     _load_base_rules(project, args)
     pr = _pr(args)
-    if pr.rules.gate and args.allow_protected_change:
+    if project.config.history.enabled and (current is None or not current.history.enabled):
+        # The target still judges adoption. Check both sets of rules before refusing dirty inputs.
+        from .gate import committed_file, load
+        load(root, target)
+        pr.proposed_gate_problems = _gate_change_problems(project, committed_file(root, head))
+    elif pr.rules.gate and args.allow_protected_change:
         pr.proposed_gate_problems = _gate_change_problems(project, pr.rules.gate_text)
     problems = []
     if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
@@ -882,22 +887,20 @@ def _pull_request(project: Project, args) -> dict | None:
         if what and getattr(args, "allow_protected_change", False):
             # allowed, but said out loud, and it doesn't lower the bar for this pull request itself
             out["notes"].append(f"the change {what} (allowed by --allow-protected-change)")
-            if rules.gate:
-                gate_problems = pr.proposed_gate_problems
-                if gate_problems is None:
-                    gate_problems = _gate_change_problems(project, rules.gate_text)
-                problems += [p for p in gate_problems if p not in problems]
+            if rules.gate and pr.proposed_gate_problems is None:
+                pr.proposed_gate_problems = _gate_change_problems(project, rules.gate_text)
         elif what:
             problems.append(f"the change {what}, which only the branch it goes into "
                             f"{'can do' if project.config.path is None else 'sets'}: commit it there directly, "
                             "or let the check pass it with --allow-protected-change")
+    problems += [p for p in pr.proposed_gate_problems or () if p not in problems]
     out["problems"] = problems
     return out
 
 
 def _gate_change_problems(project: Project, text: str | None) -> list[str]:
-    """With --allow-protected-change, the gate file a change leaves (TEXT, as its tip has it; None: it deletes the
-    file) must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
+    """On history adoption or a permitted gate edit, the gate file a change leaves (TEXT, None without a file)
+    must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
     together, and a default it requires (inherit = "required") must be found. Else it would stop the check of every
     pull request after it (exit code 2), so it fails this one (exit code 1). A default of the organisation that can't
     be reached or understood stops this check too (GateError)."""

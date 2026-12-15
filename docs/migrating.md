@@ -6,6 +6,8 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 
 ## To 0.52
 
+If an open pull request adopts history, check that its proposed gate file and any inherited organisation default are usable before landing it. Binding lint now validates the proposed gate file.
+
 If you still have AI reviews in commit messages from before 0.37, use the [migration script from v0.51.0](https://github.com/industrial-math/aisignoff/blob/v0.51.0/examples/migrate-ai-reviews.py) or record them anew with [`aisignoff attest`](commands.md#attest). See [To 0.37](#to-037) for how to check the resulting findings.
 
 ## To 0.50

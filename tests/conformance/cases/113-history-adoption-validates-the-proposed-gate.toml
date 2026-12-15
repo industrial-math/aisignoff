@@ -1,0 +1,32 @@
+description = "First history adoption validates the candidate gate and applies the target's rules."
+contract = "4.5 6.7"
+
+[[step]]
+write = { f = ["base"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+
+[[step]]
+branch = "topic"
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], ".github/aisignoff-gate.toml" = ["broken = ["] }
+commit = "adopt history with an invalid gate"
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 1
+
+[[step]]
+write = { ".github/aisignoff-gate.toml" = ["version = 1", "inherit = false", "[[develop]]", 'path = "**"', "[[review]]", 'path = "**"', 'min-human = "H3"'] }
+commit = "repair the proposed gate"
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { f = ["G0 H1 A0 F-"] }
+
+[[step]]
+delete = [".github/aisignoff-gate.toml"]
+commit = "adopt with the default rules"
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { f = ["G0 H1 A0 F-"] }
+
+[[step]]
+switch = "main"
+land_pr = { branch = "topic", message = "adopt history\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" }
+
+[expect]
+f = ["G0 H1 A0 F-"]
