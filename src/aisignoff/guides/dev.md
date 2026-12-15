@@ -53,9 +53,10 @@ correction. Leave `[[commits]]` entries to them.
 
 ## After an independent review
 
-The author makes any fixes. If reviewed file content changes, ask the reviewer to review and
-record it again with `attest --self`. CI compares the blob bytes. Changes to mode or a symbolic link with identical bytes preserve freshness. A file that no entry names has A0.
-Rewriting the branch with the same reviewed contents keeps the review. Changed lines in a later pull request
+The author makes any fixes. If a reviewed path or its bytes change, ask the reviewer to review and record it again with
+`attest --self`. CI compares the path and blob in the synced candidate. A mode or file-type
+change with identical bytes can pass that comparison. A landing file without a `self` entry
+contributes A0. A rewrite that preserves the reviewed paths and blobs keeps the reviews. Changed lines in a later pull request
 are unreviewed (F-) until covered again. The author leaves findings to the next independent review.
 
 ## Prepare the pull request description

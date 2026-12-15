@@ -69,10 +69,13 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
   for the files you leave unnamed, including findings that concern the change as a whole. Put
   line references in the report. Records take file paths and their findings apply to all the
   lines they cover in that file.
-- `--self` uses committed content at `HEAD`, one path and blob per reviewed file. Freshness compares bytes only, including the target text of a symbolic link. It records
-  eligible changed files unless you name a subset. Leave out files whose override holds them at A0. Check the list it prints and commit only
-  the review record, report and any evidence. Files without a review entry have A0.
-- If a reviewed file changes, review it again, including earlier findings. Write a new report and
+- Ask the author to sync with the current target before reviewing the committed candidate.
+  `--self` records one path and blob per reviewed file from `HEAD`. Freshness checks the path
+  and bytes in the candidate, including the target text of a symbolic link. It records eligible
+  changed files unless you name a subset. Leave out files whose override holds them at A0. Check
+  the list and commit the review record, report and evidence. A landing path with no entry has
+  no AI review from this change.
+- If a reviewed path or its bytes change, review it again, including earlier findings. Write a new report and
   rerun `aisignoff attest --self …`. It can remove superseded entries, including another
   reviewer's, from records added on this branch and delete any such record emptied by the cleanup.
   Commit those changes with the new record and report. Keep prior reports and established records.

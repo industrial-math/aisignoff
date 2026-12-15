@@ -52,6 +52,7 @@ jobs:
         run: |
           # the merge preview's first parent: the base branch as this run merged it (the event's
           # base.sha can be older, and then the change would include the base branch's new commits)
+          # Use the preview parent for this working diff estimate. Binding lint fetches the actual target.
           BASE=$(git rev-parse HEAD^1)
           printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
           {

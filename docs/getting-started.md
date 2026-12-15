@@ -30,7 +30,7 @@ Then, on GitHub:
 Check the result:
 
 ```bash
-aisignoff lint            # fails if any line lacks a valid declaration
+aisignoff lint            # checks declarations in the current checkout
 aisignoff report --files  # one line per file, with where its levels come from
 ```
 

@@ -1,7 +1,7 @@
 # Command reference
 
-```
-aisignoff [--root DIR] COMMAND [OPTIONS]
+```bash
+aisignoff --root . lint
 ```
 
 | Command | What it does |
@@ -44,11 +44,11 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
 | `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `init` and `annotate` without `[history]` |
 
-`diff` takes generation and human review only: a change's AI review is recorded in a record file, and without `[history]` the level options leave a changed line's AI review to its annotation. With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and writes A0 without them; `attest` and `correct` are refused.
+`diff` takes generation and human review only: a change's AI review is recorded in a record file, and without `[history]` the level options leave a changed line's AI review to its annotation. With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and write A0 without them; `attest` and `correct` are refused.
 
 ## Options for pull requests and branches
 
-`lint` and `report` take these (`diff` takes the first two, `badge` only `--landed`). They matter only with `[history]`; see [Lines that haven't landed yet](history.md#lines-that-havent-landed-yet).
+`lint` and `report` take these (`diff` takes the first two, `badge` only `--landed`). Binding `lint` also uses the target and preview options in static mode. See [Lines that haven't landed yet](history.md#lines-that-havent-landed-yet).
 
 | Option | Effect |
 |---|---|
@@ -57,14 +57,14 @@ aisignoff [--root DIR] COMMAND [OPTIONS]
 | `--base REV` | with `--declare-from`: the current target tip. Binding lint requires an explicit base and a clean checkout. Without an explicit base, lint gives a working estimate. A non-default target leaves the declaration for the eventual default-branch pull request |
 | `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
 | `--preview-topic REV` | `lint` only. Verify a CI preview at `HEAD` with the independently fetched topic revision and explicit `--base` |
-| `--allow-protected-change` | `lint` only, with `--declare-from` (`--base` is then the default branch unless given): let the change alter the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`, which annotations have `precedence = "override"`), or remove it, change the entries of the blame ignore file, or add, change or delete the gate file (`.github/aisignoff-gate.toml`, whose new rules must then be usable); `lint` notes what it alters |
+| `--allow-protected-change` | `lint` only, with `--declare-from` (pass the current target as `--base`): authorize isolated maintenance that alters the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`, which annotations have `precedence = "override"`), or remove it, change the entries of the blame ignore file, or add, change or delete the gate file (`.github/aisignoff-gate.toml`, whose new rules must then be usable); `lint` notes what it alters |
 
-`lint --declare-from` also checks the description on its own, the gate's rules of the base branch apply, and a change to the protected settings fails: see [Checking the pull request description](pull-requests.md).
+The check also validates the description on its own when a declaration is required. The current target’s gate applies. See see [Checking the pull request description](pull-requests.md).
 
 ## init
 
 ```bash
-aisignoff init [-g G -H H --reviewed-by … [--assisted-by …] [-a A --ai-reviewed-by … --findings …]] [--history] [--no-agents-md]
+aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 ```
 
 Creates a commented `SIGNOFF.toml`. With `-g` and `-H` (both or neither), it adds a default annotation for `**`, whose AI review is A0 (written as `AI-Review = "A0"` without `--history`; without it, `-a` with its names and findings declares another, as for `annotate`); without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists.
@@ -76,7 +76,7 @@ A workflow that sets up a repository runs `aisignoff init --history`: without `-
 ## annotate
 
 ```bash
-aisignoff annotate PATHS -g G -H H [names…] [-a A --ai-reviewed-by … --findings …] [--precedence closest|override]
+aisignoff annotate src/ -g G0 -H H1 --reviewed-by "Jane Doe"
 ```
 
 Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` and `-H` are required. With `[history]`, the AI review of an annotation is A0 and is never written (`-a` is refused), and the declaration must meet the [gate's](gate.md) minimum levels. Without it, `-a` (with its names and findings) declares the AI review, A0 by default. The declaration must be complete. See [Declaring files](files.md#annotations).
@@ -84,7 +84,9 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` an
 ## lint
 
 ```bash
-aisignoff lint [--strict] [--max-files N] [--declare-from FILE [--author NAME] [--base REV [--preview-topic REV]] [--allow-protected-change] | --landed]
+aisignoff lint --strict --max-files 20
+aisignoff lint --declare-from description.md --author jane --base origin/main
+aisignoff lint --landed
 ```
 
 Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only), or alters a protected setting (the gate file among them) without `--allow-protected-change`, or with it leaves a gate file that the next pull requests couldn't use ([The gate](gate.md)). Its report of an A2 or A3 review is a file the change's commits add or modify. A description that gives an AI review (an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by` or `AI-Review-Findings` line) fails: a change's AI review is its `self` records; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
@@ -94,9 +96,9 @@ Fails if any file lacks a valid declaration, or if no files were found; with `--
 ## report
 
 ```bash
-aisignoff report [--files] [--json]
-aisignoff report --tree [--depth N] [--weight files|lines] [--files] [--markdown | --json]
-aisignoff report --html PATH [--title TITLE] [--with-source] [--since BASE]
+aisignoff report --json
+aisignoff report --tree --depth 2 --weight lines --files --markdown
+aisignoff report --html report.html --title "Source review" --with-source --since origin/main
 ```
 
 All forms take the [pull request options](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), `--files` with `--json` needs `--tree` (`report --json` lists every file), `--weight` needs `--tree`, and `--title` needs `--html`; otherwise they are usage errors. See [Reports](report.md).
@@ -117,19 +119,21 @@ All forms take the [pull request options](#options-for-pull-requests-and-branche
 ## diff
 
 ```bash
-aisignoff diff BASE [--depth N | --files] [--markdown | --json]
-               [--declare-from FILE [--author NAME] | -g G -H H [--assisted-by …] [--reviewed-by …]]
+aisignoff diff origin/main --depth 2 --json
+aisignoff diff origin/main --files --declare-from description.md --author jane
+aisignoff diff origin/main -g G0 -H H1 --reviewed-by "Jane Doe"
 ```
 
-The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file; the two together are a usage error. The level options declare generation and human review only: with `[history]`, the change's AI review is that of its record files; without it, they leave a changed line's AI review to its annotation. `diff --declare-from` estimates from the working tree: it reads record files and reports that aren't committed yet, and doesn't run the checks of a pull request (the committed records, the content a `self` entry names, the gate); `lint --declare-from` does. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
+The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file; the two together are a usage error. The level options declare generation and human review only: with `[history]`, the change's AI review is that of its record files; without it, they leave a changed line's AI review to its annotation. `diff --declare-from` estimates from the working tree: it reads record files and reports that aren't committed yet, and doesn't run the checks of a pull request (the committed records, the content a `self` entry names, the gate); binding `lint --declare-from FILE --base REV` performs those checks on committed inputs. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
 
 ## attest
 
 ```bash
-aisignoff attest PATHS -H H --reviewed-by … [--at REV]                                  # into SIGNOFF.toml
-aisignoff attest PATHS -a A --findings SEVERITY [--finding SEVERITY=PATH]… --ai-reviewed-by … [--at REV] [--to reviews/FILE.toml]
-aisignoff attest [PATHS] --commit REV -a A --findings SEVERITY [--finding SEVERITY=PATH]… --ai-reviewed-by … [--to reviews/FILE.toml]
-aisignoff attest [PATHS] --self -a A --findings SEVERITY [--finding SEVERITY=PATH]… --ai-reviewed-by … [--to reviews/FILE.toml]
+aisignoff attest src/solver.py -H H2 --reviewed-by "Jane Doe"
+aisignoff attest src/solver.py -a A1 --findings none --ai-reviewed-by "Independent reviewer" --at HEAD~1
+aisignoff attest src/solver.py --commit HEAD~1 -a A1 --findings major --ai-reviewed-by "Independent reviewer"
+aisignoff attest --self -a A1 --findings none --finding minor=src/solver.py \
+  --ai-reviewed-by "Independent reviewer" --to reviews/solver.toml
 ```
 
 Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `--finding SEVERITY=PATH` (repeatable, AI reviews only) gives one file its own findings; `--findings` stays the findings of every file no `--finding` names. `PATH` is one file, written as the entry's `path` is (relative to the project root). With `--self` and with files given without `--commit`, the entries are per file already, and a `PATH` this call doesn't record is refused. With `--commit`, `--finding` writes one entry per file the commit changed against its first parent and that exists in it (or per file given), each with `commit` and the file's origin `path` in that commit, and none without a path, which would cover the same lines again. Such a file that was deleted since, or needs no declaration now, gets no entry, and the output names it. `PATH` is the file's name in the commit, as the paths given with `--commit` are: a path that names no file the commit changed is refused, and when it is the name now of a file the commit had under another name, the message names that name. The output names where such a file is now. The same `PATH` twice, a severity that isn't one of the five, a missing `=`, and `--finding` without `-a` or with `-H` are usage errors (exit code `2`). The output lists the files whose findings differ from `--findings`. `-a A0` is refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` selects the files' bytes at `REV` and stores their paths at recording. A historical path the writer cannot establish, or bytes with no matching snapshot in the file's first-parent sequence or current file, cause exit code `2`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given (named as the commit had them, a folder meaning the files the commit changed below it) or, without any, in all of them. `REV` takes whatever git resolves (an abbreviated hash, a branch, `HEAD~2`), as with `--at`; the entry stores the commit's full hash. In history, an entry with `commit` and `path` whose `path` names no file the commit changed, by its name there, is an error of `lint` (a record that 0.43 or 0.44 wrote with a file's later name, [To 0.46](migrating.md#to-046)). `--self` records the AI review of the change on this branch before it lands, as the next paragraph says; it goes without `--at`, `--commit` and `-H`. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](reviews.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. With `[review] dir = ""` there is no place for an AI review, and `-a` is refused.
@@ -141,7 +145,7 @@ Writes one `[[attestations]]` entry per file, with the git blob hash of its cont
 ## correct
 
 ```bash
-aisignoff correct REV [-g G] [-H H] [names…]
+aisignoff correct HEAD~1 -g G0 -H H1 --reviewed-by "Jane Doe"
 ```
 
 Appends a `[[commits]]` entry for the commit `REV` (whatever git resolves; the entry stores its full hash) to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit's own AI review is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
@@ -149,7 +153,7 @@ Appends a `[[commits]]` entry for the commit `REV` (whatever git resolves; the e
 ## gc
 
 ```bash
-aisignoff gc [--dry-run]
+aisignoff gc --dry-run
 ```
 
 Deletes the records that cover no line any more: the `[[attestations]]` and `[[commits]]` entries of `SIGNOFF.toml`, and the record files of the review folder all of whose entries cover none. An entry covers no line when its file was deleted, every line of the content it checked has changed since, or its commit owns and wrote no line of a declared file any more. A record of excluded content or a commit still owning an excluded line stays for when the exclusion is lifted. An ambiguous human content review blocks `gc` and needs manual repair. Deleting them changes no level, and git history keeps them. A record file with one entry that still covers a line stays as it is. `--dry-run` only lists them. Run it on an up-to-date default branch, and land the result in a pull request: the check before the merge lets a change delete a record file of the review folder that covers no line. Needs `[history]` and fails while `lint` reports a problem with the records. Entries of `SIGNOFF.toml` that aren't written as `[[attestations]]` or `[[commits]]` tables (an inline array) can't be told apart by line: `gc` then deletes none and says so. A reformatting commit owns the lines it touched until it is listed in the ignore-revs file, so the records of those lines cover none in between: list it there before you run `gc`, as `gc` says when it deletes something. See [Records that cover no line](reviews.md#records-that-cover-no-line).
@@ -157,8 +161,8 @@ Deletes the records that cover no line any more: the `[[attestations]]` and `[[c
 ## badge
 
 ```bash
-aisignoff badge [--out DIR] [--weight files|lines] [--landed]
-aisignoff badge --commits [--out DIR] [--markdown]
+aisignoff badge --out badges --weight lines --landed
+aisignoff badge --commits --out badges --markdown
 ```
 
 Writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json` into `DIR` (default `badges`), as UTF-8. `DIR` is relative to the current directory, not to `--root`. See [Badges](report.md#badges).
@@ -174,7 +178,7 @@ aisignoff guide --role dev       # the agent that writes the change and declares
 aisignoff guide --role review    # the independent AI reviewer
 aisignoff guide --role dev --base origin/release  # inspect a different local target
 aisignoff guide --agents-md      # point AGENTS.md (and an existing CLAUDE.md) at the two commands
-aisignoff guide --skills [DIR]   # write both guides as Claude skills (default: the repository's .claude/skills)
+aisignoff guide --skills        # write both guides into the repository's .claude/skills
 ```
 
 Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.

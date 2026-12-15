@@ -2,7 +2,7 @@
 
 ## The basic check
 
-`aisignoff lint` exits with `0` when every file (and, with `[history]`, every line) has a valid declaration, `1` when something is missing or invalid (minimum levels are the gate's, checked before the merge), `2` when it couldn't run (a usage or configuration error, a file it can't read, git missing, or older than 2.34 where history is read), and `3` on an internal error, a bug in aisignoff. Run it on every push and pull request:
+`aisignoff lint` exits with `0` when every file (and, with `[history]`, every line) has a valid declaration, `1` when something is missing or invalid (minimum levels are the gate's, checked before the merge), `2` when it couldn't run (a usage or configuration error, a file it can't read, git missing, or older than 2.34 where history is read), and `3` on an internal error, a bug in aisignoff. Run plain lint on pushes and use it to inspect the checkout on pull requests:
 
 ```yaml
 name: aisignoff
@@ -42,7 +42,7 @@ jobs:
           key: aisignoff-${{ github.sha }}
 ```
 
-Then require the check in the branch protection of the default branch, so no undeclared file is merged. Pin the version, so that a new release can't change your check unannounced, and raise the pin when you update.
+Require this check for declarations already in the checkout. Use the binding pull request check below to require the description that will declare the pending lines. Pin the version, so that a new release can't change your check unannounced, and raise the pin when you update.
 
 With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, plain lint can use a shallow checkout. For binding pull request checks, fetch the ancestry needed to verify the sync. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
 
@@ -74,6 +74,7 @@ In the workflow that runs the pull request check, keep the full checkout and use
         if: github.event_name == 'pull_request'
         env:
           PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           PR_DATA="$RUNNER_TEMP/aisignoff-pr.json"
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$PR_DATA"

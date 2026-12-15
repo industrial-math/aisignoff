@@ -18,6 +18,10 @@ aisignoff declares its own AI use with aisignoff: each pull request fills in the
 
 A case can check the change as a pull request's CI run does: a `merge_preview` step merges the current branch into the default branch's tip and runs the check there with the target and topic supplied independently to `--base` and `--preview-topic` (the runner's docstring says how).
 
+A preview step can use `allow_protected_change = true` to exercise a proposal with maintainer permission.
+
+`tests/test_generated_histories.py` runs six histories for each of three fixed seeds. Set `AISIGNOFF_GENERATED` to the number of histories per seed to run a larger sample. A failure includes its seed and actions.
+
 ## Review evidence
 
 A review keeps its scripts in an evidence folder next to its report (`reviews/<review>-evidence/`). They build throw-away repositories and run git in them, so they never run from inside this repository: copy the folder outside it first (to a scratch folder under `/tmp`), point its helper at that copy and at the aisignoff to test, and run the copies. A helper that falls back to the current folder when its scratch folder is missing would run git in the repository itself. A new evidence script starts by refusing to run when its scratch folder is missing:
@@ -40,6 +44,8 @@ pip install -r docs/requirements.txt
 zensical serve            # preview at http://localhost:8000, reloads on every change
 zensical build --strict   # what CI runs: fails on broken links and anchors
 ```
+
+`python scripts/check_docs.py` checks fenced command examples against argparse, and checks relative links, heading anchors and migration entries. Pytest runs the same check.
 
 The *Docs* workflow builds the site on every pull request and publishes it to GitHub Pages on every push to `main`.
 
