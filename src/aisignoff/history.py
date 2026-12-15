@@ -898,7 +898,7 @@ class Checked(NamedTuple):
     at: int
     scope: str | None = None  # a commit, or CHANGE for a pending self review
     path: str | None = None  # commit-time path, or current path for self or content
-    evidence: frozenset[tuple] | None = None  # None for an exact match, otherwise snapshot origins
+    evidence: tuple[int, Snapshot, bool] | None = None  # None for an exact match, otherwise the evidence snapshot
 
 
 def entry_identity(e) -> tuple:
@@ -1038,7 +1038,8 @@ class History:
     """Resolves the declaration of each line of a project's files from git history."""
 
     def __init__(self, root: Path, config, declared: dict[int, Piece] | None = None, base: str | None = None,
-                 landed: bool = False, cache=None, *, snapshot: bool = False, proposal_topic: str | None = None):
+                 landed: bool = False, cache=None, *, snapshot: bool = False, proposal_topic: str | None = None,
+                 map_files=map):
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
@@ -1123,7 +1124,8 @@ class History:
 
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
         self._record_orders: dict[str, int] | None = None
-        self._evidence: dict[tuple[int, str, bool], frozenset[tuple]] = {}
+        self._evidence: dict[tuple[int, Snapshot, bool], frozenset[tuple]] = {}
+        self._map_files = map_files
         self._file_history: FileHistory | None = None
         self._file_history_lock = threading.Lock()
         self._preview_removed: set[str] = set()
@@ -1137,6 +1139,9 @@ class History:
         self._top = Path(fs_name(_git(self.root, "rev-parse", "--show-toplevel").rstrip("\n")))
         self._check_entries()
         self.attestations = self._load_attestations()
+        evidence = dict.fromkeys(t.evidence for _, t in self.attestation_keys if t.evidence is not None)
+        self._evidence.update(zip(evidence, self._map_files(self._read_evidence, evidence)))
+        self._map_files = map  # later policy and GC queries may run after the file workers have closed
 
     # ------------------------------------------------------------ the default branch
     def _default_tip(self) -> str | None:
@@ -1273,6 +1278,8 @@ class History:
 
     def _resolve(self, rev: str) -> str | None:
         """The commit REV names, None if none; asked once per run (refs don't move while it runs)."""
+        if rev in self.order:
+            return rev  # the first-parent log already read this commit
         if rev not in self._resolved:
             if _FULL_HASH.fullmatch(rev):
                 self._resolved[rev] = commit_of_hash(self.root, rev)
@@ -1560,24 +1567,24 @@ class History:
         evidence = None
         if latest is not None:
             ordinal, snapshot = latest
-            unit = self._is_unit(path)
-            key = (ordinal, snapshot.path, unit)
-            if key not in self._evidence:
-                if unit:
-                    owner, name = snapshot.unit_owner
-                    origins = [self._landed_origin(self._by_ordinal.get(owner), name, None)]
-                else:
-                    sha = self._by_ordinal[ordinal]
-                    name = snapshot.path[len(self.prefix):]
-                    origins = self._text_origins(self._base_blame(name) if sha == self.base
-                                                 else self._blame(sha, name, True, None))
-                self._evidence[key] = frozenset(o for o in origins if o[1] is not None)
-            evidence = self._evidence[key]
+            evidence = (ordinal, snapshot, self._is_unit(path))
         annotation = self.config.match(path)
         if annotation is not None and annotation.precedence == "override":
             warnings.append(f'{where}: {path} is declared by an annotation with precedence = "override", '
                             "so the attestation doesn't count; change the annotation instead")
         return Checked(self._attestation_pieces(a), seq, at, path=path, evidence=evidence)
+
+    def _read_evidence(self, target: tuple[int, Snapshot, bool]) -> frozenset[tuple]:
+        ordinal, snapshot, unit = target
+        if unit:
+            owner, name = snapshot.unit_owner
+            origins = [self._landed_origin(self._by_ordinal.get(owner), name, None)]
+        else:
+            sha = self._by_ordinal[ordinal]
+            path = snapshot.path[len(self.prefix):]
+            rows = self._base_blame(path) if sha == self.base else self._blame(sha, path, True, None)
+            origins = self._text_origins(rows)
+        return frozenset(o for o in origins if o[1] is not None)
 
     def checked_blob(self, path: str, rev: str | None, human: bool) -> str:
         """The writer uses the same file binding and first-parent snapshot lookup as the reader."""
@@ -1691,6 +1698,7 @@ class History:
             self._owned_paths = {}
             paths = ((p for p, entry in index.current.items() if p.startswith(self.prefix) and entry.mode != "160000")
                      if self.snapshot else (self.prefix + p for p in list_files(self.root)))
+            names = []
             for full in paths:
                 path = full[len(self.prefix):]
                 if path in ALWAYS_SKIPPED or self.config.in_review_dir(path):
@@ -1698,13 +1706,14 @@ class History:
                 if (not self._preview_removed and path not in self.base_blobs
                         and self.changes.get(path, (None,))[0] is None):
                     continue  # entirely pending: no landed origins
-                origins = self.line_origins(path)
+                names.append(path)
+            for path, origins in zip(names, self._map_files(self.line_origins, names)):
                 self._target_origins[path] = origins
+                current = index.current.get(self.prefix + path)
                 for origin in set(origins):
                     if origin[0] != "landed" or origin[1] is None or not origin[2].startswith(self.prefix):
                         continue
                     owner, original = origin[1:3]
-                    current = index.current.get(self.prefix + path)
                     if current is not None and current.sequence in index.moves_in and (
                             self.order[owner] < index.versions[current.sequence][0].at):
                         continue  # this file left the project before arriving under its current name
@@ -1768,7 +1777,12 @@ class History:
                 from .config import FILENAME
                 at = 0 if name == FILENAME else self._review_order([entry]).get(name, self.newest)
             got = self._attestation(entry, f"{name} [[attestations]] entry {entry.index}", -1, [], [], at)
-            return isinstance(got, Checked) and self._covers_any(got, held=True)
+            if not isinstance(got, Checked):
+                return False
+            # A removed entry was absent from the candidate's evidence reads.
+            if got.evidence is not None and got.evidence not in self._evidence:
+                self._evidence[got.evidence] = self._read_evidence(got.evidence)
+            return self._covers_any(got, held=True)
         sha = self._resolve(entry.commit)
         return sha is not None and sha in self.order and self._commit_covers(sha, self._touched())
 
@@ -1926,7 +1940,8 @@ class History:
             return (origin[0] == "landed" and origin[1] == attestation.scope
                     and origin[2].startswith(self.prefix)
                     and (attestation.path is None or origin[2] == self.prefix + attestation.path))
-        return attestation.evidence is None or origin in attestation.evidence
+        evidence = attestation.evidence
+        return evidence is None or origin in self._evidence[evidence]
 
     # ------------------------------------------------------------ blame
     def _blame(self, rev: str | None, path: str, first_parent: bool, stop: str | None) -> list[tuple[str, int, bool, str]]:
@@ -2123,15 +2138,19 @@ class History:
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
         late = self.newest
         # the AI reviews that the change under check adds (record files that haven't landed)
-        fresh = [a for a in attestations if a.at >= late and 2 in a.pieces]
         for origin in origins:
-            if origin not in memo:
-                pieces, advisory = self._line_pieces(origin, attestations, fb, path)
+            covering = [a for a in attestations if self._covers(a, origin)]
+            # Origins that differ only by line number or original path have the same declaration
+            # when the same records cover them.
+            kind, sha = origin[:2]
+            key = (kind, sha, tuple(a.seq for a in covering))
+            if key not in memo:
+                pieces, advisory = self._line_pieces(kind, sha, covering, fb)
                 # new declarations are checked as at the gate. "all": the line is new; "review": only reviews of it
                 # are new (record files of landed lines). Each new review is checked on its own too, whether or not it
                 # gives the line's highest level (on a line of the change: its "self" records); the rest of a landed
                 # line's declaration is history, which the gate doesn't judge
-                reviews = tuple(a.pieces[2] for a in fresh if self._covers(a, origin))
+                reviews = tuple(a.pieces[2] for a in covering if a.at >= late and 2 in a.pieces)
                 gate = "all" if origin[0] == "pending" else "review" if reviews else False
                 own = None
                 if gate == "all" and not advisory and self.declared is not None:
@@ -2139,8 +2158,8 @@ class History:
                     # review, and its own reviews of the line (A0 without one). A review recorded earlier of the same
                     # content, or a person's attestation, counts in the record after the merge, not at the gate
                     own = self._combine(self.declared, [{2: r} for r in reviews], {}, None, "the change")
-                memo[origin] = (pieces, advisory, gate, reviews, own)
-            keys.append(memo[origin])
+                memo[key] = (pieces, advisory, gate, reviews, own)
+            keys.append(memo[key])
 
         parts: dict[tuple, Part] = {}
         checked: dict[tuple, tuple] = {}  # (pieces, advisory, gate, reviews, own) -> the key of its part
@@ -2175,15 +2194,11 @@ class History:
             previous = key
         return sorted(parts.values(), key=lambda p: p.runs[0][0])
 
-    def _line_pieces(self, origin: tuple, attestations: list, fb: dict[int, Piece], path: str = "") -> tuple[tuple, bool]:
-        """One piece per axis for the lines of one origin, and whether they are advisory."""
-        # in the order they were recorded (the ordinal of the commit that recorded each: 0 for an entry of SIGNOFF.toml
-        # that has landed but can't be told apart, one past the newest for one that hasn't), the later one counts
-        aged = sorted(((a.at, a.seq, a.pieces) for a in attestations if self._covers(a, origin)), key=lambda t: t[:2])
-        attested, ats = [t[2] for t in aged], [t[0] for t in aged]
-        kind = origin[0]
+    def _line_pieces(self, kind: str, sha: str | None, covering: list[Checked],
+                     fb: dict[int, Piece]) -> tuple[tuple, bool]:
+        """One piece per axis for a line's owner and its covering records, and whether it is advisory."""
+        attested, ats = [a.pieces for a in covering], [a.at for a in covering]
         if kind == "landed":
-            sha = origin[1]
             if sha is None:
                 return self._combine({}, attested, fb, None, "", ats=ats), False
             owner = self.commit_pieces(sha)
@@ -2201,7 +2216,7 @@ class History:
                           "with 'aisignoff attest', which needs no declaration of the rest")
             return self._combine(owner, attested, fb, required, who, advice=advice, ats=ats), False
         # a line that isn't on the default branch yet
-        writer = origin[1]
+        writer = sha
         own = self.commit_pieces(writer) if writer and len(self.parents.get(writer, [])) <= 1 else {}
         if self.declared is not None:
             # the pull request's description will be the message of the commit that lands it, and declares

@@ -1,12 +1,13 @@
 """The review folder as committed, and the recording dates carried through its exact moves."""
 from __future__ import annotations
 
+import io
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
 from .config import FILENAME, REVIEW_DIR
-from .history import Change, HistoryError, _git, change_log
+from .history import Change, HistoryError, _git, _git_bytes, change_log
 
 _RAW = ("--raw", "--no-renames", "--no-abbrev", "-z", "--relative")
 
@@ -54,6 +55,10 @@ def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:
     """Read only the historical settings that determine whether and where a record is read."""
     text = (_git(root, "cat-file", "blob", blob) if blob else
             _git(root, "show", f"{rev}:./{FILENAME}", check=False))
+    return _parse_folder(text, rev)
+
+
+def _parse_folder(text: str | None, rev: str) -> str:
     if text is None:
         return ""
     try:
@@ -69,6 +74,26 @@ def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:
     return "/".join(p for p in folder.split("/") if p not in ("", ".")) if isinstance(folder, str) else ""
 
 
+def _config_texts(root: Path, blobs: list[str]) -> dict[str, str]:
+    """Read the historical configuration blobs in one Git call."""
+    if not blobs:
+        return {}
+    data = _git_bytes(root, "cat-file", "--batch", stdin=("\n".join(blobs) + "\n").encode("ascii"))
+    if data is None:
+        return {}
+    texts = {}
+    with io.BytesIO(data) as stream:
+        for blob in blobs:
+            header = stream.readline().split()
+            if len(header) != 3:  # no body for a missing object
+                continue
+            body = stream.read(int(header[2]))
+            stream.read(1)  # newline after the body
+            if header[1] == b"blob":
+                texts[blob] = body.decode("utf-8", "surrogateescape")
+    return texts
+
+
 @dataclass
 class ReviewStep:
     sha: str
@@ -82,15 +107,28 @@ def review_steps(root: Path, rev: str, after: str | None = None):
     """First-parent review-folder transitions, oldest first, with literal tree changes."""
     span = f"{after}..{rev}" if after else rev
     raw = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%x1e%H", *_RAW, span) or ""
+    steps = change_log(raw)
+    blobs = list(dict.fromkeys(change.after[1] for _, changes in steps for change in changes
+                               if change.paths == [FILENAME] and change.after is not None))
+    texts = _config_texts(root, blobs)
+    folders: dict[str, str] = {}
     folder = None if after else ""
-    for sha, changes in reversed(change_log(raw)):
+    for sha, changes in reversed(steps):
         parent = sha + "^1"
         if folder is None:
             folder = folder_at(root, parent)
         old = folder
         for change in changes:
             if change.paths == [FILENAME]:
-                folder = "" if change.status == "D" else folder_at(root, sha, blob=change.after[1])
+                if change.status == "D":
+                    folder = ""
+                else:
+                    blob = change.after[1]
+                    if blob not in folders:
+                        # Keep the ordinary Git error and its recording order for unreadable objects.
+                        folders[blob] = (_parse_folder(texts.pop(blob), sha) if blob in texts
+                                         else folder_at(root, sha, blob=blob))
+                    folder = folders[blob]
                 break
         moves = exact_moves(root, parent, old, folder, changes)
         yield ReviewStep(sha, old, folder, changes, moves)
