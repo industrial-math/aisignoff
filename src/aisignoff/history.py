@@ -662,8 +662,7 @@ def doubled_forms(body: str, author: str) -> list[str]:
 
 def message_ai_review(text: str) -> str | None:
     """The highest AI review of A1-A3 a message names the way messages declared one before 0.37.0: an AI-Review key
-    line or a ticked A box. It isn't read (record files give AI reviews): lint counts the landed commits that name one,
-    and examples/migrate-ai-reviews.py records them."""
+    line or a ticked A box. Lint counts the landed commits that name one. Only record files give AI reviews."""
     found = [m.group(2) for line in _prose_lines(text) if (m := _KEY_LINE.match(line)) and canonical_key(m.group(1)) == AIR]
     found += [level.group(1) for ticked, item, _ in _boxes(text) if ticked and (level := _BOX_LEVEL.match(item))
               and level.group(1)[0] == "A"]
@@ -1431,7 +1430,7 @@ class History:
                 out.append(f"{name} lists {self.describe(sha)}, which looks like a pull request: blame gives the lines "
                            "it changed to the commits before it, with their levels. List only commits that reformat")
         # the AI reviews messages gave before 0.37.0 aren't read: say so once, with where they go now, for the commits
-        # that no record entry names yet (the migration records them by their hash)
+        # that no record entry names yet
         from .config import SELF
         named = {self._resolve(a.commit) for a in self.config.review_attestations if a.commit and a.commit != SELF}
         named |= {t.scope for a, t in self.attestation_keys if a.commit == SELF}
@@ -1440,8 +1439,7 @@ class History:
         if found:
             out.append(f"{len(found)} landed commit(s) name an AI review in their message (newest: "
                        f"{self.describe(found[0])}), which isn't read: an AI review is recorded in a record file of the "
-                       "review folder. To record them, see examples/migrate-ai-reviews.py ('To 0.37' in the upgrading "
-                       "guide)")
+                       "review folder. Use 'aisignoff attest' to record them anew ('To 0.37' in the upgrading guide)")
         # commits up to require-trailers-since are accepted as they are
         silent = [sha for sha in set(self._silent) if self.since is None or self.order.get(sha, 0) > self.since]
         if silent:
