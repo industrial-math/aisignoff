@@ -86,13 +86,16 @@ def test_exact_move_at_invalid_config_keeps_review_date(repo):
 
 def test_repairs_recompute_review_order_with_a_warm_blame_cache(repo, monkeypatch):
     import json
-    repo.write('reviews/r.toml', ['version = 1', '[[attestations]]', f'commit = "{repo.sha}"',
+    repo.write('a.py', ['reviewed'])
+    repo.write('reviews/r.toml', ['version = 1', '[[attestations]]', 'commit = "self"', 'path = "a.py"',
                'AI-Review = "A1"', 'AI-Reviewed-by = "GPT Sol 6 (OpenAI), new session"',
                'AI-Review-Findings = "major"'])
     repo.commit('review\n\n' + D0)
     repo.g('mv', 'reviews', 'checks')
     (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review]\ndir = "checks"\n[broken\n')
     bad = repo.commit('move\n\n' + D0)
+    repo.write('a.py', ['reviewed', 'later'])
+    repo.commit('later line\n\n' + D0)
     (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review]\ndir = "checks"\n')
     repo.commit('fix\n\n' + D0)
     def run(folder):
@@ -102,8 +105,9 @@ def test_repairs_recompute_review_order_with_a_warm_blame_cache(repo, monkeypatc
         assert code == 0, out
         return json.loads(out)
     monkeypatch.delenv('AISIGNOFF_NO_CACHE')
-    run('checks')
+    before = run('checks')
     warm = run('')
     monkeypatch.setenv('AISIGNOFF_NO_CACHE', '1')
     cold = run('')
+    assert before != warm  # The inactive folder re-dates the self record on reactivation.
     assert warm == cold
