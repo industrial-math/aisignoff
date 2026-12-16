@@ -79,8 +79,9 @@ def _parse_folder(text: str | None, rev: str, *, repairable: bool = False) -> st
     if text is None:
         return ""
     try:
+        text.encode("utf-8")  # _git preserves arbitrary bytes for paths, but TOML must be UTF-8
         data = tomllib.loads(text.removeprefix("\ufeff"))
-    except tomllib.TOMLDecodeError as e:
+    except (UnicodeEncodeError, tomllib.TOMLDecodeError) as e:
         advice = (f"repair with review-dir-at.{rev} in [history]" if repairable
                   else "repair the configuration at this branch point")
         raise HistoryError(f"{FILENAME} of commit {rev} can't be read ({e}), so where its review folder was can't be "

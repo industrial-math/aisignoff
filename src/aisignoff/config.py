@@ -367,7 +367,10 @@ def parse_record_file(text: str, name: str, root: Path | None = None) -> list[At
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
     of a commit go into SIGNOFF.toml."""
     try:
+        text.encode("utf-8")
         data = tomllib.loads(text.removeprefix("\ufeff"))
+    except UnicodeEncodeError as e:
+        raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{name}: invalid TOML: {e}") from e
     _refuse_nul(data, name)
@@ -408,7 +411,10 @@ def parse_record_file(text: str, name: str, root: Path | None = None) -> list[At
 def load_text(text: str, path: Path) -> Config:
     """A SIGNOFF.toml given as text, such as the one of another commit (path names it in errors)."""
     try:
+        text.encode("utf-8")  # Text from Git may contain surrogate-escaped bytes.
         data = tomllib.loads(text.removeprefix("\ufeff"))
+    except UnicodeEncodeError as e:
+        raise ConfigError(f"{path.name}: not UTF-8 text, as TOML must be: {e}") from e
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
     return parse(data, path)

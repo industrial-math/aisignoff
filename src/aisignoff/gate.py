@@ -323,7 +323,10 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
 def parse(text: str, source: str) -> tuple[Gate, bool]:
     """A gate file: (its rules, whether it inherits the organisation's default)."""
     try:
+        text.encode("utf-8")  # Committed files can contain surrogate-escaped bytes from Git.
         data = tomllib.loads(text.removeprefix("\ufeff"))
+    except UnicodeEncodeError as e:
+        raise GateError(f"{source}: not UTF-8 text, as TOML must be: {e}") from e
     except tomllib.TOMLDecodeError as e:
         raise GateError(f"{source}: invalid TOML: {e}") from e
     version = data.get("version")
@@ -468,7 +471,10 @@ def load(root: Path, base: str | None, fetch=None) -> Gate | None:
 def change_file(root: Path) -> str | None:
     """The text of the gate file as the work tree has it (the change under check), None without one."""
     path = root / FILE
-    return path.read_text(encoding="utf-8") if path.is_file() else None
+    try:
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+    except UnicodeDecodeError as e:
+        raise GateError(f"{FILE}: not UTF-8 text, as TOML must be: {e}") from e
 
 
 def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
@@ -541,7 +547,12 @@ def _org_default(root: Path, fetch=None) -> str | None:
             raise DefaultUnreadable(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) can't be read "
                                     f"({e}), so no pull request can be checked: run the check where the host can be reached, or "
                                     f"set inherit = false in {FILE} by a commit to the default branch") from e
-        _org_cache[(host, owner)] = body.decode("utf-8", "replace") if body is not None else None
+        try:
+            _org_cache[(host, owner)] = body.decode("utf-8") if body is not None else None
+        except UnicodeDecodeError as e:
+            raise DefaultNotUnderstood(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) is not UTF-8 "
+                                       "text, as TOML must be, so no pull request can be checked: the organisation "
+                                       "must correct its default") from e
     return _org_cache[(host, owner)]
 
 
