@@ -41,6 +41,9 @@ from __future__ import annotations
 
 import re
 import tomllib
+import contextvars
+import json
+import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -518,20 +521,40 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
 
 
 _org_cache: dict = {}
+_snapshot_cache = contextvars.ContextVar("aisignoff_gate_snapshot", default=None)
+
+
+def _default_revision(host: str, repo: str) -> str:
+    """Resolve the default branch once to an immutable commit, or fail closed."""
+    from . import prbody
+    body = prbody.fetch_github_api(host, f"repos/{repo}/commits?per_page=1")
+    try:
+        commits = json.loads(body) if body is not None else None
+        sha = commits[0]["sha"] if isinstance(commits, list) and commits else None
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        sha = None
+    if not isinstance(sha, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha):
+        raise prbody.Unreachable(f"cannot resolve the default branch of {repo} to an immutable commit")
+    return sha
 
 
 def enforcing_fetch(host: str, repo: str, path: str, raw: bool) -> bytes | None:
     """For a binding split check, unavailable credentials aren't evidence of absence."""
     from . import prbody
     try:
-        body = prbody.fetch_github(host, repo, path, raw)
+        revision = _default_revision(host, repo)
+        snapshot = _snapshot_cache.get()
+        if snapshot is not None:
+            snapshot[(host, repo)] = revision
+        suffix = "?ref=" + revision
+        endpoint = f"repos/{repo}/contents/{urllib.parse.quote(path)}{suffix}"
+        body = prbody.fetch_github_api(host, endpoint, "application/vnd.github.raw" if raw else "application/vnd.github+json")
         if body is None:
             # A 404 can also mean that content is inaccessible. Verify the parent
             # directories with contents permissions before treating it as absent.
-            import json
             parent = ""
             for name in path.split("/"):
-                location = f"repos/{repo}/contents" + (f"/{parent}" if parent else "")
+                location = f"repos/{repo}/contents" + (f"/{parent}" if parent else "") + suffix
                 listing = prbody.fetch_github_api(host, location, "application/vnd.github+json")
                 try:
                     entries = json.loads(listing) if listing is not None else None
@@ -554,6 +577,9 @@ def enforcing_fetch(host: str, repo: str, path: str, raw: bool) -> bytes | None:
 
 def _org_where(root: Path) -> tuple[str, str] | None:
     """(host, owner) of the organisation whose default applies, from the git remote; None without one."""
+    snapshot = _snapshot_cache.get()
+    if snapshot is not None:
+        return snapshot["where"]
     from . import prbody
     url = prbody.remote_url(prbody.git_toplevel(root), None)
     return prbody.owner_of(url) if url else None
@@ -573,7 +599,9 @@ def _org_default(root: Path, fetch=None) -> str | None:
     if where is None:
         return None
     host, owner = where
-    if (host, owner) not in _org_cache:
+    cache = _snapshot_cache.get()
+    cache = _org_cache if cache is None else cache.setdefault("policies", {})
+    if (host, owner) not in cache:
         try:
             body = (fetch or prbody.fetch_github)(host, f"{owner}/.github", ORG_FILE, True)
         except prbody.NotSignedIn:
@@ -583,12 +611,12 @@ def _org_default(root: Path, fetch=None) -> str | None:
                                     f"({e}), so no pull request can be checked: run the check where the host can be reached, or "
                                     f"set inherit = false in {FILE} by a commit to the default branch") from e
         try:
-            _org_cache[(host, owner)] = body.decode("utf-8") if body is not None else None
+            cache[(host, owner)] = body.decode("utf-8") if body is not None else None
         except UnicodeDecodeError as e:
             raise DefaultNotUnderstood(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) is not UTF-8 "
                                        "text, as TOML must be, so no pull request can be checked: the organisation "
                                        "must correct its default") from e
-    return _org_cache[(host, owner)]
+    return cache[(host, owner)]
 
 
 def summary(gate: Gate, *, sources: bool = False) -> str:

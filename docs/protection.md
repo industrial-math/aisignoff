@@ -30,6 +30,11 @@ both results fail. `aisignoff protect --base "$BASE_SHA" --landing-branch main -
 inspects the protection result alone. A merge preview also needs `--preview-topic "$TOPIC_SHA"`.
 See the [command reference](commands.md#check-pr) for the returned identifiers and error statuses.
 
+For labels and summaries use `candidate.report` from this same result only when `candidate.status` is
+`0`: a rejected claim can still appear in the report. A separate legacy
+`report --base` uses the target gate and may disagree with the candidate gate. `guide --base HEAD` can
+show an estimate of the committed proposed gate, but does not perform the binding proposal check.
+
 This is a local evaluation, not a host authorization. The example pilot uses one project root and
 a current default target; a stacked target and a merge-queue group are not a substitute for a
 binding check of the change that ultimately lands.

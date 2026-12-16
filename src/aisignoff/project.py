@@ -186,6 +186,9 @@ class Project:
             history = self._history(declared, base, quiet, pool.map, policy=policy)
             if history is None:
                 return [FileResult(f, d, validate(d)) for f, d in fallback.items()]
+            if self.candidate_policy:
+                # Resolve once on the caller's snapshot context before worker threads use it.
+                history.gate_rules()
             out = list(pool.map(one, files))
         self.history_warnings = history.warnings()
         self.history_notes = list(dict.fromkeys(self.history_notes + history.history_notes()))

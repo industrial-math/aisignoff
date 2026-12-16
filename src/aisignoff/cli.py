@@ -1074,6 +1074,11 @@ def _describe_entry(e) -> str:
     return f"[[attestations]] entry {e.index} ({what})"
 
 
+def _pull_request_json(pr) -> dict:
+    return {"applies": pr["applies"], **pr["declaration"].as_dict(),
+            "AI-Review-Findings": pr["findings"], "errors": pr["problems"]}
+
+
 def _description_only(project: Project, args) -> int:
     """lint --declare-from in a repository without SIGNOFF.toml: no [history], so nothing reads the description from
     git and no gate applies: only that it is complete under the hard rules."""
@@ -1085,6 +1090,8 @@ def _description_only(project: Project, args) -> int:
             raise UsageError(str(e))
         _load_base_rules(project, args)
     pr = _pull_request(project, args)
+    if getattr(args, "split", False):
+        args.candidate_report = {"pull_request": _pull_request_json(pr), "problems": [], "files": []}
     for problem in pr["problems"]:
         print(f"✗ {printable(problem)}")
     for note in pr["notes"]:
@@ -1195,8 +1202,9 @@ def _prepare_proposal(args) -> _Proposal:
     problem = proposal_problem(root, base, head, topic if args.preview_topic else None)
     if problem:
         raise ProposalRefusal(problem)
-    from . import prbody
-    remote_url = prbody.remote_url(prbody.git_toplevel(root), None)
+    names = _git(root, "remote").split()
+    selected = "origin" if "origin" in names else names[0] if names else None
+    remote_url = _git(root, "remote", "get-url", selected).strip() if selected else None
     return _Proposal(root, base, head, topic, branch, host, tuple(extra), remote_url)
 
 
@@ -1222,6 +1230,36 @@ def _host_protection_paths(host: str, extra_paths: tuple[str, ...]) -> set[str]:
     if host == "github":
         paths.update({".github/CODEOWNERS", "CODEOWNERS", "docs/CODEOWNERS"})
     return paths
+
+
+def _comparison_identity(proposal: _Proposal) -> dict:
+    """Public identifiers for the committed inputs; never include credentials or policy bytes."""
+    from . import prbody
+    from .config import committed_config
+    from .history import _git
+    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
+    relative = proposal.root.relative_to(top).as_posix()
+    project_paths = {FILENAME, ".github/aisignoff-gate.toml", ".git-blame-ignore-revs"}
+    modes = []
+    for rev in (proposal.base, proposal.head):
+        try:
+            config = committed_config(proposal.root, rev)
+        except ConfigError:
+            modes.append("unreadable")
+            continue
+        modes.append("absent" if config is None else "history" if config.history.enabled else "static")
+        if config and config.history.ignore_revs_file:
+            project_paths.add("/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", ".")))
+    watched = {str((proposal.root / path).relative_to(top)) for path in project_paths}
+    watched.update(_host_protection_paths(proposal.host, proposal.extra_paths))
+    remote = prbody.repository_of(proposal.remote_url) if proposal.remote_url else None
+    return {"repository": list(remote) if remote else None, "project_root": relative,
+            "object_format": _git(top, "rev-parse", "--show-object-format").strip(),
+            "base_tree": _git(top, "rev-parse", proposal.base + "^{tree}").strip(),
+            "candidate_tree": _git(top, "rev-parse", proposal.head + "^{tree}").strip(),
+            "topic_tree": _git(top, "rev-parse", proposal.topic + "^{tree}").strip(),
+            "target_mode": modes[0], "candidate_mode": modes[1], "watched_paths": sorted(watched),
+            "aisignoff": __version__}
 
 
 def _protected_changes(root: Path, base: str, head: str, *, host: str,
@@ -1296,6 +1334,8 @@ def cmd_check_pr(args) -> int:
             raise UsageError("check-pr needs --base and --declare-from and cannot use --landed")
         if os.environ.get("GITHUB_ACTIONS", "").lower() == "true" and not args.author:
             raise UsageError("a hosted check-pr needs the independently supplied pull request author")
+        if args.pr_number is not None and args.pr_number < 1:
+            raise UsageError("--pr-number must be a positive pull request number")
         proposal = _prepare_proposal(args)
     except ProposalRefusal as e:
         return emit({"candidate": verdict(EXIT_PROBLEMS, str(e)), "protection": verdict(EXIT_USAGE, str(e))})
@@ -1305,13 +1345,17 @@ def cmd_check_pr(args) -> int:
 
     digest = None
     policies = []
+    identity = None
+    from . import gate, prbody
+    gate_snapshot = {"where": prbody.owner_of(proposal.remote_url) if proposal.remote_url else None}
+    gate_token = gate._snapshot_cache.set(gate_snapshot)
     try:
         # Freeze the exact bytes once, including stdin, and use only that copy for parsing.
         description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
         digest = hashlib.sha256(description).hexdigest()
-        from . import gate
-        gate._org_cache.clear()  # a new evaluation must refresh any inherited policy
         with _isolated_proposal(proposal) as snapshot, tempfile.TemporaryDirectory(prefix="aisignoff-description-") as temp:
+            identity = _comparison_identity(snapshot)
+            identity["pr_number"] = args.pr_number
             path = Path(temp) / "description"
             path.write_bytes(description)
             candidate = copy.copy(args)
@@ -1325,6 +1369,8 @@ def cmd_check_pr(args) -> int:
                     print(str(e))
                     status = EXIT_USAGE
             candidate_result = verdict(status, output.getvalue())
+            if hasattr(candidate, "candidate_report"):
+                candidate_result["report"] = candidate.candidate_report
             try:
                 status, changes, applicable, incomplete = _protected_changes(snapshot.root, snapshot.base, snapshot.head,
                                                                             host=snapshot.host, extra_paths=snapshot.extra_paths)
@@ -1338,14 +1384,28 @@ def cmd_check_pr(args) -> int:
                     before, after = _entry_at(top, snapshot.base, name), _entry_at(top, snapshot.head, name)
                     details.append({"path": name, "before": before, "after": after})
                 protection_result["entries"] = details
+                if incomplete:
+                    candidate_result = verdict(EXIT_USAGE, "the candidate configuration could not be fully compared")
+                elif "unreadable" in (identity["target_mode"], identity["candidate_mode"]):
+                    raise UsageError("a configuration read failed while identifying the comparison")
             except handled as e:
                 protection_result = verdict(EXIT_USAGE, str(e))
-        policies = [{"host": host, "owner": owner,
+        policies = [{"host": host, "owner": owner, "repository": owner + "/.github",
+                     "path": gate.ORG_FILE, "revision": gate_snapshot[(host, owner + "/.github")],
                      "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest() if text is not None else None}
-                    for (host, owner), text in sorted(gate._org_cache.items())]
+                    for (host, owner), text in sorted(gate_snapshot.get("policies", {}).items())]
+        for (host, repo), revision in ((key, value) for key, value in gate_snapshot.items() if isinstance(key, tuple)):
+            try:
+                current = gate._default_revision(host, repo)
+            except (prbody.NotSignedIn, prbody.Unreachable) as e:
+                raise UsageError(f"cannot recheck the inherited policy revision: {e}") from e
+            if current != revision:
+                raise UsageError("the inherited policy changed during evaluation; rerun both checks")
     except handled as e:
         candidate_result = verdict(EXIT_USAGE, str(e))
         protection_result = verdict(EXIT_USAGE, str(e))
+    finally:
+        gate._snapshot_cache.reset(gate_token)
     if protection_result["status"] == EXIT_USAGE:
         candidate_result = verdict(EXIT_USAGE, "the protection comparison could not be completed: "
                                    + protection_result["output"])
@@ -1359,7 +1419,7 @@ def cmd_check_pr(args) -> int:
     return emit({"candidate": candidate_result, "protection": protection_result, "base": proposal.base,
                  "candidate_commit": proposal.head, "topic": proposal.topic, "landing_branch": proposal.branch,
                  "author": args.author, "git_host": proposal.host, "protected_paths": proposal.extra_paths,
-                 "description_sha256": digest, "inherited_policies": policies})
+                 "description_sha256": digest, "inherited_policies": policies, "comparison": identity})
 
 
 
@@ -1378,6 +1438,10 @@ def cmd_lint(args) -> int:
         return _description_only(project, args)
     results = _history_results(project, args, quiet=True)  # its warnings are shown below, with the others
     pr = _pull_request(project, args)
+    if getattr(args, "split", False):
+        args.candidate_report = {"pull_request": _pull_request_json(pr) if pr is not None else None,
+                                 "problems": _repository_problems(project, results),
+                                 "files": [_result_json(r) for r in results]}
     if not results:
         print(f"✗ no files found below {project.root}")
     pr_problems, pr_notes = (pr["problems"], pr["notes"]) if pr else ([], [])
@@ -2639,6 +2703,7 @@ def _parser() -> argparse.ArgumentParser:
     p.set_defaults(func=cmd_protect)
 
     p = sub.add_parser("check-pr", help="evaluate candidate and protection against one committed proposal")
+    p.add_argument("--pr-number", type=int, help="independently verified host pull request number for the result")
     p.add_argument("--preview-topic", metavar="REV", help="independently fetched topic for a merge preview")
     p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
     p.add_argument("--topic", metavar="REV", help="independently verified topic commit")

@@ -18,7 +18,9 @@ def arguments(r, desc):
 
 def evaluate(args, capsys):
     status = cli.main(args)
-    out = json.loads(capsys.readouterr().out)
+    captured = capsys.readouterr()
+    assert captured.out, captured.err
+    out = json.loads(captured.out)
     assert status == out["candidate"]["status"]
     return status, out["protection"]["status"]
 
@@ -66,10 +68,16 @@ def test_remote(tmp_path, monkeypatch, capsys, name):
     args = arguments(r, tmp_path / "description")
     if name == "redirect":
         monkeypatch.setenv("GIT_DIR", str(tmp_path / "absent"))
-    with patch.object(prbody, "fetch_github", return_value=STRICT.encode()) as fetch:
+    revision = "a" * 40
+    def api(host, endpoint, accept="application/vnd.github+json"):
+        assert host == "github.com" and endpoint.startswith("repos/fixture/.github/")
+        if endpoint.endswith("commits?per_page=1"):
+            return json.dumps([{"sha": revision}]).encode()
+        assert endpoint.endswith("?ref=" + revision)
+        return STRICT.encode()
+    with patch.object(prbody, "fetch_github_api", side_effect=api) as fetch:
         assert evaluate(args, capsys) == (1, 0)
-    assert fetch.call_count == 1
-    assert fetch.call_args[0][0:2] == ("github.com", "fixture/.github")
+    assert fetch.call_count == 3
 
 
 @pytest.mark.parametrize("what", ["folder", "record"])
@@ -173,12 +181,87 @@ def test_inherited(tmp_path, monkeypatch, capsys, scenario, status, gets, metada
         "truncated": [json.dumps([{"name": str(i)} for i in range(1000)]).encode()],
         "inaccessible": [None],
     }.get(scenario, [b"[]"])
-    with patch.object(prbody, "fetch_github", return_value=policy, side_effect=failure) as fetch, \
-            patch.object(prbody, "fetch_github_api", side_effect=listings) as api:
+    revision = "a" * 40
+    seen = []
+    def fetch_api(host, endpoint, accept="application/vnd.github+json"):
+        seen.append(endpoint)
+        if failure:
+            raise failure
+        if endpoint.endswith("commits?per_page=1"):
+            return json.dumps([{"sha": revision}]).encode()
+        assert endpoint.endswith("?ref=" + revision)
+        if "/contents/aisignoff/gate.toml?" in endpoint:
+            return policy
+        return listings.pop(0)
+
+    with patch.object(prbody, "fetch_github_api", side_effect=fetch_api):
         assert evaluate(args, capsys) == (status, 0)
-    assert fetch.call_count == gets
-    assert api.call_count == metadata
-    if metadata:
-        assert api.call_args_list[0].args[1] == "repos/fixture/.github/contents"
-    if metadata == 2:
-        assert api.call_args_list[1].args[1] == "repos/fixture/.github/contents/aisignoff"
+    if gets:
+        assert seen[0].endswith("commits?per_page=1")
+    else:
+        assert not seen
+
+
+
+def test_inherited_revision_movement_fails_closed(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch)
+    r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
+    r.write("f.py", ["changed"])
+    r.commit("change")
+    args = arguments(r, tmp_path / "description")
+    revisions = iter(("a" * 40, "b" * 40))
+    def api(host, endpoint, accept="application/vnd.github+json"):
+        if endpoint.endswith("commits?per_page=1"):
+            return json.dumps([{"sha": next(revisions)}]).encode()
+        assert endpoint.endswith("?ref=" + "a" * 40)
+        return STRICT.encode()
+    with patch.object(prbody, "fetch_github_api", side_effect=api):
+        assert evaluate(args, capsys) == (2, 2)
+
+
+def test_inherited_candidate_ignores_legacy_cache(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch)
+    r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
+    r.write("f.py", ["changed"])
+    r.commit("requires fresh review")
+    args = arguments(r, tmp_path / "description")
+    def api(host, endpoint, accept="application/vnd.github+json"):
+        if endpoint.endswith("commits?per_page=1"):
+            return json.dumps([{"sha": "a" * 40}]).encode()
+        return STRICT.encode()
+    with patch.dict(gate._org_cache, {("github.com", "fixture"): STRICT.replace("A1", "A0")}), \
+            patch.object(prbody, "fetch_github_api", side_effect=api):
+        assert evaluate(args, capsys) == (1, 0)
+
+
+def test_clone_remote_lookup_cannot_change_pinned_owner(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch)
+    r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
+    r.write("f.py", ["changed"])
+    r.commit("requires fresh review")
+    args = arguments(r, tmp_path / "description")
+    def api(host, endpoint, accept="application/vnd.github+json"):
+        if endpoint.endswith("commits?per_page=1"):
+            return json.dumps([{"sha": "a" * 40}]).encode()
+        return STRICT.encode()
+    with patch.object(prbody, "remote_url", return_value=None), \
+            patch.object(prbody, "fetch_github_api", side_effect=api):
+        assert evaluate(args, capsys) == (1, 0)
+
+
+@pytest.mark.parametrize("when", ["_comparison_identity", "_protected_changes"])
+def test_transient_config_read_cannot_make_candidate_green(tmp_path, monkeypatch, capsys, when):
+    import inspect
+    r = proposal(tmp_path, monkeypatch)
+    r.write(CONFIG, [HIST, "# changed"])
+    r.commit("change policy")
+    sha = r.g("rev-parse", "HEAD:SIGNOFF.toml")
+    args = arguments(r, tmp_path / "description")
+    original = history._git_bytes
+    def read(root, *git_args, **kwargs):
+        if git_args == ("cat-file", "blob", sha) and inspect.currentframe().f_back.f_back.f_code.co_name == when:
+            return None
+        return original(root, *git_args, **kwargs)
+    with patch.object(history, "_git_bytes", read):
+        candidate, _ = evaluate(args, capsys)
+    assert candidate == 2

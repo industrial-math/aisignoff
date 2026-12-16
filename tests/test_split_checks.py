@@ -227,3 +227,20 @@ def test_nested_root_symlink_is_not_followed(tmp_path, monkeypatch):
     rc, out = r.cli('--root', 'pkg', 'check-pr', '--base', 'main', '--declare-from', str(desc))
     got = json.loads(out)
     assert rc == 2 and got['protection']['status'] == 2 and 'symbolic link' in got['candidate']['output']
+
+
+def test_candidate_report_and_comparison_use_candidate_policy(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch, **{GATE: STRICT.replace('A1', 'A0')})
+    r.write(GATE, [STRICT])
+    r.write('f.py', ['changed'])
+    r.commit('tighten and change')
+    result = check(r, (1, 1))
+    report = result['candidate']['report']
+    assert report['pull_request']['applies'] is True
+    assert any(item['errors'] for item in report['files'])
+    identity = result['comparison']
+    assert identity['candidate_tree'] == r.g('rev-parse', 'HEAD^{tree}')
+    assert identity['base_tree'] == r.g('rev-parse', 'main^{tree}')
+    assert identity['project_root'] == '.'
+    assert identity['target_mode'] == identity['candidate_mode'] == 'history'
+    assert {CONFIG, GATE, '.github/workflows'} <= set(identity['watched_paths'])

@@ -116,8 +116,14 @@ not be treated as validation of the unknown comparison.
 On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
 `landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
 exact description bytes. `protected_paths` lists trusted extra paths, and `inherited_policies`
-lists each fetched organisation policy's host, owner and content SHA-256 (or `null` for an absent
-optional policy). The target and topic must be independently fetched; `--landing-branch`
+lists each fetched organisation policy's host, owner, repository, path, immutable commit and content
+SHA-256 (or `null` for an absent optional policy). The default revision is checked again after evaluation;
+an unavailable revision or a changed tip fails the evaluation. `comparison` identifies the repository
+derived from the remote, project root, tree IDs, object format, modes, complete watched paths and tool
+version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
+repository identity with the host. A completed `candidate.report` contains the pull request declaration,
+findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
+never treat an omitted report as success. The target and topic must be independently fetched; `--landing-branch`
 names the independently verified landing branch, and `--topic` its independently fetched topic.
 For a verified two-parent merge preview at `HEAD`, also pass `--preview-topic` with that topic.
 Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,

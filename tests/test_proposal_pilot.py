@@ -65,6 +65,7 @@ import hashlib, json, os, pathlib, sys
 assert sys.argv[1] == "check-pr"
 description = pathlib.Path(sys.argv[sys.argv.index("--declare-from") + 1]).read_bytes()
 result = {"base": "a" * 40, "topic": "b" * 40, "candidate_commit": "b" * 40,
+          "comparison": {"repository": ["github.com", "owner", "repo"], "pr_number": 1},
           "landing_branch": "main", "author": "Jane", "description_sha256": hashlib.sha256(description).hexdigest(),
           "git_host": "github", "candidate": {"status": 0, "output": "ok"},
           "protection": {"status": 1, "output": "changed", "applicable": True,

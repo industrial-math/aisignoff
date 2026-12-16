@@ -71,17 +71,19 @@ jobs:
           "$RUNNER_TEMP/aisignoff-evaluator/bin/aisignoff" check-pr \
             --base "$BASE_SHA" --declare-from "$RUNNER_TEMP/aisignoff-description" \
             --landing-branch "$DEFAULT_REF" --topic "$TOPIC_SHA" \
-            --author "$AUTHOR" > "$RUNNER_TEMP/aisignoff-proposal.json"
+            --author "$AUTHOR" --pr-number "$PR" > "$RUNNER_TEMP/aisignoff-proposal.json"
           CHECK_EXIT=$?
           set -e
           # A malformed or incomplete envelope is never interpreted as a successful evaluation.
           DESCRIPTION_SHA=$(sha256sum "$RUNNER_TEMP/aisignoff-description" | cut -d ' ' -f 1)
           jq -se --arg base "$BASE_SHA" --arg topic "$TOPIC_SHA" --arg desc "$DESCRIPTION_SHA" \
-            --arg branch "$BASE_REF" --arg author "$AUTHOR" --argjson rc "$CHECK_EXIT" '
+            --arg branch "$BASE_REF" --arg author "$AUTHOR" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$PR" --argjson rc "$CHECK_EXIT" '
             length == 1 and (.[0] |
             .base == $base and .candidate_commit == $topic and .topic == $topic and
             .description_sha256 == $desc and .git_host == "github" and .landing_branch == $branch and
-            .author == $author and (.protection.applicable | type == "boolean") and
+            .author == $author and .comparison.pr_number == $pr and
+            (.comparison.repository == (["github.com"] + ($repo | split("/")))) and
+            (.protection.applicable | type == "boolean") and
             (.protection.incomplete | type == "boolean") and
             (.candidate.output | type == "string") and (.protection.output | type == "string") and
             (.protection.changes | type == "array" and all(.[]; type == "string")) and

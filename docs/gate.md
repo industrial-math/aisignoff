@@ -27,7 +27,10 @@ The gate reads two files:
 - **The repository's own**, `.github/aisignoff-gate.toml`. Legacy binding `lint` reads the target's file; separate `check-pr` reads the candidate's file. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, if their vendors are equal or one gives none, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable. The legacy binding check treats an optional GitHub 404 as no default and treats a missing required default according to whether the target or permitted candidate requires it. A default that can't be reached for another reason (no network, an answer other than 404) stops the check; set `inherit = false` to check without it.
 
 Separate `check-pr` uses a stricter inheritance lookup. When a remote identifies an organisation,
-it must be able to read the default or verify its absence from readable parent directories; an
+it must first resolve the organisation repository's default branch to an immutable commit. File and
+absence checks all use that commit, and a changed or unavailable default tip at the final recheck
+stops the evaluation. A missing or unreadable organisation repository cannot establish that revision.
+The check must also read the default or verify its absence from readable parent directories; an
 ambiguous 404, unavailable credentials or an unreadable directory is not evidence that the default
 is absent. An inherited default that is unreachable or unintelligible stops Candidate with exit
 `2`; a verifiably absent default required by the candidate is a refusal. A candidate with

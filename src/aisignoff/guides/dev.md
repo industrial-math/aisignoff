@@ -103,4 +103,10 @@ gh pr create --title "TITLE" --body-file description.md
 
 Fetch the actual pull request target and use its tip for `BASE`. Only a clean, synchronized proposal can pass the binding check. Only open the pull request when authorised.
 
+If the repository uses the separate candidate and protection checks, inspect both results with
+`aisignoff check-pr --base BASE --landing-branch BRANCH --topic TOPIC --declare-from description.md
+--author AUTHOR`. Candidate uses the proposed gate; legacy `lint --base` uses the target gate and
+can disagree. `aisignoff guide --base HEAD` can estimate the committed proposed gate, but is not
+the binding proposal check. Follow the repository's trusted CI result for merging.
+
 Full rules: https://www.industrial-mathematics.org/aisignoff/levels/
