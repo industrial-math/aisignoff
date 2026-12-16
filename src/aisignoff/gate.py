@@ -520,6 +520,38 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
 _org_cache: dict = {}
 
 
+def enforcing_fetch(host: str, repo: str, path: str, raw: bool) -> bytes | None:
+    """For a binding split check, unavailable credentials aren't evidence of absence."""
+    from . import prbody
+    try:
+        body = prbody.fetch_github(host, repo, path, raw)
+        if body is None:
+            # A 404 can also mean that content is inaccessible. Verify the parent
+            # directories with contents permissions before treating it as absent.
+            import json
+            parent = ""
+            for name in path.split("/"):
+                location = f"repos/{repo}/contents" + (f"/{parent}" if parent else "")
+                listing = prbody.fetch_github_api(host, location, "application/vnd.github+json")
+                try:
+                    entries = json.loads(listing) if listing is not None else None
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    entries = None
+                if (not isinstance(entries, list) or len(entries) >= 1000 or
+                        any(not isinstance(entry, dict) or not isinstance(entry.get("name"), str)
+                            or not entry["name"] for entry in entries)):
+                    raise prbody.Unreachable(f"cannot verify that {repo} has no default: its contents are inaccessible")
+                found = next((entry for entry in entries if entry["name"] == name), None)
+                if found is None:
+                    break
+                parent = f"{parent}/{name}".strip("/")
+            else:
+                raise prbody.Unreachable(f"cannot verify the default in {repo}: it appeared in the directory listing")
+        return body
+    except prbody.NotSignedIn as e:
+        raise prbody.Unreachable(f"cannot verify the organisation default: {e}") from e
+
+
 def _org_where(root: Path) -> tuple[str, str] | None:
     """(host, owner) of the organisation whose default applies, from the git remote; None without one."""
     from . import prbody

@@ -1040,7 +1040,7 @@ class History:
 
     def __init__(self, root: Path, config, declared: dict[int, Piece] | None = None, base: str | None = None,
                  landed: bool = False, cache=None, *, snapshot: bool = False, proposal_topic: str | None = None,
-                 map_files=map, policy: bool = True):
+                 map_files=map, policy: bool = True, candidate_policy: bool = False):
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
@@ -1051,6 +1051,7 @@ class History:
         self.config = config
         self.snapshot = snapshot
         self.policy = policy
+        self.candidate_policy = candidate_policy
         self.proposal_topic = proposal_topic
         self.problems: list[str] = []
         self.notes: list[str] = []  # for the reader, never a failure
@@ -1815,6 +1816,14 @@ class History:
 
         piece = self._attestation_pieces(a).get(2)
         changed = committed_change_files(self.root, self.base) or set()
+        if self.candidate_policy and self.base:
+            from .review_history import branch_folder_moves, changes_between, folder_at
+            old = folder_at(self.root, self.base)
+            new = self.config.review_dir if self.config.history.enabled else ""
+            if old != new:
+                moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
+                                            changes_between(self.root, self.base, self.head))
+                changed -= {self.prefix + path for path in moves.values()}
         for error in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
             self.problems.append(f"{where}: {error}")
         if piece is None:
@@ -1876,6 +1885,13 @@ class History:
         one, which that branch's own lint reports)."""
         if self._base_config is False:
             self._base_config = None
+            if self.candidate_policy and self.base:
+                from .config import FILENAME, ConfigError, committed_config
+                try:
+                    self._base_config = committed_config(self.root, self.base)
+                except ConfigError as e:
+                    raise HistoryError(f"{FILENAME} of the target branch can't be read: {e}") from e
+                return self._base_config
             text = (_git(self.root, "show", f"{self.base}:./{self.config.path.name}", check=False)
                     if self.base and self.config.path else None)
             if text is not None:
@@ -1895,11 +1911,14 @@ class History:
             return None
         with self._gate_lock:
             if self._gate is False:
-                from .gate import GateError, load
+                from .gate import GateError, enforcing_fetch, load
                 try:
                     # the rules of the branch the change goes into as it is now, not as the change forked from it:
                     # a rule tightened since applies to the change too
-                    self._gate = load(self.root, self.default_tip or self.base)
+                    # The separate candidate check evaluates the committed proposal's policy.
+                    self._gate = load(self.root, self.head if self.candidate_policy
+                                      else self.default_tip or self.base,
+                                      fetch=enforcing_fetch if self.candidate_policy else None)
                 except GateError as e:
                     raise HistoryError(str(e)) from e
             return self._gate

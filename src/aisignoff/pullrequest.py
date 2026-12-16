@@ -208,10 +208,11 @@ def review_folder_changes(root: Path, base: str | None, base_dir: str, may_delet
     return got
 
 
-def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config, moved: list[str]) -> list[str]:
+def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config, moved: list[str],
+                         *, isolate: bool = True) -> list[str]:
     """Changes to resolution or gate settings travel with only their maintenance files."""
     from .gate import FILE
-    from .review_history import changes_between, overlapping, tree_paths
+    from .review_history import changes_between, in_folder, overlapping, tree_paths
 
     before = rules.config
     settings = list(rules.changed)
@@ -238,8 +239,22 @@ def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config,
         settings.append(FILE)
         allowed.add(FILE)
     problems = []
-    old = before.review_dir if before is not None else ""
-    new = after.review_dir
+    old = before.review_dir if before is not None and (isolate or before.history.enabled) else ""
+    new = after.review_dir if isolate or after.history.enabled else ""
+    if not isolate and new:
+        # A file or link anywhere in the directory chain prevents a genuine active folder.
+        for rev in (base, "HEAD"):
+            parts = new.split("/")
+            for n in range(1, len(parts) + 1):
+                path = "/".join(parts[:n])
+                entry = _entry_at(root, rev, path)
+                if entry is not None and entry[0] != "040000":
+                    problems.append(f"the review folder {new}/ is obstructed by {path} at {rev}")
+                    break
+        for path in (FILE, after.history.ignore_revs_file or ".git-blame-ignore-revs"):
+            normalized = "/".join(part for part in path.split("/") if part not in ("", "."))
+            if in_folder(normalized, new):
+                problems.append(f"the active policy input {normalized} must not be in the review folder {new}/")
     adopts = after.history.enabled and (before is None or not before.history.enabled)
     if adopts:
         allowed.add(FILE)
@@ -256,7 +271,11 @@ def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config,
             left = tree_paths(root, base, old) - sources
             if left:
                 problems.append(f"a review-folder move must carry every file at its same relative path: {min(left)}")
-    if settings:
+        if not isolate and old and not new:
+            altered = [c.paths[0] for c in changes_between(root, base, "HEAD") if in_folder(c.paths[0], old)]
+            if altered:
+                problems.append(f"deactivating the review folder must leave its files unchanged: {min(altered)}")
+    if settings and isolate:
         other = {c.paths[0] for c in changes_between(root, base, "HEAD")} - allowed
         if other:
             problems.append(f"the change alters {', '.join(settings)} and also changes {min(other)}. "
@@ -437,8 +456,8 @@ def self_record_problems(root: Path, base: str | None, records: list, config: Co
             continue
         now, before = _entry_at(root, "HEAD", a.path), _entry_at(root, base, a.path)
         again = f"'aisignoff attest --self {a.path}'"
-        if now is not None and now[0] == "160000":
-            out.append(f"{where} names {a.path}, a submodule: it is no file, and a review of a change names files only")
+        if now is not None and now[0] in ("160000", "040000"):
+            out.append(f"{where} names {a.path}, which is not a file: a review of a change names files only")
         elif now is None or now == before:
             what = "doesn't have it" if now is None else "doesn't change it"
             out.append(f"{where} reviewed {a.path}, and the change {what}: the entry reviews nothing of this change. "

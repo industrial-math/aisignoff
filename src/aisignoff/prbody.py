@@ -94,9 +94,10 @@ def _join(loc: str, name: str) -> str:
 
 # ---------------------------------------------------------------- the repository's own template
 def git_toplevel(root: Path) -> Path:
+    from .history import git_env
     try:
         r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                           encoding="utf-8", errors="surrogateescape")
+                           encoding="utf-8", errors="surrogateescape", env=git_env())
     except FileNotFoundError:
         return root
     return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else root
@@ -161,10 +162,11 @@ def repository_of(url: str) -> tuple[str, str, str] | None:
 
 
 def remote_url(top: Path, remote: str | None) -> str | None:
+    from .history import git_env
     def run(*args):
         try:
             r = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True,
-                               encoding="utf-8", errors="surrogateescape")
+                               encoding="utf-8", errors="surrogateescape", env=git_env())
         except FileNotFoundError:
             return None
         return r.stdout.strip() if r.returncode == 0 else None

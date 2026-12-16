@@ -144,6 +144,7 @@ class Project:
             raise ProjectError(f"project root {root} is not a directory")
         self.root = root.resolve()
         self.snapshot = snapshot
+        self.candidate_policy = False
         self.proposal_topic: str | None = None
         self.config = load(self.root, committed, snapshot=snapshot)  # COMMITTED: see config.load
         self.history_problems: list[str] = []
@@ -228,7 +229,8 @@ class Project:
             from .cache import BlameCache
             history = History(self.root, self.config, declared, base, self.landed,
                               BlameCache(self.root) if self.use_cache else None, snapshot=self.snapshot,
-                              proposal_topic=self.proposal_topic, map_files=map_files, policy=policy)
+                              proposal_topic=self.proposal_topic, map_files=map_files, policy=policy,
+                              candidate_policy=self.candidate_policy)
         except HistoryError as e:
             raise ProjectError(str(e))
         self.history_used = True
