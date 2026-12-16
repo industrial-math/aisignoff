@@ -81,6 +81,9 @@ def _check_settings(root: Path, config) -> None:
     if h.default_branch and tip is None:
         raise HistoryError(f"[history] default-branch: there is no branch {h.default_branch} here (neither "
                            f"origin/{h.default_branch} nor {h.default_branch})")
+    if h.review_dir_at:
+        from .history import check_repairs
+        check_repairs(root, h, set(_git(root, "rev-list", "--first-parent", tip or "HEAD", "--").split()))
     if h.ignore_revs_file and (root / h.ignore_revs_file).is_symlink():
         raise HistoryError(f"{h.ignore_revs_file} is a symbolic link: the blame ignore file must be a regular file of "
                            "the project")
@@ -145,11 +148,11 @@ def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
     return found
 
 
-def _original_records(root: Path, rev: str, eligible: set[str]):
+def _original_records(root: Path, rev: str, eligible: set[str], repairs):
     """The original self entries of eligible changes, from the folder active in each commit."""
     from .config import SELF, ConfigError, read_record_file
     from .review_history import is_record, review_steps
-    for step in review_steps(root, rev):
+    for step in review_steps(root, rev, repairs=repairs):
         if step.sha not in eligible or not step.folder:
             continue
         moved = set(step.moves.values())
@@ -203,7 +206,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         if pieces.get(0) is not None:
             declared[sha] = (pieces, parents.split()[0] if parents else None)
     eligible = declared.keys() - reset
-    originals = dict(_original_records(root, rev, eligible)) if config.history.enabled and eligible else {}
+    originals = dict(_original_records(root, rev, eligible, config.history.review_dir_at)) if config.history.enabled and eligible else {}
     static = {} if config.history.enabled else _static_self_reviews(root, rev, config)
     for sha, (pieces, parent) in declared.items():
         if sha in originals:

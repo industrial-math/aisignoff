@@ -67,7 +67,7 @@ REVIEW_KEYS = ("dir",)
 REMOVED = {"policy": "0.29", "merge-method": "0.29", "recheck": "0.30"}
 PRECEDENCES = ("closest", "override")
 HISTORY_KEYS = ("enabled", "require-trailers-since", "ai-reviews-since", "ignore-revs-file", "ignore-whitespace",
-                "default-branch", "undeclared")
+                "default-branch", "undeclared", "review-dir-at")
 UNDECLARED = ("baseline", "error")
 _HEX = set("0123456789abcdef")
 # commit = "self" in a record file: the commit of the default branch's first-parent history that adds the file (a pull
@@ -101,6 +101,7 @@ class HistorySettings:
     enabled: bool = False
     require_trailers_since: str | None = None
     ai_reviews_since: str | None = None  # AI reviews recorded up to this commit count for nothing (A0, F-)
+    review_dir_at: dict[str, str] = field(default_factory=dict)
     ignore_revs_file: str | None = None  # default: .git-blame-ignore-revs if it exists
     ignore_whitespace: bool = True  # git blame -w
     default_branch: str | None = None  # default: origin's default branch, else main or master
@@ -469,6 +470,18 @@ def _refuse_nul(value, name: str, where: str = "") -> None:
         raise ConfigError(f"{name}: '{where}' holds a NUL character, which no key or value may hold")
 
 
+def _folder(review_dir, where):
+    if not isinstance(review_dir, str) or review_dir.startswith(("/", "../")) or any(c in review_dir for c in "*?") \
+            or ".." in review_dir.split("/"):
+        raise ConfigError(f"{where}: 'dir' must be a folder inside the project (no glob), or \"\" for none")
+    if review_dir.strip() and not review_dir.removeprefix("./").strip("/").removeprefix(".").strip("/"):
+        raise ConfigError(f"{where}: 'dir' = {review_dir!r} is the project root, which can't be the review "
+                          "folder: name a folder inside it, such as \"reviews\", or \"\" for none")
+    # one spelling for every consumer: "docs/./reviews/" and "docs//reviews" are the folder docs/reviews, as the file
+    # system and git name its files
+    return "/".join(p for p in review_dir.split("/") if p not in ("", "."))
+
+
 def parse(data: dict, path: Path) -> Config:
     name = path.name
     _refuse_nul(data, name)
@@ -516,15 +529,7 @@ def parse(data: dict, path: Path) -> Config:
     if not isinstance(review, dict):
         raise ConfigError(f"{name}: use a [review] table")
     review_dir = review.get("dir", REVIEW_DIR)
-    if not isinstance(review_dir, str) or review_dir.startswith(("/", "../")) or any(c in review_dir for c in "*?") \
-            or ".." in review_dir.split("/"):
-        raise ConfigError(f"{name} [review]: 'dir' must be a folder inside the project (no glob), or \"\" for none")
-    if review_dir.strip() and not review_dir.removeprefix("./").strip("/").removeprefix(".").strip("/"):
-        raise ConfigError(f"{name} [review]: 'dir' = {review_dir!r} is the project root, which can't be the review "
-                          "folder: name a folder inside it, such as \"reviews\", or \"\" for none")
-    # one spelling for every consumer: "docs/./reviews/" and "docs//reviews" are the folder docs/reviews, as the file
-    # system and git name its files
-    review_dir = "/".join(p for p in review_dir.split("/") if p not in ("", "."))
+    review_dir = _folder(review_dir, f"{name} [review]")
     _refuse_unknown(set(review) - set(REVIEW_KEYS), f"{name} [review]")
     if not history.enabled:
         # without [history], SIGNOFF.toml declares files, never commits or lines (static declarations)
@@ -709,6 +714,18 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
         # a commit hash, never a branch or tag: a name that moves would mean another commit after the merge
         if value is not None:
             _check_full_hash(value, f"{where}: '{key}'", root)
+    folders = table.get("review-dir-at", {})
+    if not isinstance(folders, dict) or (folders and not enabled):
+        raise ConfigError(f"{where}: 'review-dir-at' needs a table of commit hashes and enabled history")
+    repairs = {}
+    for sha, folder in folders.items():
+        key = f"{where} review-dir-at.{sha}"
+        _check_full_hash(sha, key, root)
+        if len(sha) != 40:
+            raise ConfigError(f"{key}: expected a full 40-hex commit hash")
+        if sha.lower() in repairs:
+            raise ConfigError(f"{key}: duplicate commit")
+        repairs[sha.lower()] = _folder(folder, key)
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
@@ -724,6 +741,6 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
     if undeclared not in UNDECLARED:
         raise ConfigError(f"{where}: 'undeclared' must be one of {', '.join(UNDECLARED)}")
     since, ai_since = (v.lower() if v else v for v in (since, ai_since))
-    return HistorySettings(enabled=enabled, require_trailers_since=since, ai_reviews_since=ai_since, ignore_revs_file=revs,
+    return HistorySettings(review_dir_at=repairs, enabled=enabled, require_trailers_since=since, ai_reviews_since=ai_since, ignore_revs_file=revs,
                            ignore_whitespace=whitespace, default_branch=branch,
                            undeclared=undeclared)

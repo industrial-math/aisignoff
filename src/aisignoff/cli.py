@@ -872,6 +872,9 @@ def _pull_request(project: Project, args) -> dict | None:
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
     if not review_only and rules is not None:
         problems += [p for p in _removed_entry_problems(project, rules.config) if p not in problems]
+    if rules is not None and rules.config is None and project.config.history.review_dir_at and not getattr(
+            args, "allow_protected_change", False):
+        problems.append("introducing [history] review-dir-at needs --allow-protected-change")
     if rules is not None and rules.config is not None:
         what = (f"removes {FILENAME}" if project.config.path is None
                 else f"alters {', '.join(rules.changed)} in {FILENAME}" if rules.changed else None)
@@ -1762,6 +1765,9 @@ def cmd_attest(args) -> int:
             raise UsageError("an attestation file in the review folder records an independent AI review: give -a "
                              "A1, A2 or A3")
     if args.self:
+        if project.config.history.review_dir_at:
+            from .history import check_repairs
+            check_repairs(root, project.config.history, set(_landed_chain(project)))
         relative = git_name(target_file.relative_to(root).as_posix())
         if _git_out(root, "cat-file", "-e", f"{start}:./{relative}") is not None:
             raise UsageError(f"{relative} already exists at the start of this branch: choose a new record file")
@@ -1875,7 +1881,10 @@ def cmd_correct(args) -> int:
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
         raise UsageError(f"{args.commit} is not a commit")
-    if project.config.history.enabled and sha not in _landed_chain(project):
+    from .history import check_repairs
+    chain = set(_landed_chain(project))
+    check_repairs(root, project.config.history, chain)
+    if sha not in chain:
         raise UsageError(f"{args.commit} isn't a commit of the default branch's first-parent history (a commit inside a pull "
                          "request), which declares nothing: correct the merge or squash commit that landed it")
     values = _values(args)

@@ -60,3 +60,5 @@ Other input is refused where aisignoff can detect it, and best effort otherwise.
 ## Commits with an old template
 
 The AI review a landed commit message declared before 0.37 (an `AI-Review` line or the A boxes of the template) isn't read: those lines are A0 until a record file covers them. Record them anew with [`aisignoff attest`](commands.md#attest) or use the [migration script from v0.51.0](https://github.com/industrial-math/aisignoff/blob/v0.51.0/examples/migrate-ai-reviews.py) and [check the resulting findings](migrating.md#to-037).
+
+- Historical `SIGNOFF.toml` that cannot be parsed stops review-history reconstruction. A maintainer can supply the actual folder after the affected commit with `[history] review-dir-at`; a wrong folder can change review dates, findings and resets. It cannot repair a current configuration, record file or missing Git object.

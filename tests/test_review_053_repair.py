@@ -1,0 +1,84 @@
+"""A protected mapping repairs the review folder of a historical configuration."""
+
+import pytest
+from test_reviews_0331 import D0, TOML, desc, repo  # noqa: F401
+
+
+def broken_history(repo):
+    repo.write('reviews/r.toml', ['version = 1', '[[attestations]]', f'commit = "{repo.sha}"',
+               'AI-Review = "A1"', 'AI-Reviewed-by = "GPT Sol 6 (OpenAI), new session"',
+               'AI-Review-Findings = "major"'])
+    repo.commit('review\n\n' + D0)
+    (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review\n')
+    bad = repo.commit('broken config\n\n' + D0)
+    (repo.d / 'SIGNOFF.toml').write_text(TOML)
+    repo.commit('restore config\n\n' + D0)
+    return bad
+
+
+def repair(repo, sha, folder='reviews'):
+    text = TOML.replace('[history]\n', f'[history]\nreview-dir-at.{sha} = "{folder}"\n')
+    (repo.d / 'SIGNOFF.toml').write_text(text)
+
+
+def test_invalid_history_can_be_repaired(repo):
+    bad = broken_history(repo)
+    code, out = repo.cli('report', '--json')
+    assert code == 2 and f'review-dir-at.{bad}' in out, out
+    repair(repo, bad)
+    for args in [('report', '--json'), ('lint',), ('badge', '--commits'), ('gc', '--dry-run')]:
+        code, out = repo.cli(*args)
+        assert code == 0, (args, out)
+
+
+def test_only_a_commit_that_changed_the_config_can_be_repaired(repo):
+    repo.write('new.txt', ['new'])
+    unchanged = repo.commit('new file\n\n' + D0)
+    repair(repo, unchanged)
+    code, out = repo.cli('report', '--json')
+    assert code == 2 and unchanged in out and 'does not add or change' in out, out
+
+
+def test_repair_is_protected(repo, tmp_path):
+    bad = broken_history(repo)
+    repo.g('switch', '-qc', 'repair')
+    repair(repo, bad)
+    repo.commit('repair')
+    code, out = repo.cli('lint', '--declare-from', desc(tmp_path), '--base', 'main')
+    assert code == 1 and '--allow-protected-change' in out, out
+    code, out = repo.cli('lint', '--declare-from', desc(tmp_path), '--base', 'main', '--allow-protected-change')
+    assert code == 0, out
+
+
+@pytest.mark.parametrize('folder', ['', 'reviews'])
+def test_readable_file_can_be_overridden(repo, folder):
+    first = repo.g("rev-parse", "HEAD^1")
+    repair(repo, first, folder)
+    code, out = repo.cli('report', '--json')
+    assert code == 0, out
+
+
+def test_abbreviation_and_off_chain_fail(repo):
+    repair(repo, repo.sha[:12])
+    code, out = repo.cli('report', '--json')
+    assert code == 2 and 'abbreviated' in out, out
+    repair(repo, 'a' * 40)
+    code, out = repo.cli('report', '--json')
+    assert code == 2 and 'first-parent' in out, out
+
+
+def test_exact_move_at_invalid_config_keeps_review_date(repo):
+    from test_reviews_0331 import owners
+    repo.write('reviews/r.toml', ['version = 1', '[[attestations]]', f'commit = "{repo.sha}"',
+               'AI-Review = "A1"', 'AI-Reviewed-by = "GPT Sol 6 (OpenAI), new session"',
+               'AI-Review-Findings = "major"'])
+    repo.commit('review\n\n' + D0)
+    repo.g('mv', 'reviews', 'checks')
+    (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review]\ndir = "checks"\n[broken\n')
+    bad = repo.commit('move and broken config\n\n' + D0)
+    (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review]\ndir = "checks"\n')
+    repo.commit('fix config\n\n' + D0)
+    text = (repo.d / 'SIGNOFF.toml').read_text().replace('[history]\n',
+        f'[history]\nreview-dir-at.{bad} = "checks"\n')
+    (repo.d / 'SIGNOFF.toml').write_text(text)
+    assert owners(repo)[0][2:] == ('A1', 'F2')

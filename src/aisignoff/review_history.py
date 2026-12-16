@@ -65,7 +65,8 @@ def _parse_folder(text: str | None, rev: str) -> str:
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
         raise HistoryError(f"{FILENAME} of commit {rev} can't be read ({e}), so where its review folder was can't be "
-                           "told: run aisignoff under a Python that reads its TOML (contract 4.2.8)") from e
+                           f"told: run aisignoff under a Python that reads its TOML, or repair with "
+                           f"review-dir-at.{rev} in [history] (contract 4.2.8)") from e
     history = data.get("history")
     if not isinstance(history, dict) or history.get("enabled", True) is not True:
         return ""
@@ -103,7 +104,7 @@ class ReviewStep:
     moves: dict[str, str]
 
 
-def review_steps(root: Path, rev: str, after: str | None = None):
+def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None):
     """First-parent review-folder transitions, oldest first, with literal tree changes."""
     span = f"{after}..{rev}" if after else rev
     raw = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%x1e%H", *_RAW, span) or ""
@@ -124,6 +125,12 @@ def review_steps(root: Path, rev: str, after: str | None = None):
                     folder = ""
                 else:
                     blob = change.after[1]
+                    if repairs and sha in repairs:
+                        # The object is still required, even when its TOML is not read.
+                        if blob not in texts:
+                            _git(root, "cat-file", "blob", blob)
+                        folder = repairs[sha]
+                        break
                     if blob not in folders:
                         # Keep the ordinary Git error and its recording order for unreadable objects.
                         folders[blob] = (_parse_folder(texts.pop(blob), sha) if blob in texts
