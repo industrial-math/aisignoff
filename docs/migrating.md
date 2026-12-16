@@ -4,6 +4,19 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the binding check. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.53
+
+A maintainer can repair an unreadable historical `SIGNOFF.toml` without rewriting Git history. Set `requires-aisignoff = "0.53"` and add a protected `[history] review-dir-at` entry for the full first-parent hash and the review folder active after that commit. Use `""` if no folder was active. Audit the historical files and folder moves first: this choice can change review recording dates, findings and resets. Use an isolated maintenance change and a trusted `--allow-protected-change` check. If the target configuration itself is unreadable, a maintainer must repair it on the target branch.
+
+For the HyperCloud.jl incident, history was enabled with the default folder and no record files at the affected commit:
+
+```toml
+[history]
+review-dir-at.1faba3c77a1185373fa181efe99f5374f9c04b47 = "reviews"
+```
+
+Compare the reports, badges and `gc --dry-run` before and after the repair where possible.
+
 ## To 0.52
 
 If an open pull request adopts history, check that its proposed gate file and any inherited organisation default are usable before landing it. Binding lint now validates the proposed gate file.

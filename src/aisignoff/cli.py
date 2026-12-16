@@ -460,6 +460,17 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     project = _open(root, snapshot=True)
     setting = (old or project.config).history.default_branch
     target = default_tip(root, setting)
+    if preview is not None and target == head:
+        # A preview can be attached to the local default branch. The independently
+        # fetched remote tip identifies its target when the selected base reaches it.
+        from .history import default_branch_names
+        current = (_git(root, "symbolic-ref", "-q", "HEAD", check=False) or "").strip()
+        if current in {f"refs/heads/{name}" for name in default_branch_names(root, setting)}:
+            branch = current.removeprefix("refs/heads/")
+            remote = _commit(root, f"refs/remotes/origin/{branch}")
+            if remote and remote != head and (remote == base or
+                    _git(root, "merge-base", remote, base, check=False) == base + "\n"):
+                target = remote
     if old is None and project.config.path is None and (target is None or committed_config(root, target) is None):
         return project, []
     if target is None:
@@ -490,7 +501,8 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
         raise UsageError(f"can't read the expected preview topic {preview} as a commit: fetch the topic")
     if base != target:
         return project, ["the target moved: --base does not name its current tip. Fetch the target, take it in "
-                         "(merge or rebase) and check again"]
+                         "(merge or rebase) and check again. For a merge preview, make it on a detached checkout "
+                         "of the freshly fetched target"]
     if topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
             and os.environ.get("GITHUB_SHA") == head:
         return project, ["the preview is ambiguous without an independently fetched topic. Pass --preview-topic and "
@@ -872,6 +884,9 @@ def _pull_request(project: Project, args) -> dict | None:
             problems += [p for p in _gate_annotation_problems(project, gate_rules, base) if p not in problems]
     if not review_only and rules is not None:
         problems += [p for p in _removed_entry_problems(project, rules.config) if p not in problems]
+    if rules is not None and rules.config is None and project.config.history.review_dir_at and not getattr(
+            args, "allow_protected_change", False):
+        problems.append("introducing [history] review-dir-at needs --allow-protected-change")
     if rules is not None and rules.config is not None:
         what = (f"removes {FILENAME}" if project.config.path is None
                 else f"alters {', '.join(rules.changed)} in {FILENAME}" if rules.changed else None)
@@ -1762,6 +1777,9 @@ def cmd_attest(args) -> int:
             raise UsageError("an attestation file in the review folder records an independent AI review: give -a "
                              "A1, A2 or A3")
     if args.self:
+        if project.config.history.review_dir_at:
+            from .history import check_repairs
+            check_repairs(root, project.config.history, set(_landed_chain(project)))
         relative = git_name(target_file.relative_to(root).as_posix())
         if _git_out(root, "cat-file", "-e", f"{start}:./{relative}") is not None:
             raise UsageError(f"{relative} already exists at the start of this branch: choose a new record file")
@@ -1875,7 +1893,10 @@ def cmd_correct(args) -> int:
     sha = _git_out(root, "rev-parse", "--verify", "--quiet", f"{args.commit}^{{commit}}")
     if not sha:
         raise UsageError(f"{args.commit} is not a commit")
-    if project.config.history.enabled and sha not in _landed_chain(project):
+    from .history import check_repairs
+    chain = set(_landed_chain(project))
+    check_repairs(root, project.config.history, chain)
+    if sha not in chain:
         raise UsageError(f"{args.commit} isn't a commit of the default branch's first-parent history (a commit inside a pull "
                          "request), which declares nothing: correct the merge or squash commit that landed it")
     values = _values(args)

@@ -954,6 +954,18 @@ def format_runs(runs: list[list[int]], limit: int = 3) -> str:
     return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text + more
 
 
+def check_repairs(root, settings, chain):
+    for sha in settings.review_dir_at:
+        if sha not in chain:
+            raise HistoryError(f"[history] review-dir-at: {sha} is not a full commit hash on the default branch’s "
+                               "first-parent history (use git rev-parse)")
+        from .config import FILENAME
+        changed = _git(root, "diff-tree", "--root", "-m", "--first-parent", "--no-commit-id", "--name-only", "-r", sha, "--", FILENAME)
+        present = _git(root, "ls-tree", sha, "--", FILENAME)
+        if not changed or not present:
+            raise HistoryError(f"[history] review-dir-at.{sha}: this commit does not add or change {FILENAME}")
+
+
 def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | None = None) -> list[tuple[str, str]]:
     """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
 
@@ -1096,6 +1108,7 @@ class History:
         self.base = self._find_base(base)
         self._candidate = snapshot and self.head != self.base and self._resolve("HEAD^1") == self.base
         self._load_chain()
+        check_repairs(root, config.history, self.order)
         self.newest = len(self.order) + 1  # content that no commit of the default branch has yet
         self._by_ordinal = {n: sha for sha, n in self.order.items()}
         # [history] ai-reviews-since: the AI reviews recorded up to that commit (its own included) count for nothing
@@ -1908,7 +1921,7 @@ class History:
             return self._record_orders
         from .review_history import branch_folder_moves, changes_between, is_record, review_steps, tree_paths
         at, folder = {}, ""
-        for step in review_steps(self.root, self.base):
+        for step in review_steps(self.root, self.base, repairs=self.config.history.review_dir_at):
             ordinal = self.order[step.sha]
             if step.old != step.folder:
                 # A file already there when the folder becomes active is recorded anew. Only an exact move

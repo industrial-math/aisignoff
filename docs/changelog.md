@@ -2,6 +2,12 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.53.0
+
+- **Added: repair a historical review folder setting** with a protected `review-dir-at` entry, without rewriting history. See [Upgrading](migrating.md#to-053) for the repair procedure.
+- **Fixed: attached merge previews use the fetched target** when the guarded default-branch conditions hold, so a stale target is refused.
+- **Added: conformance case 114** (historical review folder repair).
+
 ## 0.52.0
 
 Fifth of the changes toward 1.0 that follow the core-logic review. First-parent reads are as fast as in 0.46 again, a first history adoption validates its gate, and the pre-0.37 migration example is retired. [Upgrading](migrating.md#to-052) says what to do for an open adoption PR and for reviews still in commit messages.

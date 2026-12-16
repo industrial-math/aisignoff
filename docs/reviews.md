@@ -144,3 +144,5 @@ A commit made directly on the default branch is a maintainer's act that no check
 - **Editing a record file in place** keeps the commit that added it: its place in the order of recording, and the commit its `self` entries name, with the entries it holds now. The upgrade steps of [Upgrading](migrating.md) do this; for anything else, record a new review instead.
 - **Deleting a record file and adding it again** records it anew, by the commit that adds it again, which its `self` entries then name.
 - **A person's wrong `[[attestations]]` entry** in `SIGNOFF.toml` is withdrawn by deleting it there, in such a commit: a pull request can't remove an entry that still covers lines.
+
+A protected `[history] review-dir-at` correction supplies a historical active folder when an old `SIGNOFF.toml` cannot be read. An inaccurate folder can re-date records and change findings or reset behavior; audit the surrounding commits and moves before using it. See [the reference](signoff-toml.md#history).
