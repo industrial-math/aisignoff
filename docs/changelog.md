@@ -2,6 +2,11 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.54.1
+
+- **Fixed: TOML read from history and gates must be UTF-8.** Invalid bytes now stop the check with an input error, including in an organisation's default gate. Explicit repairs of unreadable historical settings still work.
+- **Fixed: inherited Git pathspec settings no longer break literal paths.** Aisignoff removes conflicting settings from the Git child environment while keeping file names literal.
+
 ## 0.54.0
 
 - **Fixed: an AI review reset starts review-history reconstruction at the reset commit.** Earlier unreadable review-folder settings no longer block a repository whose reset commit has a readable setting. The inclusive reset, later review records, and generation and human-review history keep their meaning. Existing `review-dir-at` repairs remain supported.
