@@ -15,8 +15,14 @@ runner = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(runner)
 
 
-@pytest.mark.parametrize("mutate_body,history,event", [(False, False, "valid"), (True, False, "valid"), (False, True, "valid"), (False, False, "shared"), (False, False, "malformed")])
-def test_runner_real_evaluator_local_git_and_mock_github(tmp_path, monkeypatch, mutate_body, history, event):
+@pytest.mark.parametrize("mutate_body,history,event,object_format", [
+    (False, False, "valid", "sha1"), (True, False, "valid", "sha1"),
+    (False, True, "valid", "sha1"), (False, False, "shared", "sha1"),
+    (False, False, "malformed", "sha1"), (False, True, "valid", "sha256"),
+    (False, True, "mixed", "sha256"), (False, True, "abbreviated", "sha256"),
+    (False, True, "listing_mixed", "sha256"), (False, True, "both_truncated", "sha256"),
+])
+def test_runner_real_evaluator_local_git_and_mock_github(tmp_path, monkeypatch, mutate_body, history, event, object_format):
     import os
     repo = tmp_path / "remote"
     repo.mkdir()
@@ -24,7 +30,7 @@ def test_runner_real_evaluator_local_git_and_mock_github(tmp_path, monkeypatch, 
                GIT_AUTHOR_EMAIL="j@example.org", GIT_COMMITTER_EMAIL="j@example.org")
     def git(*args):
         return subprocess.run(["git", *args], cwd=repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
-    git("init", "-qb", "main")
+    git("init", f"--object-format={object_format}", "-qb", "main")
     (repo / "SIGNOFF.toml").write_text('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\nReviewed-by = "Jane"\nAI-Review = "A0"\n')
     if history:
         (repo / "SIGNOFF.toml").write_text('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\nReviewed-by = "Jane"\n[history]\nenabled = true\ndefault-branch = "main"\n')
@@ -43,6 +49,12 @@ def test_runner_real_evaluator_local_git_and_mock_github(tmp_path, monkeypatch, 
     pr = dict(number=1, state="open", body="AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n",
               base=dict(ref="main", sha=base, repo=dict(full_name="owner/repo")),
               head=dict(sha=topic), user=dict(login="Jane"))
+    if event == "mixed":
+        pr["base"]["sha"] = base[:40]
+    elif event == "abbreviated":
+        pr["head"]["sha"] = topic[:39]
+    elif event == "both_truncated":
+        pr["base"]["sha"], pr["head"]["sha"] = base[:40], topic[:40]
     original = runner.run
     status = []
     reads = 0
@@ -53,7 +65,9 @@ def test_runner_real_evaluator_local_git_and_mock_github(tmp_path, monkeypatch, 
                 reads += 1
                 if mutate_body and reads == 3:
                     pr["body"] += "changed"
-            listing = [pr, dict(number=2, head=dict(sha=topic))] if event == "shared" else [pr, {"number": True}] if event == "malformed" else [pr]
+            listing = ([pr, dict(number=2, head=dict(sha=topic))] if event == "shared" else
+                       [pr, {"number": True}] if event == "malformed" else
+                       [pr, dict(number=2, head=dict(sha=topic[:40]))] if event == "listing_mixed" else [pr])
             value = [listing] if "--slurp" in args else pr if args[-1].endswith("/pulls/1") else {"default_branch": "main", "full_name": "owner/repo"}
             return json.dumps(value).encode()
         if "clone" in args:

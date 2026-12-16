@@ -89,10 +89,11 @@ def main():
         if (pr.get("state") != "open" or type(pr.get("number")) is not int or pr["number"] != args.pr
                 or base["repo"].get("full_name") != args.repository or branch != repo.get("default_branch")
                 or not all(isinstance(x, str) and x for x in (branch, base_sha, topic, author))
-                or not all(re.fullmatch(r"[0-9a-f]{40}", x) for x in (base_sha, topic))):
+                or not all(re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", x) for x in (base_sha, topic))
+                or len(base_sha) != len(topic)):
             raise ValueError("PR metadata is not the expected default-branch proposal")
         all_prs = [p for page in pages for p in page]
-        if any(not isinstance(p, dict) or type(p.get("number")) is not int or not isinstance(p.get("head"), dict) or p["number"] < 1 or not isinstance(p["head"].get("sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", p["head"]["sha"]) for p in all_prs):
+        if any(not isinstance(p, dict) or type(p.get("number")) is not int or not isinstance(p.get("head"), dict) or p["number"] < 1 or not isinstance(p["head"].get("sha"), str) or not re.fullmatch(r"[0-9a-f]{%d}" % len(topic), p["head"]["sha"]) for p in all_prs):
             raise ValueError("malformed open pull request listing")
         matches = [p for p in all_prs if p["head"]["sha"] == topic]
         if len(matches) != 1 or matches[0].get("number") != args.pr:
