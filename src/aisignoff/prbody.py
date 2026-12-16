@@ -222,9 +222,8 @@ def fetch_github_api(host: str, endpoint: str, accept: str = "application/vnd.gi
     if host != "github.com" and not gh_signed_in(host):
         raise NotSignedIn(f"{host} isn't github.com, and gh isn't signed in to it")
     if shutil.which("gh"):
-        args = ["gh", "api", "-H", f"Accept: {accept}", endpoint]
-        if host != "github.com":
-            args[2:2] = ["--hostname", host]
+        # Pin the intended host even for github.com: GH_HOST may select another one.
+        args = ["gh", "api", "--hostname", host, "-H", f"Accept: {accept}", endpoint]
         try:
             r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2)
         except (OSError, subprocess.TimeoutExpired):

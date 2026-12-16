@@ -265,3 +265,17 @@ def test_transient_config_read_cannot_make_candidate_green(tmp_path, monkeypatch
     with patch.object(history, "_git_bytes", read):
         candidate, _ = evaluate(args, capsys)
     assert candidate == 2
+
+
+def test_github_api_pins_host_despite_ambient_gh_host(monkeypatch):
+    import subprocess
+    monkeypatch.setenv("GH_HOST", "other.example")
+    monkeypatch.setattr(prbody.shutil, "which", lambda command: "/bin/gh")
+    calls = []
+    def run(args, **kwargs):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout=b"{}", stderr=b"")
+    monkeypatch.setattr(prbody.subprocess, "run", run)
+    assert prbody.fetch_github_api("github.com", "repos/owner/repo") == b"{}"
+    assert calls == [["gh", "api", "--hostname", "github.com", "-H",
+                      "Accept: application/vnd.github+json", "repos/owner/repo"]]
