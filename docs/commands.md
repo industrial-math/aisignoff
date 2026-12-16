@@ -104,16 +104,22 @@ Evaluate one committed proposal and print a JSON object with `candidate` and `pr
 Each has an integer `status` and text `output`: `0` is success or not applicable, `1` is a refusal,
 and `2` means required inputs or the comparison could not be used. The command's own exit status
 is Candidate's; a definite protected change can therefore give Candidate `0` and Protection `1`.
-An incomplete shared comparison is an error for both. Protection also includes `applicable` and
-the changed `changes` paths when the comparison is complete.
+An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
+Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. Protection
+also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
+after Git mode and object ID when the comparison is complete.
 
 On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
 `landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
-exact description bytes. The target and topic must be independently fetched; `--landing-branch`
+exact description bytes. `protected_paths` lists trusted extra paths, and `inherited_policies`
+lists each fetched organisation policy's host, owner and content SHA-256 (or `null` for an absent
+optional policy). The target and topic must be independently fetched; `--landing-branch`
 names the independently verified landing branch, and `--topic` its independently fetched topic.
 For a verified two-parent merge preview at `HEAD`, also pass `--preview-topic` with that topic.
-Shared-input errors can omit the identifiers. Pass the author when human review is declared through
-template boxes. These identifiers help a trusted integration compare its inputs; they do not prove
+Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
+provide it when human review is declared through template boxes. `--protect-path PATH` can be
+repeated for additional trusted, repository-relative literal paths; the proposal must not choose
+them. These identifiers help a trusted integration compare its inputs; they do not prove
 that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
 
 This separate command uses the candidate's gate. Legacy binding `lint --declare-from --base` retains
@@ -127,9 +133,10 @@ aisignoff protect --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"
 
 Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
 target and topic as for `check-pr`; a designated preview also needs `--preview-topic`. A protected
-change exits `1`, an unknown or unusable comparison exits `2`, and no protected change or a
+change exits `1`, a stale, dirty, unknown or unusable comparison exits `2`, and no protected change or a
 static-to-static comparison exits `0`. The command does not authorize a change or validate its
-reviews. `GIT_HOST` chooses the trusted host's repository-level paths; see [Protection](protection.md).
+reviews. `GIT_HOST` chooses the trusted host's repository-level paths; repeat `--protect-path PATH`
+for additional trusted paths. See [Protection](protection.md).
 
 ## report
 

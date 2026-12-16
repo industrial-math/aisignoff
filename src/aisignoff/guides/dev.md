@@ -25,6 +25,11 @@ When adopting history, make sure the proposed gate file and any inherited organi
 usable. A folder move uses a separate empty destination and keeps every file's relative path, type,
 mode and bytes in the same commit as the setting change. Moved records retain their original dates;
 they do not become fresh reviews of the proposal.
+`attest --self` currently refuses a proposal that adopts history or moves the folder. If a candidate
+gate requires A1 for a file the same proposal changes, an author cannot use that writer to supply the
+needed fresh review on that proposal. Where policy permits, first adopt with a usable A0 minimum and
+an empty folder, then propose the stricter gate with an independent fresh review. An inherited strict
+minimum can prevent this sequence; arrange the repository's authorized setup before attempting it.
 
 ## Where the declaration goes
 

@@ -10,6 +10,12 @@ shows one local evaluation with both results. It **does not publish required sta
 a replacement for a required check. The trusted evaluator is installed outside the proposed checkout;
 the proposal is inspected as data. The hosting service must still ensure freshness and trusted
 status publication before the split results can be relied on for merge enforcement.
+GitHub commit statuses are keyed to a commit, not a particular pull request body or inherited
+policy. Re-fetching just before publication narrows a race but does not make the check and merge
+atomic, and two pull requests can share a head commit. A production integration must address those
+cases and verify its publisher and effective bypass permissions on the host. A `pull_request_target`
+workflow runs with the target's trust; never execute proposed scripts, build files or dependencies
+there. The example uses read-only permissions and is for observation only.
 
 ## The basic check
 
