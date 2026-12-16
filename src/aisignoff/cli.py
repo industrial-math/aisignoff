@@ -460,6 +460,17 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     project = _open(root, snapshot=True)
     setting = (old or project.config).history.default_branch
     target = default_tip(root, setting)
+    if preview is not None and target == head:
+        # A preview can be attached to the local default branch. The independently
+        # fetched remote tip identifies its target when the selected base reaches it.
+        from .history import default_branch_names
+        current = (_git(root, "symbolic-ref", "-q", "HEAD", check=False) or "").strip()
+        if current in {f"refs/heads/{name}" for name in default_branch_names(root, setting)}:
+            branch = current.removeprefix("refs/heads/")
+            remote = _commit(root, f"refs/remotes/origin/{branch}")
+            if remote and remote != head and (remote == base or
+                    _git(root, "merge-base", remote, base, check=False) == base + "\n"):
+                target = remote
     if old is None and project.config.path is None and (target is None or committed_config(root, target) is None):
         return project, []
     if target is None:
@@ -490,7 +501,8 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
         raise UsageError(f"can't read the expected preview topic {preview} as a commit: fetch the topic")
     if base != target:
         return project, ["the target moved: --base does not name its current tip. Fetch the target, take it in "
-                         "(merge or rebase) and check again"]
+                         "(merge or rebase) and check again. For a merge preview, make it on a detached checkout "
+                         "of the freshly fetched target"]
     if topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
             and os.environ.get("GITHUB_SHA") == head:
         return project, ["the preview is ambiguous without an independently fetched topic. Pass --preview-topic and "

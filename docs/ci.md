@@ -61,7 +61,7 @@ The guide looks for the repository variable first and tries the organisation var
 
 ## Pull requests
 
-For a binding pull request check, use a clean, full checkout and fetch the actual target tip immediately before the check. The topic must contain that tip. When checking GitHub's merge preview, also fetch the pull request head ref. Pass the target as `--base` and the topic as `--preview-topic`. The two commits must be the preview's parents in that order, and the preview's tree must equal the topic's tree. A stale preview calls for a fresh run or a fresh preview.
+For a binding pull request check, use a clean, full checkout and fetch the actual target tip immediately before the check. The topic must contain that tip. When checking GitHub's merge preview, also fetch the pull request head ref. Pass the target as `--base` and the topic as `--preview-topic`. The two commits must be the preview's parents in that order, and the preview's tree must equal the topic's tree. A stale preview calls for a fresh run or a fresh preview. A local preview attached to the default branch uses its matching `origin` tracking ref as the target when that ref contains `--base`; fetch that ref from the actual target first. For a manually constructed preview, detach at the fetched target before merging the topic.
 
 Keep the check required when the base moves. On GitHub, require branches to be up to date before merging, and rerun after the topic has merged or rebased the target. Recheck description edits as well as topic pushes. Set the default message for merge and squash commits to **Pull request title and description** and disable rebase merging so the description lands in git.
 
