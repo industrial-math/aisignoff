@@ -7,7 +7,8 @@ a release alone does not establish a trusted evaluator or configure required hos
 
 An [advisory pilot](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal-advisory.yml)
 shows one local evaluation with both results. It **does not publish required statuses** and is not
-a replacement for a required check. The trusted evaluator is installed outside the proposed checkout;
+a replacement for a required check. Its 0.56.0 pin requires that release to be published before use.
+The trusted evaluator is installed outside the proposed checkout;
 the proposal is inspected as data. The hosting service must still ensure freshness and trusted
 status publication before the split results can be relied on for merge enforcement.
 GitHub commit statuses are keyed to a commit, not a particular pull request body or inherited
@@ -48,7 +49,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.55.0"
+      - run: pip install "aisignoff==0.56.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -186,7 +187,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.55.0   # the same version as in your workflows
+    rev: v0.56.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

@@ -25,8 +25,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       AISIGNOFF_NO_CACHE: "1"
       GIT_HOST: github
-      # Use a trusted published release which supports check-pr, never the proposed tree.
-      AISIGNOFF_VERSION: "0.55.0"
+      # This pin works only after 0.56.0 is published. Use a trusted release, never the proposed tree.
+      AISIGNOFF_VERSION: "0.56.0"
       PR: ${{ github.event.pull_request.number }}
     steps:
       - uses: actions/setup-python@v7
