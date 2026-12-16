@@ -723,7 +723,8 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
             _check_full_hash(value, f"{where}: '{key}'", root)
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
-                             or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
+                             or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)
+                             or not any(part not in ("", ".") for part in revs.split("/"))):
         # its lines are read and named in messages: only a file of the project, never one elsewhere on the machine
         raise ConfigError(f"{where}: 'ignore-revs-file' must be a relative path inside the project (no '..')")
     whitespace = table.get("ignore-whitespace", True)

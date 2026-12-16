@@ -244,3 +244,63 @@ def test_candidate_report_and_comparison_use_candidate_policy(tmp_path, monkeypa
     assert identity['project_root'] == '.'
     assert identity['target_mode'] == identity['candidate_mode'] == 'history'
     assert {CONFIG, GATE, '.github/workflows'} <= set(identity['watched_paths'])
+
+
+def test_observed_static_changes_are_diagnostic_only(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch, STATIC)
+    r.write(GATE, [STRICT])
+    r.write('.github/workflows/new.yml', ['name: check'])
+    r.commit('static gate and workflow')
+    protection = check(r, (0, 0))['protection']
+    assert protection['applicable'] is False and protection['changes'] == []
+    changes = {entry['path']: entry for entry in protection['observed']['entries']}
+    assert changes[GATE]['operation'] == 'added' and 'gate' in changes[GATE]['reasons']
+    assert changes['.github/workflows/new.yml']['operation'] == 'added'
+    assert 'host protection' in changes['.github/workflows/new.yml']['reasons']
+
+
+def test_observed_changes_survive_unreadable_target(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch)
+    r.g('switch', '-q', 'main')
+    r.write(CONFIG, ['[broken'])
+    r.commit('broken target')
+    r.g('switch', '-q', 'topic')
+    r.g('merge', '--ff-only', 'main')
+    r.write(CONFIG, [HIST])
+    r.write('.git-blame-ignore-revs', ['# addition'])
+    r.commit('repair config')
+    protection = check(r, (2, 2))['protection']
+    observed = protection['observed']
+    assert not observed['complete']
+    assert {CONFIG, '.git-blame-ignore-revs'} <= {entry['path'] for entry in observed['entries']}
+
+
+def test_observed_reset_and_inheritance_explanations(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch, **{GATE: STRICT})
+    cutoff = r.g('rev-parse', 'main')
+    r.write(CONFIG, [HIST.replace('default-branch = "main"',
+                                  f'default-branch = "main"\nai-reviews-since = "{cutoff}"')])
+    r.write(GATE, [STRICT.replace('inherit = false', 'inherit = true')])
+    r.commit('reset and inherit')
+    observed = check(r, (1, 1))['protection']['observed']
+    assert any('reviews and findings' in note for note in observed['notes'])
+    assert any('inheritance' in note for note in observed['notes'])
+
+
+@pytest.mark.parametrize('bad', ['.', '././'])
+def test_project_root_is_not_an_ignore_revs_file(tmp_path, monkeypatch, bad):
+    r = proposal(tmp_path, monkeypatch)
+    r.write(CONFIG, [HIST.replace('default-branch = "main"',
+                                  f'default-branch = "main"\nignore-revs-file = "{bad}"')])
+    r.commit('invalid ignore path')
+    assert check(r, (2, 1))['protection']['incomplete'] is True
+
+
+def test_known_changes_survive_missing_description(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch)
+    r.write('.github/workflows/test.yml', ['name: check'])
+    r.commit('workflow')
+    code, output = r.cli('check-pr', '--base', 'main', '--declare-from', str(tmp_path / 'missing'))
+    result = json.loads(output)
+    assert code == result['protection']['status'] == 2
+    assert '.github/workflows/test.yml' in {x['path'] for x in result['protection']['observed']['entries']}

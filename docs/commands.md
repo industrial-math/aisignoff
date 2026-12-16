@@ -9,6 +9,8 @@ aisignoff --root . lint
 | [`init`](#init) | create `SIGNOFF.toml` |
 | [`annotate`](#annotate) | declare files in `SIGNOFF.toml` |
 | [`lint`](#lint) | check that everything has a valid declaration |
+| [`check-pr`](#check-pr) | evaluate candidate and protected changes as separate results |
+| [`protect`](#protect) | compare protected changes against a trusted target |
 | [`report`](#report) | summaries, the folder tree and the interactive report |
 | [`diff`](#diff) | the levels of the lines changed since a commit |
 | [`attest`](#attest) | raise the reviews of whole files, of the lines of a commit, or of the change on this branch (`[history]`) |
@@ -26,7 +28,7 @@ aisignoff --root . lint
 | Code | Meaning |
 |---|---|
 | `0` | the command did what was asked; for `lint`, everything is declared and valid |
-| `1` | `lint` found a problem, or `attest --self` refused a review-folder reconfiguration |
+| `1` | `lint` or `check-pr` found a candidate problem, `protect` found a protected change, or `attest --self` refused a review-folder reconfiguration |
 | `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
 | `3` | an internal error: a bug in aisignoff, reported with a traceback |
 
@@ -112,6 +114,13 @@ when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode targe
 is a known protected change, but candidate-dependent protected paths cannot all be discovered.
 Protection then returns `1`, and Candidate returns `2`; waiving the known protected change must
 not be treated as validation of the unknown comparison.
+
+`protection.observed` separately lists known raw differences, including static-mode changes outside
+Protection's applicability. Each entry has its path, before and after mode/object ID, operation and
+reason; watched subtrees are expanded to changed paths. `complete: false` means candidate-dependent
+paths or the diagnostic read could not all be determined. Its notes explain recognized reset and
+inheritance effects without printing policy contents. These observations never grant a verdict or
+replace `protection.status`; errors may leave the list partial.
 
 On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
 `landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the

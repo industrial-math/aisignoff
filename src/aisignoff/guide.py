@@ -200,10 +200,12 @@ def gate_notes(root: Path, base: str | None, remote: tuple[str, str, str] | None
     elif remote is None:
         out.append("- Organisation gate: no remote identifies an owner.")
     elif remote[0] != "github.com" and not prbody.gh_signed_in(remote[0]):
-        out.append(f"- Organisation gate: no default lookup on `{remote[0]}` without signed-in `gh`.")
+        out.append(f"- Organisation gate: no default lookup in this advisory guide on `{remote[0]}` without signed-in `gh`. "
+                   "Legacy lint may proceed; the split check fails if inheritance cannot be verified.")
     else:
         out.append("- Optional organisation gate returned HTTP 404. GitHub can also return 404 for a private file "
-                   "that the token cannot read. The check proceeds with the available rules.")
+                   "that the token cannot read. This advisory guide and legacy lint use the available rules; "
+                   "the split check must verify absence at an immutable revision or fail.")
     if rules is None:
         return out + ["", "No gate rules apply. Name models as precisely as you can, with their version and vendor."]
 

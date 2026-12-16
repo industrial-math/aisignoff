@@ -1211,6 +1211,7 @@ def _prepare_proposal(args) -> _Proposal:
 def cmd_protect(args) -> int:
     """Compare a trusted target to HEAD without candidate exclusions or policy."""
     proposal = _prepare_proposal(args)
+    print(f"Host protection paths: .{proposal.host}/")
     code, changes, applicable, incomplete = _protected_changes(proposal.root, proposal.base, proposal.head,
                                                                host=proposal.host, extra_paths=proposal.extra_paths)
     for change in changes:
@@ -1260,6 +1261,73 @@ def _comparison_identity(proposal: _Proposal) -> dict:
             "topic_tree": _git(top, "rev-parse", proposal.topic + "^{tree}").strip(),
             "target_mode": modes[0], "candidate_mode": modes[1], "watched_paths": sorted(watched),
             "aisignoff": __version__}
+
+
+def _raw_protection_details(proposal: _Proposal) -> dict:
+    """Explain known committed differences independently of protection applicability."""
+    from .config import committed_config
+    from .gate import FILE as GATE_FILE, GateError, committed_file, parse
+    from .history import _git, HistoryError
+    from .pullrequest import _entry_at
+    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
+    prefix = proposal.root.relative_to(top)
+    def relative(path):
+        return (prefix / path).as_posix()
+    watched = {relative(FILENAME): "configuration", relative(GATE_FILE): "gate",
+               relative(".git-blame-ignore-revs"): "ignore revisions"}
+    watched.update({path: "host protection" for path in _host_protection_paths(proposal.host, ())})
+    watched.update({path: "trusted extra path" for path in proposal.extra_paths})
+    configs = []
+    complete = True
+    for rev in (proposal.base, proposal.head):
+        try:
+            config = committed_config(proposal.root, rev)
+        except ConfigError:
+            config = None
+            complete = False
+        configs.append(config)
+        if config and config.history.ignore_revs_file:
+            path = "/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", "."))
+            watched[relative(path)] = "ignore revisions"
+    names = _git(top, "diff", "--name-only", "-z", "--no-renames", proposal.base, proposal.head, "--").split("\0")
+    entries = []
+    for name in sorted(set(names) - {""}):
+        matches = [(path, reason) for path, reason in watched.items()
+                   if name == path or name.startswith(path + "/") or path.startswith(name + "/")]
+        if not matches:
+            continue
+        before, after = _entry_at(top, proposal.base, name), _entry_at(top, proposal.head, name)
+        if before == after:
+            continue
+        if before is None:
+            operation = "added"
+        elif after is None:
+            operation = "deleted"
+        elif before[0][:2] != after[0][:2]:
+            operation = "type changed"
+        elif before[0] != after[0]:
+            operation = "mode changed"
+        else:
+            operation = "content changed"
+        reasons = sorted({"ancestor of " + reason if path.startswith(name + "/") else reason
+                          for path, reason in matches})
+        entries.append({"path": name, "before": before, "after": after,
+                        "operation": operation, "reasons": reasons})
+    notes = []
+    if all(config is not None for config in configs):
+        before, after = (config.history.ai_reviews_since for config in configs)
+        if before != after:
+            notes.append("Changing ai-reviews-since changes which AI reviews and findings count; a cutoff excludes records at or before it.")
+    if any(entry["path"] == relative(GATE_FILE) for entry in entries):
+        try:
+            old, new = (committed_file(proposal.root, rev) for rev in (proposal.base, proposal.head))
+            if old is not None and new is None:
+                notes.append("Deleting the repository gate exposes the inherited organisation default when inheritance applies.")
+            elif old is not None and new is not None and parse(old, GATE_FILE)[1] != parse(new, GATE_FILE)[1]:
+                notes.append("Changing inheritance can change which organisation gate rules apply.")
+        except (GateError, HistoryError):
+            pass  # The raw change still identifies an invalid or unreadable gate.
+    return {"complete": complete, "entries": entries, "notes": notes}
 
 
 def _protected_changes(root: Path, base: str, head: str, *, host: str,
@@ -1346,16 +1414,21 @@ def cmd_check_pr(args) -> int:
     digest = None
     policies = []
     identity = None
+    diagnostics = None
     from . import gate, prbody
     gate_snapshot = {"where": prbody.owner_of(proposal.remote_url) if proposal.remote_url else None}
     gate_token = gate._snapshot_cache.set(gate_snapshot)
     try:
-        # Freeze the exact bytes once, including stdin, and use only that copy for parsing.
-        description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
-        digest = hashlib.sha256(description).hexdigest()
         with _isolated_proposal(proposal) as snapshot, tempfile.TemporaryDirectory(prefix="aisignoff-description-") as temp:
+            try:
+                diagnostics = _raw_protection_details(snapshot)
+            except handled as e:
+                diagnostics = {"complete": False, "entries": [], "notes": [], "error": str(e)}
             identity = _comparison_identity(snapshot)
             identity["pr_number"] = args.pr_number
+            # Freeze the exact bytes once, including stdin, and use only that copy for parsing.
+            description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
+            digest = hashlib.sha256(description).hexdigest()
             path = Path(temp) / "description"
             path.write_bytes(description)
             candidate = copy.copy(args)
@@ -1409,6 +1482,8 @@ def cmd_check_pr(args) -> int:
     if protection_result["status"] == EXIT_USAGE:
         candidate_result = verdict(EXIT_USAGE, "the protection comparison could not be completed: "
                                    + protection_result["output"])
+    if diagnostics is not None:
+        protection_result["observed"] = diagnostics
     try:
         after = _prepare_proposal(args)
     except handled:
@@ -2694,7 +2769,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--allow-protected-change", action="store_true", help="with --base: allow protected settings changes")
     p.set_defaults(func=cmd_lint)
 
-    p = sub.add_parser("protect", help="check protected changes against an independently supplied target")
+    p = sub.add_parser("protect", help="check protected changes against an independently supplied target",
+                       description="Compare protected inputs. Exit 0 for no changes or not applicable, 1 for protected changes, 2 for an unusable comparison.")
     p.add_argument("--base", required=True, metavar="REV", help="trusted, freshly fetched target commit")
     p.add_argument("--preview-topic", metavar="REV", help="independently fetched topic for a merge preview")
     p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
@@ -2702,7 +2778,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.set_defaults(func=cmd_protect)
 
-    p = sub.add_parser("check-pr", help="evaluate candidate and protection against one committed proposal")
+    p = sub.add_parser("check-pr", help="evaluate candidate and protection against one committed proposal",
+                       description="Emit independent candidate and protection results. The exit code is the candidate status: 0 valid, 1 refused, 2 unusable; a protected change can independently return protection status 1.")
     p.add_argument("--pr-number", type=int, help="independently verified host pull request number for the result")
     p.add_argument("--preview-topic", metavar="REV", help="independently fetched topic for a merge preview")
     p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
