@@ -51,22 +51,23 @@ def changes_between(root: Path, base: str, tip: str) -> list[Change]:
     return change_log("\x1e\0" + raw)[0][1]
 
 
-def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:
+def folder_at(root: Path, rev: str, *, blob: str | None = None, repairable: bool = False) -> str:
     """Read only the historical settings that determine whether and where a record is read."""
     text = (_git(root, "cat-file", "blob", blob) if blob else
             _git(root, "show", f"{rev}:./{FILENAME}", check=False))
-    return _parse_folder(text, rev)
+    return _parse_folder(text, rev, repairable=repairable)
 
 
-def _parse_folder(text: str | None, rev: str) -> str:
+def _parse_folder(text: str | None, rev: str, *, repairable: bool = False) -> str:
     if text is None:
         return ""
     try:
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except tomllib.TOMLDecodeError as e:
+        advice = (f"repair with review-dir-at.{rev} in [history]" if repairable
+                  else "repair the configuration at this branch point")
         raise HistoryError(f"{FILENAME} of commit {rev} can't be read ({e}), so where its review folder was can't be "
-                           f"told: run aisignoff under a Python that reads its TOML, or repair with "
-                           f"review-dir-at.{rev} in [history] (contract 4.2.8)") from e
+                           f"told: run aisignoff under a Python that reads its TOML, or {advice} (contract 4.2.8)") from e
     history = data.get("history")
     if not isinstance(history, dict) or history.get("enabled", True) is not True:
         return ""
@@ -133,8 +134,8 @@ def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None
                         break
                     if blob not in folders:
                         # Keep the ordinary Git error and its recording order for unreadable objects.
-                        folders[blob] = (_parse_folder(texts.pop(blob), sha) if blob in texts
-                                         else folder_at(root, sha, blob=blob))
+                        folders[blob] = (_parse_folder(texts.pop(blob), sha, repairable=not after) if blob in texts
+                                         else folder_at(root, sha, blob=blob, repairable=not after))
                     folder = folders[blob]
                 break
         moves = exact_moves(root, parent, old, folder, changes)

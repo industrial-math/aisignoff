@@ -82,3 +82,28 @@ def test_exact_move_at_invalid_config_keeps_review_date(repo):
         f'[history]\nreview-dir-at.{bad} = "checks"\n')
     (repo.d / 'SIGNOFF.toml').write_text(text)
     assert owners(repo)[0][2:] == ('A1', 'F2')
+
+
+def test_repairs_recompute_review_order_with_a_warm_blame_cache(repo, monkeypatch):
+    import json
+    repo.write('reviews/r.toml', ['version = 1', '[[attestations]]', f'commit = "{repo.sha}"',
+               'AI-Review = "A1"', 'AI-Reviewed-by = "GPT Sol 6 (OpenAI), new session"',
+               'AI-Review-Findings = "major"'])
+    repo.commit('review\n\n' + D0)
+    repo.g('mv', 'reviews', 'checks')
+    (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review]\ndir = "checks"\n[broken\n')
+    bad = repo.commit('move\n\n' + D0)
+    (repo.d / 'SIGNOFF.toml').write_text(TOML + '[review]\ndir = "checks"\n')
+    repo.commit('fix\n\n' + D0)
+    def run(folder):
+        text = TOML.replace('[history]\n', f'[history]\nreview-dir-at.{bad} = "{folder}"\n')
+        (repo.d / 'SIGNOFF.toml').write_text(text + '[review]\ndir = "checks"\n')
+        code, out = repo.cli('report', '--json')
+        assert code == 0, out
+        return json.loads(out)
+    monkeypatch.delenv('AISIGNOFF_NO_CACHE')
+    run('checks')
+    warm = run('')
+    monkeypatch.setenv('AISIGNOFF_NO_CACHE', '1')
+    cold = run('')
+    assert warm == cold
