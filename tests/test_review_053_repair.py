@@ -111,3 +111,22 @@ def test_repairs_recompute_review_order_with_a_warm_blame_cache(repo, monkeypatc
     cold = run('')
     assert before != warm  # The inactive folder re-dates the self record on reactivation.
     assert warm == cold
+
+
+def test_repair_in_nested_project_names_its_own_config(repo):
+    repo.write('sub/SIGNOFF.toml', [TOML])
+    repo.write('sub/a.py', ['first'])
+    repo.commit('nested project\n\n' + D0)
+    repo.write('sub/reviews/r.toml', ['version = 1', '[[attestations]]', f'commit = "{repo.sha}"',
+               'AI-Review = "A1"', 'AI-Reviewed-by = "GPT Sol 6 (OpenAI), new session"',
+               'AI-Review-Findings = "major"'])
+    repo.commit('review\n\n' + D0)
+    repo.write('sub/SIGNOFF.toml', [TOML, '[broken'])
+    bad = repo.commit('broken nested config\n\n' + D0)
+    repo.write('sub/SIGNOFF.toml', [TOML])
+    repo.commit('fix nested config\n\n' + D0)
+    root = repo.d / 'sub'
+    (root / 'SIGNOFF.toml').write_text(TOML.replace('[history]\n',
+        f'[history]\nreview-dir-at.{bad} = "reviews"\n'))
+    code, out = repo.cli('--root', 'sub', 'report', '--json')
+    assert code == 0, out
