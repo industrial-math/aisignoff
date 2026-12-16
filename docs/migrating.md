@@ -8,10 +8,9 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 
 The separate Candidate and Protection results are opt-in. The earlier binding `lint` workflow,
 including `--allow-protected-change` and its target-gate and isolated-maintenance rules, remains
-available during migration. Do not remove its required status until the new checks are published
-by a trusted integration, required independently on the host as intended, and tested against the
-same current target, proposal, description and policy. A skipped or missing result must not become
-a successful check. The [advisory pilot](ci.md#example-workflows) is not a required status.
+available during migration. Configure the new Candidate and Protection jobs on your host before
+retiring the old check, and choose which ones the repository requires. The [proposal workflow](ci.md#example-workflows)
+is one example. A failed or missing evaluation must not create passing results.
 
 The new Candidate result judges the proposal under its **candidate** gate, including a lower or
 higher minimum introduced by that proposal. Its independent Protection result covers the whole
@@ -20,7 +19,7 @@ static-to-static change is not applicable to Protection. If Protection is option
 change needs no special authorization. If it is required, set up and verify a separately scoped
 maintainer bypass before first history adoption or a protected edit. A maintainer's Protection
 bypass must not waive Candidate or unrelated required checks. A host whose bypass is broader needs
-a separate authorization design or a different operating procedure.
+the repository should decide how to review the change before using that bypass.
 
 Set `GIT_HOST` in trusted runner configuration (`github` is the unset default) and cover any
 host-specific workflow fallback or custom paths. Do not let the proposal select the host or the

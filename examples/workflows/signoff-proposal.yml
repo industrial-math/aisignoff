@@ -1,0 +1,82 @@
+# Optional example. Install the trusted release; do not run code from the proposed checkout.
+# Require Candidate and Protection separately if the repository wants both checks.
+name: aisignoff proposal
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.check.outputs.candidate }}
+      protection: ${{ steps.check.outputs.protection }}
+    steps:
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install aisignoff
+        run: python -m pip install aisignoff==0.56.0
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Evaluate the proposal
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIT_HOST: github
+        run: |
+          set -eu
+          BASE_REF=$(jq -er .pull_request.base.ref "$GITHUB_EVENT_PATH")
+          BASE_SHA=$(jq -er .pull_request.base.sha "$GITHUB_EVENT_PATH")
+          TOPIC_SHA=$(jq -er .pull_request.head.sha "$GITHUB_EVENT_PATH")
+          AUTHOR=$(jq -er .pull_request.user.login "$GITHUB_EVENT_PATH")
+          PR=$(jq -er .pull_request.number "$GITHUB_EVENT_PATH")
+          jq -jr '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/aisignoff-description"
+          gh auth setup-git --hostname github.com
+          git fetch origin "+refs/heads/$BASE_REF:refs/remotes/origin/$BASE_REF" "+refs/pull/$PR/head:refs/aisignoff/topic"
+          test "$(git rev-parse "refs/remotes/origin/$BASE_REF")" = "$BASE_SHA"
+          test "$(git rev-parse refs/aisignoff/topic)" = "$TOPIC_SHA"
+          test "$(git rev-parse HEAD)" = "$TOPIC_SHA"
+          set +e
+          aisignoff check-pr --base "$BASE_SHA" --landing-branch "$BASE_REF" --topic "$TOPIC_SHA" \
+            --declare-from "$RUNNER_TEMP/aisignoff-description" --author "$AUTHOR" --pr-number "$PR" \
+            > "$RUNNER_TEMP/aisignoff-proposal.json"
+          result=$?
+          set -e
+          jq -e --argjson result "$result" '
+            (.candidate.status == $result) and
+            ([.candidate.status, .protection.status] | all(. == 0 or . == 1 or . == 2))
+          ' "$RUNNER_TEMP/aisignoff-proposal.json" >/dev/null
+          cat "$RUNNER_TEMP/aisignoff-proposal.json"
+          printf 'candidate=%s\n' "$(jq -r '.candidate.status' "$RUNNER_TEMP/aisignoff-proposal.json")" >> "$GITHUB_OUTPUT"
+          printf 'protection=%s\n' "$(jq -r '.protection.status' "$RUNNER_TEMP/aisignoff-proposal.json")" >> "$GITHUB_OUTPUT"
+
+  candidate:
+    name: Candidate
+    needs: evaluate
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      RESULT: ${{ needs.evaluate.outputs.candidate }}
+      EVALUATION: ${{ needs.evaluate.result }}
+    steps:
+      - run: test "$EVALUATION" = success && test "$RESULT" = 0
+
+  protection:
+    name: Protection
+    needs: evaluate
+    if: always()
+    runs-on: ubuntu-latest
+    env:
+      RESULT: ${{ needs.evaluate.outputs.protection }}
+      EVALUATION: ${{ needs.evaluate.result }}
+    steps:
+      - run: test "$EVALUATION" = success && test "$RESULT" = 0

@@ -26,25 +26,40 @@ aisignoff check-pr --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"
 The JSON has independent `candidate` and `protection` entries, each with a numeric `status` and
 diagnostic `output`. `candidate.status` is also the command exit status. A definite protected
 change makes Protection `1` without making a valid Candidate fail. A shared-comparison error makes
-both results fail. `aisignoff protect --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"`
-inspects the protection result alone. A merge preview also needs `--preview-topic "$TOPIC_SHA"`.
+both results fail. `aisignoff protect --base "$BASE_SHA"` inspects protected changes alone, comparing committed
+base and `HEAD`. To validate a designated merge preview, supply `--preview-topic "$TOPIC_SHA"`.
 See the [command reference](commands.md#check-pr) for the returned identifiers and error statuses.
+
+For GitLab, Forgejo, or another CI system, the same command can produce one JSON artifact. Fetch
+the target and topic, check out the topic, and provide the description and author using that host's
+CI variables or API. For example, with `GIT_HOST=forgejo`:
+
+```bash
+GIT_HOST=forgejo aisignoff check-pr --base "$BASE_SHA" --landing-branch "$BASE_BRANCH" \
+  --topic "$TOPIC_SHA" --declare-from description.md --author "$AUTHOR" > proposal.json || :
+jq -e '.candidate.status == 0' proposal.json   # Candidate job
+jq -e '.protection.status == 0' proposal.json  # Protection job
+```
+
+Run the two `jq` commands as separate jobs after passing them the same `proposal.json` artifact;
+do not continue a job when evaluation fails without producing valid JSON. GitLab CI and Forgejo
+Actions have different variables and checkout conventions, so adapt the fetch and job configuration
+to the host. A gate that inherits an organisation default needs a readable default or an explicit
+`inherit = false`, as described in [The gate](gate.md).
 
 For labels and summaries use `candidate.report` from this same result only when `candidate.status` is
 `0`: a rejected claim can still appear in the report. A separate legacy
 `report --base` uses the target gate and may disagree with the candidate gate. `guide --base HEAD` can
 show an estimate of the committed proposed gate, but does not perform the binding proposal check.
 
-This is a local evaluation, not a host authorization. The example pilot uses one project root and
-a current default target; a stacked target and a merge-queue group are not a substitute for a
-binding check of the change that ultimately lands.
+The [example workflow](ci.md#example-workflows) reports Candidate and Protection as separate jobs.
+Other hosts can use the same commands in their own CI. A stacked target and a merge-queue group
+are not substitutes for checking the change that ultimately lands.
 
-Both results must use the same committed candidate and current target, selected independently of
-the proposed configuration. A stale target, unknown objects, an unverifiable preview or unreadable
-inputs must not become a successful protection result. The host must independently fetch the
-target and topic and provide trustworthy current refs. A local Git reference alone cannot prove
-that it is current on the host. Refresh both results when the target, topic, description, author,
-applicable organisation default, verifier or its configuration changes.
+Both results use the same committed candidate and target, selected independently of the proposed
+configuration. Fetch the target and topic before checking. Rerun when either changes or when the
+description or applicable organisation default changes. The checks help catch mistakes; they do
+not prove that a review took place or that the checked description is still current at merge.
 
 ## Protected inputs
 
@@ -79,18 +94,15 @@ configuration instead prevents the comparison itself.
 The trusted runner sets `GIT_HOST` to select the host directory used for repository-level protection
 paths. It defaults to `github` when unset: `github`, `forgejo` and `gitea` select `.github`, `.forgejo`
 and `.gitea`. It is a directory selector, not host autodetection or a change to the actual gate lookup:
-the aisignoff gate remains `.github/aisignoff-gate.toml`. A proposed change must not select its own
-host directory or trusted watch paths. Invalid or empty host values are errors.
+the aisignoff gate remains `.github/aisignoff-gate.toml`. Set this from the CI environment rather than the proposed configuration. Invalid or empty host
+values are errors.
 
 Forgejo and Gitea may use `.github/workflows` when their host-specific workflow directory is absent.
-A trusted integration must include all active and fallback workflow paths, including custom paths
-configured by the host administrator. `GIT_HOST` alone does not establish a host's actual execution
-paths or ownership rules. Verifier scripts, external reusable workflows and publishers outside the
-repository need independent protection in their own deployment.
+Include the active and fallback workflow paths, including any custom paths configured by the host
+administrator. `GIT_HOST` alone does not determine a host's execution paths or ownership rules.
 
 For other repository paths that the trusted host actually uses, repeat `--protect-path PATH` with
-repository-relative literal paths. Both the list and `GIT_HOST` must come from the trusted runner,
-not from a candidate-controlled workflow or configuration. The built-in GitHub paths include
+repository-relative literal paths. Set the list and `GIT_HOST` in CI for the host being used. The built-in GitHub paths include
 `.github/workflows`, `.github/actions`, and the documented `CODEOWNERS` locations; Forgejo and
 Gitea additionally protect `.github/workflows` and `.github/actions` as fallbacks. The selected
 host directory's `workflows` and `actions` paths are always included.
@@ -100,11 +112,8 @@ host directory's `workflows` and `actions` paths are always included.
 Where the host supports it, place the candidate check and the protection check in separate required
 rulesets. Grant maintainers a pull-request-only bypass for the protection ruleset, leaving candidate
 validation and unrelated required checks enforced. A ruleset bypass applies to the ruleset, not to
-one particular reason for failure. Verify the actual bypass scope, actor permissions, status source,
-overlapping rules and audit trail on the intended host; a broadly scoped bypass can also waive other
-checks or skip a merge queue. Candidate and protection results must refer to the same current
-proposal and trusted policy. A green check attached to an old commit does not prove that the current
-description or inherited policy was checked.
+one particular reason for failure. A repository may instead leave Protection optional. Host bypasses can also waive other checks;
+configure the host to match the team's workflow.
 
 A malformed or unreadable target `SIGNOFF.toml` can prevent candidate validation from proving the
 continuity of existing evidence. Bypassing protection alone cannot fix that failure. First use a

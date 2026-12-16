@@ -125,9 +125,7 @@ replace `protection.status`; errors may leave the list partial.
 On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
 `landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
 exact description bytes. `protected_paths` lists trusted extra paths, and `inherited_policies`
-lists each fetched organisation policy's host, owner, repository, path, immutable commit and content
-SHA-256 (or `null` for an absent optional policy). The default revision is checked again after evaluation;
-an unavailable revision or a changed tip fails the evaluation. `comparison` identifies the repository
+identifies fetched organisation policies. `comparison` identifies the repository
 derived from the remote, project root, tree IDs, object format, modes, complete watched paths and tool
 version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
 repository identity with the host. A completed `candidate.report` contains the pull request declaration,
@@ -147,13 +145,14 @@ its earlier target-gate and maintenance behavior during migration.
 ## protect
 
 ```bash
-aisignoff protect --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"
+aisignoff protect --base "$BASE_SHA"
 ```
 
 Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
-target and topic as for `check-pr`; a designated preview also needs `--preview-topic`. A protected
-change exits `1`, a stale, dirty, unknown or unusable comparison exits `2`, and no protected change or a
-static-to-static comparison exits `0`. The command does not authorize a change or validate its
+committed base to compare with committed `HEAD`. Unlike `check-pr`, it does not require a clean
+checkout or verify ancestry or target freshness. A designated preview can be checked with
+`--preview-topic`. A protected change exits `1`, an unusable comparison exits `2`, and no protected
+change or a static-to-static comparison exits `0`. The command does not authorize a change or validate its
 reviews. `GIT_HOST` chooses the trusted host's repository-level paths; repeat `--protect-path PATH`
 for additional trusted paths. See [Protection](protection.md).
 

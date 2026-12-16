@@ -1,22 +1,14 @@
 # CI and workflows
 
-The examples on this page show the existing combined binding `lint` workflow. The separate
-candidate and protection results have different policy and override behavior: see [Protection of
-policy and check inputs](protection.md). Keep the combined check required while migrating; installing
-a release alone does not establish a trusted evaluator or configure required host checks.
+The examples include the earlier combined `lint` workflow and a separate proposal workflow.
+The latter evaluates a proposed change once and reports Candidate and Protection as independent
+jobs. A repository can require either or both and configure its own bypass permissions. Review
+[Protection of policy and check inputs](protection.md) and migrate the required host checks
+explicitly; installing a newer version alone does not change repository settings.
 
-An [advisory pilot](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal-advisory.yml)
-shows one local evaluation with both results. It **does not publish required statuses** and is not
-a replacement for a required check. Its 0.56.0 pin requires that release to be published before use.
-The trusted evaluator is installed outside the proposed checkout;
-the proposal is inspected as data. The hosting service must still ensure freshness and trusted
-status publication before the split results can be relied on for merge enforcement.
-GitHub commit statuses are keyed to a commit, not a particular pull request body or inherited
-policy. Re-fetching just before publication narrows a race but does not make the check and merge
-atomic, and two pull requests can share a head commit. A production integration must address those
-cases and verify its publisher and effective bypass permissions on the host. A `pull_request_target`
-workflow runs with the target's trust; never execute proposed scripts, build files or dependencies
-there. The example uses read-only permissions and is for observation only.
+These checks help people spot mistakes. They do not prove that the declared review took place or
+that the description and result remain unchanged until merge. Rerun after changing the description,
+target, topic or applicable policy; use the host's own bypass when appropriate.
 
 ## The basic check
 
@@ -127,7 +119,7 @@ Ready-to-copy files are in [`examples/`](https://github.com/industrial-math/aisi
 | File | What it does |
 |---|---|
 | [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the check of the pull request's description, also when it is edited |
-| [`signoff-proposal-advisory.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal-advisory.yml) | advisory split-check pilot; not a required status or an authorization mechanism |
+| [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml) | evaluates the proposal once and reports Candidate and Protection as separate jobs |
 | [`signoff-badges.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
 | [`signoff-pr-diff.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
 | [`signoff-pr-files.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |
@@ -198,6 +190,6 @@ The hook checks the whole repository, not only the staged files, because an anno
 
 Anything that runs Python works the same way: install aisignoff, check out the whole history, run `aisignoff lint`, and read the exit code. For your own checks, `aisignoff report --json` gives every file's declaration in a [stable format](compatibility.md).
 
-On a host other than GitHub (GitLab, Forgejo, a server of your own), legacy binding `lint` has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). Separate `check-pr` instead fails closed if a remote identifies an organisation whose inherited default cannot be read or verified absent. To avoid depending on an organisation default, the candidate gate can set `inherit = false`. Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land; that check does not replace the split pull request comparison.
+On a host other than GitHub (GitLab, Forgejo, a server of your own), legacy binding `lint` has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). To avoid depending on an organisation default, the candidate gate can set `inherit = false`. Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land; that check does not replace the split pull request comparison.
 
 A gate file in the repository (`.github/aisignoff-gate.toml`, with `inherit = false`, or `true` with the organisation's rules as a base) is the robust choice, since it is read from the repository itself. The organisation's default depends on the hosting service: it is fetched from GitHub with `gh` or a token; on another host an inherited default needs `gh` signed in to that host with `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules and opts out of inheritance ([The rules file](gate.md#the-rules-file)).

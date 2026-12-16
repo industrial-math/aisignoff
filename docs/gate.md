@@ -26,20 +26,9 @@ The gate reads two files:
 - **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's on `PATH` and signed in, else, when `gh` is missing or fails, with `GH_TOKEN` or `GITHUB_TOKEN`) when the gate has something to judge; in a workflow, pass the job's token as `GH_TOKEN`, as the examples do, since GitHub limits unauthenticated reads sharply. A change there applies to every repository at its next pull request.
 - **The repository's own**, `.github/aisignoff-gate.toml`. Legacy binding `lint` reads the target's file; separate `check-pr` reads the candidate's file. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, if their vendors are equal or one gives none, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable. The legacy binding check treats an optional GitHub 404 as no default and treats a missing required default according to whether the target or permitted candidate requires it. A default that can't be reached for another reason (no network, an answer other than 404) stops the check; set `inherit = false` to check without it.
 
-Separate `check-pr` uses a stricter inheritance lookup. When a remote identifies an organisation,
-it must first resolve the organisation repository's default branch to an immutable commit. File and
-absence checks all use that commit, and a changed or unavailable default tip at the final recheck
-stops the evaluation. A missing or unreadable organisation repository cannot establish that revision.
-The check must also read the default or verify its absence from readable parent directories; an
-ambiguous 404, unavailable credentials or an unreadable directory is not evidence that the default
-is absent. An inherited default that is unreachable or unintelligible stops Candidate with exit
-`2`; a verifiably absent default required by the candidate is a refusal. A candidate with
-`inherit = false` does not fetch it. This restriction applies to the split check, not to legacy
-`lint`, guides or writer preflights.
+The organisation is the owner that the git remote names (`origin`, else the first remote). On a host other than github.com, its default is read only through `gh` signed in to that host. An unsigned-in host is treated as having no default, as is a repository without a remote. A candidate that does not want inheritance may set `inherit = false`.
 
-The organisation is the owner that the git remote names (`origin`, else the first remote). On a host other than github.com, its default is read only through `gh` signed in to that host. Legacy `lint`, guides and writer preflights treat an unsigned-in host as having no default, as they do a repository without a remote. The separate `check-pr` instead fails closed if a remote identifies an organisation but its inherited default cannot be read or verified absent. A candidate that does not want inheritance may set `inherit = false`.
-
-A gate file in the repository is the robust choice: `inherit = false`, or `true` with the organisation's rules as a base. It is read from the repository itself, wherever the check runs. The organisation's default depends on the hosting service: it is fetched from GitHub, with `gh` or a token. On another host its lookup needs a signed-in `gh` with `gh auth token --hostname`. The split check refuses an inherited default whose presence or absence cannot be verified. A repository that must be checked the same way everywhere carries its rules and opts out of inheritance.
+A gate file in the repository is the robust choice: `inherit = false`, or `true` with the organisation's rules as a base. It is read from the repository itself, wherever the check runs. The organisation's default depends on the hosting service: it is fetched from GitHub, with `gh` or a token. On another host its lookup needs a signed-in `gh` with `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules and opts out of inheritance.
 
 | Key | In | Value | Without it |
 |---|---|---|---|
@@ -187,7 +176,7 @@ It also applies the checks that judge words: a self-check is no AI review, and w
 
 The agents' guides (`aisignoff guide --role dev` and `--role review`) list the gate's models, tiers and rules with their sources. They read the repository gate at the same local default-branch tip that the pull request check selects, or at the local commit named by `--base REV`. The organisation default comes from the owner named by the Git remote and is looked up when the guide runs. The briefing names the target commit and labels working-tree rules as a preview when no local default branch resolves.
 
-With `inherit = false` the guide skips the organisation gate lookup. In the guide and legacy workflow, a 404 for an optional default allows the available rules to apply. GitHub can also return 404 for a private file the token cannot read. Separate `check-pr` verifies absence before accepting it, and fails closed when it cannot. A missing required default, or an unreachable or invalid default, leaves the guide's gate unresolved. Hosts other than GitHub.com need a signed-in `gh` for an inherited default in the split workflow.
+With `inherit = false` the guide skips the organisation gate lookup. A 404 for an optional default allows the available rules to apply. GitHub can also return 404 for a private file the token cannot read. A missing required default, or an unreachable or invalid default, leaves the guide's gate unresolved. Hosts other than GitHub.com need a signed-in `gh` to read an inherited default.
 
 ## Model tiers as a guideline
 
