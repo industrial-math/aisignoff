@@ -1919,9 +1919,14 @@ class History:
             return {}
         if self._record_orders is not None:
             return self._record_orders
-        from .review_history import branch_folder_moves, changes_between, is_record, review_steps, tree_paths
-        at, folder = {}, ""
-        for step in review_steps(self.root, self.base, repairs=self.config.history.review_dir_at):
+        from .review_history import boundary_folder, branch_folder_moves, changes_between, is_record, review_steps, tree_paths
+        start = self._by_ordinal.get(self.ai_since)
+        folder = boundary_folder(self.root, start, self.config.history.review_dir_at) if start else ""
+        # All files active at the inclusive cutoff are already reset. Seed their dates so an exact move
+        # carries the reset forward; a later addition or activation is recorded at its real date.
+        at = ({name: self.ai_since for name in tree_paths(self.root, start, folder) if is_record(name, folder)}
+              if start else {})
+        for step in review_steps(self.root, self.base, after=start, repairs=self.config.history.review_dir_at):
             ordinal = self.order[step.sha]
             if step.old != step.folder:
                 # A file already there when the folder becomes active is recorded anew. Only an exact move
