@@ -28,6 +28,7 @@ class Snapshot:
     deployment_digest: str
     protected_paths: tuple[str, ...]
     inherited_policies_json: str
+    comparison_json: str
 
 
 class TrustedHost(Protocol):
@@ -68,6 +69,24 @@ def _verdicts(raw: str, exit_code: int, snapshot: Snapshot) -> tuple[int, int]:
         "author": snapshot.author, "description_sha256": snapshot.description_sha256,
         "git_host": snapshot.git_host,
     }
+    comparison = json.loads(snapshot.comparison_json, object_pairs_hook=_unique)
+    if not isinstance(comparison, dict) or set(comparison) != {"repository", "project_root", "object_format", "base_tree", "candidate_tree", "topic_tree", "target_mode", "candidate_mode", "watched_paths", "aisignoff", "pr_number"}:
+        raise ValueError("invalid comparison identity")
+    if type(snapshot.pr) is not int or snapshot.pr < 1 or comparison["pr_number"] != snapshot.pr or type(comparison["pr_number"]) is not int:
+        raise ValueError("wrong pull request")
+    if snapshot.git_host != "github" or comparison["repository"] != ["github.com", *snapshot.repository.split("/")]:
+        raise ValueError("wrong comparison repository")
+    if comparison["target_mode"] not in ("absent", "static", "history") or comparison["candidate_mode"] not in ("absent", "static", "history", "unreadable"):
+        raise ValueError("invalid modes")
+    fmt = comparison["object_format"]
+    if fmt not in ("sha1", "sha256"):
+        raise ValueError("unsupported object format")
+    oid_len = 40 if fmt == "sha1" else 64
+    if any(not isinstance(comparison[k], str) or not re.fullmatch(r"[0-9a-f]{%d}" % oid_len, comparison[k]) for k in ("base_tree", "candidate_tree", "topic_tree")) or any(len(x) != oid_len for x in (snapshot.base, snapshot.topic)):
+        raise ValueError("wrong object format")
+    if not isinstance(comparison["project_root"], str) or not comparison["project_root"] or not isinstance(comparison["aisignoff"], str) or not comparison["aisignoff"] or not isinstance(comparison["watched_paths"], list) or not all(isinstance(x, str) and x for x in comparison["watched_paths"]):
+        raise ValueError("invalid comparison fields")
+    expected["comparison"] = comparison
     expected["protected_paths"] = list(snapshot.protected_paths)
     expected["inherited_policies"] = json.loads(snapshot.inherited_policies_json, object_pairs_hook=_unique)
     if any(obj.get(k) != v for k, v in expected.items()):
@@ -80,11 +99,17 @@ def _verdicts(raw: str, exit_code: int, snapshot: Snapshot) -> tuple[int, int]:
         raise ValueError("invalid status")
     if type(exit_code) is not int or c != exit_code:
         raise ValueError("exit mismatch")
+    if c == 0 and not isinstance(candidate.get("report"), dict):
+        raise ValueError("missing candidate report")
     if not isinstance(candidate.get("output"), str) or not isinstance(protection.get("output"), str):
         raise ValueError("missing output")
     applicable, incomplete, changes = (protection.get(k) for k in ("applicable", "incomplete", "changes"))
     if type(applicable) is not bool or type(incomplete) is not bool or not isinstance(changes, list) or any(not isinstance(x, str) for x in changes):
         raise ValueError("invalid protection details")
+    if applicable != ("history" in (comparison["target_mode"], comparison["candidate_mode"])):
+        raise ValueError("wrong applicability")
+    if (comparison["candidate_mode"] == "unreadable") != incomplete:
+        raise ValueError("unreadable mode must be incomplete")
     if incomplete and not (c == 2 and p == 1 and applicable and changes):
         raise ValueError("invalid incomplete comparison")
     if not incomplete and ((p == 0 and changes) or (p == 1 and not (applicable and changes)) or (p == 2 and c != 2)):
@@ -98,7 +123,7 @@ def _verdicts(raw: str, exit_code: int, snapshot: Snapshot) -> tuple[int, int]:
         if not isinstance(entry, dict) or entry.get("path") != path or entry.get("before") == entry.get("after"):
             raise ValueError("invalid entry")
         for side in (entry.get("before"), entry.get("after")):
-            if side is not None and (not isinstance(side, list) or len(side) != 2 or not all(isinstance(x, str) and x for x in side)):
+            if side is not None and (not isinstance(side, list) or len(side) != 2 or not isinstance(side[0], str) or not re.fullmatch(r"[0-7]{6}", side[0]) or not isinstance(side[1], str) or not re.fullmatch(r"[0-9a-f]{%d}" % oid_len, side[1])):
                 raise ValueError("invalid entry object")
     if not applicable and (changes or entries):
         raise ValueError("inapplicable change")
@@ -163,7 +188,13 @@ class GhStatusHost:
             raise ValueError("invalid object ID")
         if context not in (CANDIDATE, PROTECTION) or state not in ("pending", "success", "failure", "error"):
             raise ValueError("invalid status")
-        subprocess.run(["gh", "api", "--method", "POST", f"repos/{self.repository}/statuses/{sha}",
+        response = subprocess.run(["gh", "api", "--hostname", "github.com", "--method", "POST", f"repos/{self.repository}/statuses/{sha}",
                         "-f", f"state={state}", "-f", f"context={context}",
                         "-f", f"description={description}"],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+        try:
+            acknowledgement = json.loads(response.stdout, object_pairs_hook=_unique)
+        except (ValueError, TypeError) as exc:
+            raise ValueError("invalid status acknowledgement") from exc
+        if not isinstance(acknowledgement, dict) or acknowledgement.get("state") != state or acknowledgement.get("context") != context:
+            raise ValueError("mismatched status acknowledgement")
