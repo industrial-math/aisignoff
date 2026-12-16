@@ -93,6 +93,44 @@ Fails if any file lacks a valid declaration, or if no files were found; with `--
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
 
+## check-pr
+
+```bash
+aisignoff check-pr --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA" \
+  --declare-from description.md --author jane
+```
+
+Evaluate one committed proposal and print a JSON object with `candidate` and `protection` results.
+Each has an integer `status` and text `output`: `0` is success or not applicable, `1` is a refusal,
+and `2` means required inputs or the comparison could not be used. The command's own exit status
+is Candidate's; a definite protected change can therefore give Candidate `0` and Protection `1`.
+An incomplete shared comparison is an error for both. Protection also includes `applicable` and
+the changed `changes` paths when the comparison is complete.
+
+On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
+`landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
+exact description bytes. The target and topic must be independently fetched; `--landing-branch`
+names the independently verified landing branch, and `--topic` its independently fetched topic.
+For a verified two-parent merge preview at `HEAD`, also pass `--preview-topic` with that topic.
+Shared-input errors can omit the identifiers. Pass the author when human review is declared through
+template boxes. These identifiers help a trusted integration compare its inputs; they do not prove
+that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
+
+This separate command uses the candidate's gate. Legacy binding `lint --declare-from --base` retains
+its earlier target-gate and maintenance behavior during migration.
+
+## protect
+
+```bash
+aisignoff protect --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"
+```
+
+Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
+target and topic as for `check-pr`; a designated preview also needs `--preview-topic`. A protected
+change exits `1`, an unknown or unusable comparison exits `2`, and no protected change or a
+static-to-static comparison exits `0`. The command does not authorize a change or validate its
+reviews. `GIT_HOST` chooses the trusted host's repository-level paths; see [Protection](protection.md).
+
 ## report
 
 ```bash

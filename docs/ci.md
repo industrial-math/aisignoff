@@ -1,5 +1,16 @@
 # CI and workflows
 
+The examples on this page show the existing combined binding `lint` workflow. The separate
+candidate and protection results have different policy and override behavior: see [Protection of
+policy and check inputs](protection.md). Keep the combined check required while migrating; installing
+a release alone does not establish a trusted evaluator or configure required host checks.
+
+An [advisory pilot](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal-advisory.yml)
+shows one local evaluation with both results. It **does not publish required statuses** and is not
+a replacement for a required check. The trusted evaluator is installed outside the proposed checkout;
+the proposal is inspected as data. The hosting service must still ensure freshness and trusted
+status publication before the split results can be relied on for merge enforcement.
+
 ## The basic check
 
 `aisignoff lint` exits with `0` when every file (and, with `[history]`, every line) has a valid declaration, `1` when something is missing or invalid (minimum levels are the gate's, checked before the merge), `2` when it couldn't run (a usage or configuration error, a file it can't read, git missing, or older than 2.34 where history is read), and `3` on an internal error, a bug in aisignoff. Run plain lint on pushes and use it to inspect the checkout on pull requests:
@@ -109,6 +120,7 @@ Ready-to-copy files are in [`examples/`](https://github.com/industrial-math/aisi
 | File | What it does |
 |---|---|
 | [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the check of the pull request's description, also when it is edited |
+| [`signoff-proposal-advisory.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal-advisory.yml) | advisory split-check pilot; not a required status or an authorization mechanism |
 | [`signoff-badges.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
 | [`signoff-pr-diff.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
 | [`signoff-pr-files.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |

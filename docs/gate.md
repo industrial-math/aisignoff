@@ -1,5 +1,9 @@
 # The gate
 
+This page describes the gate's format and the established combined `lint` workflow. The separate
+`check-pr` workflow evaluates the candidate's gate instead; its independently waivable protection
+result and the migration requirements are described in [Protection](protection.md).
+
 aisignoff has two layers, and keeping them apart is what keeps it stable:
 
 - **The record**, `aisignoff lint` of the default branch. It trusts what has landed, and checks only the hard rules: valid levels, and the names each level needs. Its keys and rules are fixed, and the [1.0 contract](contract.md) freezes them. Nothing a repository configures can make it fail on history it accepted.

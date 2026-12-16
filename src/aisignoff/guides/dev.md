@@ -1,7 +1,9 @@
 # aisignoff guide for the developing agent (aisignoff {{version}})
 
-Use the CI-pinned release and check the target's applicable gate before writing. Declare how
-the work was made. Leave human signoff to the person and AI review to an independent reviewer.
+Use the CI-pinned release and check the applicable gate before writing. The guide reports the
+target's gate; the separate candidate check uses the proposal's gate. Legacy binding lint uses
+the target's gate. Declare how the work was made. Leave human signoff to the person and AI review
+to an independent reviewer.
 
 ## What you declare
 
@@ -19,10 +21,10 @@ AI reviews. Leave their records and reports to them.
 
 {{protected_settings}}
 
-Land review-folder reconfiguration or a switch to history as maintenance. When adopting history,
-make sure the proposed gate file and any inherited organisation default are usable. A folder move uses a
-separate empty destination and keeps every file's relative path, type, mode and bytes in the same
-commit as the setting change. The author lands that change without `attest --self`.
+When adopting history, make sure the proposed gate file and any inherited organisation default are
+usable. A folder move uses a separate empty destination and keeps every file's relative path, type,
+mode and bytes in the same commit as the setting change. Moved records retain their original dates;
+they do not become fresh reviews of the proposal.
 
 ## Where the declaration goes
 

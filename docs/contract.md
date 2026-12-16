@@ -232,13 +232,38 @@ The gate's files, `.github/aisignoff-gate.toml` and the organisation's default `
 - **New entries.** Judge every new AI entry separately, including one that wins no tie. Require findings on each new A1–A3 entry. For A2 and A3 also require a report URL or a committed regular report file added or changed between the target and the candidate. Judge a `self` entry against the description's writers. For a later review, apply reviewer checks for each current covered path and each covered set of writers. Use the continued current path for an entry without surviving origins, or the catch-all when no path can be found. Landed writers supply context for reviewer independence and tiers. Corrections judge the axes each entry gives and their affected paths. A human attestation in `SIGNOFF.toml` has its own H hard rules, without a path minimum or credit towards the pull request's own H. Changed annotations are checked on their G/H claims for the affected paths.
 - **Not covered:** the models of a ranking and their tiers, which are the organisation's; the recognition of model names and of self-checks, which is best effort ([4.1](#41-levels-and-names)); and how the organisation's default is found and fetched, which may adapt to changes of git and GitHub as other host lookups do ([6.1](#61-commands-and-options)).
 - **New kinds of rules** may be added, which a rules file opts into by using them. A key or a kind of rule a release doesn't know stops the check (exit code `2`) when it is in the rules of the branch the change goes into, and fails the change (exit code `1`) when it is in the gate file left by first history adoption or a change allowed with `--allow-protected-change`. An organisation uses a new kind of rule, or raises its default's `version`, only once its repositories run a release that reads it; a repository that must not depend on that carries its own rules with `inherit = false` before it happens.
-- **Which rules apply.** Always those of the branch a pull request goes into, as it is now.
+- **Which rules apply.** The combined binding `lint` workflow uses the rules of the branch a pull
+  request goes into, as it is now. Separate candidate validation uses the candidate's rules (6.8).
 - **The gate file is a protected setting on a history-mode target.** Compare it between the pinned target and the candidate. A trusted isolated maintenance change may edit it with `--allow-protected-change`. The current target's rules still apply. For an edit of a history-mode target, the proposed rules must be usable with the organisation's default when inherited. Initial history adoption may include a gate file as maintenance. The binding check judges adoption with the target’s gate rules and requires the committed candidate’s gate rules to be usable with the organisation’s default when inherited.
 - **Rules that can't be used.** When the rules of the branch the change goes into can't be used (its gate file or the organisation's default is invalid, has a key or kind of rule the release doesn't know or another `version`, the two have no catch-all rules together, the default can't be reached, or isn't found while the file says `inherit = "required"`), the check stops (exit code `2`) for every pull request into a branch with `[history]`, whatever it changes: the one that changes the gate file, one that only adds a report, and a permitted change of protected settings too. The way out is the maintainer's: a commit to the default branch, or for the organisation's default a newer release or a host that can be reached. One that isn't found (GitHub answers 404) is no default, unless the gate file says `inherit = "required"`, since a token that may not read the default gets the same answer.
 - **A new format** has a higher `version`, which an older release refuses with exit code `2` and says that the file needs a newer aisignoff; 1.x makes one only with an opt-in like [4.2.3](#42-signofftoml)'s or with 2.0.
 - **Exit codes.** An unusable or unreachable required input (exit code `2`) takes precedence over a refusal (exit code `1`). Use `1` when a change alters the gate file without `--allow-protected-change`, or when a permitted gate edit or first history adoption leaves a file that can't be used, including one whose `inherit = "required"` names an organisation's default that isn't found (it is the change's file that can't be used); `2` when the rules of the branch it goes into can't be used, and when the organisation's default can't be reached or understood.
 
 None of it applies to what has landed: `lint` of history never reads the gate's files.
+
+### 6.8 Separate candidate and protection results
+
+The separate pull request evaluation provides two independent results for one committed proposal.
+Candidate validation checks the proposed tree, declarations, records and review transitions using
+the proposed gate. Protection compares the target and candidate for protected inputs, independently
+of candidate excludes and gate rules. The two results share the pinned target and candidate; neither
+result changes the meaning or exit status of the other merely because a setting changed. An error
+that prevents the shared comparison must not be reported as an ordinary protected difference.
+The earlier combined binding `lint` and its `--allow-protected-change` behavior remain available
+while a repository migrates its host requirements; sections 4.4.7 and 6.7 describe that workflow.
+
+When either side uses history mode, Protection includes the complete committed `SIGNOFF.toml`,
+the fixed `.github/aisignoff-gate.toml`, the default blame ignore file and configured ignore paths,
+and the trusted host-level paths. A static-to-static comparison is not applicable. A protected
+change may accompany ordinary code. Regardless of whether Protection is required or waived, the
+candidate check must not give newly activated, stale or invalid review records credit, or silently
+lose live evidence. The target and candidate must be comparable before either check can succeed.
+
+The host supplies a trusted, current target and a trusted evaluator; a candidate setting, workflow,
+label or description is not authorization. A host may require Protection separately from Candidate
+and may provide an independent override for it. If Protection is optional, it does not prevent
+policy changes. Host status identity, freshness, bypass scope and merge-queue enforcement are
+deployment responsibilities; a successful local result does not prove a host enforces them.
 
 ## 7. The blame cache
 
@@ -251,6 +276,7 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 | `GITHUB_REF` | a ref under `refs/heads/gh-readonly-queue/` (a merge queue's run) makes every command that works out lines with `[history]` (`lint`, `report`, `diff`, `badge`, `gc`, `attest`, `correct`; not `badge --commits`) read `HEAD` as landed, as `--landed` does. A description given with `--declare-from` is then checked on its own but not applied to the lines, which have the landing commit's message, and a note says so | yes |
 | `GITHUB_EVENT_PATH` | the event's default branch, when `origin` names none | yes |
 | `AISIGNOFF_NO_CACHE` | any value other than empty, `0`, `false` and `no` (case and surrounding spaces ignored) turns the cache off | yes |
+| `GIT_HOST` | trusted selector for the dot-prefixed repository-level protection directory; unset means `github`. It does not relocate `.github/aisignoff-gate.toml` or identify host credentials. The trusted integration must include active host fallback paths | yes |
 | `GITHUB_REF` and `GITHUB_SHA` | a GitHub pull request merge ref whose event SHA is checked out requires `--preview-topic` in a binding lint run | yes |
 | `GITHUB_SHA`, `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` | links in the HTML report | no (the report isn't covered) |
 | `GH_TOKEN`, `GITHUB_TOKEN` | `pr-body`, the check before the merge and `guide`, when they fetch the organisation's default (the template, the gate): the token for GitHub's API, read only when `gh` isn't on `PATH` or fails. `gh` on `PATH` is used first, with its own login | the names; how the default is looked up may adapt ([6.1](#61-commands-and-options)) |

@@ -1,5 +1,10 @@
 # The check before the merge
 
+This page describes the existing combined binding `lint` workflow. The separate-check workflow
+validates the candidate under its proposed gate and reports protected changes independently; see
+[Protection of policy and check inputs](protection.md). Keep the combined check required until the
+separate results have been installed and verified on your host.
+
 A pull request's description declares the lines when it lands. To check a proposal into the default branch, fetch the target and merge or rebase it into the topic. Use a clean checkout of the topic and pass the actual target tip explicitly.
 
 ```bash
