@@ -173,9 +173,6 @@ class Project:
         change that isn't on the default branch yet, which starts at 'base' if given."""
         files = self.files()
         fallback = {f: resolve(self.root, self.config, f) for f in files}
-        history = self._history(declared, base, quiet)
-        if history is None:
-            return [FileResult(f, d, validate(d)) for f, d in fallback.items()]
 
         def one(f: str) -> FileResult:
             annotation = self.config.match(f)
@@ -185,6 +182,9 @@ class Project:
             return _history_result(f, history.resolve_lines(f, fallback[f]))
 
         with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2))) as pool:
+            history = self._history(declared, base, quiet, pool.map)
+            if history is None:
+                return [FileResult(f, d, validate(d)) for f, d in fallback.items()]
             out = list(pool.map(one, files))
         self.history_warnings = history.warnings()
         self.history_notes = list(dict.fromkeys(self.history_notes + history.history_notes()))
@@ -192,7 +192,7 @@ class Project:
             history.cache.save()
         return out
 
-    def _history(self, declared, base, quiet):
+    def _history(self, declared, base, quiet, map_files=map):
         self.history_used = False
         self.history_problems = []
         self.history_warnings = []
@@ -228,7 +228,7 @@ class Project:
             from .cache import BlameCache
             history = History(self.root, self.config, declared, base, self.landed,
                               BlameCache(self.root) if self.use_cache else None, snapshot=self.snapshot,
-                              proposal_topic=self.proposal_topic)
+                              proposal_topic=self.proposal_topic, map_files=map_files)
         except HistoryError as e:
             raise ProjectError(str(e))
         self.history_used = True

@@ -41,7 +41,6 @@ aisignoff can't verify who reviewed, or how. `AI-Reviewed-by` and `Reviewed-by` 
 ## The check before the merge is a preview
 
 - **Binding inputs.** Fetch the actual target and topic independently. The topic must contain the target and the checkout must have clean tracked inputs. A designated preview needs those as its two parents, in target/topic order, and the same tree as the topic. A refusal calls for a sync, clean checkout or fresh preview. A topic alone can have a different first-parent history.
-- **First history adoption.** The adoption check reads gate inputs from the target. An invalid gate introduced with the first `[history]` can pass adoption and then stop later pull requests. Check the proposed configuration as a history target in a disposable clone before landing it.
 - **Preview attribution.** Git's diff and blame may pair heavily edited renames differently. Binary files, empty files and symbolic links count as units. Ticked boxes use the landing commit's author after landing. Read the landed report for the final lines and names.
 - **Merge and squash.** With the same first parent, tree and declaration, both methods assign the same line levels at landing. A later commit-targeted review needs the actual landing hash. After a squash, replay the remaining work of a stack onto the target so its older branch commits do not remain in the change under check.
 - **Working estimates and clean filters.** Reports and `diff` can include uncommitted content. Git reads that content with the repository's configuration. A conversion defined only in user or system configuration, including a default Git LFS installation, does not apply. Commit the candidate and check the committed bytes.
@@ -60,4 +59,4 @@ Other input is refused where aisignoff can detect it, and best effort otherwise.
 
 ## Commits with an old template
 
-The AI review a landed commit message declared before 0.37 (an `AI-Review` line or the A boxes of the template) isn't read: those lines are A0 until a record file covers them. [To 0.37](migrating.md#to-037) says how to record them once.
+The AI review a landed commit message declared before 0.37 (an `AI-Review` line or the A boxes of the template) isn't read: those lines are A0 until a record file covers them. Record them anew with [`aisignoff attest`](commands.md#attest) or use the [migration script from v0.51.0](https://github.com/industrial-math/aisignoff/blob/v0.51.0/examples/migrate-ai-reviews.py) and [check the resulting findings](migrating.md#to-037).

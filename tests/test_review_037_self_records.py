@@ -92,12 +92,18 @@ def test_signoff_toml_never_takes_self(tmp_path, table):
 # ---------------------------------------------------------------- history
 def test_a_landed_messages_ai_review_is_a0_with_a_note(repo):
     repo.write("b.py", ["x"])
-    repo.commit("reviewed (#3)\n\n" + DECL + "AI-Review: A2\nAI-Reviewed-by: GPT Sol (OpenAI), r.md\n"
-                "AI-Review-Findings: none\n")
+    commit = repo.commit("reviewed (#3)\n\n" + DECL + "AI-Review: A2\nAI-Reviewed-by: GPT Sol (OpenAI), r.md\n"
+                         "AI-Review-Findings: none\n")
     assert levels(repo, "b.py") == {1: ("G3 H1 A0", None)}
     code, out = repo.cli("lint", "--strict")
     assert code == 0, out
-    assert "1 landed commit(s) name an AI review in their message" in out and "migrate-ai-reviews.py" in out, out
+    assert "1 landed commit(s) name an AI review in their message" in out, out
+    assert "Use 'aisignoff attest' to record them anew" in out, out
+    repo.write("reviews/again.toml", ["[[attestations]]", f'commit = "{commit}"', 'AI-Review = "A1"',
+                                      'AI-Reviewed-by = "GPT Sol (OpenAI)"', 'AI-Review-Findings = "none"'])
+    repo.commit("Record the review (#4)")
+    code, out = repo.cli("lint", "--strict")
+    assert code == 0 and "landed commit(s) name an AI review" not in out, out
 
 
 def test_a_self_record_reviews_the_lines_of_its_landing_commit(repo):

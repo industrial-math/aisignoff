@@ -45,7 +45,7 @@ Then add [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/
 - [Annotations and static mode](https://www.industrial-mathematics.org/aisignoff/files/): `SIGNOFF.toml` annotations, and declaring whole files without history
 - [CI and workflows](https://www.industrial-mathematics.org/aisignoff/ci/) and [the blame cache](https://www.industrial-mathematics.org/aisignoff/cache/)
 - [Reports and badges](https://www.industrial-mathematics.org/aisignoff/report/): the folder report ([aisignoff's own](https://www.industrial-mathematics.org/aisignoff/signoff/)), `aisignoff diff` and badges
-- [Command reference](https://www.industrial-mathematics.org/aisignoff/commands/), [`SIGNOFF.toml` reference](https://www.industrial-mathematics.org/aisignoff/signoff-toml/), [the 1.0 contract](https://www.industrial-mathematics.org/aisignoff/contract/), [known limitations](https://www.industrial-mathematics.org/aisignoff/limitations/), [changelog](https://www.industrial-mathematics.org/aisignoff/changelog/)
+- [Command reference](https://www.industrial-mathematics.org/aisignoff/commands/), [`SIGNOFF.toml` reference](https://www.industrial-mathematics.org/aisignoff/signoff-toml/), [the 1.0 contract](https://www.industrial-mathematics.org/aisignoff/contract/), [known limitations](https://www.industrial-mathematics.org/aisignoff/limitations/), [changelog](https://www.industrial-mathematics.org/aisignoff/changelog/), [upgrading](https://www.industrial-mathematics.org/aisignoff/migrating/)
 
 ## License
 
