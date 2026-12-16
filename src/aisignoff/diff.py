@@ -374,11 +374,9 @@ def _with_declared(d: Declaration, kinds, declared: Declaration | None, history:
     if declared is None or kinds is not None or history:
         return None
     values = d.as_dict()
-    for key, names in ((GEN, "Assisted-by"), (HUM, "Reviewed-by"), (AIR, "AI-Reviewed-by")):
+    for key, names in ((GEN, "Assisted-by"), (HUM, "Reviewed-by")):
         if declared.get(key) is not None:
             values[key], values[names] = declared.get(key), list(declared.get(names))
-    if declared.ai is not None:
-        values[FINDINGS] = declared.findings  # the findings travel with the AI review that found them
     merged = Declaration.from_mapping(values, "declared for this change")
     return merged, validate(merged, gate=True)
 
@@ -408,7 +406,7 @@ def compute(project: Project, base: str, declared=None, depth: int = 1, by_file:
     root = project.root
     tip = _git(root, "rev-parse", "--verify", "--quiet", f"{base}^{{commit}}", check=False).strip()
     sha = merge_base(root, base)
-    head = {r.path: r for r in project.results(declared=declared, base=sha)}
+    head = {r.path: r for r in project.results(declared=declared, base=sha, policy=False)}
     if declared is not None and not isinstance(declared, Declaration):
         from .history import combine
         declared = combine([declared.get(i) for i in range(3)])

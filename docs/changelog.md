@@ -2,6 +2,13 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.55.0
+
+- **Breaking: historical `review-dir-at` mappings are removed.** Configurations containing one are refused. Before upgrading, use the previous release to move to a readable `ai-reviews-since` cutoff and remove the mapping in isolated maintenance. A reset discards AI review credit and findings through its cutoff; see [Upgrading](migrating.md#to-055).
+- **Fixed: declarations in `diff` use the same interpretation.** Generation and human review flags and description input agree, static AI reviews and findings are preserved, and working estimates do not consult the gate.
+- **Fixed: report counts track the affected axis.** Diagnostic wording and file names no longer decide which generation or review levels count as undeclared.
+- **Changed: setup guidance.** Initial adoption is described as isolated maintenance, with agent pointers and workflow added separately; generated comments direct AI reviews and findings to record files.
+
 ## 0.54.1
 
 - **Fixed: TOML read from history and gates must be UTF-8.** Invalid bytes now stop the check with an input error, including in an organisation's default gate. Explicit repairs of unreadable historical settings still work.

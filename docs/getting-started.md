@@ -13,14 +13,15 @@ aisignoff needs Python 3.11 or newer and git 2.34 or newer, and has no other dep
 In the repository root:
 
 ```bash
-aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
+aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history --no-agents-md
 ```
 
 This writes:
 
 - **`SIGNOFF.toml`**, with `[history]` turned on and one annotation for `**`: the declaration of lines whose commit declares nothing, such as the history before aisignoff. Here: written by a person, tested.
 - **`.github/aisignoff-gate.toml`**, the [gate](gate.md): the rules a pull request's declaration must meet.
-- **A section in `AGENTS.md`** (and `CLAUDE.md` if it exists) that points AI agents to `aisignoff guide`.
+
+For an adoption pull request, commit the setup files in their own change. After it lands, add the agent pointers separately with `aisignoff guide --agents-md`; add the workflow separately too. The G0/H1 baseline above is a factual assertion about prior undeclared lines: choose the actual generation and review levels, and consider the effect of `ignore-whitespace` for indentation-sensitive files.
 
 Then, on GitHub:
 

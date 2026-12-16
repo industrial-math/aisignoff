@@ -230,9 +230,10 @@ def test_an_error_makes_only_its_own_axis_undeclared(values, undeclared):
 
 
 def test_errors_that_name_no_axis_count_for_all():
+    from aisignoff.model import Problem
     assert len(error_axes("commit 1a2b3c4 declares levels both as trailers and as ticked checkboxes")) == 3
-    assert error_axes("Human-Review needs Reviewed-by (the responsible human)") == ("Human-Review",)
-    assert error_axes("A2 needs AI-Reviewed-by (reviewing model and session)") == ("AI-Review",)
+    assert error_axes(Problem("message without axis words", "Human-Review")) == ("Human-Review",)
+    assert error_axes(Problem("Human-Review is a filename", "AI-Review")) == ("AI-Review",)
     d = Declaration()
     assert counted_level(d, validate(d), "AI-Generation") == "undeclared"
 

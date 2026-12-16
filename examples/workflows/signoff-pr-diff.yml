@@ -7,7 +7,7 @@
 #     folder, attestations the pull request adds, and how the repository's shares move
 #   - declares the pull request's lines from its description, read as aisignoff reads the merge
 #     or squash commit when the repository's default commit message is "Pull request title and
-#     description": "Key: value" lines (AI-Generation, Human-Review, AI-Review and the names), or
+#     description": "Key: value" lines (AI-Generation, Human-Review and their names), or
 #     the ticked checkboxes of the pull request template (--declare-from).
 #     A pull request into another branch than the default one declares nothing: its lines are
 #     declared by the pull request that lands them on the default branch.
@@ -27,7 +27,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.54.1"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.55.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   diff:

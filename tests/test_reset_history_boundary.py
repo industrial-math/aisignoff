@@ -13,6 +13,12 @@ def _config(repo, cutoff, extra=""):
     (repo.d / "SIGNOFF.toml").write_text(TOML + f'ai-reviews-since = "{cutoff}"\n' + extra)
 
 
+def test_removed_repair_key_is_refused_with_migration_advice(repo):
+    _config(repo, repo.old, f'review-dir-at.{repo.old} = "reviews"\n')
+    code, out = repo.cli("lint")
+    assert code == 2 and "review-dir-at" in out and "migration" in out
+
+
 def test_reset_skips_unreadable_history_but_not_later_records(repo, tmp_path):
     (repo.d / "SIGNOFF.toml").write_text(TOML + "[broken\n")
     broken = repo.commit("unreadable config\n\n" + D0)
@@ -60,19 +66,7 @@ def test_cutoff_inside_repaired_bad_configuration(repo, at_bad):
     repo.commit("new review\n\n" + D0)
     _config(repo, cutoff)
     code, out = repo.cli("report", "--json")
-    assert code == 2 and cutoff in out and "later readable ai-reviews-since commit" in out
-    _config(repo, cutoff, f'review-dir-at.{bad} = "reviews"\n')
-    assert (f_py(repo)["AI-Review"], f_py(repo)["Findings"]) == ("A1", "F1")
-    code, out = repo.cli("badge", "--commits")
-    assert code == 0, out
-
-
-def test_readable_repaired_boundary_still_obeys_override(repo):
-    # The explicit correction is authoritative even when the config is valid TOML.
-    _config(repo, repo.old, f'review-dir-at.{repo.g("rev-parse", "HEAD~2")} = ""\n')
-    # The correction makes the old folder inactive at the cutoff. The current
-    # working configuration activates its record after the cutoff.
-    assert (f_py(repo)["AI-Review"], f_py(repo)["Findings"]) == ("A1", "F3")
+    assert code == 2 and cutoff in out and "later readable ai-reviews-since cutoff" in out
 
 
 def test_badge_other_history_does_not_apply_unrelated_boundary(repo):
@@ -98,7 +92,7 @@ def test_invalid_config_after_cutoff_is_still_an_error(repo):
     repo.commit("fix config\n\n" + D0)
     _config(repo, cutoff)
     code, out = repo.cli("report", "--json")
-    assert code == 2 and f"review-dir-at.{bad}" in out, out
+    assert code == 2 and "ai-reviews-since" in out, out
 
 
 def test_current_cutoff_keeps_reset_review_reset_when_branch_moves_folder(repo, tmp_path):
@@ -114,16 +108,3 @@ def test_current_cutoff_keeps_reset_review_reset_when_branch_moves_folder(repo, 
     code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--allow-protected-change")
     assert code == 0, out
     assert (f_py(repo)["AI-Review"], f_py(repo)["Findings"]) == ("A0", "F-")
-
-
-def test_repaired_config_at_merge_survives_to_boundary(repo):
-    from aisignoff.review_history import boundary_folder
-    repo.g("switch", "-qc", "bad-config")
-    (repo.d / "SIGNOFF.toml").write_text(TOML + "[broken\n")
-    repo.commit("broken on branch\n\n" + D0)
-    repo.g("switch", "-q", "main")
-    repo.g("merge", "-q", "--no-ff", "-m", "merge config\n\n" + D0, "bad-config")
-    merge = repo.g("rev-parse", "HEAD")
-    repo.write("more", ["another commit"])
-    cutoff = repo.commit("unchanged config\n\n" + D0)
-    assert boundary_folder(repo.d, cutoff, {merge: "checks"}) == "checks"

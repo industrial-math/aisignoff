@@ -69,7 +69,7 @@ aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 
 Creates a commented `SIGNOFF.toml`. With `-g` and `-H` (both or neither), it adds a default annotation for `**`, whose AI review is A0 (written as `AI-Review = "A0"` without `--history`; without it, `-a` with its names and findings declares another, as for `annotate`); without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists.
 
-With `--history`, it also writes `.github/aisignoff-gate.toml`, the rules of the [gate](gate.md), with the `[[develop]]` and `[[review]]` rules for `**` that every gate needs, unless the file exists. It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
+With `--history`, it also writes `.github/aisignoff-gate.toml`, unless the file exists. When an organisation default exists or cannot be read, its example catch-all rules are commented out so they do not replace inherited rules; otherwise the required `[[develop]]` and `[[review]]` rules for `**` are active. It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
 
 A workflow that sets up a repository runs `aisignoff init --history`: without `-g` and `-H`, the `**` annotation is a commented example that a person fills in, and `lint` fails until then (no file has a declaration).
 

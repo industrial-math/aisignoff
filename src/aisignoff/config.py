@@ -67,7 +67,7 @@ REVIEW_KEYS = ("dir",)
 REMOVED = {"policy": "0.29", "merge-method": "0.29", "recheck": "0.30"}
 PRECEDENCES = ("closest", "override")
 HISTORY_KEYS = ("enabled", "require-trailers-since", "ai-reviews-since", "ignore-revs-file", "ignore-whitespace",
-                "default-branch", "undeclared", "review-dir-at")
+                "default-branch", "undeclared")
 UNDECLARED = ("baseline", "error")
 _HEX = set("0123456789abcdef")
 # commit = "self" in a record file: the commit of the default branch's first-parent history that adds the file (a pull
@@ -101,7 +101,6 @@ class HistorySettings:
     enabled: bool = False
     require_trailers_since: str | None = None
     ai_reviews_since: str | None = None  # AI reviews recorded up to this commit count for nothing (A0, F-)
-    review_dir_at: dict[str, str] = field(default_factory=dict)
     ignore_revs_file: str | None = None  # default: .git-blame-ignore-revs if it exists
     ignore_whitespace: bool = True  # git blame -w
     default_branch: str | None = None  # default: origin's default branch, else main or master
@@ -711,6 +710,8 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
     where = f"{name} [history]"
     if not isinstance(table, dict):
         raise ConfigError(f"{where} must be a table")
+    if "review-dir-at" in table:
+        raise ConfigError(f"{where}: 'review-dir-at' was removed; see the migration guide before resetting AI reviews")
     _refuse_unknown(set(table) - set(HISTORY_KEYS), where, HISTORY_KEYS)
     enabled = table.get("enabled", True)
     if not isinstance(enabled, bool):
@@ -720,16 +721,6 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
         # a commit hash, never a branch or tag: a name that moves would mean another commit after the merge
         if value is not None:
             _check_full_hash(value, f"{where}: '{key}'", root)
-    folders = table.get("review-dir-at", {})
-    if not isinstance(folders, dict) or (folders and not enabled):
-        raise ConfigError(f"{where}: 'review-dir-at' needs a table of commit hashes and enabled history")
-    repairs = {}
-    for sha, folder in folders.items():
-        key = f"{where} review-dir-at.{sha}"
-        _check_full_hash(sha, key, root)
-        if sha.lower() in repairs:
-            raise ConfigError(f"{key}: duplicate commit")
-        repairs[sha.lower()] = _folder(folder, key)
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
@@ -745,6 +736,6 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
     if undeclared not in UNDECLARED:
         raise ConfigError(f"{where}: 'undeclared' must be one of {', '.join(UNDECLARED)}")
     since, ai_since = (v.lower() if v else v for v in (since, ai_since))
-    return HistorySettings(review_dir_at=repairs, enabled=enabled, require_trailers_since=since, ai_reviews_since=ai_since, ignore_revs_file=revs,
+    return HistorySettings(enabled=enabled, require_trailers_since=since, ai_reviews_since=ai_since, ignore_revs_file=revs,
                            ignore_whitespace=whitespace, default_branch=branch,
                            undeclared=undeclared)
