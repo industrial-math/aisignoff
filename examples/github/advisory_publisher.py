@@ -91,6 +91,8 @@ def _verdicts(raw: str, exit_code: int, snapshot: Snapshot) -> tuple[int, int]:
     expected["inherited_policies"] = json.loads(snapshot.inherited_policies_json, object_pairs_hook=_unique)
     if any(obj.get(k) != v for k, v in expected.items()):
         raise ValueError("snapshot mismatch")
+    if type(obj["comparison"]["pr_number"]) is not int:
+        raise ValueError("invalid pull request number type")
     candidate, protection = obj.get("candidate"), obj.get("protection")
     if not isinstance(candidate, dict) or not isinstance(protection, dict):
         raise ValueError("missing verdict")

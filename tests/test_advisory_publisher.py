@@ -183,7 +183,8 @@ def test_real_cli_static_envelope_is_bound_to_independent_git_snapshot(tmp_path,
 
 @pytest.mark.parametrize("field,value", [("project_root", "elsewhere"), ("target_mode", "static"),
                                         ("watched_paths", []), ("aisignoff", "other"),
-                                        ("repository", ["github.com", "other", "repo"]), ("pr_number", 9)])
+                                        ("repository", ["github.com", "other", "repo"]),
+                                        ("pr_number", 9), ("pr_number", 3.0)])
 def test_wrong_comparison_identity_rejected(snapshot, field, value):
     obj = json.loads(envelope(snapshot))
     obj["comparison"][field] = value
