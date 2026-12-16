@@ -210,6 +210,21 @@ def test_extra_trusted_protection_path(tmp_path, monkeypatch):
     assert rc == 0 and json.loads(out)['protection']['status'] == 2
 
 
+def test_protected_review_folder_does_not_change_candidate(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch)
+    r.commit('ordinary proposal')
+    desc = tmp_path / 'description'
+    desc.write_text(DECL)
+    rc, out = r.cli('check-pr', '--base', 'main', '--declare-from', str(desc), '--protect-path', 'reviews')
+    assert (rc, json.loads(out)['protection']['status']) == (0, 0), out
+
+
+def test_host_review_folder_outside_workflows_is_allowed(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch, HIST + '[review]\ndir = ".github/reviews"\n')
+    r.commit('ordinary proposal')
+    check(r, (0, 0))
+
+
 def test_nested_root_symlink_is_not_followed(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch)
     r.g('switch', '-q', 'main')

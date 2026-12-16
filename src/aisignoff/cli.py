@@ -565,9 +565,12 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     if project.config.history.enabled and project.config.review_dir:
         top = Path(_git(root, "rev-parse", "--show-toplevel").rstrip("\n"))
         folder = (root / project.config.review_dir).relative_to(top).as_posix()
-        for path in _host_protection_paths(proposal.host, proposal.extra_paths):
+        # A review folder is excluded from declarations. Keep common host workflow
+        # and action directories outside it even if protection is not required.
+        for path in (f".{host}/{kind}" for host in ("github", "gitlab", "forgejo", "gitea")
+                     for kind in ("workflows", "actions")):
             if folder == path or folder.startswith(path + "/") or path.startswith(folder + "/"):
-                return project, [f"the review folder {folder}/ overlaps protected host input {path}"]
+                return project, [f"the review folder {folder}/ overlaps host configuration {path}"]
     if project.config.history.enabled and project.config.history.default_branch:
         if project.config.history.default_branch != proposal.branch:
             return project, ["the candidate's default branch differs from the independently selected landing branch"]

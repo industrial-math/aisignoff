@@ -74,6 +74,10 @@ protection result is required. AI review records in the separate review folder d
 merely because they are reviews. Their validity, placement, freshness, reports and add-only rules
 remain part of candidate validation, including when a folder becomes active or moves. A protected
 change may accompany code, but an override of protection never authorizes invalid review evidence.
+Because review folders are excluded from declarations, candidate validation refuses a review folder
+that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`.
+Custom `GIT_HOST` and `--protect-path` settings do not change this candidate restriction; configure
+protection paths appropriate to other host layouts separately.
 
 The comparison also covers the repository gate at `.github/aisignoff-gate.toml`, the default blame
 ignore file and configured ignore paths from both sides, plus host-level check inputs selected by the
