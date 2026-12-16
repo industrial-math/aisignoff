@@ -2,6 +2,10 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.54.0
+
+- **Fixed: an AI review reset starts review-history reconstruction at the reset commit.** Earlier unreadable review-folder settings no longer block a repository whose reset commit has a readable setting. The inclusive reset, later review records, and generation and human-review history keep their meaning. Existing `review-dir-at` repairs remain supported.
+
 ## 0.53.1
 
 - **Fixed: historical review-folder repairs work in SHA-256 Git repositories.** `review-dir-at` accepts a full 64-digit commit hash as well as a 40-digit hash.

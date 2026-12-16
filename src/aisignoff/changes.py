@@ -148,11 +148,11 @@ def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
     return found
 
 
-def _original_records(root: Path, rev: str, eligible: set[str], repairs):
+def _original_records(root: Path, rev: str, eligible: set[str], repairs, after: str | None = None):
     """The original self entries of eligible changes, from the folder active in each commit."""
     from .config import SELF, ConfigError, read_record_file
     from .review_history import is_record, review_steps
-    for step in review_steps(root, rev, repairs=repairs):
+    for step in review_steps(root, rev, after=after, repairs=repairs):
         if step.sha not in eligible or not step.folder:
             continue
         moved = set(step.moves.values())
@@ -206,7 +206,12 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
         if pieces.get(0) is not None:
             declared[sha] = (pieces, parents.split()[0] if parents else None)
     eligible = declared.keys() - reset
-    originals = dict(_original_records(root, rev, eligible, config.history.review_dir_at)) if config.history.enabled and eligible else {}
+    # A caller may ask for a different history than the default branch. The cutoff is a replay
+    # boundary only if it is actually on that history's first-parent chain.
+    chain = set((_git(root, "rev-list", "--first-parent", rev, "--") or "").split()) if since else set()
+    after = since if since in chain else None
+    originals = (dict(_original_records(root, rev, eligible, config.history.review_dir_at, after))
+                 if config.history.enabled and eligible else {})
     static = {} if config.history.enabled else _static_self_reviews(root, rev, config)
     for sha, (pieces, parent) in declared.items():
         if sha in originals:

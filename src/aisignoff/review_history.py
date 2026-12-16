@@ -58,6 +58,23 @@ def folder_at(root: Path, rev: str, *, blob: str | None = None, repairable: bool
     return _parse_folder(text, rev, repairable=repairable)
 
 
+def boundary_folder(root: Path, rev: str, repairs=None) -> str:
+    """The active folder at a replay boundary, including a repair of its last config change."""
+    if repairs:
+        changed = (_git(root, "log", "--first-parent", "--diff-merges=first-parent", "--no-patch", "--format=%H", "-1",
+                        rev, "--", FILENAME, check=False) or "").strip()
+        if changed in repairs:
+            _git(root, "show", f"{rev}:./{FILENAME}")  # The repaired configuration object must still be readable.
+            return repairs[changed]
+    try:
+        return folder_at(root, rev)
+    except HistoryError as e:
+        if repairs is None:
+            raise
+        raise HistoryError(f"{e}; choose a later readable ai-reviews-since commit, or use review-dir-at for the "
+                           "commit that changed the historical configuration") from e
+
+
 def _parse_folder(text: str | None, rev: str, *, repairable: bool = False) -> str:
     if text is None:
         return ""
@@ -118,7 +135,7 @@ def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None
     for sha, changes in reversed(steps):
         parent = sha + "^1"
         if folder is None:
-            folder = folder_at(root, parent)
+            folder = boundary_folder(root, parent, repairs)
         old = folder
         for change in changes:
             if change.paths == [FILENAME]:
@@ -134,8 +151,9 @@ def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None
                         break
                     if blob not in folders:
                         # Keep the ordinary Git error and its recording order for unreadable objects.
-                        folders[blob] = (_parse_folder(texts.pop(blob), sha, repairable=not after) if blob in texts
-                                         else folder_at(root, sha, blob=blob, repairable=not after))
+                        repairable = repairs is not None or not after
+                        folders[blob] = (_parse_folder(texts.pop(blob), sha, repairable=repairable) if blob in texts
+                                         else folder_at(root, sha, blob=blob, repairable=repairable))
                     folder = folders[blob]
                 break
         moves = exact_moves(root, parent, old, folder, changes)
