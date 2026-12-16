@@ -92,3 +92,19 @@ def test_runner_refuses_without_opt_in(monkeypatch, tmp_path):
                                      "--version", __version__, "--lock-dir", str(tmp_path)])
     with pytest.raises(SystemExit):
         runner.main()
+
+
+@pytest.mark.parametrize("path", ["", ":/usr/bin", "/usr/bin:", "/usr/bin:relative"])
+def test_runner_rejects_untrusted_search_path(monkeypatch, tmp_path, path):
+    monkeypatch.setenv("PATH", path)
+    monkeypatch.setattr(sys, "argv", ["trusted_runner", "--repository", "owner/repo", "--pr", "1", "--evaluator", sys.executable,
+                                     "--version", __version__, "--lock-dir", str(tmp_path), "--publish-advisory"])
+    with pytest.raises(SystemExit):
+        runner.main()
+
+
+def test_runner_does_not_accept_abbreviated_opt_in(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "argv", ["trusted_runner", "--repository", "owner/repo", "--pr", "1", "--evaluator", sys.executable,
+                                     "--version", __version__, "--lock-dir", str(tmp_path), "--publish"])
+    with pytest.raises(SystemExit):
+        runner.main()

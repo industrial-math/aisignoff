@@ -25,7 +25,7 @@ def run(args, *, cwd=None, env=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--repository", required=True, help="GitHub OWNER/REPO")
     parser.add_argument("--pr", type=int, required=True)
     parser.add_argument("--evaluator", type=Path, required=True, help="trusted absolute aisignoff executable")
@@ -42,6 +42,9 @@ def main():
         parser.error("the trusted evaluator must be an absolute executable path")
     if not args.lock_dir.is_absolute() or not args.lock_dir.is_dir():
         parser.error("the trusted lock directory must already exist")
+    path = os.environ.get("PATH", "")
+    if not path or any(not part or not os.path.isabs(part) for part in path.split(os.pathsep)):
+        parser.error("PATH must contain only nonempty absolute directories")
     if any(not p or p.startswith("/") or "\\" in p or any(x in ("", ".", "..") for x in p.split("/")) for p in args.protect_path):
         parser.error("invalid trusted protected path")
     read_token = os.environ.get("AISIGNOFF_READ_TOKEN")
