@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .globbing import matches
-from .model import AI, AI_REVIEWED, ASSISTED, GENERATION, HUMAN, Declaration, at_least
+from .model import AI, AI_REVIEWED, AIR, ASSISTED, GEN, GENERATION, HUM, HUMAN, Declaration, Problem, at_least
 
 FILE = ".github/aisignoff-gate.toml"
 ORG_FILE = "aisignoff/gate.toml"   # in the organisation's .github repository
@@ -267,12 +267,14 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
         if not writers and new(0):
             # G1-G3 needs the model that wrote it: a value with no model in it (", ") names none
             out.append(f"{d.generation} needs {ASSISTED} to name the model that wrote it")
+    out = [Problem(message, GEN) for message in out]
     if new(1) and review.min_human and d.human in HUMAN and not at_least(d.human, review.min_human):
-        out.append(f"the gate needs at least {review.min_human} for {path or 'this change'} (declared {d.human}; "
-                   f"{review.source})")
+        out.append(Problem(f"the gate needs at least {review.min_human} for {path or 'this change'} (declared {d.human}; "
+                           f"{review.source})", HUM))
     if new(2) and review.min_ai and d.ai in AI and not at_least(d.ai, review.min_ai):
-        out.append(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
-                   f"{review.source})")
+        out.append(Problem(f"the gate needs at least {review.min_ai} for {path or 'this change'} (declared {d.ai}; "
+                           f"{review.source})", AIR))
+    before_review = len(out)
     if qualify_review and ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
         from .model import _same_model, mentions_self_check
         reviewers: list[tuple[Model, int, str]] = []
@@ -301,6 +303,7 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
                 out.append(f"{AI_REVIEWED}: the reviewer is tier {best}, and the gate needs tier {need} for an {d.ai} "
                            f"review of {path or 'this change'} (min-tier {min_tier}, tier-diff {diff} over the writer's "
                            f"tier; {review.source})")
+    out[before_review:] = [Problem(message, AIR) for message in out[before_review:]]
     return out
 
 

@@ -22,9 +22,6 @@ def test_historical_utf8_is_checked_only_when_read(repo):
         folder_at(repo.d, bad)  # Git fallback, not the batched reader
     code, out = repo.cli("report", "--json")  # batched historical reader
     assert code == 2 and bad in out
-    config.write_text(TOML + f'review-dir-at.{bad} = "reviews"\n')
-    code, out = repo.cli("report", "--json")
-    assert code == 0, out  # explicit repair need not read the broken TOML
 
 
 def test_reset_skips_unreadable_utf8_before_cutoff(repo):

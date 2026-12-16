@@ -7,7 +7,7 @@
 #     folder, attestations the pull request adds, and how the repository's shares move
 #   - declares the pull request's lines from its description, read as aisignoff reads the merge
 #     or squash commit when the repository's default commit message is "Pull request title and
-#     description": "Key: value" lines (AI-Generation, Human-Review, AI-Review and the names), or
+#     description": "Key: value" lines (AI-Generation, Human-Review and their names), or
 #     the ticked checkboxes of the pull request template (--declare-from).
 #     A pull request into another branch than the default one declares nothing: its lines are
 #     declared by the pull request that lands them on the default branch.

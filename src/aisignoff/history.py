@@ -35,7 +35,7 @@ from pathlib import Path
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, LEVEL_KEYS, LIST_KEYS, Declaration,
+from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, LEVEL_KEYS, LIST_KEYS, Declaration, Problem,
                     canonical_key, error_axes, findings_value, valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
@@ -486,7 +486,7 @@ def parse_trailers(text: str, source: str) -> dict[int, Piece]:
             continue
         if key in LEVEL_KEYS:
             if key in levels and levels[key] != v:
-                problems.append(f"{source} has conflicting {key} trailers ({levels[key]}, {v})")
+                problems.append(Problem(f"{source} has conflicting {key} trailers ({levels[key]}, {v})", key))
                 if key == LEVEL_KEYS[0] and _level_value(levels[key]) > _level_value(v):
                     continue  # of conflicting generations the highest stays: the check of a branch compares it
             levels[key] = v
@@ -595,7 +595,7 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         return {}
     problems = []
     if len(levels["G"]) > 1:
-        problems.append(f"{source} ticks more than one generation level ({', '.join(levels['G'])})")
+        problems.append(Problem(f"{source} ticks more than one generation level ({', '.join(levels['G'])})", GEN))
     out = {}
     names = {"G": tuple(models), "H": (author,) if author else ()}
     for i, letter in enumerate("GH"):
@@ -644,9 +644,9 @@ def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author
         a, b = lines.get(i), boxes.get(i)
         if a is None or b is None or _form(a) == _form(b) or i not in out:
             continue
-        out[i] = replace(out[i], problems=out[i].problems + (
+        out[i] = replace(out[i], problems=out[i].problems + (Problem(
             f"{source} gives {level} differently as key lines ({_form_text(a)}) and as ticked boxes "
-            f"({_form_text(b)}): use one of them, or settle it with a [[commits]] entry that gives {level}",))
+            f"({_form_text(b)}): use one of them, or settle it with a [[commits]] entry that gives {level}", level),))
     return out
 
 
@@ -955,18 +955,6 @@ def format_runs(runs: list[list[int]], limit: int = 3) -> str:
     return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text + more
 
 
-def check_repairs(root, settings, chain):
-    for sha in settings.review_dir_at:
-        if sha not in chain:
-            raise HistoryError(f"[history] review-dir-at: {sha} is not a full commit hash on the default branch’s "
-                               "first-parent history (use git rev-parse)")
-        from .config import FILENAME
-        changed = _git(root, "diff-tree", "--root", "-m", "--first-parent", "--no-commit-id", "--name-only", "-r", sha, "--", FILENAME)
-        present = _git(root, "ls-tree", sha, "--", FILENAME)
-        if not changed or not present:
-            raise HistoryError(f"[history] review-dir-at.{sha}: this commit does not add or change {FILENAME}")
-
-
 def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | None = None) -> list[tuple[str, str]]:
     """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
 
@@ -1052,7 +1040,7 @@ class History:
 
     def __init__(self, root: Path, config, declared: dict[int, Piece] | None = None, base: str | None = None,
                  landed: bool = False, cache=None, *, snapshot: bool = False, proposal_topic: str | None = None,
-                 map_files=map):
+                 map_files=map, policy: bool = True):
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
         when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
@@ -1062,6 +1050,7 @@ class History:
         self.root = Path(root)
         self.config = config
         self.snapshot = snapshot
+        self.policy = policy
         self.proposal_topic = proposal_topic
         self.problems: list[str] = []
         self.notes: list[str] = []  # for the reader, never a failure
@@ -1109,7 +1098,6 @@ class History:
         self.base = self._find_base(base)
         self._candidate = snapshot and self.head != self.base and self._resolve("HEAD^1") == self.base
         self._load_chain()
-        check_repairs(root, config.history, self.order)
         self.newest = len(self.order) + 1  # content that no commit of the default branch has yet
         self._by_ordinal = {n: sha for sha, n in self.order.items()}
         # [history] ai-reviews-since: the AI reviews recorded up to that commit (its own included) count for nothing
@@ -1903,6 +1891,8 @@ class History:
 
     def gate_rules(self):
         """The gate's rules for the change under check (gate.load), read once, when a line needs them."""
+        if not self.policy:
+            return None
         with self._gate_lock:
             if self._gate is False:
                 from .gate import GateError, load
@@ -1922,12 +1912,12 @@ class History:
             return self._record_orders
         from .review_history import boundary_folder, branch_folder_moves, changes_between, is_record, review_steps, tree_paths
         start = self._by_ordinal.get(self.ai_since)
-        folder = boundary_folder(self.root, start, self.config.history.review_dir_at) if start else ""
+        folder = boundary_folder(self.root, start) if start else ""
         # All files active at the inclusive cutoff are already reset. Seed their dates so an exact move
         # carries the reset forward; a later addition or activation is recorded at its real date.
         at = ({name: self.ai_since for name in tree_paths(self.root, start, folder) if is_record(name, folder)}
               if start else {})
-        for step in review_steps(self.root, self.base, after=start, repairs=self.config.history.review_dir_at):
+        for step in review_steps(self.root, self.base, after=start):
             ordinal = self.order[step.sha]
             if step.old != step.folder:
                 # A file already there when the folder becomes active is recorded anew. Only an exact move
@@ -2289,9 +2279,9 @@ class History:
             elif owner:
                 text = (f"{who} leaves {level} to the pull request" if waiting else
                         f"{who} declares levels, but no {level} (nor does an attestation){advice}")
-                best = Piece(None, (), who, "required", problems + (text,))
+                best = Piece(None, (), who, "required", problems + (Problem(text, level),))
             elif required:
-                best = Piece(None, (), who, "required", (f"{who} declares no {level} ({required})",))
+                best = Piece(None, (), who, "required", (Problem(f"{who} declares no {level} ({required})", level),))
             else:
                 best = fb.get(i)
             out.append(best)

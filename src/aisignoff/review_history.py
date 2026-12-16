@@ -51,41 +51,28 @@ def changes_between(root: Path, base: str, tip: str) -> list[Change]:
     return change_log("\x1e\0" + raw)[0][1]
 
 
-def folder_at(root: Path, rev: str, *, blob: str | None = None, repairable: bool = False) -> str:
+def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:
     """Read only the historical settings that determine whether and where a record is read."""
     text = (_git(root, "cat-file", "blob", blob) if blob else
             _git(root, "show", f"{rev}:./{FILENAME}", check=False))
-    return _parse_folder(text, rev, repairable=repairable)
+    return _parse_folder(text, rev)
 
 
-def boundary_folder(root: Path, rev: str, repairs=None) -> str:
-    """The active folder at a replay boundary, including a repair of its last config change."""
-    if repairs:
-        changed = (_git(root, "log", "--first-parent", "--diff-merges=first-parent", "--no-patch", "--format=%H", "-1",
-                        rev, "--", FILENAME, check=False) or "").strip()
-        if changed in repairs:
-            _git(root, "show", f"{rev}:./{FILENAME}")  # The repaired configuration object must still be readable.
-            return repairs[changed]
-    try:
-        return folder_at(root, rev)
-    except HistoryError as e:
-        if repairs is None:
-            raise
-        raise HistoryError(f"{e}; choose a later readable ai-reviews-since commit, or use review-dir-at for the "
-                           "commit that changed the historical configuration") from e
+def boundary_folder(root: Path, rev: str) -> str:
+    """The active folder at a replay boundary."""
+    return folder_at(root, rev)
 
 
-def _parse_folder(text: str | None, rev: str, *, repairable: bool = False) -> str:
+def _parse_folder(text: str | None, rev: str) -> str:
     if text is None:
         return ""
     try:
         text.encode("utf-8")  # _git preserves arbitrary bytes for paths, but TOML must be UTF-8
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except (UnicodeEncodeError, tomllib.TOMLDecodeError) as e:
-        advice = (f"repair with review-dir-at.{rev} in [history]" if repairable
-                  else "repair the configuration at this branch point")
         raise HistoryError(f"{FILENAME} of commit {rev} can't be read ({e}), so where its review folder was can't be "
-                           f"told: run aisignoff under a Python that reads its TOML, or {advice} (contract 4.2.8)") from e
+                           "told: run aisignoff under a Python that reads its TOML, or choose a later readable "
+                           "ai-reviews-since cutoff (which resets earlier AI reviews) (contract 4.2.8)") from e
     history = data.get("history")
     if not isinstance(history, dict) or history.get("enabled", True) is not True:
         return ""
@@ -123,7 +110,7 @@ class ReviewStep:
     moves: dict[str, str]
 
 
-def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None):
+def review_steps(root: Path, rev: str, after: str | None = None):
     """First-parent review-folder transitions, oldest first, with literal tree changes."""
     span = f"{after}..{rev}" if after else rev
     raw = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%x1e%H", *_RAW, span) or ""
@@ -136,7 +123,7 @@ def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None
     for sha, changes in reversed(steps):
         parent = sha + "^1"
         if folder is None:
-            folder = boundary_folder(root, parent, repairs)
+            folder = boundary_folder(root, parent)
         old = folder
         for change in changes:
             if change.paths == [FILENAME]:
@@ -144,17 +131,10 @@ def review_steps(root: Path, rev: str, after: str | None = None, *, repairs=None
                     folder = ""
                 else:
                     blob = change.after[1]
-                    if repairs and sha in repairs:
-                        # The object is still required, even when its TOML is not read.
-                        if blob not in texts:
-                            _git(root, "cat-file", "blob", blob)
-                        folder = repairs[sha]
-                        break
                     if blob not in folders:
                         # Keep the ordinary Git error and its recording order for unreadable objects.
-                        repairable = repairs is not None or not after
-                        folders[blob] = (_parse_folder(texts.pop(blob), sha, repairable=repairable) if blob in texts
-                                         else folder_at(root, sha, blob=blob, repairable=repairable))
+                        folders[blob] = (_parse_folder(texts.pop(blob), sha) if blob in texts
+                                         else folder_at(root, sha, blob=blob))
                     folder = folders[blob]
                 break
         moves = exact_moves(root, parent, old, folder, changes)

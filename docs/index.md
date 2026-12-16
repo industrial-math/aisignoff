@@ -29,7 +29,7 @@ Reports add **Findings**: the most severe problem the independent AI reviews of 
 
 1. **Each pull request declares its lines.** Its description says the levels of the change. It lands in git as the message of the merge or squash commit, and that commit owns the lines it landed: a line's levels are those of the commit that last changed it on the default branch ([How a line gets its levels](history.md)).
 2. **The check before the merge** reads the description before it lands: complete, consistent with the change's commits, and within the repository's [gate](gate.md), which sets which models may write a path and which reviews it needs ([The check before the merge](pull-requests.md)).
-3. **Reviews are recorded on their own.** A person's later review goes into `SIGNOFF.toml`; an independent AI review goes into a record file of the review folder, in a pull request of its own. Reviews raise levels, and the deepest review anchors the findings ([Reviews](reviews.md)).
+3. **Reviews are recorded on their own.** A person's later review goes into `SIGNOFF.toml`. An independent AI review goes into a review-folder record: a `self` record can review the change before it lands, while a commit or content record reviews it later. Reviews raise levels, and the deepest review anchors the findings ([Reviews](reviews.md)).
 4. **Reports** show the result: a summary, a folder report, the lines of a pull request, and README [badges](report.md#badges).
 
 `SIGNOFF.toml` holds the settings, a fallback declaration for lines no commit declares, and a person's corrections and reviews. A repository that doesn't work through pull requests can declare whole files there instead, without history: [static mode](files.md), whose results are marked self-declared.

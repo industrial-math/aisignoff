@@ -185,6 +185,15 @@ class Declaration:
         return " ".join(v or "--" for v in (self.generation, self.human, self.ai))
 
 
+class Problem(str):
+    """A validation message and the axes it affects; the text remains display-only."""
+
+    def __new__(cls, message: str, *axes: str):
+        value = super().__new__(cls, message)
+        value.axes = tuple(axes) or LEVEL_KEYS
+        return value
+
+
 def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str]:
     """Return the rule violations of a declaration (empty list = valid). A level is one of its axis, or missing:
     there is no placeholder (1.0).
@@ -203,33 +212,33 @@ def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str
     for key in LEVEL_KEYS:
         v = d.get(key)
         if v is None:
-            errors.append(f"missing {key}")
+            errors.append(Problem(f"missing {key}", key))
         elif v not in LEVELS[key]:
-            errors.append(f"invalid {key} {_shown(v)} (use {', '.join(LEVELS[key])})")
+            errors.append(Problem(f"invalid {key} {_shown(v)} (use {', '.join(LEVELS[key])})", key))
 
     # the checks below involve specific axes; an invalid level is in none of the level sets
     g, h, a = d.generation, d.human, d.ai
     if g in ("G1", "G2", "G3") and not [n for n in d.assisted_by if any(c.isalnum() for c in n)]:
-        errors.append(f"{g} needs {ASSISTED} (tool and model)")
+        errors.append(Problem(f"{g} needs {ASSISTED} (tool and model)", GEN))
     if g == "G0" and d.assisted_by:
-        errors.append(f"G0 means no AI was used, but {ASSISTED} is set")
+        errors.append(Problem(f"G0 means no AI was used, but {ASSISTED} is set", GEN))
     if h in HUMAN and not [n for n in d.reviewed_by if any(c.isalnum() for c in n)]:
-        errors.append(f"{HUM} needs {REVIEWED} (the responsible human)")
+        errors.append(Problem(f"{HUM} needs {REVIEWED} (the responsible human)", HUM))
     if a in ("A1", "A2", "A3") and not [n for n in d.ai_reviewed_by if any(c.isalnum() for c in n)]:
-        errors.append(f"{a} needs {AI_REVIEWED} (reviewing model and session)")
+        errors.append(Problem(f"{a} needs {AI_REVIEWED} (reviewing model and session)", AIR))
     if a == "A0" and d.ai_reviewed_by:
-        errors.append(f"A0 means no AI review, but {AI_REVIEWED} is set")
+        errors.append(Problem(f"A0 means no AI review, but {AI_REVIEWED} is set", AIR))
     reviewers = list(d.ai_reviewed_by) if gate else []
     if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
-        errors.append(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
-                      "is no AI review (A0, the scale before version 4 called it A1)")
+        errors.append(Problem(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
+                              "is no AI review (A0, the scale before version 4 called it A1)", AIR))
     elif a in ("A2", "A3") and reviewers and words and not any(_model_words(n) for n in reviewers):
-        errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
-                      "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"")
+        errors.append(Problem(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
+                              "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"", AIR))
     elif a in ("A2", "A3") and reviewers and words and all(not _model_words(n) or _same_model(n, d.assisted_by)
                                                            for n in reviewers):
-        errors.append(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
-                      "a new session of a model that wrote it is A1")
+        errors.append(Problem(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
+                              "a new session of a model that wrote it is A1", AIR))
 
     return errors
 
@@ -292,18 +301,9 @@ def _same_model(reviewer: str, assisted: tuple[str, ...]) -> bool:
 
 
 UNDECLARED = "undeclared"
-_AXIS_WORDS = (
-    (AIR, re.compile(rf"{AI_REVIEWED}|{AIR}")),
-    (HUM, re.compile(rf"(?<!AI-){REVIEWED}|{HUM}")),
-    (GEN, re.compile(rf"{ASSISTED}|{GEN}|generation level")),
-)
-
-
 def error_axes(error: str) -> tuple[str, ...]:
-    """The axes an error of validate (or a problem found while reading a declaration) is about;
-    all three when it doesn't say."""
-    found = tuple(key for key, words in _AXIS_WORDS if words.search(error))
-    return found or LEVEL_KEYS
+    """Axes carried by a problem; unclassified problems affect the whole declaration."""
+    return error.axes if isinstance(error, Problem) else LEVEL_KEYS
 
 
 def counted_level(d: Declaration, errors: list[str], key: str) -> str:
