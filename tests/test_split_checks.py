@@ -70,11 +70,11 @@ def test_host_selection_and_fallbacks(tmp_path, monkeypatch, host, path, status)
 
 
 @pytest.mark.parametrize("value", ["", ".github", "../github", "a/b", "GitHub", "github "])
-def test_invalid_host_blocks_both_results(tmp_path, monkeypatch, value):
+def test_invalid_host_only_blocks_protection(tmp_path, monkeypatch, value):
     r = proposal(tmp_path, monkeypatch)
     monkeypatch.setenv("GIT_HOST", value)
     r.commit("proposal")
-    check(r, (2, 2))
+    check(r, (0, 2))
 
 
 def test_gate_repair_on_adoption_and_new_minimum(tmp_path, monkeypatch):
@@ -207,7 +207,7 @@ def test_extra_trusted_protection_path(tmp_path, monkeypatch):
     got = json.loads(out)
     assert rc == 0 and got['protection']['status'] == 1 and 'ci' in got['protection']['changes']
     rc, out = r.cli('check-pr', '--base', 'main', '--declare-from', str(desc), '--protect-path', '../ci')
-    assert rc == 2 and json.loads(out)['protection']['status'] == 2
+    assert rc == 0 and json.loads(out)['protection']['status'] == 2
 
 
 def test_nested_root_symlink_is_not_followed(tmp_path, monkeypatch):

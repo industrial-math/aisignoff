@@ -42,8 +42,6 @@ from __future__ import annotations
 import re
 import tomllib
 import contextvars
-import json
-import urllib.parse
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -522,57 +520,6 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
 
 _org_cache: dict = {}
 _snapshot_cache = contextvars.ContextVar("aisignoff_gate_snapshot", default=None)
-
-
-def _default_revision(host: str, repo: str) -> str:
-    """Resolve the default branch once to an immutable commit, or fail closed."""
-    from . import prbody
-    body = prbody.fetch_github_api(host, f"repos/{repo}/commits?per_page=1")
-    try:
-        commits = json.loads(body) if body is not None else None
-        sha = commits[0]["sha"] if isinstance(commits, list) and commits else None
-    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
-        sha = None
-    if not isinstance(sha, str) or not re.fullmatch(r"(?:[0-9a-f]{40}|[0-9a-f]{64})", sha):
-        raise prbody.Unreachable(f"cannot resolve the default branch of {repo} to an immutable commit")
-    return sha
-
-
-def enforcing_fetch(host: str, repo: str, path: str, raw: bool) -> bytes | None:
-    """For a binding split check, unavailable credentials aren't evidence of absence."""
-    from . import prbody
-    try:
-        revision = _default_revision(host, repo)
-        snapshot = _snapshot_cache.get()
-        if snapshot is not None:
-            snapshot[(host, repo)] = revision
-        suffix = "?ref=" + revision
-        endpoint = f"repos/{repo}/contents/{urllib.parse.quote(path)}{suffix}"
-        body = prbody.fetch_github_api(host, endpoint, "application/vnd.github.raw" if raw else "application/vnd.github+json")
-        if body is None:
-            # A 404 can also mean that content is inaccessible. Verify the parent
-            # directories with contents permissions before treating it as absent.
-            parent = ""
-            for name in path.split("/"):
-                location = f"repos/{repo}/contents" + (f"/{parent}" if parent else "") + suffix
-                listing = prbody.fetch_github_api(host, location, "application/vnd.github+json")
-                try:
-                    entries = json.loads(listing) if listing is not None else None
-                except (UnicodeDecodeError, json.JSONDecodeError):
-                    entries = None
-                if (not isinstance(entries, list) or len(entries) >= 1000 or
-                        any(not isinstance(entry, dict) or not isinstance(entry.get("name"), str)
-                            or not entry["name"] for entry in entries)):
-                    raise prbody.Unreachable(f"cannot verify that {repo} has no default: its contents are inaccessible")
-                found = next((entry for entry in entries if entry["name"] == name), None)
-                if found is None:
-                    break
-                parent = f"{parent}/{name}".strip("/")
-            else:
-                raise prbody.Unreachable(f"cannot verify the default in {repo}: it appeared in the directory listing")
-        return body
-    except prbody.NotSignedIn as e:
-        raise prbody.Unreachable(f"cannot verify the organisation default: {e}") from e
 
 
 def _org_where(root: Path) -> tuple[str, str] | None:

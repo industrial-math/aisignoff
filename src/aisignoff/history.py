@@ -1911,14 +1911,13 @@ class History:
             return None
         with self._gate_lock:
             if self._gate is False:
-                from .gate import GateError, enforcing_fetch, load
+                from .gate import GateError, load
                 try:
                     # the rules of the branch the change goes into as it is now, not as the change forked from it:
                     # a rule tightened since applies to the change too
                     # The separate candidate check evaluates the committed proposal's policy.
                     self._gate = load(self.root, self.head if self.candidate_policy
-                                      else self.default_tip or self.base,
-                                      fetch=enforcing_fetch if self.candidate_policy else None)
+                                      else self.default_tip or self.base)
                 except GateError as e:
                     raise HistoryError(str(e)) from e
             return self._gate

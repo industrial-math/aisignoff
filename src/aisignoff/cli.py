@@ -602,7 +602,7 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
         gate_entry = _entry_at(root, head, GATE_FILE)
         if gate_entry is not None and gate_entry[0] not in ("100644", "100755"):
             return project, [f"the candidate's {GATE_FILE} must be a regular file"]
-        pr.proposed_gate_problems = _gate_change_problems(project, committed_file(root, head), enforcing=True)
+        pr.proposed_gate_problems = _gate_change_problems(project, committed_file(root, head))
         if pr.proposed_gate_problems:
             return project, pr.proposed_gate_problems
     problems = []
@@ -1001,15 +1001,15 @@ def _pull_request(project: Project, args) -> dict | None:
 
 
 
-def _gate_change_problems(project: Project, text: str | None, *, enforcing: bool = False) -> list[str]:
+def _gate_change_problems(project: Project, text: str | None) -> list[str]:
     """On history adoption or a permitted gate edit, the gate file a change leaves (TEXT, None without a file)
     must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
     together, and a default it requires (inherit = "required") must be found. Else it would stop the check of every
     pull request after it (exit code 2), so it fails this one (exit code 1). A default of the organisation that can't
     be reached or understood stops this check too (GateError)."""
-    from .gate import FILE, DefaultMissing, DefaultUnreadable, GateError, enforcing_fetch, rules
+    from .gate import FILE, DefaultMissing, DefaultUnreadable, GateError, rules
     try:
-        rules(project.root, text, fetch=enforcing_fetch if enforcing else None)
+        rules(project.root, text)
     except DefaultMissing as e:
         # the change's file requires a default that isn't found: it is the change's file that can't be used (exit
         # code 1, 0.46.0); a default that can't be reached or understood is the host's state, which stops the check
@@ -1139,27 +1139,39 @@ def _isolated_proposal(proposal: _Proposal):
         yield dataclasses.replace(proposal, root=clone / relative_root)
 
 
-def _prepare_proposal(args) -> _Proposal:
-    """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
-    from .history import _commit, _git, default_branch_names, default_tip
-    from .pullrequest import proposal_problem
-    root = Path(os.path.abspath(args.root))
-    if any(path.is_symlink() for path in (root, *root.parents)):
-        raise UsageError("the project root must not be a symbolic link or inside one")
-    host = os.environ.get("GIT_HOST", "github")
+def _validate_protection_inputs(host: str, paths) -> tuple[str, ...]:
+    """Validate settings used only by the independent protection check."""
     if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", host):
         raise UsageError("GIT_HOST must be a non-empty lowercase host slug (e.g. github, forgejo or gitea)")
     extra = []
-    for path in getattr(args, "protect_path", None) or ():
+    for path in paths or ():
         parts = path.split("/")
         if not path or path.startswith("/") or "\\" in path or any(p in ("", ".", "..") for p in parts):
             raise UsageError("--protect-path must name a nonempty repository-relative literal path")
         extra.append(path)
-    if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
-        raise UsageError("merge queue checks need a verified group adapter; check the pull request instead")
+    return tuple(extra)
+
+
+def _protection_inputs(args, *, validate: bool = True):
+    """Read the local comparison inputs shared by protect and check-pr."""
+    from .history import _commit
+    root = Path(os.path.abspath(args.root))
+    if any(path.is_symlink() for path in (root, *root.parents)):
+        raise UsageError("the project root must not be a symbolic link or inside one")
+    host = os.environ.get("GIT_HOST", "github")
+    paths = getattr(args, "protect_path", None) or ()
+    extra = _validate_protection_inputs(host, paths) if validate else tuple(paths)
     base, head = _commit(root, args.base), _commit(root, "HEAD")
     if not base or not head:
-        raise UsageError("can't read the independently supplied target or HEAD: fetch both commits")
+        raise UsageError("can't read the supplied base or HEAD: fetch both commits")
+    return root, host, tuple(extra), base, head
+
+
+def _prepare_proposal(args) -> _Proposal:
+    """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
+    from .history import _commit, _git, default_branch_names, default_tip
+    from .pullrequest import proposal_problem
+    root, host, extra, base, head = _protection_inputs(args, validate=False)
     if base == head:
         raise UsageError("the target and candidate are the same commit: provide an independently fetched target")
     requested_branch = getattr(args, "landing_branch", None)
@@ -1209,11 +1221,19 @@ def _prepare_proposal(args) -> _Proposal:
 
 
 def cmd_protect(args) -> int:
-    """Compare a trusted target to HEAD without candidate exclusions or policy."""
-    proposal = _prepare_proposal(args)
-    print(f"Host protection paths: .{proposal.host}/")
-    code, changes, applicable, incomplete = _protected_changes(proposal.root, proposal.base, proposal.head,
-                                                               host=proposal.host, extra_paths=proposal.extra_paths)
+    """Compare committed inputs without relying on candidate exclusions or policy."""
+    from .history import _commit
+    from .pullrequest import proposal_problem
+    root, host, extra, base, head = _protection_inputs(args)
+    if args.preview_topic is not None:
+        topic = _commit(root, args.preview_topic)
+        if topic is None:
+            raise UsageError("can't read the supplied preview topic")
+        problem = proposal_problem(root, base, head, topic)
+        if problem:
+            raise ProposalRefusal(problem)
+    print(f"Host protection paths: .{host}/")
+    code, changes, applicable, incomplete = _protected_changes(root, base, head, host=host, extra_paths=extra)
     for change in changes:
         print(f"✗ protected change: {printable(change)}")
     if incomplete:
@@ -1420,11 +1440,22 @@ def cmd_check_pr(args) -> int:
     gate_token = gate._snapshot_cache.set(gate_snapshot)
     try:
         with _isolated_proposal(proposal) as snapshot, tempfile.TemporaryDirectory(prefix="aisignoff-description-") as temp:
+            protection_error = None
             try:
-                diagnostics = _raw_protection_details(snapshot)
+                _validate_protection_inputs(snapshot.host, snapshot.extra_paths)
             except handled as e:
-                diagnostics = {"complete": False, "entries": [], "notes": [], "error": str(e)}
-            identity = _comparison_identity(snapshot)
+                protection_error = str(e)
+            if protection_error is None:
+                try:
+                    diagnostics = _raw_protection_details(snapshot)
+                except handled as e:
+                    diagnostics = {"complete": False, "entries": [], "notes": [], "error": str(e)}
+            else:
+                diagnostics = {"complete": False, "entries": [], "notes": [], "error": protection_error}
+            identity_input = snapshot if protection_error is None else dataclasses.replace(snapshot, host="github", extra_paths=())
+            identity = _comparison_identity(identity_input)
+            if protection_error is not None:
+                identity["watched_paths"] = []
             identity["pr_number"] = args.pr_number
             # Freeze the exact bytes once, including stdin, and use only that copy for parsing.
             description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
@@ -1445,6 +1476,8 @@ def cmd_check_pr(args) -> int:
             if hasattr(candidate, "candidate_report"):
                 candidate_result["report"] = candidate.candidate_report
             try:
+                if protection_error is not None:
+                    raise UsageError(protection_error)
                 status, changes, applicable, incomplete = _protected_changes(snapshot.root, snapshot.base, snapshot.head,
                                                                             host=snapshot.host, extra_paths=snapshot.extra_paths)
                 protection_result = verdict(status, "\n".join(changes))
@@ -1460,28 +1493,19 @@ def cmd_check_pr(args) -> int:
                 if incomplete:
                     candidate_result = verdict(EXIT_USAGE, "the candidate configuration could not be fully compared")
                 elif "unreadable" in (identity["target_mode"], identity["candidate_mode"]):
+                    candidate_result = verdict(EXIT_USAGE, "a configuration read failed while identifying the comparison")
                     raise UsageError("a configuration read failed while identifying the comparison")
             except handled as e:
                 protection_result = verdict(EXIT_USAGE, str(e))
         policies = [{"host": host, "owner": owner, "repository": owner + "/.github",
-                     "path": gate.ORG_FILE, "revision": gate_snapshot[(host, owner + "/.github")],
+                     "path": gate.ORG_FILE,
                      "sha256": hashlib.sha256(text.encode("utf-8")).hexdigest() if text is not None else None}
                     for (host, owner), text in sorted(gate_snapshot.get("policies", {}).items())]
-        for (host, repo), revision in ((key, value) for key, value in gate_snapshot.items() if isinstance(key, tuple)):
-            try:
-                current = gate._default_revision(host, repo)
-            except (prbody.NotSignedIn, prbody.Unreachable) as e:
-                raise UsageError(f"cannot recheck the inherited policy revision: {e}") from e
-            if current != revision:
-                raise UsageError("the inherited policy changed during evaluation; rerun both checks")
     except handled as e:
         candidate_result = verdict(EXIT_USAGE, str(e))
         protection_result = verdict(EXIT_USAGE, str(e))
     finally:
         gate._snapshot_cache.reset(gate_token)
-    if protection_result["status"] == EXIT_USAGE:
-        candidate_result = verdict(EXIT_USAGE, "the protection comparison could not be completed: "
-                                   + protection_result["output"])
     if diagnostics is not None:
         protection_result["observed"] = diagnostics
     try:
@@ -2773,8 +2797,6 @@ def _parser() -> argparse.ArgumentParser:
                        description="Compare protected inputs. Exit 0 for no changes or not applicable, 1 for protected changes, 2 for an unusable comparison.")
     p.add_argument("--base", required=True, metavar="REV", help="trusted, freshly fetched target commit")
     p.add_argument("--preview-topic", metavar="REV", help="independently fetched topic for a merge preview")
-    p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
-    p.add_argument("--topic", metavar="REV", help="independently verified topic commit")
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.set_defaults(func=cmd_protect)
 

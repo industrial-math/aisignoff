@@ -25,6 +25,29 @@ def evaluate(args, capsys):
     return status, out["protection"]["status"]
 
 
+def test_protection_only_failure_does_not_change_candidate_verdict(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch)
+    r.write("f.py", ["changed"])
+    r.commit("ordinary change")
+    args = arguments(r, tmp_path / "description")
+    assert evaluate(args, capsys) == (0, 0)
+    with patch.object(cli, "_protected_changes", side_effect=cli.UsageError("protection input unavailable")):
+        assert evaluate(args, capsys) == (0, 2)
+
+
+@pytest.mark.parametrize("setting", ["host", "path"])
+def test_invalid_protection_configuration_does_not_block_candidate(tmp_path, monkeypatch, capsys, setting):
+    r = proposal(tmp_path, monkeypatch)
+    r.write("f.py", ["changed"])
+    r.commit("ordinary change")
+    args = arguments(r, tmp_path / "description")
+    if setting == "host":
+        monkeypatch.setenv("GIT_HOST", "../invalid")
+    else:
+        args += ["--protect-path", "../invalid"]
+    assert evaluate(args, capsys) == (0, 2)
+
+
 @pytest.mark.parametrize("event", ["head_roundtrip", "target_advances"])
 def test_changed_during_run(tmp_path, monkeypatch, capsys, event):
     r = proposal(tmp_path, monkeypatch, **{GATE: STRICT})
@@ -68,16 +91,13 @@ def test_remote(tmp_path, monkeypatch, capsys, name):
     args = arguments(r, tmp_path / "description")
     if name == "redirect":
         monkeypatch.setenv("GIT_DIR", str(tmp_path / "absent"))
-    revision = "a" * 40
     def api(host, endpoint, accept="application/vnd.github+json"):
         assert host == "github.com" and endpoint.startswith("repos/fixture/.github/")
-        if endpoint.endswith("commits?per_page=1"):
-            return json.dumps([{"sha": revision}]).encode()
-        assert endpoint.endswith("?ref=" + revision)
+        assert endpoint.endswith("/contents/aisignoff/gate.toml")
         return STRICT.encode()
     with patch.object(prbody, "fetch_github_api", side_effect=api) as fetch:
         assert evaluate(args, capsys) == (1, 0)
-    assert fetch.call_count == 3
+    assert fetch.call_count == 1
 
 
 @pytest.mark.parametrize("what", ["folder", "record"])
@@ -137,101 +157,55 @@ def test_nested_symlink(tmp_path, monkeypatch):
     assert rc == json.loads(out)["protection"]["status"] == 2
 
 
-@pytest.mark.parametrize("scenario,status,gets,metadata", [
-    ("verified_absent", 0, 1, 1),
-    ("empty_directory", 0, 1, 2),
-    ("inaccessible_directory", 2, 1, 2),
-    ("malformed_json", 2, 1, 1),
-    ("malformed_listing", 2, 1, 1),
-    ("malformed_entry", 2, 1, 1),
-    ("unexpected_gate", 2, 1, 2),
-    ("truncated", 2, 1, 1),
-    ("required_absent", 1, 1, 1),
-    ("inaccessible", 2, 1, 1),
-    ("credentials_missing", 2, 1, 0),
-    ("outage", 2, 1, 0),
-    ("broken", 2, 1, 0),
-    ("standalone", 0, 0, 0),
-    ("inactive", 0, 0, 0),
-])
-def test_inherited(tmp_path, monkeypatch, capsys, scenario, status, gets, metadata):
-    settings = {}
-    if scenario == "standalone":
-        settings[GATE] = STRICT.replace("A1", "A0")
-    if scenario == "required_absent":
-        settings[GATE] = STRICT.replace("A1", "A0").replace("false", '"required"')
-    r = proposal(tmp_path, monkeypatch, STATIC if scenario == "inactive" else HIST, **settings)
-    host = "forgejo.example" if scenario == "credentials_missing" else "github.com"
+@pytest.mark.parametrize("host", ["forgejo.example", "gitlab.example"])
+def test_non_github_remote_can_use_only_the_repository_gate(tmp_path, monkeypatch, capsys, host):
+    r = proposal(tmp_path, monkeypatch)
     r.g("remote", "add", "origin", f"https://{host}/fixture/repo.git")
     r.write("f.py", ["changed"])
-    r.commit("test inherited policy")
-    args = arguments(r, tmp_path / "description")
-    policy = b"[broken" if scenario == "broken" else None
-    failure = {"credentials_missing": prbody.NotSignedIn("no credentials"),
-               "outage": prbody.Unreachable("failed to connect")}.get(scenario)
-    root = b'[{"name":"aisignoff","type":"dir"}]'
-    child = b'[{"name":"gate.toml","type":"file"}]'
-    listings = {
-        "empty_directory": [root, b"[]"],
-        "inaccessible_directory": [root, None],
-        "malformed_json": [b"["],
-        "malformed_listing": [b"{}"],
-        "malformed_entry": [b"[null, {}]"],
-        "unexpected_gate": [root, child],
-        "truncated": [json.dumps([{"name": str(i)} for i in range(1000)]).encode()],
-        "inaccessible": [None],
-    }.get(scenario, [b"[]"])
-    revision = "a" * 40
-    seen = []
-    def fetch_api(host, endpoint, accept="application/vnd.github+json"):
-        seen.append(endpoint)
-        if failure:
-            raise failure
-        if endpoint.endswith("commits?per_page=1"):
-            return json.dumps([{"sha": revision}]).encode()
-        assert endpoint.endswith("?ref=" + revision)
-        if "/contents/aisignoff/gate.toml?" in endpoint:
-            return policy
-        return listings.pop(0)
-
-    with patch.object(prbody, "fetch_github_api", side_effect=fetch_api):
-        assert evaluate(args, capsys) == (status, 0)
-    if gets:
-        assert seen[0].endswith("commits?per_page=1")
-    else:
-        assert not seen
+    r.commit("ordinary change")
+    with patch.object(prbody, "gh_signed_in", return_value=False):
+        assert evaluate(arguments(r, tmp_path / "description"), capsys) == (0, 0)
 
 
-
-def test_inherited_revision_movement_fails_closed(tmp_path, monkeypatch, capsys):
-    r = proposal(tmp_path, monkeypatch)
-    r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
+def test_required_inheritance_on_unavailable_non_github_host_refuses(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch, **{GATE: STRICT.replace("false", '"required"')})
+    r.g("remote", "add", "origin", "https://forgejo.example/fixture/repo.git")
     r.write("f.py", ["changed"])
-    r.commit("change")
-    args = arguments(r, tmp_path / "description")
-    revisions = iter(("a" * 40, "b" * 40))
-    def api(host, endpoint, accept="application/vnd.github+json"):
-        if endpoint.endswith("commits?per_page=1"):
-            return json.dumps([{"sha": next(revisions)}]).encode()
-        assert endpoint.endswith("?ref=" + "a" * 40)
-        return STRICT.encode()
-    with patch.object(prbody, "fetch_github_api", side_effect=api):
-        assert evaluate(args, capsys) == (2, 2)
+    r.commit("ordinary change")
+    with patch.object(prbody, "gh_signed_in", return_value=False):
+        assert evaluate(arguments(r, tmp_path / "description"), capsys) == (1, 0)
 
 
-def test_inherited_candidate_ignores_legacy_cache(tmp_path, monkeypatch, capsys):
+def test_inherited_candidate_reads_once_and_ignores_legacy_cache(tmp_path, monkeypatch, capsys):
     r = proposal(tmp_path, monkeypatch)
     r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
     r.write("f.py", ["changed"])
     r.commit("requires fresh review")
     args = arguments(r, tmp_path / "description")
-    def api(host, endpoint, accept="application/vnd.github+json"):
-        if endpoint.endswith("commits?per_page=1"):
-            return json.dumps([{"sha": "a" * 40}]).encode()
-        return STRICT.encode()
     with patch.dict(gate._org_cache, {("github.com", "fixture"): STRICT.replace("A1", "A0")}), \
-            patch.object(prbody, "fetch_github_api", side_effect=api):
+            patch.object(prbody, "fetch_github", return_value=STRICT.encode()) as fetch:
         assert evaluate(args, capsys) == (1, 0)
+    assert fetch.call_count == 1
+
+
+def test_inherited_policy_refreshes_between_checks(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch)
+    r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
+    r.write("f.py", ["changed"])
+    r.commit("ordinary change")
+    args = arguments(r, tmp_path / "description")
+    with patch.object(prbody, "fetch_github", side_effect=[STRICT.replace("A1", "A0").encode(), STRICT.encode()]):
+        assert evaluate(args, capsys) == (0, 0)
+        assert evaluate(args, capsys) == (1, 0)
+
+
+def test_inherited_policy_outage_stops_candidate(tmp_path, monkeypatch, capsys):
+    r = proposal(tmp_path, monkeypatch)
+    r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
+    r.write("f.py", ["changed"])
+    r.commit("ordinary change")
+    with patch.object(prbody, "fetch_github", side_effect=prbody.Unreachable("offline")):
+        assert evaluate(arguments(r, tmp_path / "description"), capsys) == (2, 0)
 
 
 def test_clone_remote_lookup_cannot_change_pinned_owner(tmp_path, monkeypatch, capsys):
@@ -239,14 +213,9 @@ def test_clone_remote_lookup_cannot_change_pinned_owner(tmp_path, monkeypatch, c
     r.g("remote", "add", "origin", "https://github.com/fixture/repo.git")
     r.write("f.py", ["changed"])
     r.commit("requires fresh review")
-    args = arguments(r, tmp_path / "description")
-    def api(host, endpoint, accept="application/vnd.github+json"):
-        if endpoint.endswith("commits?per_page=1"):
-            return json.dumps([{"sha": "a" * 40}]).encode()
-        return STRICT.encode()
     with patch.object(prbody, "remote_url", return_value=None), \
-            patch.object(prbody, "fetch_github_api", side_effect=api):
-        assert evaluate(args, capsys) == (1, 0)
+            patch.object(prbody, "fetch_github", return_value=STRICT.encode()):
+        assert evaluate(arguments(r, tmp_path / "description"), capsys) == (1, 0)
 
 
 @pytest.mark.parametrize("when", ["_comparison_identity", "_protected_changes"])

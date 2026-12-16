@@ -21,7 +21,7 @@ def test_protection_ignores_candidate_exclude_and_ordinary_changes(tmp_path):
     code, out = r.cli('protect', '--base', 'main')
     assert code == 1 and 'protected change' in out, out
     code, out = r.cli('protect', '--base', 'HEAD')
-    assert code == 2 and 'same commit' in out, out
+    assert code == 0 and 'No protected changes' in out, out
 
 
 def test_gate_and_ignore_changes_include_deletions_and_renames(tmp_path):
@@ -54,14 +54,21 @@ def test_noop_invalid_candidate_and_unknown_base(tmp_path):
     assert r.cli('protect', '--base', 'missing')[0] == 2
 
 
-def test_target_cannot_be_candidate_head_on_checked_out_main(tmp_path):
+def test_same_commit_comparison_is_unchanged(tmp_path):
     root = tmp_path / 'repo'
     root.mkdir()
     r = Repo(root, HIST)
     r.write('SIGNOFF.toml', [HIST.replace('default-branch = "main"', 'default-branch = "other"')])
     r.commit('protected change')
     code, out = r.cli('protect', '--base', 'HEAD')
-    assert code == 2 and 'same commit' in out, out
+    assert code == 0 and 'No protected changes' in out, out
+
+
+def test_standalone_protect_rejects_unused_comparison_options(tmp_path):
+    r = repo_at(tmp_path)
+    for option in ('--topic', '--landing-branch'):
+        code, out = r.cli('protect', '--base', 'main', option, 'main')
+        assert code == 2 and 'unrecognized arguments' in out, out
 
 
 def test_initial_adoption_and_candidate_branch_do_not_skip_check(tmp_path):
@@ -81,7 +88,7 @@ def test_initial_adoption_and_candidate_branch_do_not_skip_check(tmp_path):
     assert code == 1 and 'SIGNOFF.toml' in out, out
 
 
-def test_stale_topic_and_verified_preview(tmp_path):
+def test_explicit_base_and_verified_preview(tmp_path):
     r = repo_at(tmp_path)
     r.write('f.py', ['value = 2'])
     r.commit('edit')
@@ -90,12 +97,22 @@ def test_stale_topic_and_verified_preview(tmp_path):
     r.commit('advance main')
     r.g('switch', '-q', 'topic')
     code, out = r.cli('protect', '--base', 'main')
-    assert code == 2 and 'target moved' in out, out
+    assert code == 0 and 'No protected changes' in out, out
     r.g('merge', '-q', '--no-ff', 'main', '-m', 'sync')
     assert r.cli('protect', '--base', 'main')[0] == 0
     r.g('switch', '-q', '--detach', 'main')
     r.g('merge', '-q', '--no-ff', 'topic', '-m', 'preview')
     assert r.cli('protect', '--base', 'main', '--preview-topic', 'topic')[0] == 0
+
+
+def test_protect_compares_any_committed_base_without_changing_checkout(tmp_path):
+    r = repo_at(tmp_path)
+    r.write('SIGNOFF.toml', [HIST + '\n# protected change'])
+    r.commit('protected change')
+    base = r.g('rev-parse', 'main').strip()
+    r.write('uncommitted.txt', ['ignored in the committed comparison'])
+    code, out = r.cli('protect', '--base', base)
+    assert code == 1 and 'SIGNOFF.toml' in out, out
 
 
 def test_candidate_gate_is_used_separately_from_protection(tmp_path):
