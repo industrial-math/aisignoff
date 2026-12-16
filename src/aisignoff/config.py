@@ -721,8 +721,6 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
     for sha, folder in folders.items():
         key = f"{where} review-dir-at.{sha}"
         _check_full_hash(sha, key, root)
-        if len(sha) != 40:
-            raise ConfigError(f"{key}: expected a full 40-hex commit hash")
         if sha.lower() in repairs:
             raise ConfigError(f"{key}: duplicate commit")
         repairs[sha.lower()] = _folder(folder, key)
