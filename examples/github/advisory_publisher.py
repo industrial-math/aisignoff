@@ -132,7 +132,7 @@ def _verdicts(raw: str, exit_code: int, snapshot: Snapshot) -> tuple[int, int]:
     return c, p
 
 
-def publish(host: TrustedHost, snapshot: Snapshot, generation: str, evaluate: Any) -> None:
+def publish(host: TrustedHost, snapshot: Snapshot, generation: str, evaluate: Any, *, audit_id: str = "") -> None:
     """Publish an advisory pair; raise on all errors, including uncertain writes.
 
     evaluate is a trusted callable returning (one JSON envelope, process exit).
@@ -143,17 +143,20 @@ def publish(host: TrustedHost, snapshot: Snapshot, generation: str, evaluate: An
         if host.current_generation(generation) is not True or host.snapshot() != snapshot:
             raise ValueError("stale snapshot or generation")
 
+    if audit_id and not re.fullmatch(r"[0-9a-f]{64}", audit_id):
+        raise ValueError("invalid audit ID")
+    suffix = f" [{audit_id}]" if audit_id else ""
     current()
-    host.post(generation, snapshot.topic, CANDIDATE, "pending", "Advisory evaluation running")
+    host.post(generation, snapshot.topic, CANDIDATE, "pending", "Advisory evaluation running" + suffix)
     current()
-    host.post(generation, snapshot.topic, PROTECTION, "pending", "Advisory evaluation running")
+    host.post(generation, snapshot.topic, PROTECTION, "pending", "Advisory evaluation running" + suffix)
     raw, exit_code = evaluate(snapshot)
     c, p = _verdicts(raw, exit_code, snapshot)
     current()
-    host.post(generation, snapshot.topic, PROTECTION, ("success", "failure", "error")[p], "Advisory protection result")
+    host.post(generation, snapshot.topic, PROTECTION, ("success", "failure", "error")[p], "Advisory protection result" + suffix)
     # A changed generation must not publish the companion Candidate success.
     current()
-    host.post(generation, snapshot.topic, CANDIDATE, ("success", "failure", "error")[c], "Advisory candidate result")
+    host.post(generation, snapshot.topic, CANDIDATE, ("success", "failure", "error")[c], "Advisory candidate result" + suffix)
 
 
 class GhStatusHost:
@@ -164,10 +167,11 @@ class GhStatusHost:
     prerequisites in TrustedHost; this transport cannot establish them itself.
     """
 
-    def __init__(self, repository: str, snapshot: Any, current_generation: Any):
+    def __init__(self, repository: str, snapshot: Any, current_generation: Any, environment: dict[str, str] | None = None):
         import re
         if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
             raise ValueError("invalid repository")
+        self.environment = environment
         self.repository = repository
         self._snapshot = snapshot
         self._current_generation = current_generation
@@ -193,7 +197,7 @@ class GhStatusHost:
         response = subprocess.run(["gh", "api", "--hostname", "github.com", "--method", "POST", f"repos/{self.repository}/statuses/{sha}",
                         "-f", f"state={state}", "-f", f"context={context}",
                         "-f", f"description={description}"],
-                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30)
+                       check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=30, env=self.environment)
         try:
             acknowledgement = json.loads(response.stdout, object_pairs_hook=_unique)
         except (ValueError, TypeError) as exc:
