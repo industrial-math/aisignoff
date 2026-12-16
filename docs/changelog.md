@@ -2,6 +2,10 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.53.1
+
+- **Fixed: historical review-folder repairs work in SHA-256 Git repositories.** `review-dir-at` accepts a full 64-digit commit hash as well as a 40-digit hash.
+
 ## 0.53.0
 
 - **Added: repair a historical review folder setting** with a protected `review-dir-at` entry, without rewriting history. See [Upgrading](migrating.md#to-053) for the repair procedure.
