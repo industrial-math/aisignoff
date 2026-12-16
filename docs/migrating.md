@@ -4,7 +4,7 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the binding check. The sections below are newest first. Historical commands apply only to the release named by their section.
 
-## Removing historical folder repairs
+## To 0.55
 
 `[history] review-dir-at` has been removed. Configurations that still contain it are rejected. Before upgrading, inventory every mapping and save reports, badges and `gc --dry-run` using the previous release. Retain that version until migration is complete. A mapping could replace a **readable** historical folder as well as an unreadable one, and that substituted folder could remain active through later commits and moves. While still pinned to the old release, set `ai-reviews-since` to a readable latest default-branch first-parent commit and remove the mapping together in one isolated, trusted maintenance change. Land that change before upgrading: the new release rejects a target configuration that still contains the key. This resets all AI review credit **and findings** recorded through that cutoff; generation and human review history are unchanged. An earlier cutoff requires auditing every affected transition, subsequent folder activation and move: a previously reset review can become active again if the reconstructed chronology differs. Compare reports before and after, and re-record reviews deliberately if needed, preserving groups and order. The reset is protected maintenance.
 
