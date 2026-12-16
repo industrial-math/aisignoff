@@ -470,6 +470,16 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     # A proposal cannot select the authority deciding whether its own adoption is checked.
     setting = None
     target = default_tip(root, setting)
+    if target is None and old is not None and old.history.enabled:
+        # A local repository may use a nonstandard default without origin/HEAD.
+        # Only the committed base may supply this fallback, never the proposal.
+        setting = old.history.default_branch
+        target = default_tip(root, setting)
+    elif old is not None and old.history.enabled and old.history.default_branch:
+        # A local main alias can point at the same tip as the base's configured
+        # branch. Accept that name without changing the independently found tip.
+        if _commit(root, old.history.default_branch) == target:
+            setting = old.history.default_branch
     if preview is not None and target == head:
         # A preview can be attached to the local default branch. The independently
         # fetched remote tip identifies its target when the selected base reaches it.
@@ -487,7 +497,7 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         raise UsageError("can't find the default branch tip: fetch it before checking the proposal")
     if base == target and project.config.history.enabled and project.config.history.default_branch:
         from .history import default_branch_names
-        if project.config.history.default_branch not in default_branch_names(root, None):
+        if project.config.history.default_branch not in default_branch_names(root, setting):
             return project, ["the candidate's default branch differs from the independently selected landing branch"]
     if _git(root, "merge-base", target, base, check=False) != base + "\n":
         return None, []  # the declaration exemption for a PR into another branch
@@ -1175,6 +1185,8 @@ def _prepare_proposal(args) -> _Proposal:
     from .history import _commit, _git, default_branch_names, default_tip
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
+    if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
+        raise UsageError("check-pr does not support merge queue context; check the pull request instead")
     if base == head:
         raise UsageError("the target and candidate are the same commit: provide an independently fetched target")
     requested_branch = getattr(args, "landing_branch", None)

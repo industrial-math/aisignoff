@@ -77,6 +77,17 @@ def test_invalid_host_only_blocks_protection(tmp_path, monkeypatch, value):
     check(r, (0, 2))
 
 
+def test_check_pr_refuses_merge_queue_context(tmp_path, monkeypatch):
+    r = proposal(tmp_path, monkeypatch)
+    r.write(GATE, [STRICT])
+    r.write('f.py', ['unreviewed'])
+    r.commit('tighten gate and edit code')
+    check(r, (1, 1))
+    monkeypatch.setenv('GITHUB_REF', 'refs/heads/gh-readonly-queue/main/pr-1')
+    result = check(r, (2, 2))
+    assert 'does not support merge queue' in result['candidate']['output']
+
+
 def test_gate_repair_on_adoption_and_new_minimum(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch, STATIC, **{GATE: "[broken"})
     r.write(CONFIG, [HIST])

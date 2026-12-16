@@ -44,8 +44,8 @@ jq -e '.protection.status == 0' proposal.json  # Protection job
 Run the two `jq` commands as separate jobs after passing them the same `proposal.json` artifact;
 do not continue a job when evaluation fails without producing valid JSON. GitLab CI and Forgejo
 Actions have different variables and checkout conventions, so adapt the fetch and job configuration
-to the host. A gate that inherits an organisation default needs a readable default or an explicit
-`inherit = false`, as described in [The gate](gate.md).
+to the host. Required inheritance needs a readable organisation default; optional inheritance may
+use only repository rules when no default is available, as described in [The gate](gate.md).
 
 For labels and summaries use `candidate.report` from this same result only when `candidate.status` is
 `0`: a rejected claim can still appear in the report. A separate legacy
@@ -110,6 +110,8 @@ repository-relative literal paths. Set the list and `GIT_HOST` in CI for the hos
 `.github/workflows`, `.github/actions`, and the documented `CODEOWNERS` locations; Forgejo and
 Gitea additionally protect `.github/workflows` and `.github/actions` as fallbacks. The selected
 host directory's `workflows` and `actions` paths are always included.
+For GitLab, add `--protect-path .gitlab-ci.yml` and any included CI files that the repository uses;
+`GIT_HOST=gitlab` alone does not include that root-level file.
 
 ## Requiring and overriding results
 
@@ -127,4 +129,5 @@ evidence; do not make a candidate-controlled flag into recovery authority.
 
 The PR binding check and a merge queue's landed-tree check are different. Do not rely on a green
 landed result as proof that the protected comparison was run for the pull request. Verify the host's
-queue behavior separately before making this integration a required check.
+queue behavior separately before making this integration a required check. `check-pr` refuses GitHub
+merge-queue context; run it for the pull request and use a separate landed-tree check for the queue.
