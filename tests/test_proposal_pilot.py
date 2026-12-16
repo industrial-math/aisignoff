@@ -30,7 +30,8 @@ def executable(path, text):
 @pytest.mark.parametrize("mode,expected", [("ok", 0), ("body_changed", 1), ("bad_envelope", 1),
                                            ("missing_body", 1), ("wrong_base", 1), ("two_envelopes", 1),
                                            ("wrong_author", 1), ("bad_comparison", 1),
-                                           ("inconsistent_clear", 1), ("inconsistent_changed", 1)])
+                                           ("inconsistent_clear", 1), ("inconsistent_changed", 1),
+                                           ("valid_incomplete", 0), ("unsafe_incomplete", 1)])
 def test_advisory_pilot_checks_inputs_and_does_not_publish_statuses(tmp_path, mode, expected):
     bins = tmp_path / "bin"
     bins.mkdir()
@@ -66,14 +67,19 @@ description = pathlib.Path(sys.argv[sys.argv.index("--declare-from") + 1]).read_
 result = {"base": "a" * 40, "topic": "b" * 40, "candidate_commit": "b" * 40,
           "landing_branch": "main", "author": "Jane", "description_sha256": hashlib.sha256(description).hexdigest(),
           "git_host": "github", "candidate": {"status": 0, "output": "ok"},
-          "protection": {"status": 1, "output": "changed", "applicable": True, "changes": ["SIGNOFF.toml"]}}
+          "protection": {"status": 1, "output": "changed", "applicable": True,
+                         "changes": ["SIGNOFF.toml"], "incomplete": False}}
 if os.environ["MODE"] == "bad_envelope": result["protection"]["status"] = True
 if os.environ["MODE"] == "bad_comparison": result["protection"]["status"] = 2
 if os.environ["MODE"] == "wrong_author": result["author"] = "Other"
 if os.environ["MODE"] == "inconsistent_clear": result["protection"]["status"] = 0
 if os.environ["MODE"] == "inconsistent_changed": result["protection"]["changes"] = []
+if os.environ["MODE"] in ("valid_incomplete", "unsafe_incomplete"):
+    result["protection"]["incomplete"] = True
+    result["candidate"]["status"] = 2 if os.environ["MODE"] == "valid_incomplete" else 0
 print(json.dumps(result))
 if os.environ["MODE"] == "two_envelopes": print(json.dumps(result))
+sys.exit(result["candidate"]["status"])
 ''')
     summary = tmp_path / "summary"
     env = {**os.environ, "PATH": str(bins) + os.pathsep + os.environ["PATH"],

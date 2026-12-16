@@ -107,7 +107,11 @@ is Candidate's; a definite protected change can therefore give Candidate `0` and
 An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
 Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. Protection
 also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
-after Git mode and object ID when the comparison is complete.
+after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
+when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself
+is a known protected change, but candidate-dependent protected paths cannot all be discovered.
+Protection then returns `1`, and Candidate returns `2`; waiving the known protected change must
+not be treated as validation of the unknown comparison.
 
 On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
 `landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the

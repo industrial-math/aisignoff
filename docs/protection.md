@@ -63,6 +63,12 @@ Whether a path is protected does not depend on whether the proposed gate or conf
 Invalid candidate files are still refused by candidate validation; a protection difference does not
 turn that refusal into permission to merge.
 
+If the history-mode target's configuration is readable but a changed candidate `SIGNOFF.toml` is
+not, the file is a known protected change. Protection reports that change with `incomplete: true`
+because candidate-dependent paths cannot all be discovered, while Candidate reports an input error.
+Waiving the known protected change does not validate the unknown inputs. An unreadable target
+configuration instead prevents the comparison itself.
+
 ## Host paths
 
 The trusted runner sets `GIT_HOST` to select the host directory used for repository-level protection

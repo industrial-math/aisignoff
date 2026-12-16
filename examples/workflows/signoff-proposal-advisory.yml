@@ -82,12 +82,15 @@ jobs:
             .base == $base and .candidate_commit == $topic and .topic == $topic and
             .description_sha256 == $desc and .git_host == "github" and .landing_branch == $branch and
             .author == $author and (.protection.applicable | type == "boolean") and
+            (.protection.incomplete | type == "boolean") and
             (.candidate.output | type == "string") and (.protection.output | type == "string") and
             (.protection.changes | type == "array" and all(.[]; type == "string")) and
             (.candidate.status | type == "number" and (. == 0 or . == 1 or . == 2)) and
             (.protection.status | type == "number" and (. == 0 or . == 1 or . == 2)) and
             .candidate.status == $rc and
-            (if .protection.status == 0 then (.protection.changes | length == 0)
+            (if .protection.incomplete then .candidate.status == 2 and .protection.status == 1 and
+                                             .protection.applicable and (.protection.changes | length > 0)
+             elif .protection.status == 0 then (.protection.changes | length == 0)
              elif .protection.status == 1 then .protection.applicable and (.protection.changes | length > 0)
              else .candidate.status == 2 end))
           ' "$RUNNER_TEMP/aisignoff-proposal.json" >/dev/null
