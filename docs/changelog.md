@@ -2,6 +2,15 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.52.0
+
+Fifth of the changes toward 1.0 that follow the core-logic review. First-parent reads are as fast as in 0.46 again, a first history adoption validates its gate, and the pre-0.37 migration example is retired. [Upgrading](migrating.md#to-052) says what to do for an open adoption PR and for reviews still in commit messages.
+
+- **Fixed: a first history adoption validates the gate it would install.** A change that creates the history-mode configuration together with a gate file that can't be used fails with exit code `1` and names the file, instead of passing and failing with exit code `2` after landing. A target that is itself invalid, or an organisation default that can't be reached, still stops the check (exit code `2`).
+- **Changed: faster first-parent review reads.** `report --json` on this repository's history takes 0.88 s uncached and 0.67 s with a warm cache, against 2.7 s and 1.5 s in 0.51 and 0.99 s and 0.82 s in 0.46. File workers are reused for the first-parent reads, historical configuration lookups are batched and equivalent lines share one reduction. Results are byte-identical.
+- **Changed: `examples/migrate-ai-reviews.py` is retired.** Its suppression heuristic could drop an F2 finding. A repository with AI reviews in commit messages from before 0.37 records them again with `attest`, or uses the script of the v0.51.0 tag. The messages are no longer read.
+- **Added: conformance case 113** (the gate of a first adoption).
+
 ## 0.51.0
 
 Fourth of the changes toward 1.0 that follow the core-logic review. The draft contract, the upgrade path, the role guides and the examples are reconciled with the rules of 0.48 to 0.50, and generated histories test the rules. No behaviour changes and no upgrade step.
