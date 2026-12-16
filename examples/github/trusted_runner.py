@@ -6,6 +6,7 @@ This does not establish a safe required check or merge authorization. See README
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import fcntl
 import hashlib
 import json
@@ -144,15 +145,16 @@ def main():
                     raise ValueError("evaluation or inherited policy changed")
                 return snapshot
 
-            host = GhStatusHost(args.repository, current_snapshot, lambda generation: generation == "held", write_env)
+            generation = os.urandom(16).hex()
+            host = GhStatusHost(args.repository, current_snapshot, lambda value: value == generation, write_env)
             def second(_):
                 fresh, rc = evaluation()
                 if fresh != first or rc != first_rc:
                     raise ValueError("evaluation or inherited policy changed")
                 return json.dumps(fresh), rc
-            audit_id = hashlib.sha256(json.dumps({"repository": args.repository, "pr": args.pr, "base": base, "topic": topic, "body": snapshot.description_sha256, "comparison": comparison, "policies": policies}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-            publish(host, snapshot, "held", second, audit_id=audit_id)
-            print(f"Snapshot audit digest: {audit_id}")
+            audit_id = hashlib.sha256(json.dumps({"snapshot": dataclasses.asdict(snapshot), "generation": generation}, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+            publish(host, snapshot, generation, second, audit_id=audit_id)
+            print(f"Run audit digest: {audit_id}")
             print("Published two advisory statuses. Keep the legacy check required; freshness at merge is not guaranteed.")
 
 
