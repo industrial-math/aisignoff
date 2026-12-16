@@ -6,7 +6,7 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 
 ## To 0.53
 
-A maintainer can repair an unreadable historical `SIGNOFF.toml` without rewriting Git history. Set `requires-aisignoff = "0.53"` and add a protected `[history] review-dir-at` entry for the full first-parent hash and the review folder active after that commit. Use `""` if no folder was active. Audit the historical files and folder moves first: this choice can change review recording dates, findings and resets. Use an isolated maintenance change and a trusted `--allow-protected-change` check. If the target configuration itself is unreadable, a maintainer must repair it on the target branch.
+A maintainer can repair an unreadable historical `SIGNOFF.toml` without rewriting Git history. Set `requires-aisignoff = "0.53"` and add a protected `[history] review-dir-at` entry for the full first-parent hash and the review folder active after that commit. In a SHA-256 repository, use `requires-aisignoff = "0.53.1"` for the 64-digit hash. Use `""` if no folder was active. Audit the historical files and folder moves first: this choice can change review recording dates, findings and resets. Use an isolated maintenance change and a trusted `--allow-protected-change` check. If the target configuration itself is unreadable, a maintainer must repair it on the target branch.
 
 For the HyperCloud.jl incident, history was enabled with the default folder and no record files at the affected commit:
 
