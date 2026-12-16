@@ -478,14 +478,16 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     elif old is not None and old.history.enabled and old.history.default_branch:
         # A local main alias can point at the same tip as the base's configured
         # branch. Accept that name without changing the independently found tip.
-        if _commit(root, old.history.default_branch) == target:
+        if any(_commit(root, f"refs/{kind}/{old.history.default_branch}") == target
+               for kind in ("heads", "remotes/origin")):
             setting = old.history.default_branch
     if preview is not None and target == head:
         # A preview can be attached to the local default branch. The independently
         # fetched remote tip identifies its target when the selected base reaches it.
         from .history import default_branch_names
         current = (_git(root, "symbolic-ref", "-q", "HEAD", check=False) or "").strip()
-        if current in {f"refs/heads/{name}" for name in default_branch_names(root, setting)}:
+        names = set(default_branch_names(root, None)) | set(default_branch_names(root, setting))
+        if current in {f"refs/heads/{name}" for name in names}:
             branch = current.removeprefix("refs/heads/")
             remote = _commit(root, f"refs/remotes/origin/{branch}")
             if remote and remote != head and (remote == base or
@@ -497,7 +499,8 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         raise UsageError("can't find the default branch tip: fetch it before checking the proposal")
     if base == target and project.config.history.enabled and project.config.history.default_branch:
         from .history import default_branch_names
-        if project.config.history.default_branch not in default_branch_names(root, setting):
+        names = set(default_branch_names(root, None)) | set(default_branch_names(root, setting))
+        if project.config.history.default_branch not in names:
             return project, ["the candidate's default branch differs from the independently selected landing branch"]
     if _git(root, "merge-base", target, base, check=False) != base + "\n":
         return None, []  # the declaration exemption for a PR into another branch

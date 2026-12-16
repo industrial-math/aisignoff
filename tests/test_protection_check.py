@@ -108,6 +108,25 @@ def test_legacy_lint_uses_base_default_for_local_nonstandard_branch(tmp_path, ma
     assert code == 0, out
 
 
+def test_legacy_lint_allows_correcting_equal_tip_branch_alias(tmp_path):
+    root = tmp_path / 'repo'
+    root.mkdir()
+    r = Repo(root, HIST.replace('default-branch = "main"', 'default-branch = "develop"'))
+    r.write('f.py', ['value = 1'])
+    r.commit('baseline\n\n' + DECL)
+    r.g('branch', 'develop')
+    r.g('update-ref', 'refs/remotes/origin/main', 'main')
+    r.g('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+    r.g('switch', '-qc', 'topic')
+    r.write('SIGNOFF.toml', [HIST])
+    r.commit('correct default branch')
+    desc = tmp_path / 'description'
+    desc.write_text(DECL)
+    code, out = r.cli('lint', '--base', 'main', '--declare-from', str(desc), '--author', 'Dev',
+                      '--allow-protected-change')
+    assert code == 0, out
+
+
 def test_explicit_base_and_verified_preview(tmp_path):
     r = repo_at(tmp_path)
     r.write('f.py', ['value = 2'])
