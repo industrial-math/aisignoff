@@ -15,6 +15,8 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
   or entry of `SIGNOFF.toml`. Delete the entries it lists by hand. `gc` also leaves the blank lines around a deleted
   table now. In a string over several lines, it had removed blank lines, which could change a setting such as the review
   folder: compare `SIGNOFF.toml` with its version before the last `gc` if it has such a string.
+- **`report --tree` and `report --html` stop with exit code `2` at a file more than 200 folders deep.** They crashed at
+  some depth before. Use `report` or `report --json`, or exclude the path.
 
 ## To 0.64
 

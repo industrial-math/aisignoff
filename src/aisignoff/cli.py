@@ -1394,6 +1394,10 @@ def cmd_report(args) -> int:
         raise UsageError("--with-source and --since need --html")
     if args.html or args.tree:
         from . import visualize
+        deep = visualize.too_deep(results)
+        if deep is not None:
+            raise UsageError(f"{deep[:60]}... is {deep.count('/')} folders deep, and the folder tree of --tree and --html "
+                             f"shows at most {visualize.MAX_FOLDERS}: use report without them, or exclude the path")
         tree = visualize.build_tree(project.root, results)
         if args.html:
             since = changes = None

@@ -41,7 +41,7 @@ $ aisignoff report --tree
 └─ tests/                  1  G3 100%         H1 100%       A1 100%          F- 100%
 ```
 
-The level mix of each folder. Folders that hold nothing but one subfolder share a row; files without a valid declaration are always listed under their folder, with the reason.
+The level mix of each folder. Folders that hold nothing but one subfolder share a row; files without a valid declaration are always listed under their folder, with the reason. A file more than 200 folders deep stops `--tree` and `--html` with exit code `2`; `report` and `report --json` list it.
 
 | Option | Effect |
 |---|---|

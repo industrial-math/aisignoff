@@ -24,6 +24,14 @@ from .project import line_count, weighted_parts
 AXES = ((GEN, "Generation", GENERATION), (HUM, "Human review", HUMAN), (AIR, "AI review", AI),
         (FINDINGS_AXIS, "Findings", FINDINGS_LEVELS))
 WEIGHTS = ("files", "lines")
+# Folders a path can be below in the tree. Building, rendering and JSON recurse once or twice per folder, so a deeper
+# path would reach Python's recursion limit; this is far from it, and the same for every Python and caller.
+MAX_FOLDERS = 200
+
+
+def too_deep(results) -> str | None:
+    """The first path that lies below more folders than a tree shows, or None."""
+    return next((r.path for r in results if r.path.count("/") > MAX_FOLDERS), None)
 
 
 def status_level(result, key: str) -> str:
