@@ -81,7 +81,7 @@ AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], new session"
 AI-Review-Report = "reviews/pull14.md"
 ```
 
-- The value is one string, the path or link alone. A path starts at the project root and may hold spaces and commas. A link starts with `http://` or `https://` and has no spaces.
+- The value is one string, the path or link alone. A path starts at the project root, is spelled as git tracks the file (`reviews/pull14.md`, not `./reviews/pull14.md` or an absolute path) and may hold spaces and commas. A link starts with `http://` or `https://`, names a host and has no spaces. It isn't fetched, so it can be a private one. `attest --report` refuses what the check would refuse.
 - `AI-Reviewed-by` names the reviewing models only. An item there with a slash or the suffix of a document (`.md`, `.pdf`, …) fails the check, which says to use `AI-Review-Report`. So a model is named without a slash: `Claude Opus 5.5 (Anthropic)`, not `anthropic/claude-opus-5.5`.
 - `AI-Reviewed-by` may list several reviewing models, and at A2 and A3 one of them must differ from the models that wrote the change. Put notes after the model's name and a comma, not in an item of their own: without a [ranking](gate.md#the-ranking), such an item reads as a model's name.
 
