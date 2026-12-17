@@ -284,7 +284,8 @@ a `HEAD` that is neither, give both results `2`. So does a topic that is the mer
 run (`HEAD` is `GITHUB_SHA` and `GITHUB_REF` is `refs/pull/N/merge`): it contains the target whether or not the
 branch does. Other hosts have no such check, and their trusted runner supplies the topic.
 A name in `--base`, `--topic`, `--preview-topic` or `--landing-branch` that git finds more than once, such as a tag
-and a branch, gives both results `2`. A full hash or a qualified name (`refs/heads/topic`) is never ambiguous. A
+and a branch, gives both results `2`. So does a `--landing-branch` that is the name of a remote-tracking branch, such as
+`origin/main`: a local branch can have the same name. A full hash or a qualified name (`refs/heads/topic`) is never ambiguous. A
 `--base` that is the commit of `HEAD` gives both results `2` as well: there is nothing to compare. `protect` refuses
 both with exit code `2`. Other commands take what git resolves. `--landing-branch` names the default branch. Without it, it is selected as 4.4.3
 selects it, from the committed configuration at `--base`; where `origin` or the CI's event and that configuration name

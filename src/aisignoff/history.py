@@ -171,11 +171,23 @@ def is_ambiguous(root: Path, rev: str) -> bool:
     return b"is ambiguous" in r.stderr
 
 
+def _symbolic_branch(root: Path, ref: str, prefix: str) -> str | None:
+    """The branch that the symbolic ref REF names below PREFIX. None: it names none there. Read from the full name:
+    git's short one depends on which other refs exist ("remotes/origin/main" beside a local branch origin/main)."""
+    full = (_git(root, "symbolic-ref", "-q", ref, check=False) or "").removesuffix("\n")
+    return full.removeprefix(prefix) if full.startswith(prefix) else None
+
+
+def current_branch(root: Path) -> str | None:
+    """The branch that is checked out. None: HEAD is detached."""
+    return _symbolic_branch(root, "HEAD", "refs/heads/")
+
+
 def known_default_branch(root: Path) -> str | None:
     """The default branch as origin or GitHub's event names it. None: neither does, so a name is only a guess."""
-    remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
     # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
-    return next(iter(([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()), None)
+    return _symbolic_branch(root, "refs/remotes/origin/HEAD", "refs/remotes/origin/") \
+        or next(iter(_event_default_branch()), None)
 
 
 def default_branch_names(root: Path, setting: str | None) -> list[str]:
@@ -304,7 +316,7 @@ def default_tip(root: Path, setting: str | None) -> str | None:
     """The tip of the default branch as lint reads it (HEAD when it is checked out), for the commands that only
     need where it is (badge --commits)."""
     names = default_branch_names(root, setting)
-    current = (_git(root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
+    current = current_branch(root)
     return _commit(root, "HEAD") if current and current in names else branch_tip(root, names)
 
 
@@ -1304,7 +1316,7 @@ class History:
         one, when that is ahead of it or the only one)."""
         name = self.config.history.default_branch
         names = default_branch_names(self.root, name)
-        current = (_git(self.root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
+        current = current_branch(self.root)
         if current and current in names:
             return self.head
         # a pull request's run must know what has landed; so must --landed

@@ -859,10 +859,13 @@ def _prepare_proposal(args) -> _Proposal:
     requested_branch = git_name(getattr(args, "landing_branch", None) or "") or None
     if requested_branch and requested_branch.startswith("refs/heads/"):
         requested_branch = requested_branch.removeprefix("refs/heads/")
-    elif requested_branch and _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{requested_branch}",
-                                   check=False):
-        raise UsageError(f"--landing-branch {requested_branch} is ambiguous: a tag has this name too. Give "
-                         f"refs/heads/{requested_branch}")
+    elif requested_branch:
+        # origin/main is a local branch of that name, or main as origin has it: two branches with their own tips
+        for ref, what in (("refs/tags/", "a tag has this name too. Give"),
+                          ("refs/remotes/", "a remote-tracking branch has this name. Leave out the remote, or give")):
+            if _git(root, "rev-parse", "--verify", "--quiet", ref + requested_branch, check=False):
+                raise UsageError(f"--landing-branch {requested_branch} is ambiguous: {what} "
+                                 f"refs/heads/{requested_branch}")
     if requested_branch:
         branch = requested_branch
         if _git(root, "check-ref-format", "--branch", branch, check=False) is None:
@@ -1994,7 +1997,7 @@ def cmd_attest(args) -> int:
     if not project.config.history.enabled:
         raise UsageError(f"attestations need [history] in {FILENAME}: without it, the declarations are static, and a "
                          "file's review is declared by its annotation ('aisignoff annotate')")
-    from .history import check_git
+    from .history import check_git, current_branch
     check_git()  # it reads history: git's version is checked first, as wherever history is read
     values = _values(args)
     if GEN in values or ASSISTED in values:
@@ -2048,7 +2051,7 @@ def cmd_attest(args) -> int:
             raise UsageError('an AI review is recorded in the review folder, and [review] dir is "", so this '
                              "repository has no place for one: set a review folder (a protected setting)")
         what = (_git_out(root, "rev-parse", "--short=7", "--verify", "--quiet", f"{args.commit}^{{commit}}") or args.commit
-                if args.commit else (_git_out(root, "symbolic-ref", "--short", "-q", "HEAD") or "self")
+                if args.commit else (current_branch(root) or "self")
                 if args.self else Path(args.paths[0]).stem if args.paths else "review")
         args.to = str(_new_record_name(project, what))
     if args.to:

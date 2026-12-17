@@ -146,7 +146,8 @@ same commit as `--preview-topic`, and the check verifies it. Without `--topic`, 
 (`$GITHUB_SHA` of a `pull_request` run) gives `2` too: pass `github.event.pull_request.head.sha`.
 In automation, pass full hashes or qualified names. For a local branch its name is enough, unless a tag has the same
 name: a name that git finds more than once in `--base`, `--topic`, `--preview-topic` or `--landing-branch` gives both
-results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`.
+results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`. `--landing-branch origin/main` is refused in the
+same way where `origin/main` was fetched: give `main`, or `refs/heads/origin/main` for a branch with that whole name.
 Shared-input errors can omit the identifiers. `--author` is required and names the pull request's author as the host
 gives it: the human review of ticked template boxes is by them, and a bot has to name its
 [responsible person](pull-requests.md#kinds-of-pull-requests). Without it both results are `2`. `--protect-path PATH` can be
