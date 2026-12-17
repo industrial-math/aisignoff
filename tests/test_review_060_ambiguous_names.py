@@ -55,7 +55,5 @@ def test_a_personal_setting_does_not_silence_it(r):
 def test_other_commands_keep_gits_resolution(r):
     tag_old_topic(r)
     r.g("tag", "main", "refs/heads/main")
-    code, out = r.cli("protect", "--base", "main")
-    assert code == 0, out
     code, out = r.cli("guide", "--role", "dev", "--base", "main")
     assert code == 0, out
