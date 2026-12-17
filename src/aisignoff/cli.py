@@ -2198,7 +2198,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     """attest --self: the AI review of the change on this branch, one entry per file it reviewed, each with the file's
     content at HEAD (blob), which the check before the merge compares with what the change lands. Entries of the
     branch's record files that name another content of a file it records now are removed: a state that is gone."""
-    from .config import SELF
+    from .config import SELF, parse_record_file
+    from .history import entry_identity
     root = project.root
     if not files:
         raise UsageError("the change on this branch changes no file outside the review folder since it left the "
@@ -2231,16 +2232,22 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     stale = _stale_entries(project, start, blobs, files)
     rewrites: dict[str, str | None] = {}  # record file -> its text without the stale entries; None: delete it
     for name, entries in stale.items():
-        count = sum(1 for a in project.config.review_attestations if a.filename == name)
-        if len(entries) == count:
+        before = [a for a in project.config.review_attestations if a.filename == name]
+        if len(entries) == len(before):
             rewrites[name] = None
             continue
         try:
-            text = (root / fs_name(name)).read_text(encoding="utf-8")
-            rewrites[name] = remove_tables(text, "attestations", {a.index for a in entries}, count)
+            text = remove_tables(_read_as_is(root / fs_name(name)), "attestations", {a.index for a in entries},
+                                 len(before))
+            # the tables are told apart by their lines, which a string over several lines can look like: exactly the
+            # stale entries are gone, and the others read as they did, or nothing is written
+            if [entry_identity(a) for a in parse_record_file(text, name)] != \
+                    [entry_identity(a) for a in before if not any(a is e for e in entries)]:
+                raise ConfigError("the entries left over aren't the ones expected")
+            rewrites[name] = text
         except (OSError, ConfigError) as e:
             raise UsageError(f"{name} has entries that review nothing of this change any more ({entries[0].path}) "
-                             f"and can't be removed ({e}): remove them by hand, then record again")
+                             f"and can't be removed ({e}); nothing was written: remove them by hand, then record again")
     block = []
     for rel in chosen:
         block += ["", "[[attestations]]", f'commit = "{SELF}"', f"path = {_toml_str(rel)}", f'blob = "{blobs[rel]}"']
