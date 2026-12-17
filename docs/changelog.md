@@ -2,6 +2,19 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.62.0
+
+Closes gaps in the check of a pull request that let a mistake pass. See [To 0.62](migrating.md#to-062) before upgrading.
+
+- **Breaking: `check-pr` compares with the fetched target in every form.** Without `--landing-branch`, a local default branch that was ahead of `origin`'s counted as the target, so a settings change that wasn't pushed could pass unseen. `origin`'s branch now comes first, and the local one counts only where there is none. `guide` names the same commit.
+- **Breaking: `check-pr` requires `--author` on every host.** Only GitHub Actions did. Elsewhere, a missing author let a bot's pull request pass without its responsible person. Without one, both results are `2`.
+- **Breaking: `protect` refuses a comparison that can't show anything.** A `--base` that is both a tag and a branch, or the commit of `HEAD`, gives exit code `2`. Both passed with "No protected changes".
+- **Breaking (the check before the merge): a new `AI-Review-Report` is a complete link or the path that git tracks.** `https://?draft` and `https://:443/x` met the requirement of A2 and A3, and so did `reviews/r.md/`. A link needs a host and a valid port, and a path has no `.`, `..` or empty part and no trailing slash. A report outside the project folder is refused too. `attest --report` refuses the same values, absolute paths among them, and names the right spelling. Landed records are read as before.
+- **Fixed: a stale local branch no longer hides that `origin` and the target's `default-branch` name different branches.** Both are compared by their fetched tips.
+- **Fixed: a description with a NUL byte is an input error.** Git takes no such commit message. Both results of `check-pr` are `2`, and `diff --declare-from` stops.
+- **Fixed: the pages say where the JSON of `check-pr` begins.** An error in the command line itself gives exit code `2` and no JSON. Missing JSON is a failure of both results.
+- **Fixed: the command reference describes the placement of review records under `check-pr`.** It still said that `lint` checks it.
+
 ## 0.61.0
 
 Leaves one check of a pull request, `check-pr`, before 1.0 freezes the commands. See [To 0.61](migrating.md#to-061) before upgrading.
