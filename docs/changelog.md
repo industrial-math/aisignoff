@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.61.0
+
+Leaves one check of a pull request, `check-pr`, before 1.0 freezes the commands. See [To 0.61](migrating.md#to-061) before upgrading.
+
+- **Breaking: the pull request mode of `lint` is gone.** `--declare-from`, `--author`, `--base`, `--preview-topic` and `--allow-protected-change` of `lint` are usage errors (exit code `2`) that name `check-pr` and `protect`. Plain `lint`, `--strict`, `--max-files` and `--landed` stay.
+- **Breaking: `report` no longer takes `--declare-from`, `--author` and `--base`.** Use `candidate.report` in the output of `check-pr`, which has the same levels. `report --json` has no `pull_request` any more. `diff --declare-from` stays.
+- **Breaking (the check before the merge): the proposal's own gate and settings count.** `lint --base` used those of the target. `check-pr` reports a change of them as Protection `1`, and the host's rules decide who may merge it. Nothing replaces `--allow-protected-change`.
+- **Breaking (the check before the merge): a pull request into another branch is no longer exempt.** `lint` passed it with a note. Run `check-pr` for pull requests into the default branch.
+- **Changed: maintenance no longer has to land on its own.** A change of the gate, the mode or the review folder may come with code. The rules for moving a review folder stay.
+- **Changed: a pull request can repair a gate file that can't be used.** Only a commit to the default branch could, under `lint --base`. The messages say so now.
+- **Changed: the example workflows `signoff-lint.yml` and `signoff-badges.yml` run `check-pr`.** They fail on Candidate and show a protected change as a notice. `signoff-proposal.yml` shows both as separate checks.
+- **Fixed: `check-pr` says why a proposed `SIGNOFF.toml` can't be read.** Candidate only said that the comparison was incomplete.
+- **Fixed: `attest --self` works in every locale.** A changed file whose name isn't ASCII ended it with an internal error where Python can't encode the name (`LC_ALL=C` without UTF-8 mode).
+- **Changed: the conformance corpus checks previews with `check-pr`.** Case 109 is gone with its rule. Cases 84, 86 and 91 expect no levels of a stale proposal, 108, 110, 112 and 115 no longer pass a flag, and 113 is judged by the gate it brings. No landed level changes.
+
 ## 0.60.0
 
 Closes wrong passes that came from unclear inputs: which commits are compared, which model is meant and which branch is the target. See [To 0.60](migrating.md#to-060) before upgrading.
