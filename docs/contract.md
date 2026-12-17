@@ -195,7 +195,7 @@ The commands `init`, `annotate`, `lint`, `check-pr`, `protect`, `report`, `diff`
 | Code | Meaning | Who returns it |
 |---|---|---|
 | `0` | The command did what was asked. For `lint`: everything is declared and valid | every command |
-| `1` | `lint` or Candidate found a declaration or review problem, a stale or dirty proposal, no files, or with `--strict` a warning. `protect` found a protected change. `attest --self` refused a review-folder reconfiguration | `lint`, `check-pr`, `protect`, `attest --self` |
+| `1` | `lint` or Candidate found a declaration or review problem, a stale or dirty proposal, no files, or with `--strict` a warning. `protect` found a protected change. `attest --self` refused a review-folder reconfiguration. `gc` can't delete entries of `SIGNOFF.toml` without changing others | `lint`, `check-pr`, `protect`, `attest --self`, `gc` |
 | `2` | The command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names something that doesn't exist (`default-branch`, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`; `badge --commits` included; with `--landed`, `HEAD` stands for the default branch, and `default-branch` isn't looked up), a shallow clone with `[history]` for a command that works out lines, a file that can't be read or written, a git that is missing, too old to read history or fails, or a `HEAD` that git can't read; with a message and no traceback | every command |
 | `3` | An internal error: a bug in aisignoff, with the traceback and where to report it ([D3](#decisions)) | every command |
 | `130` | Interrupted (Ctrl-C), as a shell reports it | every command |

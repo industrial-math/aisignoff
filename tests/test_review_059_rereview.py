@@ -43,8 +43,6 @@ LAYOUTS = {
     "the removed entry has a line that looks like a table": lambda r: table(r, "f.py", BRACKET) + "\n" + table(r, "g"),
     "a line that looks like an entry": lambda r: (table(r, "f.py", '"""Nova,\n[[attestations]]\n"""') + "\n"
                                                   + table(r, "g")),
-    "the kept entry has blank lines in a string": lambda r: (table(r, "f.py") + "\n"
-                                                             + table(r, "g", '"""Nova,\n\n\nnew session"""')),
     "an inline array": lambda r: "attestations = [" + ", ".join(
         "{" + ", ".join(table(r, p).splitlines()[1:]) + "}" for p in ("f.py", "g")) + "]\n",
 }
@@ -72,6 +70,8 @@ def test_one_record_that_cant_be_rewritten_stops_the_others_too(r):
 @pytest.mark.parametrize("text", [
     lambda r: table(r, "f.py") + "\n# the second file\n" + table(r, "g"),
     lambda r: table(r, "g", BRACKET) + "\n" + table(r, "f.py"),  # the string is in the entry that stays
+    # blank lines in a string of the entry that stays: kept, and no longer a reason to refuse (0.65.0)
+    lambda r: table(r, "f.py") + "\n" + table(r, "g", '"""Nova,\n\n\nnew session"""'),
     lambda r: (table(r, "f.py") + "\n" + table(r, "g")).replace("\n", "\r\n"),
 ])
 def test_a_plain_record_loses_the_stale_entry_only(r, text):

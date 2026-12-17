@@ -399,7 +399,9 @@ def responsible_login(value: str) -> str:
 def with_responsible(text: str, login: str | None) -> str:
     """TEXT with a line "Responsible person: @LOGIN" (a placeholder without LOGIN), which a pull
     request opened by a bot needs: below the template's comment that asks for it, else at the end.
-    Unchanged when the text has one already."""
+    Unchanged when the text has one already. The line goes only where the check reads it: not below a comment that is
+    part of an example, and nowhere (PrBodyError) in a text whose end is hidden."""
+    from .history import _prose_lines
     from .pullrequest import responsible_person
     if responsible_person(text):
         return text
@@ -409,8 +411,15 @@ def with_responsible(text: str, login: str | None) -> str:
             end = text.find("\n", m.end())
             end = len(text) if end == -1 else end + 1
             rest = text[end:].lstrip("\n")
-            return text[:end] + "\n" + line + "\n" + ("\n" + rest if rest else "")
-    return text.rstrip("\n") + "\n\n" + line + "\n"
+            filled = text[:end] + "\n" + line + "\n" + ("\n" + rest if rest else "")
+            if line in _prose_lines(filled):
+                return filled
+    filled = text.rstrip("\n") + "\n\n" + line + "\n"
+    if line not in _prose_lines(filled):
+        raise PrBodyError("the template has a code block or a comment that is never closed, which hides the "
+                          "\"Responsible person\" line from the check before the merge. Nothing was printed: close it in "
+                          "the template")
+    return filled
 
 
 # ---------------------------------------------------------------- the models of the agent that opens it
@@ -436,9 +445,15 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     for a name without one are an error (PrBodyError). Only boxes that the check reads as models count
     (history.model_box_lines): not one in a comment or an example. A model without a box, or whose box another one of
     MODELS has taken, goes into the box "**Other:**", or without any boxes (the "Key: value" fallback) into the
-    Assisted-by line. Also notes for stderr."""
+    Assisted-by line. Also notes for stderr. A template that fills in generation key lines next to G boxes is an error:
+    the check would read those lines until a G box is ticked, and not the model boxes."""
     from .gate import closest, names_entry, open_vendors, parse_name
-    from .history import model_box_lines
+    from .history import generation_in_both_forms, model_box_lines
+    filled = generation_in_both_forms(text)
+    if filled:
+        raise PrBodyError(f"the template has G boxes and fills in {' and '.join(f'{key}:' for key in filled)} as well, so "
+                          "the check before the merge may not read the model boxes that --model ticks. Leave the value of "
+                          "these lines empty or remove them, or run pr-body without --model and declare in one form")
     lines = text.split("\n")
     read = model_box_lines(text)
     notes: list[str] = []

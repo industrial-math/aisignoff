@@ -2,6 +2,20 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.65.0
+
+Makes `pr-body`, `gc`, the commit badge and the folder tree do what they say, or stop. See [To 0.65](migrating.md#to-065) before upgrading.
+
+- **Breaking: `pr-body --model` refuses a template that has G boxes and fills in generation key lines.** It ticked the model's box, and the check before the merge could read another writer from `AI-Generation:` and `Assisted-by:`. It now gives exit code `2` and prints nothing. Blank lines next to the boxes and templates with key lines only work as before.
+- **Breaking: `pr-body` stops where the template hides the responsible person.** An unclosed code block or comment hid the line that `--responsible` and `--bot` add. The exit code is `2`, and nothing is printed.
+- **Fixed: `pr-body` no longer puts the responsible person into an example.** A comment about that person inside a code block took the line, and the check of the bot's pull request failed. The line now goes below a comment outside code blocks, else at the end.
+- **Fixed: `gc` keeps every line that it doesn't delete.** It removed blank lines everywhere in `SIGNOFF.toml`, also in a string over several lines. That could change the review folder and lose live reviews and findings.
+- **Breaking: `gc` gives exit code `1` where it can't delete entries alone.** It compares every other setting and entry with the file before. If one would change, it deletes nothing and names the entries to delete by hand.
+- **Fixed: `attest --self` replaces a stale entry beside one with blank lines in a string.** It refused such a record file.
+- **Fixed: `badge --commits` finds an ignore-revs file whose name isn't ASCII in every locale.** In a C locale, it said that the file doesn't exist.
+- **Breaking: `report --tree` and `report --html` refuse a path below more than 200 folders.** They ended with an internal error at some depth. The exit code is `2`. `report` and `report --json` list such a file.
+- **Fixed: the report of `check-pr` gives the AI review `A0` where the description declares nothing.** It was `null`, as for a pull request that only adds reviews and has an empty description.
+
 ## 0.64.0
 
 Fixes readers that took one name, line end or failed command for another. See [To 0.64](migrating.md#to-064) before upgrading.

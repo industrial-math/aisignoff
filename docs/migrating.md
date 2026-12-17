@@ -4,6 +4,20 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.65
+
+- **Use one form for the generation in a pull request template.** `pr-body --model` stops with exit code `2` where the
+  template has G boxes and also fills in an `AI-Generation:` or `Assisted-by:` line. It ticked the model's box before,
+  and the check could read another model from the line. Remove the lines or leave their values empty.
+- **Close every code block and comment of a template that bots use.** `pr-body --responsible` and `--bot` stop with exit
+  code `2` where an unclosed one would hide the `Responsible person` line from the check. They printed it there before.
+- **Read the exit code of `gc`.** It is `1`, with nothing deleted, where deleting the tables would change another setting
+  or entry of `SIGNOFF.toml`. Delete the entries it lists by hand. `gc` also leaves the blank lines around a deleted
+  table now. In a string over several lines, it had removed blank lines, which could change a setting such as the review
+  folder: compare `SIGNOFF.toml` with its version before the last `gc` if it has such a string.
+- **`report --tree` and `report --html` stop with exit code `2` at a file more than 200 folders deep.** They crashed at
+  some depth before. Use `report` or `report --json`, or exclude the path.
+
 ## To 0.64
 
 - **Give `--landing-branch` the branch's name without its remote.** `--landing-branch origin/main` now gives both results

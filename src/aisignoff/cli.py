@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import __version__, guide
-from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
+from .config import FILENAME, VERSION, ConfigError, config_path, load
 from .globbing import escape
 from .history import fs_name, git_name
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
@@ -333,7 +333,10 @@ def cmd_pr_body(args) -> int:
         if bot:
             print(f"aisignoff pr-body: gh is signed in as {account or 'a GitHub App'}, a bot account", file=sys.stderr)
     if bot:
-        new = prbody.with_responsible(text, login)
+        try:
+            new = prbody.with_responsible(text, login)
+        except prbody.PrBodyError as e:
+            raise UsageError(str(e))
         if new != text and login is None:
             print(f"aisignoff pr-body: a pull request opened by a bot names the human who reviews it: replace "
                   f"\"{prbody.RESPONSIBLE_PLACEHOLDER}\" on the \"Responsible person\" line with their login "
@@ -624,7 +627,7 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
     one that changes only SIGNOFF.toml) and in a repository without SIGNOFF.toml. TARGET is the SIGNOFF.toml of the
     branch it goes into (None: it has none)."""
     from .config import SELF
-    from .history import combine
+    from .history import Piece, combine
     from .pullrequest import (ReviewFolderChange, description_problems, review_folder_changes, review_folder_problems,
                               self_record_problems, self_review)
     root, base = project.root, proposal.base
@@ -666,6 +669,8 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
     if dynamic and summary and not review_only:
         display = f"Pull request AI review: {summary.level}"
         notes.append(display + (f" (findings: {findings})" if findings is not None else ""))
+    if dynamic and summary is None:
+        summary = Piece("A0", (), "pull request", "commit")  # also where the description declares nothing (contract 6.3)
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
         # attests is in its attestation files, which lint checks with the others: levels or findings in the
@@ -1391,6 +1396,10 @@ def cmd_report(args) -> int:
         raise UsageError("--with-source and --since need --html")
     if args.html or args.tree:
         from . import visualize
+        deep = visualize.too_deep(results)
+        if deep is not None:
+            raise UsageError(f"{deep[:60]}... is {deep.count('/')} folders deep, and the folder tree of --tree and --html "
+                             f"shows at most {visualize.MAX_FOLDERS}: use report without them, or exclude the path")
         tree = visualize.build_tree(project.root, results)
         if args.html:
             since = changes = None
@@ -2251,18 +2260,26 @@ def remove_tables(text: str, kind: str, indices: set[int], count: int | None = N
     for n, (start, end) in spans.items():
         if n in indices:
             drop.update(range(start, end))
-    kept = [line for i, line in enumerate(lines) if i not in drop]
-    out: list[str] = []
-    for line in kept:  # no runs of blank lines where tables were
-        if line.strip() or not out or out[-1].strip():
-            out.append(line)
-    while out and not out[-1].strip():
-        out.pop()
-    return "".join(out).rstrip("\n") + "\n"
+    # every other line stays as it is, blank ones too: they can be part of a string over several lines
+    return "".join(line for i, line in enumerate(lines) if i not in drop)
+
+
+def _only_removed(before: str, after: str, gone: dict[str, set[int]]) -> bool:
+    """Whether AFTER is the TOML of BEFORE without the [[kind]] entries GONE (their 1-based positions by kind), with
+    every other setting and entry as it was."""
+    import tomllib
+    try:
+        want, got = (tomllib.loads(text.removeprefix("\ufeff")) for text in (before, after))
+    except tomllib.TOMLDecodeError:
+        return False
+    for kind, indices in gone.items():
+        want[kind] = [e for i, e in enumerate(want[kind], 1) if i not in indices]
+        if not want[kind]:
+            del want[kind]
+    return got == want
 
 
 def cmd_gc(args) -> int:
-    from .history import entry_identity
     project = _open(args.root)
     if not project.config.history.enabled:
         raise UsageError("gc needs [history]: without it, every entry counts as written")
@@ -2282,26 +2299,20 @@ def cmd_gc(args) -> int:
         return 0
     text = None
     if own:  # the file without them, checked before anything is shown or written
-        path = project.config.path
-        before = project.config
+        gone = {kind: {e.index for e in own if hasattr(e, "blob") == attests}
+                for kind, attests in (("attestations", True), ("commits", False))}
+        gone = {kind: indices for kind, indices in gone.items() if indices}
         try:
-            text = _read_as_is(path)
-            for kind, cls, entries in (("attestations", True, before.attestations), ("commits", False, before.commits)):
-                gone = {e.index for e in own if hasattr(e, "blob") == cls}
-                if gone:
-                    text = remove_tables(text, kind, gone, count=len(entries))
-            # exactly those entries are gone, the rest as they were: what each covers (path, blob,
-            # commit) and what it says, so that deleting the wrong one of two equal reviews fails
-            new = load_text(text, path)
-            want_a = [entry_identity(a) for a in before.attestations if not any(a is e for e in own)]
-            want_c = [entry_identity(c) for c in before.commits if not any(c is e for e in own)]
-            if [entry_identity(a) for a in new.attestations] != want_a \
-                    or [entry_identity(c) for c in new.commits] != want_c \
-                    or [(a.paths, a.precedence, a.values) for a in new.annotations] \
-                    != [(a.paths, a.precedence, a.values) for a in before.annotations]:
-                raise ConfigError("the entries left over aren't the ones expected")
+            before = text = _read_as_is(project.config.path)
+            for kind, indices in gone.items():
+                text = remove_tables(text, kind, indices, count=len(getattr(project.config, kind)))
         except ConfigError as e:
             raise UsageError(f"{e}; {FILENAME} was left unchanged")
+        # the tables are told apart by their lines, which a string over several lines can look like
+        if not _only_removed(before, text, gone):
+            print(f"✗ deleting the entries that cover no line would change other settings or entries of {FILENAME}, so "
+                  f"nothing was deleted: delete {', '.join(_describe_entry(e) for e in own)} by hand", file=sys.stderr)
+            return EXIT_PROBLEMS
     for e in own:
         print(f"{'would delete' if args.dry_run else 'deleted'} {FILENAME} {_describe_entry(e)}")
     for f in files:

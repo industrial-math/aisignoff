@@ -159,4 +159,5 @@ def test_remove_tables_keeps_the_comments_of_the_next_table():
     out = remove_tables(text, "commits", {1})
     assert out == ('version = 4\n\n# about two\n[[commits]]\ncommit = "bbbb"\nHuman-Review = "H1"\n\n'
                    '[[attestations]]\npath = "x"\n')
-    assert remove_tables(text, "attestations", {1}).endswith('Human-Review = "H1"\n')
+    # only the table goes, not the blank line above it (0.65.0)
+    assert remove_tables(text, "attestations", {1}).endswith('Human-Review = "H1"\n\n')
