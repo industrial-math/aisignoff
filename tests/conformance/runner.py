@@ -60,7 +60,8 @@ STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch",
 LAND_PR_KEYS = {"branch", "message"}
 # section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
 # the runner itself, per run)
-CLEARED = ("GITHUB_REF", "GITHUB_SHA", "GITHUB_EVENT_PATH", "GH_TOKEN", "GITHUB_TOKEN", "AISIGNOFF_NO_CACHE")
+CLEARED = ("GITHUB_ACTIONS", "GITHUB_REF", "GITHUB_SHA", "GITHUB_EVENT_PATH", "GH_TOKEN", "GITHUB_TOKEN",
+           "AISIGNOFF_NO_CACHE")
 
 
 def check_case(spec: dict, name: str) -> list[str]:

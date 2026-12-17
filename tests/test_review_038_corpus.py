@@ -15,6 +15,7 @@ PREVIEW_CASE = runner.CASES / "60-a-self-record-reviews-the-lines-of-its-change.
 
 # ---------------------------------------------------------------- the runner and section 8 of the contract
 @pytest.mark.parametrize("variable,value", [
+    ("GITHUB_ACTIONS", "true"),
     ("GITHUB_REF", "refs/heads/gh-readonly-queue/main/pr-7-abc"),
     ("GITHUB_EVENT_PATH", "event.json"),
 ])
