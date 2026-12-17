@@ -817,16 +817,25 @@ def _validate_protection_inputs(host: str, paths) -> tuple[str, ...]:
 
 def _protection_inputs(args, *, validate: bool = True):
     """Read the local comparison inputs shared by protect and check-pr."""
-    from .history import _commit
+    from .history import _commit, is_ambiguous
     root = Path(os.path.abspath(args.root))
     if any(path.is_symlink() for path in (root, *root.parents)):
         raise UsageError("the project root must not be a symbolic link or inside one")
     host = os.environ.get("GIT_HOST", "github")
     paths = [git_name(path) for path in getattr(args, "protect_path", None) or ()]
     extra = _validate_protection_inputs(host, paths) if validate else tuple(paths)
+    # A result names one comparison, so git's preference (a tag before a branch) never decides which.
+    for option in ("--base", "--topic", "--preview-topic"):
+        rev = getattr(args, option[2:].replace("-", "_"), None)
+        if rev is not None and is_ambiguous(root, rev):
+            raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
+                             f"or a qualified name (refs/heads/{rev} for the branch)")
     base, head = _commit(root, args.base), _commit(root, "HEAD")
     if not base or not head:
         raise UsageError("can't read the supplied base or HEAD: fetch both commits")
+    if base == head:
+        raise UsageError("nothing to compare: the target and the candidate (HEAD) are the same commit. Provide an "
+                         "independently fetched target")
     return root, host, tuple(extra), base, head
 
 
@@ -834,18 +843,11 @@ def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
     from .config import committed_config
-    from .history import _commit, _git, is_ambiguous, is_merge_preview, landing_branch, target_snapshot
+    from .history import _commit, _git, is_merge_preview, landing_branch, target_snapshot
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
         raise UsageError("check-pr does not support merge queue context; check the pull request instead")
-    if base == head:
-        raise UsageError("the target and candidate are the same commit: provide an independently fetched target")
-    # A result names one comparison, so git's preference (a tag before a branch) never decides which.
-    for option, rev in (("--base", args.base), ("--topic", args.topic), ("--preview-topic", args.preview_topic)):
-        if rev is not None and is_ambiguous(root, rev):
-            raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
-                             f"or a qualified name (refs/heads/{rev} for the branch)")
     requested_branch = git_name(getattr(args, "landing_branch", None) or "") or None
     if requested_branch and requested_branch.startswith("refs/heads/"):
         requested_branch = requested_branch.removeprefix("refs/heads/")

@@ -172,7 +172,8 @@ aisignoff protect --base "$BASE_SHA"
 
 Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
 committed base to compare with committed `HEAD`. Unlike `check-pr`, it does not require a clean
-checkout or verify ancestry or target freshness. A designated preview can be checked with
+checkout or verify ancestry or target freshness. A `--base` that is `HEAD`'s own commit exits `2`, since there is
+nothing to compare, and so does a name that git finds more than once, such as a tag and a branch. A designated preview can be checked with
 `--preview-topic`. A protected change exits `1`, an unusable comparison exits `2`, and no protected
 change or a static-to-static comparison exits `0`. The command does not authorize a change or validate its
 reviews. `GIT_HOST` chooses the trusted host's repository-level paths; repeat `--protect-path PATH`
