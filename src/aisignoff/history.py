@@ -1155,6 +1155,7 @@ class History:
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
 
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
+        self._reports: set[str] | None = None  # see _new_reports: not read yet
         self._record_orders: dict[str, int] | None = None
         self._evidence: dict[tuple[int, Snapshot, bool], frozenset[tuple]] = {}
         self._map_files = map_files
@@ -1856,18 +1857,11 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .pullrequest import cited_report, committed_change_files, review_problems
+        from .pullrequest import cited_report, review_problems
 
         piece = self._attestation_pieces(a).get(2)
-        changed = committed_change_files(self.root, self.base) or set()
-        if self.candidate_policy and self.base:
-            from .review_history import branch_folder_moves, changes_between, folder_at
-            old = folder_at(self.root, self.base)
-            new = self.config.review_dir if self.config.history.enabled else ""
-            if old != new:
-                moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
-                                            changes_between(self.root, self.base, self.head))
-                changed -= {self.prefix + path for path in moves.values()}
+        # only an A2 or A3 names a report
+        changed = self._new_reports() if piece is not None and piece.level in ("A2", "A3") else set()
         errors = review_problems(self.root, piece, a.values.get(FINDINGS), changed)
         self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
@@ -1891,6 +1885,23 @@ class History:
         for path in sorted(paths or {None}, key=lambda p: p or ""):
             for error in judge(claim, rules, path, scope="review", axes={2}):
                 self.problems.append(f"{where}: {error}")
+
+    def _new_reports(self) -> set[str]:
+        """The files that can be the report of a new review (from the top of the repository): those the change's
+        commits add or modify, without the ones that move with the review folder. Read once for all entries."""
+        if self._reports is None:
+            from .pullrequest import committed_change_files
+            changed = committed_change_files(self.root, self.base) or set()
+            if self.candidate_policy and self.base:
+                from .review_history import branch_folder_moves, changes_between, folder_at
+                old = folder_at(self.root, self.base)
+                new = self.config.review_dir if self.config.history.enabled else ""
+                if old != new:
+                    moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
+                                                changes_between(self.root, self.base, self.head))
+                    changed -= {self.prefix + path for path in moves.values()}
+            self._reports = changed
+        return self._reports
 
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""

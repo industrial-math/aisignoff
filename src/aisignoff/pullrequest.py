@@ -416,15 +416,28 @@ def _entry_at(root: Path, rev: str, path: str) -> tuple[str, str] | None:
     return None
 
 
+def _entries_of(root: Path, rev: str) -> dict[str, tuple[str, str]]:
+    """Path (relative to ROOT) -> (mode, object) of everything below ROOT at the commit REV, folders included."""
+    from .history import _git
+    out = {}
+    for row in _git(root, "ls-tree", "-r", "-t", "-z", rev).split("\0"):
+        meta, _, name = row.partition("\t")
+        if name:
+            mode, _, blob = meta.split()
+            out[name] = mode, blob
+    return out
+
+
 def self_record_problems(root: Path, base: str | None, records: list, config: Config) -> list[str]:
     """A new self entry names a file the change touches, with the exact blob it lands."""
     from .config import SELF
     if not base:
         return []
     out: list[str] = []
+    records = [a for a in records if a.commit == SELF]
+    # both trees read once: a large change has an entry for each of its files
+    tip, start = (_entries_of(root, "HEAD"), _entries_of(root, base)) if records else ({}, {})
     for a in records:
-        if a.commit != SELF:
-            continue
         where = f"{a.filename} entry {a.index}"
         if a.path is None or a.blob is None:
             missing = ("neither 'path' nor 'blob'" if a.path is None and a.blob is None else
@@ -437,7 +450,7 @@ def self_record_problems(root: Path, base: str | None, records: list, config: Co
         if annotation is not None and annotation.precedence == "override":
             out.append(f'{where} reviews {a.path}, which precedence = "override" holds at A0. Remove this entry')
             continue
-        now, before = _entry_at(root, "HEAD", a.path), _entry_at(root, base, a.path)
+        now, before = tip.get(a.path), start.get(a.path)
         again = f"'aisignoff attest --self {a.path}'"
         if now is not None and now[0] in ("160000", "040000"):
             out.append(f"{where} names {a.path}, which is not a file: a review of a change names files only")
