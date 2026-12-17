@@ -130,6 +130,14 @@ class Attestation:
     commit: str | None = None
 
 
+def in_folder(path: str, folder: str) -> bool:
+    return bool(folder) and path.startswith(folder + "/")
+
+
+def is_record(path: str, folder: str) -> bool:
+    return in_folder(path, folder) and path.endswith(".toml") and "/" not in path[len(folder) + 1:]
+
+
 @dataclass
 class Config:
     path: Path | None
@@ -149,12 +157,12 @@ class Config:
     def in_review_dir(self, path: str) -> bool:
         """Whether a path (relative to the project root) is in the review folder: reviews are
         records about the content, not content, so they need no declaration."""
-        return bool(self.review_dir) and path.startswith(self.review_dir + "/")
+        return in_folder(path, self.review_dir)
 
     def is_record_file(self, path: str) -> bool:
         """Whether a path (relative to the project root) is a record file: a .toml file directly in
         the review folder. Files in its subfolders (an A3 review's evidence) are never read."""
-        return self.in_review_dir(path) and path.endswith(".toml") and "/" not in path[len(self.review_dir) + 1:]
+        return is_record(path, self.review_dir)
 
     def all_attestations(self) -> list[Attestation]:
         """The attestations of SIGNOFF.toml, then those of the review folder."""
@@ -190,14 +198,23 @@ def read_toml(root: Path) -> dict | None:
     if not path.exists():
         return None
     try:
-        # from the bytes, as committed_config reads it: read_text would turn a lone carriage return into a line end
-        return tomllib.loads(path.read_bytes().decode("utf-8").removeprefix("\ufeff"))  # a BOM is no content
-    except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
-    except UnicodeDecodeError as e:
-        raise ConfigError(f"{path.name}: not UTF-8 text, as TOML must be: {e}") from e
+        data = path.read_bytes()  # read_text would turn a lone carriage return into a line end
     except OSError as e:
         raise ConfigError(f"{path.name} can't be read: {e.strerror or e}") from e
+    return toml_data(data, path.name)
+
+
+def toml_data(content: str | bytes, name: str, error: type[Exception] = ConfigError) -> dict:
+    """The tables of a TOML file; NAME names it in errors. A byte order mark is no content."""
+    try:
+        if isinstance(content, bytes):
+            content = content.decode("utf-8")
+        content.encode("utf-8")  # text from git can hold surrogate-escaped bytes
+        return tomllib.loads(content.removeprefix("\ufeff"))
+    except UnicodeError as e:
+        raise error(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
+    except tomllib.TOMLDecodeError as e:
+        raise error(f"{name}: invalid TOML: {e}") from e
 
 
 def committed_config(root: Path, rev: str = "HEAD") -> Config | None:
@@ -213,11 +230,7 @@ def committed_config(root: Path, rev: str = "HEAD") -> Config | None:
     data = _git_bytes(root, "cat-file", "blob", blob)
     if data is None:
         raise ConfigError(f"can't read the committed {path.name}")
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as e:
-        raise ConfigError(f"{path.name}: not UTF-8 text, as TOML must be: {e}") from e
-    return load_text(text, path)
+    return load_text(data, path)
 
 
 def load(root: Path, *, snapshot: bool = False) -> Config:
@@ -276,7 +289,7 @@ def load_review_records(root: Path, config: Config) -> list[Attestation]:
             data = file.read_bytes()
         except OSError as e:
             raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
-        out += read_record_file(data, name, root)
+        out += parse_record_file(data, name, root)
     return out
 
 
@@ -299,7 +312,7 @@ def committed_review_records(root: Path, config: Config) -> list[Attestation]:
         if parts[1] == "blob":
             if data is None:
                 raise ConfigError(f"can't read the committed review record {name}")
-            out += read_record_file(data, name, root)
+            out += parse_record_file(data, name, root)
     for parent in (Path(config.review_dir), *Path(config.review_dir).parents[:-1]):
         entry = _git(root, "ls-tree", "HEAD", "--", parent.as_posix())
         if entry and entry.startswith("120000"):
@@ -323,27 +336,12 @@ def _not_ignored(root: Path, folder: Path) -> set[str] | None:
 RECORD_VERSION = 1  # the format of the record files of the review folder
 
 
-def read_record_file(data: bytes, name: str, root: Path | None = None) -> list[Attestation]:
-    """A record file from its bytes: the one reading of whether it can be read, for the loader and for the check
-    before the merge, which lets a change delete a landed record file that can't be read."""
-    try:
-        text = data.decode("utf-8")
-    except UnicodeDecodeError as e:
-        raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
-    return parse_record_file(text, name, root)
-
-
-def parse_record_file(text: str, name: str, root: Path | None = None) -> list[Attestation]:
+def parse_record_file(content: str | bytes, name: str, root: Path | None = None) -> list[Attestation]:
     """A record file of the review folder: [[attestations]] tables, each an independent AI review
     (A1-A3) with its names and findings, never another axis. A person's review and the corrections
-    of a commit go into SIGNOFF.toml."""
-    try:
-        text.encode("utf-8")
-        data = tomllib.loads(text.removeprefix("\ufeff"))
-    except UnicodeEncodeError as e:
-        raise ConfigError(f"{name}: not UTF-8 text, as TOML must be: {e}") from e
-    except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{name}: invalid TOML: {e}") from e
+    of a commit go into SIGNOFF.toml. This is the one reading of whether it can be read, for the loader and for the
+    check before the merge, which lets a change delete a landed record file that can't be read."""
+    data = toml_data(content, name)
     _refuse_nul(data, name)
     if "requires-aisignoff" in data:
         raise ConfigError(f"{name}: requires-aisignoff goes at the top of {FILENAME}, not into a record file, which "
@@ -379,16 +377,9 @@ def parse_record_file(text: str, name: str, root: Path | None = None) -> list[At
     return entries
 
 
-def load_text(text: str, path: Path) -> Config:
-    """A SIGNOFF.toml given as text, such as the one of another commit (path names it in errors)."""
-    try:
-        text.encode("utf-8")  # Text from Git may contain surrogate-escaped bytes.
-        data = tomllib.loads(text.removeprefix("\ufeff"))
-    except UnicodeEncodeError as e:
-        raise ConfigError(f"{path.name}: not UTF-8 text, as TOML must be: {e}") from e
-    except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
-    return parse(data, path)
+def load_text(content: str | bytes, path: Path) -> Config:
+    """A SIGNOFF.toml given by its content, such as the one of another commit (path names it in errors)."""
+    return parse(toml_data(content, path.name), path)
 
 
 REQUIRES = "requires-aisignoff"
@@ -451,7 +442,7 @@ def _folder(review_dir, where):
     if not isinstance(review_dir, str) or review_dir.startswith(("/", "../")) or any(c in review_dir for c in "*?") \
             or ".." in review_dir.split("/"):
         raise ConfigError(f"{where}: 'dir' must be a folder inside the project (no glob), or \"\" for none")
-    folder = folder_name(review_dir)
+    folder = normal_path(review_dir)
     if review_dir and not folder:
         raise ConfigError(f"{where}: 'dir' = {review_dir!r} {ROOT_FOLDER}")
     return folder
@@ -461,10 +452,10 @@ ROOT_FOLDER = ("is the project root, which can't be the review folder: name a fo
                "or \"\" for none")
 
 
-def folder_name(review_dir: str) -> str:
+def normal_path(path: str) -> str:
     """One spelling for every consumer: "docs/./reviews/" and "docs//reviews" are the folder docs/reviews, as the file
     system and git name its files. Empty for the project root ("././"), which is no way to write "no folder"."""
-    return "/".join(p for p in review_dir.split("/") if p not in ("", "."))
+    return "/".join(p for p in path.split("/") if p not in ("", "."))
 
 
 def parse(data: dict, path: Path) -> Config:
@@ -490,10 +481,7 @@ def parse(data: dict, path: Path) -> Config:
 
     history = _parse_history(data.get("history"), name, root)
     annotations = []
-    raw = data.get("annotations", [])
-    if not isinstance(raw, list) or not all(isinstance(t, dict) for t in raw):
-        raise ConfigError(f"{name}: use [[annotations]] tables")
-    for i, table in enumerate(raw, start=1):
+    for i, table in enumerate(_tables(data, "annotations", name), start=1):
         where = f"{name} annotation [{i}]"
         if "path" not in table:
             raise ConfigError(f"{where}: 'path' is required")
@@ -720,7 +708,7 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
                              or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)
-                             or not any(part not in ("", ".") for part in revs.split("/"))):
+                             or not normal_path(revs)):
         # its lines are read and named in messages: only a file of the project, never one elsewhere on the machine
         raise ConfigError(f"{where}: 'ignore-revs-file' must be a relative path inside the project (no '..')")
     whitespace = table.get("ignore-whitespace", True)

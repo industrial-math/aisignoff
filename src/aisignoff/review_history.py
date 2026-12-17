@@ -6,18 +6,10 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import FILENAME, REVIEW_DIR, ROOT_FOLDER, folder_name
+from .config import FILENAME, REVIEW_DIR, ROOT_FOLDER, in_folder, normal_path
 from .history import Change, HistoryError, _git, _git_bytes, change_log, raw_changes
 
 _RAW = ("--raw", "--no-renames", "--no-abbrev", "-z", "--relative")
-
-
-def in_folder(path: str, folder: str) -> bool:
-    return bool(folder) and path.startswith(folder + "/")
-
-
-def is_record(path: str, folder: str) -> bool:
-    return in_folder(path, folder) and path.endswith(".toml") and "/" not in path[len(folder) + 1:]
 
 
 def tree_paths(root: Path, rev: str, folder: str) -> set[str]:
@@ -82,12 +74,12 @@ def _parse_folder(text: str | None, rev: str) -> str:
         raise HistoryError(f"{FILENAME} of commit {rev}: [review] 'dir' = {folder!r} holds a NUL character, which no "
                            "folder's name has. What has landed stays: choose a later readable ai-reviews-since cutoff "
                            "(which resets earlier AI reviews) (contract 4.2.8)")
-    if folder and not folder_name(folder):
+    if folder and not normal_path(folder):
         # an earlier release read "./././" as no folder: guessing that again would drop reviews without a word
         raise HistoryError(f"{FILENAME} of commit {rev}: [review] 'dir' = {folder!r} {ROOT_FOLDER}. What has landed "
                            "stays: choose a later readable ai-reviews-since cutoff (which resets earlier AI reviews) "
                            "(contract 4.4.1)")
-    return folder_name(folder)
+    return normal_path(folder)
 
 
 def _config_texts(root: Path, blobs: list[str]) -> dict[str, str]:

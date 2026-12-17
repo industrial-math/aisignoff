@@ -303,8 +303,8 @@ def read_stored_record(root: Path, data: bytes, name: str, width: int | None) ->
     """A record file of a commit, read on its own (one a change deletes, or one as it landed): a hash that isn't of
     the repository's WIDTH (hash_width) makes it as invalid as a TOML error does, since every command that loads the
     file stops on either."""
-    from .config import ConfigError, read_record_file
-    entries = read_record_file(data, name)
+    from .config import ConfigError, parse_record_file
+    entries = parse_record_file(data, name)
     if problem := _width_problem(root, _attestation_hashes(entries), width):
         raise ConfigError(problem)
     return entries
@@ -2148,7 +2148,8 @@ class History:
             return {}
         if self._record_orders is not None:
             return self._record_orders
-        from .review_history import branch_folder_moves, changes_between, folder_at, is_record, review_steps, tree_paths
+        from .config import is_record
+        from .review_history import branch_folder_moves, changes_between, folder_at, review_steps, tree_paths
         start = self._by_ordinal.get(self.ai_since)
         folder = folder_at(self.root, start) if start else ""
         # All files active at the inclusive cutoff are already reset. Seed their dates so an exact move

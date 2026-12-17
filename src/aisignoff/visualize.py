@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .model import (AI, AIR, FINDINGS_AXIS, FINDINGS_LEVELS, GEN, GENERATION, HUM, HUMAN, UNDECLARED, axis_level,
-                    printable, unset)
+                    markdown, printable, unset)
 from .project import line_count, weighted_parts
 
 # The three declared axes, and the findings of the last independent AI review (F0-F3; F- for none),
@@ -251,10 +251,6 @@ def render_text(tree: dict, weight: str = "files", max_depth: int | None = None,
     return "\n".join(out)
 
 
-def _md(text: str) -> str:
-    return printable(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def render_markdown(tree: dict, weight: str = "files", max_depth: int | None = None, files: bool = False) -> str:
     """The tree as a Markdown table (for $GITHUB_STEP_SUMMARY), problems listed below it."""
     head = f"| Folder | {weight.capitalize()} | " + " | ".join(t for _, t, _ in AXES) + " |"
@@ -262,18 +258,18 @@ def render_markdown(tree: dict, weight: str = "files", max_depth: int | None = N
     for n in _rows(dict(tree, _label=".", _depth=0), 0, max_depth, files):
         indent = "&nbsp;&nbsp;&nbsp;&nbsp;" * n["_depth"]
         if n["type"] == "file":
-            name = f"{indent}{'✗ ' if n['errors'] else ''}`{_md(n['name'])}`"
+            name = f"{indent}{'✗ ' if n['errors'] else ''}`{markdown(n['name'])}`"
             cells = [file_cell(n, key, weight).replace(UNDECLARED, "✗") for key, _, _ in AXES]
         else:
             label = "." if n["_depth"] == 0 else n["name"] + "/"
-            name = f"{indent}**{_md(label)}**" + (f" ✗ {n['errors']}" if n["errors"] else "")
+            name = f"{indent}**{markdown(label)}**" + (f" ✗ {n['errors']}" if n["errors"] else "")
             cells = [mix(n["counts"][key][weight]) for key, _, _ in AXES]
         out.append(f"| {name} | {number(n[weight])} | " + " | ".join(cells) + " |")
     problems = []
     _collect_errors(tree, problems)
     if problems:
         out += ["", f"<details><summary>✗ {len(problems)} file(s) without a valid declaration</summary>", ""]
-        out += [f"- `{_md(p)}`: {_md('; '.join(e))}" for p, e in problems]
+        out += [f"- `{markdown(p)}`: {markdown('; '.join(e))}" for p, e in problems]
         out += ["", "</details>"]
     return "\n".join(out)
 

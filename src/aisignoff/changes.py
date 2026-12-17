@@ -98,8 +98,8 @@ def _check_settings(root: Path, config) -> None:
 
 def _original_records(root: Path, rev: str, eligible: set[str], after: str | None = None):
     """The original self entries of eligible changes, from the folder active in each commit."""
-    from .config import SELF, ConfigError
-    from .review_history import is_record, review_steps
+    from .config import SELF, ConfigError, is_record
+    from .review_history import review_steps
     width = hash_width(root)
     for step in review_steps(root, rev, after=after):
         if step.sha not in eligible or not step.folder:

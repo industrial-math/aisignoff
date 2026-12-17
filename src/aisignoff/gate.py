@@ -41,11 +41,11 @@ and a [[model]] when a rule asks for a tier (min-tier or tier-diff above 0)."""
 from __future__ import annotations
 
 import re
-import tomllib
 import contextvars
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .config import toml_data
 from .globbing import matches
 from .model import AI, AI_REVIEWED, AIR, ASSISTED, GEN, GENERATION, HUM, HUMAN, Declaration, Problem, at_least
 
@@ -149,21 +149,22 @@ def label_of(entry: "Model | Named") -> str:
     return " ".join(x for x in (entry.name, version, f"({entry.vendor})" if entry.vendor else "") if x)
 
 
-def _head(text: str) -> str:
-    """The text before the first comma outside brackets: the model, without how it reviewed."""
-    depth = 0
+def _split(text: str) -> list[str]:
+    """The text between the commas outside brackets."""
+    out, depth, start = [], 0, 0
     for i, c in enumerate(text):
         if c in "([":
             depth += 1
         elif c in ")]":
             depth = max(depth - 1, 0)
         elif c == "," and depth == 0:
-            return text[:i]
-    return text
+            out.append(text[start:i])
+            start = i + 1
+    return [*out, text[start:]]
 
 
 def parse_name(text: str) -> Named:
-    head = _head(text).strip()
+    head = _split(text)[0].strip()  # the model, without how it reviewed
     tunings: dict[str, str] = {}
     m = re.search(r"\[([^\[\]]*)\]\s*$", head)
     if m:
@@ -188,17 +189,7 @@ def parse_name(text: str) -> Named:
 
 def _parts(text: str) -> list[str]:
     """The models an Assisted-by value lists, separated by commas outside brackets ("A (X) [effort=high], B (Y)")."""
-    out, depth, start = [], 0, 0
-    for i, c in enumerate(text):
-        if c in "([":
-            depth += 1
-        elif c in ")]":
-            depth = max(depth - 1, 0)
-        elif c == "," and depth == 0:
-            out.append(text[start:i])
-            start = i + 1
-    out.append(text[start:])
-    return [p.strip() for p in out if p.strip()]
+    return [p.strip() for p in _split(text) if p.strip()]
 
 
 def _same(a: str | None, b: str | None) -> bool:
@@ -357,13 +348,7 @@ def judge(d: Declaration, rules: Gate | None, path: str | None = None, scope: st
 # ---------------------------------------------------------------- reading the files
 def parse(text: str, source: str) -> tuple[Gate, bool]:
     """A gate file: (its rules, whether it inherits the organisation's default)."""
-    try:
-        text.encode("utf-8")  # Committed files can contain surrogate-escaped bytes from Git.
-        data = tomllib.loads(text.removeprefix("\ufeff"))
-    except UnicodeEncodeError as e:
-        raise GateError(f"{source}: not UTF-8 text, as TOML must be: {e}") from e
-    except tomllib.TOMLDecodeError as e:
-        raise GateError(f"{source}: invalid TOML: {e}") from e
+    data = toml_data(text, source, GateError)
     version = data.get("version")
     if isinstance(version, int) and not isinstance(version, bool) and version > FORMAT:
         raise GateError(f"{source}: 'version = {version}' needs a newer aisignoff than this one")

@@ -15,7 +15,7 @@ from collections import Counter
 from pathlib import Path
 
 from .model import (AI, AIR, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN, GENERATION, HUM, HUMAN, Declaration,
-                    axis_level, printable, unset, validate)
+                    axis_level, markdown, printable, unset, validate)
 from .history import BINARY_PROBE, GIT, _subcommand, comparable, fs_name, git_args, git_env
 from .project import FileResult, Project, line_count
 
@@ -580,19 +580,15 @@ def render_text(data: dict) -> str:
     return "\n".join(lines)
 
 
-def _md(text: str) -> str:
-    return printable(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def render_markdown(data: dict) -> str:
     t = data["total"]
-    out = [f"**+{t['added']} −{t['removed']} lines** in {data['files']} file(s) since `{_md(data['base_name'])}` "
+    out = [f"**+{t['added']} −{t['removed']} lines** in {data['files']} file(s) since `{markdown(data['base_name'])}` "
            f"(`{data['base'][:7]}`" + ("" if data["base"] == data.get("base_tip", data["base"]) else ", merge base")
            + ")", "",
            "| Changed | +lines | −lines | " + " | ".join(f"{title} (added)" for _, title, _ in AXES) + " |",
            "| --- | ---: | ---: |" + " --- |" * len(AXES)]
     for r in data["rows"]:
-        out.append(f"| `{_md(r['name'])}` | +{r['added']} | −{r['removed']} | "
+        out.append(f"| `{markdown(r['name'])}` | +{r['added']} | −{r['removed']} | "
                    + " | ".join(_counts(r["levels_added"][k]) for k, _, _ in AXES) + " |")
     out += _extras(data, md=True)
     return "\n".join(out)
@@ -607,7 +603,7 @@ def _extras(data: dict, md: bool) -> list[str]:
             levels = " ".join(a["levels"].values()) + (f", findings: {a['findings']}" if a.get("findings") else "")
             what = a["path"] if not a.get("commit") else \
                 f"lines of {a['commit'][:7]}" + (f" in {a['path']}" if a.get("path") else "")
-            out.append(f"- `{_md(what)}` at {levels}" if md else f"  {printable(what)}  {levels}")
+            out.append(f"- `{markdown(what)}` at {levels}" if md else f"  {printable(what)}  {levels}")
     moves = _moves(data)
     if moves:
         out.append("")
@@ -623,5 +619,5 @@ def _extras(data: dict, md: bool) -> list[str]:
     notes += [f"✗ {p}" for p in data["problems"]]
     if notes:
         out.append("")
-        out += [f"- {_md(n)}" if md else f"note: {printable(n)}" for n in notes]
+        out += [f"- {markdown(n)}" if md else f"note: {printable(n)}" for n in notes]
     return out

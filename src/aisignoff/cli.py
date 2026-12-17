@@ -18,7 +18,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from . import __version__, guide
-from .config import FILENAME, VERSION, ConfigError, config_path, load
+from .config import FILENAME, VERSION, ConfigError, config_path, is_record, load, normal_path
 from .globbing import escape
 from .history import fs_name, git_name
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
@@ -742,7 +742,6 @@ def _dead_record_file(project: Project, base: str | None):
     folder = folder_at(project.root, base)
 
     def dead(path: str) -> bool:
-        from .review_history import is_record
         if not is_record(path, folder):
             return False  # evidence in a subfolder, never read: add-only like every other file there
         data = _git_bytes(project.root, "show", f"{base}:./{path}")
@@ -970,9 +969,10 @@ def _comparison_identity(proposal: _Proposal) -> dict:
     """Public identifiers for the committed inputs; never include credentials or policy bytes."""
     from . import prbody
     from .config import committed_config
+    from .gate import FILE as GATE_FILE
     from .history import _git, from_top, top_folder
     top = top_folder(proposal.root)
-    project_paths = {FILENAME, ".github/aisignoff-gate.toml", ".git-blame-ignore-revs"}
+    project_paths = {FILENAME, GATE_FILE, ".git-blame-ignore-revs"}
     modes = []
     for rev in (proposal.base, proposal.head):
         try:
@@ -982,7 +982,7 @@ def _comparison_identity(proposal: _Proposal) -> dict:
             continue
         modes.append("absent" if config is None else "history" if config.history.enabled else "static")
         if config and config.history.ignore_revs_file:
-            project_paths.add("/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", ".")))
+            project_paths.add(normal_path(config.history.ignore_revs_file))
     watched = {from_top(proposal.root, path) for path in project_paths}
     watched.update(_host_protection_paths(proposal.host, proposal.extra_paths))
     remote = prbody.identity_of(proposal.remote_url) if proposal.remote_url else None
@@ -1018,7 +1018,7 @@ def _raw_protection_details(proposal: _Proposal) -> dict:
             complete = False
         configs.append(config)
         if config and config.history.ignore_revs_file:
-            path = "/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", "."))
+            path = normal_path(config.history.ignore_revs_file)
             watched[relative(path)] = "ignore revisions"
     names = _git(top, "diff", "--name-only", "-z", "--no-renames", proposal.base, proposal.head, "--").split("\0")
     entries = []
@@ -1090,7 +1090,7 @@ def _protected_changes(root: Path, base: str, head: str, *, host: str,
     host_paths = _host_protection_paths(host, extra_paths)
     for cfg in (before, after):
         if cfg and cfg.history.ignore_revs_file:
-            project_paths.add("/".join(part for part in cfg.history.ignore_revs_file.split("/") if part not in ("", ".")))
+            project_paths.add(normal_path(cfg.history.ignore_revs_file))
     def obstruction(where, rev, path):
         parts = path.split("/")
         for n in range(1, len(parts)):

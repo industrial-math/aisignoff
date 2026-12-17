@@ -388,6 +388,11 @@ def counted_short(d: Declaration, errors: list[str]) -> str:
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
+def markdown(text: str) -> str:
+    """TEXT as it is safe in a Markdown table and in the HTML around it."""
+    return printable(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def printable(text: str) -> str:
     """text with control characters escaped (\\n, \\x1b, ...), for terminal and CI log output: a
     file name with a newline must not start a line of its own (GitHub reads "::command::" lines)."""

@@ -11,7 +11,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from .config import Config
+from .config import Config, in_folder, normal_path
 from .model import AI_REVIEWED
 
 _RESPONSIBLE = re.compile(r"^\s*Responsible person:\s*@?([A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?)\s*$", re.I)
@@ -91,7 +91,7 @@ class ReviewFolderChange:
 def review_folder_changes(root: Path, base: str, base_dir: str, may_delete=None,
                           *, topic: str | None = None) -> ReviewFolderChange:
     """Check the branch's committed changes under the base's current folder and any folder it reconfigures."""
-    from .review_history import branch_folder_moves, changes_between, folder_at, in_folder
+    from .review_history import branch_folder_moves, changes_between, folder_at
     start_dir, tip_dir = folder_at(root, base), folder_at(root, "HEAD")
     folders = [base_dir]
     if tip_dir != start_dir:
@@ -140,7 +140,7 @@ def review_folder_problems(root: Path, base: str, before: Config | None, after: 
     """What is wrong with the review folder that a change sets up, moves or turns off. BEFORE and AFTER: SIGNOFF.toml
     of the branch it goes into and of the change. MOVED: the files it moves with the folder, under their new name."""
     from .gate import FILE
-    from .review_history import changes_between, in_folder, overlapping, tree_paths
+    from .review_history import changes_between, overlapping, tree_paths
 
     if before is None and after.path is None:
         return []
@@ -158,7 +158,7 @@ def review_folder_problems(root: Path, base: str, before: Config | None, after: 
                     problems.append(f"the review folder {new}/ is obstructed by {path} at {rev}")
                     break
         for path in (FILE, after.history.ignore_revs_file or ".git-blame-ignore-revs"):
-            normalized = "/".join(part for part in path.split("/") if part not in ("", "."))
+            normalized = normal_path(path)
             if in_folder(normalized, new):
                 problems.append(f"the active policy input {normalized} must not be in the review folder {new}/")
     adopts = after.history.enabled and (before is None or not before.history.enabled)
