@@ -10,6 +10,8 @@ from pathlib import Path
 
 import pytest
 
+from pr_check import check_pr
+
 TOP = Path(__file__).parent.parent
 pytestmark = pytest.mark.skipif(shutil.which("aisignoff") is None, reason="needs the aisignoff command")
 
@@ -111,14 +113,12 @@ def test_declare_files_opens_a_pull_request_from_the_template(checkout):
     assert subprocess.run(["aisignoff", "lint"], cwd=work, capture_output=True).returncode == 0
     body = pr.split("\n", 2)[2]
     desc = checkout / "description.md"
-    check = ["aisignoff", "lint", "--declare-from", str(desc), "--author", "github-actions[bot]",
-             "--base", "origin/main"]
     desc.write_text(body)
-    r = subprocess.run(check, cwd=work, capture_output=True, text=True)
-    assert r.returncode == 1 and "missing Human-Review" in r.stdout
+    code, out = check_pr(work, desc, base="origin/main", author="github-actions[bot]")
+    assert code == 1 and "missing Human-Review" in out
     desc.write_text(body.replace("- [ ] **H0**", "- [x] **H0**"))
-    r = subprocess.run(check, cwd=work, capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout
+    code, out = check_pr(work, desc, base="origin/main", author="github-actions[bot]")
+    assert code == 0, out
 
 
 def test_attest_and_correct_a_commit(checkout):

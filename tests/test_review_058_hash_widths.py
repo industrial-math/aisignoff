@@ -1,12 +1,12 @@
 """0.58.0: a stored hash is a full object name of its repository. 40 hex digits are a full SHA-1 name and an
 abbreviation in a SHA-256 repository: a configuration error (exit code 2) there, wherever the hash is stored."""
-import json
 import subprocess
 
 import pytest
 
 from aisignoff.config import Config, parse_record_file
 from aisignoff.history import commit_of_hash
+from pr_check import proposal_result
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
 
@@ -83,13 +83,9 @@ def test_the_checks_before_the_merge_give_a_verdict(repo, tmp_path, where):
     r.commit("edit")
     body = tmp_path / "body"
     body.write_text(DECL)
-    args = ("--base", "main", "--declare-from", str(body), "--author", "Dev")
-    code, out = r.cli("check-pr", "--topic", "topic", *args)
-    result = json.loads(out)
-    assert code == result["candidate"]["status"] == 2 and text_of(r, sha) in result["candidate"]["output"]
+    result = proposal_result(r, body)
+    assert result["candidate"]["status"] == 2 and text_of(r, sha) in result["candidate"]["output"]
     assert result["protection"]["status"] == (1 if where == "ignore" else 0)
-    code, out = r.cli("lint", *args)
-    assert code == 2 and text_of(r, sha) in out
 
 
 def test_a_change_can_repair_the_stored_hash(repo, tmp_path):

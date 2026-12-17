@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 REVIEW = ("-a", "A1", "--findings", "major", "--ai-reviewed-by", "Reviewer")
@@ -125,7 +126,7 @@ def test_self_freshness_compares_bytes_after_a_type_change(repo, tmp_path):
     path.unlink()
     path.symlink_to("target")
     repo.commit("same blob, different type")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
     repo.g("switch", "-q", "main")
     repo.g("merge", "--no-ff", "-m", "merge\n\n" + D0, "topic")

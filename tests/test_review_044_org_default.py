@@ -1,14 +1,15 @@
 """An organisation's default this release can't read (0.44.0, Claude Opus's first finding of the review of 0.43.0):
 a default that is read but not understood (a key or kind of rule this release doesn't know, a higher version) stops the
-check (exit code 2) for every pull request, also one that brings its own gate file with inherit = false: no pull
-request chooses its own rules because of it, and the way out is the maintainer's. The message names the organisation's
-file and says that a newer aisignoff is needed."""
+check (exit code 2) for every pull request that inherits it. The message names the organisation's file and says that a
+newer aisignoff is needed. Since 0.61.0 a pull request is judged by its own gate file, so one that sets
+inherit = false is the way out, and Protection reports it."""
 import os
 import stat
 
 import pytest
 
 from aisignoff import gate
+from pr_check import check_pr, protected
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 DEVELOP = '[[develop]]\npath = "**"\n'
@@ -51,13 +52,13 @@ def test_a_default_that_isnt_understood_stops_every_pull_request(repo, org, tmp_
     repo.g("switch", "-qc", "plain")
     repo.write("b.py", ["b"])
     repo.commit("b")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 2, out
     assert "acme/.github: aisignoff/gate.toml" in out and "newer aisignoff" in out, out
 
 
-def test_a_pull_request_that_sets_inherit_aside_stops_too(repo, org, tmp_path):
-    # the repository's own file was usable before; the default changed. Its way out is the maintainer's
+def test_a_pull_request_that_sets_inherit_aside_is_a_way_out(repo, org, tmp_path):
+    # the repository's own file was usable before; the default changed
     org.write_text("version = 1\n" + DEVELOP + REVIEW)
     with_gate_file(repo, "version = 1\ninherit = true\n")
     org.write_text(FUTURE)
@@ -65,17 +66,16 @@ def test_a_pull_request_that_sets_inherit_aside_stops_too(repo, org, tmp_path):
     repo.g("switch", "-qc", "own")
     repo.write(".github/aisignoff-gate.toml", ["version = 1", "inherit = false", DEVELOP, REVIEW])
     repo.commit("own rules")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 2 and "newer aisignoff" in out and "checked with its own" not in out, out
+    assert protected(repo, desc(tmp_path)) == (0, 1, [".github/aisignoff-gate.toml"])
 
 
-def test_a_commit_to_the_default_branch_is_the_way_out(repo, org, tmp_path):
+def test_a_commit_to_the_default_branch_is_another(repo, org, tmp_path):
     org.write_text(FUTURE)
     with_gate_file(repo, "version = 1\ninherit = false\n" + DEVELOP + REVIEW)
     repo.g("switch", "-qc", "plain")
     repo.write("b.py", ["b"])
     repo.commit("b")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
 
 

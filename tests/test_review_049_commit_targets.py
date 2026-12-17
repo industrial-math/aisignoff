@@ -1,11 +1,11 @@
 """One commit target rule for blame origins, gate paths, the writer and GC."""
 
-import json
 
 import pytest
 
 from aisignoff.landing import historical_landing_files
 from aisignoff.config import load
+from pr_check import check_pr, pr_report
 from test_review_046_gate_path import gate, REVIEWER
 from test_review_049_content_coverage import levels, REVIEW
 from test_reviews_0331 import D0, desc, repo, TOML  # noqa: F401
@@ -77,7 +77,7 @@ def test_preflight_and_gate_use_both_duplicate_paths(repo, tmp_path, named):
     assert code == 2 and "needs tier 2 for an A1 review of c" in out, out
     legacy(repo, "commit", source, "a" if named else None)
     repo.commit("add a record by hand")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, ""), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, ""))
     assert code == 1 and "needs tier 2 for an A1 review of c" in out, out
 
 
@@ -121,12 +121,10 @@ def test_duplicate_with_no_landed_lines_has_an_a0_summary(repo, tmp_path):
     repo.write("c", ROWS)
     repo.commit("rename and duplicate a")
     description = desc(tmp_path)
-    code, out = repo.cli("lint", "--declare-from", description, "--base", "main")
+    code, out = check_pr(repo, description)
     assert code == 0, out
     code, out = repo.cli("attest", "--self", "c", *REVIEW)
     assert code == 0, out
     repo.commit("review c")
-    code, out = repo.cli("report", "--json", "--declare-from", description, "--base", "main")
-    assert code == 0, out
-    pr = json.loads(out)["pull_request"]
+    pr = pr_report(repo, description)["pull_request"]
     assert (pr["AI-Review"], pr["AI-Reviewed-by"], pr["AI-Review-Findings"]) == ("A0", [], "major"), pr

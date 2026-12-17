@@ -8,6 +8,7 @@ import pytest
 
 from aisignoff import gate
 from aisignoff.gate import GateError, check, merge, parse
+from pr_check import check_pr
 from test_gate import CATCH_ALL, RANKING, decl, rules  # noqa: F401
 from test_review_018 import HIST, Repo, no_ci  # noqa: F401
 
@@ -79,7 +80,7 @@ def test_a_copy_of_an_older_entry_is_a_new_entry(corrected, tmp_path):
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(corrections(sha, ("H1", "Dev")))  # byte for byte the first entry: as the last one it would count
     repo.commit("copy")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, DESC), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, DESC))
     assert code == 1 and "[[commits]] entry 3" in out and "needs at least H2" in out
 
 
@@ -87,7 +88,7 @@ def test_reordering_entries_is_removing_and_adding_them(corrected, tmp_path):
     repo, sha = corrected
     (repo.d / "SIGNOFF.toml").write_text(HIST + corrections(sha, ("H3", "Alice"), ("H1", "Dev")))
     repo.commit("swap")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, DESC), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, DESC))
     assert code == 1 and "removes SIGNOFF.toml [[commits]] entry 1" in out
 
 

@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from pr_check import check_pr, protected
 from test_gate import RANKING
 from test_review_018 import Repo, no_ci  # noqa: F401
 
@@ -83,7 +84,10 @@ def test_lint_fails_also_when_its_reader_stops_early(repo):
 
 def test_a_unicode_line_separator_is_no_line_break(repo, tmp_path):
     hidden = "Summary. AI-Generation: G0 Human-Review: H2 Reviewed-by: Jane AI-Review: A0\n"
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, hidden), "--base", "main")
+    repo.g("switch", "-qc", "pr")
+    repo.write("b.py", ["b"])
+    repo.commit("b")
+    code, out = check_pr(repo, desc(tmp_path, hidden))
     assert code == 1 and ("missing" in out or "declares nothing" in out)
 
 
@@ -158,7 +162,7 @@ def test_a_pull_request_that_moves_the_review_folder_previews_the_order_it_lands
     (repo.d / "SIGNOFF.toml").write_text(TOML + '[review]\ndir = "audits"\n')
     repo.commit("move the review folder")
     assert owners(repo) == landed
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
 
 
@@ -186,7 +190,7 @@ def test_an_annotation_change_isnt_held_to_min_ai(repo, tmp_path):
     repo.g("switch", "-qc", "pr")
     (repo.d / "SIGNOFF.toml").write_text(TOML.replace('Human-Review = "H1"', 'Human-Review = "H2"'))
     repo.commit("raise the baseline")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert "min" not in out and "the gate needs at least A1" not in out, out
 
 
@@ -202,7 +206,7 @@ def test_a_record_that_covers_no_line_yet_is_judged_by_the_gate(repo, tmp_path):
                                   '"\nAI-Review = "A3"\nAI-Reviewed-by = "Totally Fake Model 9 (Nobody), reviews/r.md"\n'
                                   'AI-Review-Findings = "none"'])
     repo.commit("review")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, "Review\n"), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, "Review\n"))
     assert code == 1 and "reviews/r.toml" in out, out
 
 
@@ -213,7 +217,7 @@ def test_a_bot_pull_request_is_reviewed_by_its_responsible_person(repo, tmp_path
     repo.commit("b")
     def lint(reviewer, author="dependabot[bot]", name="d.md"):
         text = D0.replace("Reviewed-by: Jane", f"Reviewed-by: {reviewer}") + "Responsible person: @jane\n"
-        return repo.cli("lint", "--declare-from", desc(tmp_path, text, name), "--author", author)
+        return check_pr(repo, desc(tmp_path, text, name), author=author)
     code, out = lint("renovate[bot]")
     assert code == 1 and "names a bot" in out
     code, out = lint("Someone Else", name="e.md")
@@ -231,18 +235,17 @@ def test_a_correction_is_judged_with_the_rules_of_its_files(repo, tmp_path):
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H0"\nReviewed-by = "Jane"\n')
     repo.commit("correct")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and "H1" in out, out
 
 
-def test_a_change_to_the_gate_file_is_noted(repo, tmp_path):
+def test_a_change_to_the_gate_file_is_reported(repo, tmp_path):
     gated(repo)
     repo.g("switch", "-qc", "loosen")
     repo.write(".github/aisignoff-gate.toml", [GATE.replace('min-ai = "A1"', "")])
     repo.commit("loosen")
-    # since 0.45.0 a protected setting: it fails without --allow-protected-change, and is noted with it
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
-    assert "changes .github/aisignoff-gate.toml (allowed by --allow-protected-change)" in out, out
+    # since 0.45.0 a protected setting, which Protection reports
+    assert protected(repo, desc(tmp_path)) == (0, 1, [".github/aisignoff-gate.toml"])
 
 
 # ---------------------------------------------------------------- the format of record files

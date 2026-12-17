@@ -9,6 +9,7 @@ import subprocess
 
 import pytest
 
+from pr_check import check_pr, pr_report
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 DECL = "AI-Generation: G3\nHuman-Review: H1\nAssisted-by: Claude Opus 5.5 (Anthropic)\nReviewed-by: Dev\n"
@@ -50,7 +51,7 @@ def review(r, *paths, **kw):
 
 
 def check(r):
-    return r.cli("lint", "--declare-from", r.desc, "--base", "main")
+    return check_pr(r, r.desc)
 
 
 def blob(r, rev, path):
@@ -204,9 +205,7 @@ def test_a_push_to_another_file_passes_and_that_file_has_no_review(repo):
     repo.commit("more")
     code, out = check(repo)
     assert code == 0, out
-    code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
-    import json
-    files = {f["path"]: f for f in json.loads(out)["files"]}
+    files = {f["path"]: f for f in pr_report(repo, repo.desc)["files"]}
     assert files["c.py"]["AI-Review"] == "A0", files["c.py"]
     a = [p for p in files["a.py"]["parts"] if p["AI-Review"] == "A2"]
     assert a and a[0]["runs"] == [[2, 2]], files["a.py"]
@@ -371,16 +370,13 @@ def test_two_reviewers_with_the_same_entries_combine(repo):
     review(repo, name="r2", level="A2", findings="none", reviewer="Gemini Pro 3 (Google)")
     code, out = check(repo)
     assert code == 0, out
-    import json
-    code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
-    part = [p for f in json.loads(out)["files"] if f["path"] == "a.py" for p in f["parts"] if p["AI-Review"] == "A2"]
+    part = [p for f in pr_report(repo, repo.desc)["files"] if f["path"] == "a.py" for p in f["parts"] if p["AI-Review"] == "A2"]
     # recorded at once: the most severe findings of both, and both names, in the order of their record files
     assert part and part[0]["Findings"] == "F1", part
     assert part[0]["AI-Reviewed-by"] == ["GPT Sol (OpenAI)", "Gemini Pro 3 (Google)"], part
     # a deeper review recorded at once with a shallower one: the level is the deeper one's, and the findings of both
     review(repo, name="r3", level="A1", findings="major", reviewer="Claude Opus 5.5 (Anthropic)")
-    code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
-    part = [p for f in json.loads(out)["files"] if f["path"] == "a.py" for p in f["parts"] if p["AI-Review"] == "A2"]
+    part = [p for f in pr_report(repo, repo.desc)["files"] if f["path"] == "a.py" for p in f["parts"] if p["AI-Review"] == "A2"]
     assert part and part[0]["Findings"] == "F2", part
 
 

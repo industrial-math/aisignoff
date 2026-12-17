@@ -1,6 +1,7 @@
-"""A binding check requires the current target before judging paths, records or protected settings."""
+"""The check of a pull request requires the current target before judging paths, records or protected settings."""
 import pytest
 
+from pr_check import check_pr, protected
 from test_review_038_gate_file import gated
 from test_reviews_0331 import D0, GATE, TOML, desc, repo  # noqa: F401
 
@@ -8,8 +9,8 @@ STALE = "the target moved"
 PREVIEW = "the preview tree differs"
 
 
-def check(repo, tmp_path, *extra, base="main"):
-    return repo.cli("lint", "--declare-from", desc(tmp_path), "--base", base, *extra)
+def check(repo, tmp_path, **given):
+    return check_pr(repo, desc(tmp_path), **given)
 
 
 def preview(repo, branch="pr"):
@@ -42,7 +43,7 @@ def test_an_edit_of_a_file_the_default_branch_renamed_or_deleted_fails(repo, tmp
     if how == "renames":
         # git merges the edit into c.py: the merge preview gives the same answer as the branch
         preview(repo)
-        code, out = check(repo, tmp_path, "--preview-topic", "pr")
+        code, out = check(repo, tmp_path, preview="pr")
         assert code == 1 and PREVIEW in out, out
         take_main_in(repo)
         code, out = check(repo, tmp_path)
@@ -105,21 +106,20 @@ def test_a_landed_record_in_a_folder_the_default_branch_moved(repo, tmp_path):
     code, out = check(repo, tmp_path)
     assert code == 1 and STALE in out, out
     preview(repo)
-    code, out = check(repo, tmp_path, "--preview-topic", "pr")
+    code, out = check(repo, tmp_path, preview="pr")
     assert code == 1 and PREVIEW in out, out
     take_main_in(repo)
     code, out = check(repo, tmp_path)
     assert code == 1 and "the change modifies checks/r.toml: the review folder (checks/)" in out, out
     assert STALE not in out, out
     preview(repo)
-    code, out = check(repo, tmp_path, "--preview-topic", "pr")
+    code, out = check(repo, tmp_path, preview="pr")
     assert code == 1 and "the change modifies checks/r.toml: the review folder (checks/)" in out, out
 
 
 def test_a_file_renamed_onto_the_gate_files_path_by_the_default_branch(repo, tmp_path):
     # GPT Astra's second finding: the branch edits a file that the default branch then moved to the gate file's path.
-    # git would land the edit in the gate file without the option; now the edit fails, and taken in, it is a change
-    # of the gate file
+    # git would land the edit in the gate file; the stale topic fails, and taken in, it is a change of the gate file
     repo.write("gate.toml", [GATE])
     repo.commit("a gate file not yet in place\n\n" + D0)
     repo.g("switch", "-qc", "pr")
@@ -133,16 +133,14 @@ def test_a_file_renamed_onto_the_gate_files_path_by_the_default_branch(repo, tmp
     code, out = check(repo, tmp_path)
     assert code == 1 and STALE in out, out
     preview(repo)
-    code, out = check(repo, tmp_path, "--preview-topic", "pr")
+    code, out = check(repo, tmp_path, preview="pr")
     assert code == 1 and PREVIEW in out, out
     take_main_in(repo)
-    code, out = check(repo, tmp_path)
-    assert code == 1 and "the change changes .github/aisignoff-gate.toml, which only the branch it goes into sets" \
-        in out, out
+    assert protected(repo, desc(tmp_path)) == (0, 1, [".github/aisignoff-gate.toml"])
 
 
 # ---------------------------------------------------------------- (b) a protected file both sides changed
-def test_a_permitted_gate_change_while_the_default_branch_changed_it_fails(repo, tmp_path):
+def test_a_gate_change_while_the_default_branch_changed_it_fails(repo, tmp_path):
     # GPT Astra's "concurrent edits": each side narrows another rule; the merge of the two has no catch-all
     gated(repo)
     repo.g("switch", "-qc", "pr")
@@ -152,13 +150,13 @@ def test_a_permitted_gate_change_while_the_default_branch_changed_it_fails(repo,
     repo.write(".github/aisignoff-gate.toml", ["# the default branch's", GATE])
     repo.commit("gate change on main\n\n" + D0)
     repo.g("switch", "-q", "pr")
-    code, out = check(repo, tmp_path, "--allow-protected-change")
+    code, out = check(repo, tmp_path)
     assert code == 1 and STALE in out, out
     preview(repo)
-    code, out = check(repo, tmp_path, "--allow-protected-change", "--preview-topic", "pr")
+    code, out = check(repo, tmp_path, preview="pr")
     assert code == 1 and PREVIEW in out, out
     take_main_in(repo)
-    code, out = check(repo, tmp_path, "--allow-protected-change")
+    code, out = check(repo, tmp_path)
     assert code == 0 and STALE not in out, out
 
 
@@ -170,10 +168,10 @@ def test_a_protected_setting_while_the_default_branch_changed_signoff_toml(repo,
     (repo.d / "SIGNOFF.toml").write_text(TOML + "# a comment\n")
     repo.commit("a comment\n\n" + D0)
     repo.g("switch", "-q", "pr")
-    code, out = check(repo, tmp_path, "--allow-protected-change")
+    code, out = check(repo, tmp_path)
     assert code == 1 and STALE in out, out
     take_main_in(repo)
-    code, out = check(repo, tmp_path, "--allow-protected-change")
+    code, out = check(repo, tmp_path)
     assert code == 0 and STALE not in out, out
 
 
@@ -204,5 +202,5 @@ def test_the_ignore_revs_file_both_sides_changed(repo, tmp_path):
     repo.write(".git-blame-ignore-revs", ["# none yet, said the default branch"])
     repo.commit("comment\n\n" + D0)
     repo.g("switch", "-q", "pr")
-    code, out = check(repo, tmp_path, "--allow-protected-change")
+    code, out = check(repo, tmp_path)
     assert code == 1 and STALE in out, out

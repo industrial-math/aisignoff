@@ -2,6 +2,7 @@
 import pytest
 
 from aisignoff.changes import count
+from pr_check import check_pr
 from test_ai_reviews_since import A1, D0, TOML, f_py, repo, since  # noqa: F401
 
 
@@ -105,6 +106,6 @@ def test_current_cutoff_keeps_reset_review_reset_when_branch_moves_folder(repo, 
     repo.commit("move")
     desc = tmp_path / "desc"
     desc.write_text(D0)
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--allow-protected-change")
+    code, out = check_pr(repo, str(desc))
     assert code == 0, out
     assert (f_py(repo)["AI-Review"], f_py(repo)["Findings"]) == ("A0", "F-")

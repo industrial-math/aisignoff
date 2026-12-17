@@ -222,7 +222,7 @@ def test_invalid_repository_gate(repo, capsys):
     repo.commit("broken gate")
     out = run_guide(repo, capsys)
     assert "Gate unresolved" in out and "invalid TOML" in out and "exit 2" in out
-    assert "correct .github/aisignoff-gate.toml by a commit to the default branch" in out
+    assert "The gate's rules can't be used: correct .github/aisignoff-gate.toml" in out
 
 
 def test_pin_mismatch_leaves_guide_advisory(repo, capsys, monkeypatch):

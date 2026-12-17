@@ -1,9 +1,10 @@
-"""A binding check validates the gate a first history adoption leaves."""
+"""The check before the merge validates the gate a first history adoption leaves."""
 
 import os
 
 import pytest
 
+from pr_check import check_pr, protected
 from test_review_018 import HIST, Repo, no_ci  # noqa: F401
 from test_reviews_0331 import D0, desc
 
@@ -29,8 +30,8 @@ def adopt(repo, gate, body="adopt history"):
     repo.commit(body)
 
 
-def check(repo, tmp_path, *options, body=D0):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, body), "--base", "main", *options)
+def check(repo, tmp_path, body=D0):
+    return check_pr(repo, desc(tmp_path, body), author=None)
 
 
 @pytest.mark.parametrize("static_target", [False, True])
@@ -39,17 +40,15 @@ def test_an_invalid_proposed_gate_names_the_file(repo, tmp_path, static_target):
         repo.write("SIGNOFF.toml", ["version = 4"])
         repo.commit("static target")
     adopt(repo, "broken = [")
-    options = ["--allow-protected-change"] if static_target else []
-    code, out = check(repo, tmp_path, *options)
+    code, out = check(repo, tmp_path)
     assert code == 1 and f"the change's {GATE}" in out and "invalid TOML" in out, out
 
 
-def test_a_gate_already_invalid_on_the_target_stops_adoption(repo, tmp_path):
+def test_adoption_repairs_a_gate_already_invalid_on_the_target(repo, tmp_path):
     repo.write(GATE, ["broken = ["])
     repo.commit("invalid target gate")
     adopt(repo, RULES + "min-tier = 0")
-    code, out = check(repo, tmp_path)
-    assert code == 2 and GATE in out and "default branch" in out, out
+    assert protected(repo, desc(tmp_path), author=None) == (0, 1, [GATE, "SIGNOFF.toml"])
 
 
 @pytest.mark.parametrize(("http_error", "exit_code", "message"), [

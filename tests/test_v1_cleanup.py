@@ -3,6 +3,10 @@ import json
 from pathlib import Path
 
 import pytest
+
+from aisignoff import gate
+from aisignoff.model import Declaration, counted_level
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 BASE = '''version = 4
@@ -40,19 +44,11 @@ def make_repo(tmp_path, config=BASE, gate=None):
 
 
 @pytest.mark.parametrize('name', ['ordinary.txt', 'Human-Review', 'AI-Generation'])
-def test_gate_error_counts_only_its_explicit_axis(tmp_path, monkeypatch, name):
-    monkeypatch.setenv('AISIGNOFF_NO_CACHE', '1')
-    r = make_repo(tmp_path, gate=GATE)
-    r.write(name, ['hello', 'edit'])
-    r.commit('edit')
-    body = tmp_path / 'body'
-    body.write_text(DECL)
-    code, out = r.cli('report', '--tree', '--json', '--declare-from', str(body), '--base', 'main')
-    assert code == 0, out
-    data = json.loads(out)
-    part = next(file for file in data['children'] if file['path'] == name)['parts'][-1]
-    assert 'at least A1' in part['errors'][0]
-    assert [part['levels'][key] for key in ('AI-Generation', 'Human-Review', 'AI-Review')] == ['G0', 'H2', 'undeclared']
+def test_gate_error_counts_only_its_explicit_axis(name):
+    d = Declaration('G0', 'H2', 'A0', reviewed_by=('Jane',))
+    errors = gate.check(gate.parse(GATE, 'gate')[0], name, d)
+    assert len(errors) == 1 and 'at least A1' in errors[0]
+    assert [counted_level(d, errors, key) for key in ('AI-Generation', 'Human-Review', 'AI-Review')] == ['G0', 'H2', 'undeclared']
 
 
 @pytest.mark.parametrize('history', [True, False])
@@ -92,7 +88,7 @@ def test_documented_isolated_history_adoption(tmp_path, monkeypatch):
     r.commit('adopt aisignoff')
     body = tmp_path / 'body'
     body.write_text('AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n')
-    code, out = r.cli('lint', '--base', 'main', '--declare-from', str(body))
+    code, out = check_pr(r, str(body))
     assert code == 0, out
 
 

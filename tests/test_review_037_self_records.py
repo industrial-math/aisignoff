@@ -1,13 +1,13 @@
 """AI reviews are recorded only in record files (0.37.0, the decision on finding 3 of the review of the 1.0 contract):
 a message declares generation and human review; a change's own review is a record entry commit = "self", added to its
 branch by the reviewer before the merge; the gate judges the change's AI review from those records."""
-import json
 
 import pytest
 
 from aisignoff.config import ConfigError, parse_record_file
 from aisignoff.history import message_ai_review, message_ai_review_problems, parse_message
 from aisignoff.project import Project
+from pr_check import pr_report
 from test_review_018 import HIST, Repo, no_ci  # noqa: F401
 
 DECL = "AI-Generation: G3\nHuman-Review: H1\nAssisted-by: Claude Opus 5.5 (Anthropic)\nReviewed-by: Dev\n"
@@ -158,9 +158,7 @@ def test_a_change_with_its_self_record_passes_and_the_gate_reads_it(repo, tmp_pa
     desc = tmp_path / "d.md"
     desc.write_text(DECL)
     repo.g("checkout", "-q", "pr")
-    code, out = repo.cli("report", "--json", "--declare-from", str(desc), "--author", "dev", "--base", "main")
-    pr = json.loads(out)["pull_request"]
-    assert pr["applies"], out
+    pr = pr_report(repo, desc, author="dev")["pull_request"]
     assert pr["AI-Review"] == "A2" and pr["AI-Reviewed-by"] == [REVIEWER] and pr["AI-Review-Findings"] == "minor"
 
 

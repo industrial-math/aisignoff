@@ -1,6 +1,6 @@
-"""The check of a pull request before it is merged (lint --declare-from, --base): what its description
-declares must be complete on its own, the rules of the branch it goes into apply, and it can't change
-those rules itself.
+"""The check of a pull request before it is merged (check-pr): what its description declares must be complete on its
+own, and the records it adds and the files it changes must meet the rules of its own gate. Changes of those rules are
+for the separate protection check (protect).
 
 These rules apply to the check before the merge only. How landed commits are read is unchanged, so
 existing history keeps its levels."""
@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from .config import FILENAME, Config, committed_config
+from .config import Config
 from .model import AI_REVIEWED
 
 _RESPONSIBLE = re.compile(r"^\s*Responsible person:\s*@?([A-Za-z0-9][A-Za-z0-9-]*(?:\[bot\])?)\s*$", re.I)
@@ -49,30 +49,10 @@ def reviewer(text: str, author: str) -> tuple[str, list[str], list[str]]:
     return author, [], []
 
 
-@dataclass
-class BaseRules:
-    """SIGNOFF.toml of the branch a pull request goes into, and how the pull request changes it."""
-
-    config: Config | None  # None: that branch has no SIGNOFF.toml
-    changed: list[str] = field(default_factory=list)  # protected settings the pull request changes
-    ignore_revs: str | None = None  # the blame ignore file, when the pull request changes its entries
-    gate: str | None = None  # "adds", "changes" or "deletes": what the pull request does to the gate file
-    gate_text: str | None = None  # the gate file at the change's tip (None: it has none)
-
-
 def _show(root: Path, rev: str, name: str) -> str | None:
     """A file of commit REV, relative to ROOT (which may be a subfolder of the repository)."""
     from .history import _git
     return _git(root, "show", f"{rev}:./{name}", check=False)
-
-
-def _read(path: Path) -> str | None:
-    if path.is_symlink():
-        return None  # never followed: lint refuses a linked blame ignore file
-    try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return None
 
 
 def _revs(text: str | None) -> set[str]:
@@ -88,65 +68,14 @@ def ignore_entries(root: Path, rev: str, config: Config | None) -> set[str]:
     return {e.lower() for e in _revs(_show(root, rev, config.history.ignore_revs_file or ".git-blame-ignore-revs"))}
 
 
-def base_rules(root: Path, base: str, head: Config, start: str, committed: bool = False) -> BaseRules:
-    """The target's policy and protected settings changed by the proposal."""
-    from .history import _git
-
-    config = committed_config(root, base)
-    if config is None:
-        return BaseRules(None)
-    changed = []
-    if set(config.exclude) != set(head.exclude):
-        changed.append("exclude")
-    if config.history != head.history:
-        changed.append("[history]")
-    def overrides(c: Config) -> list:
-        return [tuple(a.paths) for a in c.annotations if a.precedence == "override"]
-    if config.history.enabled and overrides(config) != overrides(head):
-        changed.append('precedence = "override"')
-    if config.review_dir != head.review_dir:
-        changed.append("[review] dir")
-    before_ignore = config.history.ignore_revs_file or ".git-blame-ignore-revs"
-    ignore = head.history.ignore_revs_file or ".git-blame-ignore-revs"
-    if committed:
-        proposed = _show(root, "HEAD", ignore)
-    else:
-        visible = _git(root, "ls-files", "--", ignore) or _git(root, "ls-files", "--others", "--exclude-standard",
-                                                             "--", ignore)
-        proposed = _read(root / ignore) if visible else None
-    ignored = ignore if _revs(_show(root, base, before_ignore)) != _revs(proposed) else None
-    gate, gate_text = None, None
-    if config.history.enabled:
-        from .gate import FILE
-        before, after = _entry_at(root, start, FILE), _entry_at(root, "HEAD", FILE)
-        if before != after:
-            gate = "adds" if before is None else "deletes" if after is None else "changes"
-            gate_text = _git(root, "show", f"HEAD:./{FILE}") if after is not None else None
-    return BaseRules(config, changed, ignored, gate, gate_text)
-
-
-def change_files(root: Path, base: str | None) -> set[str] | None:
-    """The files a change adds or modifies since BASE (paths from the top of the repository): its
-    commits, what isn't committed yet and new files that aren't ignored. None: no base is known."""
-    from .history import _git
-    if not base:
-        return None
-    changed = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "--", check=False)
-    if changed is None:
-        return None
-    new = _git(root, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", check=False) or ""
-    return {f for f in (changed + "\0" + new).split("\0") if f}
-
-
-def committed_change_files(root: Path, base: str | None) -> set[str] | None:
+def committed_change_files(root: Path, base: str | None) -> set[str]:
     """The files a change's commits add or modify since BASE (paths from the top of the repository), without what
-    isn't committed: the check before the merge works on commits (contract 4.4.3). None: no base is known."""
+    isn't committed: the check before the merge works on commits (contract 4.4.3). No BASE, no files."""
     from .history import _git
     if not base:
-        return None
-    changed = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "HEAD", "--",
-                   check=False)
-    return None if changed is None else {f for f in changed.split("\0") if f}
+        return set()
+    changed = _git(root, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=d", base, "HEAD", "--")
+    return {f for f in changed.split("\0") if f}
 
 
 @dataclass
@@ -161,12 +90,10 @@ class ReviewFolderChange:
     outside: list[str] = field(default_factory=list)  # the files it adds, modifies or deletes elsewhere
 
 
-def review_folder_changes(root: Path, base: str | None, base_dir: str, may_delete=None,
+def review_folder_changes(root: Path, base: str, base_dir: str, may_delete=None,
                           *, topic: str | None = None) -> ReviewFolderChange:
     """Check the branch's committed changes under the base's current folder and any folder it reconfigures."""
     from .review_history import branch_folder_moves, changes_between, folder_at, in_folder
-    if not base:
-        return ReviewFolderChange()
     start_dir, tip_dir = folder_at(root, base), folder_at(root, "HEAD")
     folders = [base_dir]
     if tip_dir != start_dir:
@@ -211,40 +138,18 @@ def review_folder_changes(root: Path, base: str | None, base_dir: str, may_delet
     return got
 
 
-def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config, moved: list[str],
-                         *, isolate: bool = True) -> list[str]:
-    """Changes to resolution or gate settings travel with only their maintenance files."""
+def review_folder_problems(root: Path, base: str, before: Config | None, after: Config, moved: list[str]) -> list[str]:
+    """What is wrong with the review folder that a change sets up, moves or turns off. BEFORE and AFTER: SIGNOFF.toml
+    of the branch it goes into and of the change. MOVED: the files it moves with the folder, under their new name."""
     from .gate import FILE
     from .review_history import changes_between, in_folder, overlapping, tree_paths
 
-    before = rules.config
-    settings = list(rules.changed)
-    allowed: set[str] = set()
-    if before is None:
-        if after.path is None:
-            return []
-        settings.append(f"creating {FILENAME}")
-    elif after.path is None:
-        settings.append(f"removing {FILENAME}")
-    elif (
-            [(a.paths, a.precedence) for a in before.annotations] !=
-            [(a.paths, a.precedence) for a in after.annotations]):
-        settings.append("annotation scope")
-    if settings:
-        allowed.add(FILENAME)
-    if rules.ignore_revs or "[history]" in settings or before is None:
-        allowed.add(after.history.ignore_revs_file or ".git-blame-ignore-revs")
-    if before is not None and "[history]" in settings:
-        allowed.add(before.history.ignore_revs_file or ".git-blame-ignore-revs")
-    if rules.ignore_revs:
-        settings.append(f"entries of {rules.ignore_revs}")
-    if rules.gate:
-        settings.append(FILE)
-        allowed.add(FILE)
+    if before is None and after.path is None:
+        return []
     problems = []
-    old = before.review_dir if before is not None and (isolate or before.history.enabled) else ""
-    new = after.review_dir if isolate or after.history.enabled else ""
-    if not isolate and new:
+    old = before.review_dir if before is not None and before.history.enabled else ""
+    new = after.review_dir if after.history.enabled else ""
+    if new:
         # A file or link anywhere in the directory chain prevents a genuine active folder.
         for rev in (base, "HEAD"):
             parts = new.split("/")
@@ -259,30 +164,20 @@ def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config,
             if in_folder(normalized, new):
                 problems.append(f"the active policy input {normalized} must not be in the review folder {new}/")
     adopts = after.history.enabled and (before is None or not before.history.enabled)
-    if adopts:
-        allowed.add(FILE)
     if (before is not None and old != new) or adopts:
         if old != new and overlapping(old, new):
             problems.append("the old and new review folders overlap: choose a separate review folder")
         if new and tree_paths(root, base, new):
             problems.append(f"the new review folder ({new}/) already contains tracked files: "
                             "choose an empty review folder")
-        sources = {old + path[len(new):] for path in moved}
-        allowed.update(sources)
-        allowed.update(moved)
-        if old != new and before is not None and before.history.enabled and after.history.enabled and old and new:
-            left = tree_paths(root, base, old) - sources
+        if old and new and old != new:
+            left = tree_paths(root, base, old) - {old + path[len(new):] for path in moved}
             if left:
                 problems.append(f"a review-folder move must carry every file at its same relative path: {min(left)}")
-        if not isolate and old and not new:
+        if old and not new:
             altered = [c.paths[0] for c in changes_between(root, base, "HEAD") if in_folder(c.paths[0], old)]
             if altered:
                 problems.append(f"deactivating the review folder must leave its files unchanged: {min(altered)}")
-    if settings and isolate:
-        other = {c.paths[0] for c in changes_between(root, base, "HEAD")} - allowed
-        if other:
-            problems.append(f"the change alters {', '.join(settings)} and also changes {min(other)}. "
-                            "Put the maintenance in its own change")
     return problems
 
 

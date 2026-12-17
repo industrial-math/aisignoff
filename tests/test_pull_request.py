@@ -1,7 +1,5 @@
-"""lint --declare-from as the check of a pull request before the merge: the description must be complete
-on its own, a bot needs a responsible person, the base branch's rules apply and the change can't alter
-them, and a repository without SIGNOFF.toml has its description checked alone."""
-import json
+"""check-pr as the check of a pull request before the merge: the description must be complete on its own, a bot needs
+a responsible person, changes of protected settings are for Protection to report, and a repository without SIGNOFF.toml has its description checked alone."""
 from pathlib import Path
 
 import pytest
@@ -9,6 +7,7 @@ import pytest
 from aisignoff.cli import main
 from aisignoff.pullrequest import is_bot, responsible_person
 
+from pr_check import check_pr, pr_report, protected
 from test_aisignoff import write
 from test_history import BASE_TOML, commit, git, repo  # noqa: F401
 
@@ -33,36 +32,37 @@ def branch(repo):
     return repo
 
 
-def lint(root, tmp_path, text, *more, capsys=None):
-    desc = tmp_path / "description.md"
+def described(root, text):
+    desc = root.parent / f"{root.name}-description.md"  # outside the repository: "add -A" must not commit it
     desc.write_text(text)
-    if capsys:
-        capsys.readouterr()
-    code = main(["--root", str(root), "lint", "--declare-from", str(desc), "--base", "main", *more])
-    return code, (capsys.readouterr().out if capsys else "")
+    return desc
+
+
+def check(root, text, author="jane"):
+    return check_pr(root, described(root, text), author=author)
 
 
 def test_a_change_to_signoff_toml_alone_needs_a_description(branch, tmp_path, capsys):
     write(branch, "SIGNOFF.toml", BASE_TOML + '\n[[annotations]]\npath = "solver.py"\nAI-Generation = "G0"\n'
           'Human-Review = "H3"\nReviewed-by = "Jane"\n')
     commit(branch, "raise the review of solver.py")
-    code, out = lint(branch, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
+    code, out = check(branch, EMPTY)
     assert code == 1 and "the pull request description: it declares nothing" in out
-    code, out = lint(branch, tmp_path, "Nothing here.\n", "--author", "jane", capsys=capsys)
+    code, out = check(branch, "Nothing here.\n")
     assert code == 1 and "the pull request description: it declares nothing" in out
-    assert lint(branch, tmp_path, FILLED, "--author", "jane")[0] == 0
+    assert check(branch, FILLED)[0] == 0
 
 
 def test_names_the_levels_need(branch, tmp_path, capsys):
     write(branch, "solver.py", "changed\n")
     commit(branch, "change")
     g3 = FILLED.replace("[x] **G0**", "[ ] **G0**").replace("[ ] **G3**", "[x] **G3**")
-    code, out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
+    code, out = check(branch, g3)
     assert code == 1 and "G3 needs Assisted-by" in out
     g3 = g3.replace("[ ] **Claude Opus**", "[x] **Claude Opus**")
-    assert lint(branch, tmp_path, g3, "--author", "jane")[0] == 0   # no independent AI review: A0
+    assert check(branch, g3)[0] == 0   # no independent AI review: A0
     # 0.37.0: a description declares no AI review; a ticked A box says where it goes
-    code, out = lint(branch, tmp_path, g3.replace("[ ] **A1**", "[x] **A1**"), "--author", "jane", capsys=capsys)
+    code, out = check(branch, g3.replace("[ ] **A1**", "[x] **A1**"))
     assert code == 1 and "its ticked A1 box: an AI review is recorded in a record file" in out
     # the reviewer of the change's "self" record is judged with the description's Assisted-by
     write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\npath = "solver.py"\n'
@@ -71,50 +71,37 @@ def test_names_the_levels_need(branch, tmp_path, capsys):
     # 0.39.0: the record in a commit of its own (add -A would commit the description file of lint() with it)
     git(branch, "add", "reviews/self.toml")
     git(branch, "commit", "-q", "-m", "a review by the model that wrote it")
-    code, out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
+    code, out = check(branch, g3)
     assert code == 1 and "names only models that wrote it" in out
     # the highest ticked human review box counts: H1 alone is H1, as for the other axes
-    assert lint(branch, tmp_path, FILLED.replace("[x] **H0**", "[ ] **H0**"), "--author", "jane")[0] == 0
-    code, out = lint(branch, tmp_path, FILLED, capsys=capsys)  # no --author: nobody is responsible
+    assert check(branch, FILLED.replace("[x] **H0**", "[ ] **H0**"))[0] == 0
+    code, out = check(branch, FILLED, None)  # no --author: nobody is responsible
     assert code == 1 and "Human-Review needs Reviewed-by" in out
 
 
 def test_a_bot_names_the_responsible_person(branch, tmp_path, capsys):
     write(branch, "solver.py", "changed\n")
     commit(branch, "change")
-    code, out = lint(branch, tmp_path, FILLED, "--author", "github-actions[bot]", capsys=capsys)
+    code, out = check(branch, FILLED, "github-actions[bot]")
     assert code == 1 and "opened by the bot account github-actions[bot]" in out
     with_person = FILLED + "\nResponsible person: @jane\n"
-    assert lint(branch, tmp_path, with_person, "--author", "signoff-bot[bot]")[0] == 0
-    code, out = lint(branch, tmp_path, FILLED + "\nResponsible person: @other[bot]\n",
-                     "--author", "github-actions[bot]", capsys=capsys)
+    assert check(branch, with_person, "signoff-bot[bot]")[0] == 0
+    code, out = check(branch, FILLED + "\nResponsible person: @other[bot]\n", "github-actions[bot]")
     assert code == 1 and "is a bot account; name a human" in out
-    code, out = lint(branch, tmp_path, with_person.replace("@jane", "@other"), "--author", "jane", capsys=capsys)
+    code, out = check(branch, with_person.replace("@jane", "@other"))
     assert code == 0 and "is only read for pull requests opened by bots" in out
     # the reviewer is the responsible person, as the report shows
-    desc = tmp_path / "d.md"
-    desc.write_text(with_person)
-    capsys.readouterr()
-    assert main(["--root", str(branch), "report", "--json", "--declare-from", str(desc), "--author",
-                 "github-actions[bot]", "--base", "main"]) == 0
-    pr = json.loads(capsys.readouterr().out)["pull_request"]
+    pr = pr_report(branch, described(branch, with_person), author="github-actions[bot]")["pull_request"]
     assert pr["applies"] and pr["Reviewed-by"] == ["jane"] and pr["Human-Review"] == "H1" and pr["errors"] == []
 
 
-@pytest.mark.parametrize("change, what", [
-    ('exclude = ["solver.py"]\n', "exclude"),
-    (None, "[history]"),
-])
-def test_exclude_and_history_are_protected(branch, tmp_path, capsys, change, what):
+@pytest.mark.parametrize("change", ['exclude = ["data/**"]\n', None], ids=["exclude", "history"])
+def test_exclude_and_history_are_protected(branch, change):
     toml = BASE_TOML.replace("version = 4\n", "version = 4\n" + change) if change else \
-        BASE_TOML.replace("enabled = true\n", 'enabled = true\nundeclared = "error"\n')
+        BASE_TOML.replace("enabled = true\n", 'enabled = true\ndefault-branch = "main"\n')
     write(branch, "SIGNOFF.toml", toml)
     commit(branch, "change settings")
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", capsys=capsys)
-    assert code == 1 and f"the change alters {what} in SIGNOFF.toml" in out
-    # a maintainer's change may alter them, said out loud
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-protected-change", capsys=capsys)
-    assert f"the change alters {what} in SIGNOFF.toml (allowed by --allow-protected-change)" in out
+    assert protected(branch, described(branch, FILLED), author="jane") == (0, 1, ["SIGNOFF.toml"])
 
 
 def test_a_first_signoff_toml_is_allowed(tmp_path, capsys):
@@ -128,7 +115,7 @@ def test_a_first_signoff_toml_is_allowed(tmp_path, capsys):
     git(root, "checkout", "-q", "-b", "feature")
     write(root, "SIGNOFF.toml", BASE_TOML)
     commit(root, "declare")
-    code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
+    code, out = check(root, FILLED)
     assert code == 0, out
 
 
@@ -143,38 +130,17 @@ def test_without_signoff_toml_only_the_description_is_checked(tmp_path, capsys):
     git(root, "checkout", "-q", "-b", "feature")
     write(root, "Pkg.jl", "module Pkg\nend\n")
     commit(root, "change")
-    code, out = lint(root, tmp_path, FILLED, "--author", "jane", capsys=capsys)
+    code, out = check(root, FILLED)
     assert code == 0 and "only the description is checked" in out  # 0.31: no [history], no gate
-    code, out = lint(root, tmp_path, EMPTY, "--author", "jane", capsys=capsys)
+    code, out = check(root, EMPTY)
     assert code == 1 and "it declares nothing" in out
-    assert main(["--root", str(root), "lint"]) == 1   # without --declare-from, files still need declarations
+    assert main(["--root", str(root), "lint"]) == 1   # the repository's own check: files still need declarations
 
 
 def test_removing_signoff_toml_is_protected(branch, tmp_path, capsys):
     git(branch, "rm", "-q", "SIGNOFF.toml")
     commit(branch, "remove")
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", capsys=capsys)
-    assert code == 1 and "the change removes SIGNOFF.toml" in out
-
-
-def test_a_pull_request_into_another_branch_is_not_checked(branch, tmp_path, capsys):
-    git(branch, "update-ref", "refs/remotes/origin/main", "main")  # origin names the default branch (0.57.0)
-    git(branch, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-    git(branch, "checkout", "-q", "-b", "stacked")
-    write(branch, "solver.py", "changed\n")
-    commit(branch, "change")
-    desc = tmp_path / "d.md"
-    desc.write_text(EMPTY)
-    write(branch, "solver.py", "changed\n")
-    git(branch, "checkout", "-q", "feature")
-    write(branch, "other.py", "x\n")
-    commit(branch, "feature work")
-    git(branch, "checkout", "-q", "stacked")
-    git(branch, "merge", "-q", "feature")
-    capsys.readouterr()
-    assert main(["--root", str(branch), "lint", "--declare-from", str(desc), "--base", "feature",
-                 "--author", "jane"]) == 0
-    assert "doesn't go into the default branch" in capsys.readouterr().out
+    assert protected(branch, described(branch, FILLED), author="jane") == (0, 1, ["SIGNOFF.toml"])
 
 
 def test_helpers():
@@ -182,15 +148,6 @@ def test_helpers():
     assert responsible_person("x\nResponsible person: @jane-doe\n") == "jane-doe"
     assert responsible_person("```\nResponsible person: @jane\n```\n") is None
     assert responsible_person("<!-- Responsible person: @jane -->\n") is None
-
-
-def test_allowed_removal_of_signoff_toml_is_said(branch, tmp_path, capsys):
-    git(branch, "rm", "-q", "SIGNOFF.toml")
-    commit(branch, "remove SIGNOFF.toml")
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", capsys=capsys)
-    assert code == 1 and "the change removes SIGNOFF.toml" in out
-    code, out = lint(branch, tmp_path, FILLED, "--author", "jane", "--allow-protected-change", capsys=capsys)
-    assert code == 0 and "the change removes SIGNOFF.toml (allowed by --allow-protected-change)" in out
 
 
 COMMIT_ENTRY = ('\n[[commits]]\ncommit = "{c}"\nAI-Generation = "G3"\nAssisted-by = ["Model A"]\n'
@@ -207,13 +164,13 @@ def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):
     bad = COMMIT_ENTRY.replace('Assisted-by = ["Model A"]\n', "").replace('"A1"', '"A0"')  # G3 without its model
     write(repo, "SIGNOFF.toml", (repo / "SIGNOFF.toml").read_text() + bad.format(c=target))
     commit(repo, "correct the commit")
-    code, out = lint(repo, tmp_path, FILLED, "--author", "jane", capsys=capsys)
+    code, out = check(repo, FILLED)
     assert code == 1, out
     assert f"[[commits]] entry 1 ({target[:7]})" in out and "Assisted-by" in out
     good = COMMIT_ENTRY.replace('"G3"', '"G2"').replace('"H0"', '"H1"').replace('"A1"', '"A0"')
     write(repo, "SIGNOFF.toml", BASE_TOML + good.format(c=target))
     commit(repo, "a valid correction")
-    assert lint(repo, tmp_path, FILLED, "--author", "jane")[0] == 0
+    assert check(repo, FILLED)[0] == 0
     # a partial entry is checked together with the commit's own message: G1 without a model breaks a built-in rule
     write(repo, "SIGNOFF.toml", BASE_TOML + f'\n[[commits]]\ncommit = "{target}"\nAI-Generation = "G1"\n')
     commit(repo, "partial")
@@ -232,7 +189,7 @@ def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch,
           .replace("[ ] **Claude Opus**", "[x] **Claude Opus**"))
     n = [0]
 
-    def check(report, findings=None):
+    def reviewed(report, findings=None):
         n[0] += 1
         git(branch, "rm", "-q", "-r", "--ignore-unmatch", "reviews/self.toml")
         write(branch, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\npath = "solver.py"\n'
@@ -240,34 +197,28 @@ def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch,
               'AI-Reviewed-by = "GPT Sol (OpenAI)"\n' + (f'AI-Review-Report = "{report}"\n' if report else "") + (
               f'AI-Review-Findings = "{findings}"\n' if findings else ""))
         commit(branch, f"review {n[0]}")
-        out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
+        out = check(branch, g3)
         git(branch, "reset", "-q", "--hard", "HEAD^")
         return out
 
-    code, out = check(None)
+    code, out = reviewed(None)
     assert code == 1 and "A2 needs a line 'AI-Review-Findings:'" in out and "A2 needs its review report" in out, out
-    code, out = check("reviews/pull7.md", "minor")
+    code, out = reviewed("reviews/pull7.md", "minor")
     assert code == 1 and "the review report reviews/pull7.md isn't in this change" in out
     # a link names the report as well
-    assert check("https://example.org/pull/7#comment-1", "minor")[0] == 0
+    assert reviewed("https://example.org/pull/7#comment-1", "minor")[0] == 0
     # the file only has to be there: a report of any form, even one that says something else
     write(branch, "reviews/pull7.md", "# Review\n\nHighest finding in this change: critical\n")
     commit(branch, "a report")
     for value in ("minor", "none", "major"):
         # a finding of any severity is recorded, not a threshold: the pull request passes, and its lines
         # show the finding (F2) until a later review finds it fixed
-        assert check("reviews/pull7.md", value)[0] == 0
+        assert reviewed("reviews/pull7.md", value)[0] == 0
     # the JSON's pull_request gives the change's review from its record
     write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A3"\n'
           'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/pull7.md"\nAI-Review-Findings = "major"\n')
     commit(branch, "the review")
-    desc = tmp_path / "d.md"
-    desc.write_text(g3)
-    capsys.readouterr()
-    main(["--root", str(branch), "report", "--json", "--declare-from", str(desc), "--author", "jane", "--base", "main"])
-    data = json.loads(capsys.readouterr().out)
+    data = pr_report(branch, described(branch, g3), author="jane")
     assert (data["pull_request"]["AI-Review"], data["pull_request"]["AI-Review-Findings"]) == ("A3", "major")
     solver = next(f for f in data["files"] if f["path"] == "solver.py")
     assert solver["Findings"] == "F2" and solver["AI-Review-Findings"] == "major"
-
-

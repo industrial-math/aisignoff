@@ -4,6 +4,7 @@ for docs/** relaxes what ** asks for a change that only touches docs/. The descr
 rules for ** only when the change lands no line, and then without min-ai, which judges the lines a change adds."""
 import pytest
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 RANKING = '''version = 1
@@ -52,7 +53,7 @@ def gated(repo):
 
 
 def check(repo, tmp_path, text=HAIKU_H0):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main")
+    return check_pr(repo, desc(tmp_path, text))
 
 
 def test_a_later_path_rule_relaxes_the_catch_all(gated, tmp_path):

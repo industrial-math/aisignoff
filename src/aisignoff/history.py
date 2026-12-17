@@ -1159,10 +1159,10 @@ class History:
 
     def __init__(self, root: Path, config, declared: dict[int, Piece] | None = None, base: str | None = None,
                  landed: bool = False, cache=None, *, snapshot: bool = False, proposal_topic: str | None = None,
-                 map_files=map, policy: bool = True, candidate_policy: bool = False):
+                 map_files=map, policy: bool = True):
         """declared: the declaration of the change that isn't on the default branch yet (the pull
         request description), None when there is none. base: the commit that change starts from,
-        when the caller knows it (aisignoff diff BASE, lint --base). landed: HEAD is a commit of
+        when the caller knows it (aisignoff diff BASE, check-pr --base). landed: HEAD is a commit of
         the default branch, or will be one as it is (a merge queue's commit, a release).
         cache: the BlameCache to read the origins of earlier runs from and record this run's in."""
         check_git()
@@ -1171,7 +1171,6 @@ class History:
         check_hash_widths(self.root, config)
         self.snapshot = snapshot
         self.policy = policy
-        self.candidate_policy = candidate_policy
         self.proposal_topic = proposal_topic
         self.problems: list[str] = []
         self.notes: list[str] = []  # for the reader, never a failure
@@ -1209,12 +1208,10 @@ class History:
         self._gate_lock = threading.Lock()
         if not landed and os.environ.get("GITHUB_REF", "").startswith(QUEUE_REF):
             # one workflow command for the pull request's run and the queue's: in the queue's, HEAD is the commit
-            # that lands, whose own message declares, so a description given with --declare-from is checked on its
-            # own but isn't applied to the lines
+            # that lands, whose own message declares
             self.landed = True
             self.notes.append("this is a merge queue's run: HEAD is checked as the commit that lands on the "
-                              "default branch" + ("; the description given with --declare-from is checked on its own, "
-                                                  "not applied to the lines" if self._declared_given else ""))
+                              "default branch")
         # the newest commit of the default branch that HEAD contains: what is landed
         self.base = self._find_base(base)
         self._candidate = snapshot and self.head != self.base and self._resolve("HEAD^1") == self.base
@@ -1234,7 +1231,7 @@ class History:
         self.base_blobs = self._tree(self.base) if self.base else {}
         self.changes = self._load_changes()
         if self._declared_given:
-            self.base_config()  # the check before the merge stops on a default branch it can't read (exit code 2)
+            self.base_config()  # a declared change stops on a default branch that can't be read (exit code 2)
         self.corrections = self._load_corrections()
         self._check_branch_generations()
         self.since = self._ordinal_of_setting(config.history.require_trailers_since)
@@ -1245,7 +1242,6 @@ class History:
         self.attestation_keys: list[tuple] = []  # (attestation, its Checked)
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
 
-        self._changed: set[str] | None | bool = False  # see _change_files: not read yet
         self._reports: set[str] | None = None  # see _new_reports: not read yet
         self._record_orders: dict[str, int] | None = None
         self._evidence: dict[tuple[int, Snapshot, bool], frozenset[tuple]] = {}
@@ -1979,8 +1975,8 @@ class History:
         commits add or modify, without the ones that move with the review folder. Read once for all entries."""
         if self._reports is None:
             from .pullrequest import committed_change_files
-            changed = committed_change_files(self.root, self.base) or set()
-            if self.candidate_policy and self.base:
+            changed = committed_change_files(self.root, self.base)
+            if self.snapshot and self.base:
                 from .review_history import branch_folder_moves, changes_between, folder_at
                 old = folder_at(self.root, self.base)
                 new = self.config.review_dir if self.config.history.enabled else ""
@@ -1990,14 +1986,6 @@ class History:
                     changed -= {self.prefix + path for path in moves.values()}
             self._reports = changed
         return self._reports
-
-    def _change_files(self) -> set[str] | None:
-        """The files the change under check adds or modifies (from the top of the repository)."""
-        if self._changed is False:
-            from .pullrequest import change_files, committed_change_files
-            files = committed_change_files if self.snapshot else change_files
-            self._changed = files(self.root, self.base)
-        return self._changed
 
     def _recorded_order(self, own: list, records: list) -> list[tuple]:
         """(attestation, the commit of the default branch that recorded it or None, whether it hasn't
@@ -2032,7 +2020,7 @@ class History:
         one, which that branch's own lint reports)."""
         if self._base_config is False:
             self._base_config = None
-            if self.candidate_policy and self.base:
+            if self.snapshot and self.base:
                 from .config import FILENAME, ConfigError, committed_config
                 try:
                     self._base_config = committed_config(self.root, self.base)
@@ -2047,7 +2035,7 @@ class History:
                     self._base_config = load_text(text, self.config.path)
                 except ConfigError as e:
                     if self._declared_given:
-                        # the check before the merge can't tell what has landed: stop, as with --base (exit code 2)
+                        # what has landed can't be told: stop (exit code 2)
                         raise HistoryError(f"{self.config.path.name} of the default branch can't be read with this "
                                            f"version of aisignoff ({e}): correct it there first") from e
         return self._base_config
@@ -2060,11 +2048,9 @@ class History:
             if self._gate is False:
                 from .gate import GateError, load
                 try:
-                    # the rules of the branch the change goes into as it is now, not as the change forked from it:
-                    # a rule tightened since applies to the change too
-                    # The separate candidate check evaluates the committed proposal's policy.
-                    self._gate = load(self.root, self.head if self.candidate_policy
-                                      else self.default_tip or self.base)
+                    # check-pr judges a proposal with its own rules. lint judges the records a branch adds with the
+                    # rules of the default branch as it is now, not as the branch forked from it
+                    self._gate = load(self.root, self.head if self.snapshot else self.default_tip or self.base)
                 except GateError as e:
                     raise HistoryError(str(e)) from e
             return self._gate

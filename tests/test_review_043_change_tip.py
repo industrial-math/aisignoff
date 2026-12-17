@@ -1,4 +1,5 @@
 """An ordinary merge in the topic is checked as committed. A designated preview has two verified parents."""
+from pr_check import check_pr
 from test_review_018 import no_ci  # noqa: F401
 from test_review_041_self_blobs import DECL, check, edit, repo, review  # noqa: F401
 
@@ -29,7 +30,7 @@ def test_an_unsynced_merge_cannot_pass_as_a_preview(repo):
     edit(repo, "a.py", 4, "preview changes another line")
     repo.g("add", "a.py")
     repo.g("commit", "-q", "--amend", "--no-edit")
-    code, out = repo.cli("lint", "--declare-from", repo.desc, "--base", "main", "--preview-topic", "pr")
+    code, out = check_pr(repo, repo.desc, preview="pr")
     assert code == 1 and "preview tree differs" in out, out
 
 

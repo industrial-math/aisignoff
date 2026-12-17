@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from pr_check import pr_report
 from test_review_018 import DECL, Repo, no_ci  # noqa: F401
 
 H3 = DECL.replace("Human-Review: H1", "Human-Review: H3")
@@ -23,9 +24,7 @@ def repo(tmp_path, monkeypatch):
 def report(r, name, tmp_path):
     desc = tmp_path / "description.md"
     desc.write_text(H3)
-    code, out = r.cli("report", "--json", "--base", "main", "--declare-from", str(desc))
-    assert code == 0, out
-    f = next(f for f in json.loads(out)["files"] if f["path"] == name)
+    f = next(f for f in pr_report(r, desc)["files"] if f["path"] == name)
     return [(p["runs"], p["Human-Review"]) for p in f["parts"]]
 
 

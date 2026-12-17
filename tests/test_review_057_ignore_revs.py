@@ -1,9 +1,9 @@
 """A blame ignore entry that a change puts into effect names a commit that has landed (0.57.0, contract 5.1): on the
 pinned target's first-parent chain. The commits of the change itself are gone after a squash merge."""
-import json
 
 import pytest
 
+from pr_check import check_pr
 from test_review_018 import DECL, HIST, no_ci  # noqa: F401
 from test_split_checks import CONFIG, STATIC, proposal
 
@@ -12,15 +12,9 @@ REFUSED = "isn't a commit of the default branch's first-parent history"
 
 
 def check(r):
-    """Candidate, which the binding lint with the maintainer's permission agrees with on this rule."""
     desc = r.d.parent / "description"
     desc.write_text(DECL)
-    args = ("--base", "main", "--declare-from", str(desc), "--author", "Dev")
-    code, out = r.cli("check-pr", "--topic", "topic", *args)
-    text = json.loads(out)["candidate"]["output"]
-    legacy, shown = r.cli("lint", *args, "--allow-protected-change")
-    assert (REFUSED in shown) == (REFUSED in text) and (legacy == 1 or REFUSED not in text), shown
-    return code, text
+    return check_pr(r, desc)
 
 
 def land(r, squash=True):

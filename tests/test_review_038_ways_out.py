@@ -5,6 +5,7 @@ reformatting commit in the ignore-revs file first."""
 import pytest
 
 from aisignoff.project import Project
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 DECL = "AI-Generation: G3\nHuman-Review: H1\nAssisted-by: Claude Opus 5.5 (Anthropic)\nReviewed-by: Dev\n"
@@ -46,13 +47,13 @@ def test_a_revert_of_a_reviewed_change_says_how_to_keep_the_report(repo):
     landed = reviewed_change(repo)
     repo.g("checkout", "-q", "-b", "revert")
     repo.g("revert", "--no-edit", landed)
-    code, out = repo.cli("lint", "--declare-from", repo.desc, "--base", "main")
+    code, out = check_pr(repo, repo.desc)
     assert code == 1 and "the change deletes reviews/pr.md" in out, out
     assert f"to revert a reviewed change, keep its report: git checkout {landed[:12]} -- reviews/pr.md" in out, out
     assert "reviews/pr.toml" not in out  # the record covers no line once its lines are gone: it may go
     repo.g("checkout", landed, "--", "reviews/pr.md")
     repo.commit("keep the report")
-    code, out = repo.cli("lint", "--declare-from", repo.desc, "--base", "main")
+    code, out = check_pr(repo, repo.desc)
     assert code == 0, out
 
 
@@ -61,7 +62,7 @@ def test_a_deletion_without_a_record_says_nothing_about_reverts(repo):
     repo.g("checkout", "-q", "-b", "tidy")
     repo.g("rm", "-q", "reviews/pr.md")
     repo.commit("tidy")
-    code, out = repo.cli("lint", "--declare-from", repo.desc, "--base", "main")
+    code, out = check_pr(repo, repo.desc)
     assert code == 1 and "the change deletes reviews/pr.md" in out and "git checkout" not in out, out
 
 

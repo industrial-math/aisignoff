@@ -5,7 +5,7 @@ import pytest
 
 from test_review_018 import Repo, no_ci  # noqa: F401
 from test_review_032 import A1, D0, TOML, part
-from test_review_048_moves import check, settings
+from test_review_048_moves import check, report, settings
 
 
 @pytest.fixture
@@ -72,9 +72,7 @@ def test_the_same_files_land_in_the_pr_and_commit(repo, tmp_path, kind, squash):
         repo.write("b", ["overridden new line"])
     repo.commit("edit")
     attest(repo)
-    code, out = check(repo, tmp_path, command=("report", "--json"))
-    assert code == 0, out
-    pr = json.loads(out)["pull_request"]
+    pr = report(repo, tmp_path)["pull_request"]
     a0 = kind in {"add-empty", "empty", "override"}
     level = "A0" if a0 else "A1"
     assert pr["AI-Review"] == level and pr["AI-Review-Findings"] == "major", pr
@@ -94,9 +92,7 @@ def test_text_after_binary_follows_git_line_attribution(repo, tmp_path, adds_lin
     repo.write("b", ["first", "new text"] if adds_line else ["first"])
     repo.commit("switch to text")
     attest(repo)
-    code, out = check(repo, tmp_path, command=("report", "--json"))
-    assert code == 0, out
-    assert json.loads(out)["pull_request"]["AI-Review"] == ("A0" if adds_line else "A1")
+    assert report(repo, tmp_path)["pull_request"]["AI-Review"] == ("A0" if adds_line else "A1")
     land(repo, squash=False)
     assert badge(repo, tmp_path) == ("A0 100%" if adds_line else "A0 50% · A1 50%")
 

@@ -5,6 +5,7 @@ import json
 
 import pytest
 
+from pr_check import proposal_result
 from test_review_018 import DECL, no_ci  # noqa: F401
 from test_review_058_hash_widths import repo, wrong  # noqa: F401
 
@@ -18,12 +19,8 @@ def landed(r, name, blob, commit="self", path="f"):
 def check(r):
     desc = r.d.parent / "description"
     desc.write_text(DECL)
-    args = ("--base", "main", "--declare-from", str(desc), "--author", "Dev")
-    code, out = r.cli("check-pr", "--landing-branch", "main", "--topic", "topic", *args)
-    result = json.loads(out)
-    legacy, text = r.cli("lint", *args)
-    assert legacy == code, out + text
-    return (code, result["protection"]["status"]), out
+    result = proposal_result(r, desc)
+    return (result["candidate"]["status"], result["protection"]["status"]), result["candidate"]["output"]
 
 
 def commit_badge(r):

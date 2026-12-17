@@ -9,6 +9,7 @@ import os
 import pytest
 
 from aisignoff import guide
+from pr_check import check_pr
 from test_gate import CATCH_ALL, RANKING  # noqa: F401
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
@@ -66,7 +67,7 @@ def test_deleting_or_moving_an_annotation_is_checked_by_the_gate(tmp_path, monke
         (repo.d / "SIGNOFF.toml").write_text(top + '\n[[annotations]]\npath = "src/**"' + src
                                              + '\n[[annotations]]\npath = "**"' + star)
     repo.commit("tidy")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, G0))
     assert code == 1 and "(src/a.py): the gate needs at least H2" in out
 
 
@@ -81,7 +82,7 @@ def test_removing_a_correction_that_still_covers_lines_is_refused(repo, tmp_path
     repo.g("switch", "-qc", "pr")
     (repo.d / "SIGNOFF.toml").write_text(HIST)
     repo.commit("drop the correction")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, G0))
     assert code == 1 and "removes SIGNOFF.toml [[commits]] entry 1" in out
 
 
@@ -194,7 +195,7 @@ def test_correcting_the_human_review_of_a_commit_by_a_model_no_longer_ranked(rep
     assert code == 0, out
     repo.g("switch", "-qc", "pr")
     repo.commit("correct")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, G0))
     assert code == 0, out  # the entry at the check before the merge: judged on its human review only
     repo.g("switch", "-q", "main")
     code, out = repo.cli("correct", sha, "-g", "G3", "--assisted-by", "Claude Opus 5.5 (Anthropic)")
@@ -212,5 +213,5 @@ def test_a_topic_missing_the_default_branchs_merge_must_sync(repo, tmp_path):
     repo.g("switch", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "Merge a\n\n" + DECL, "a")
     repo.g("switch", "-q", "b")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, ""), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, ""))
     assert code == 1 and "target moved" in out

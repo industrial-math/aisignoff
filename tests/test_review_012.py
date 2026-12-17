@@ -7,6 +7,7 @@ import pytest
 from aisignoff.cli import main
 from aisignoff.model import Declaration, counted_level, error_axes, validate
 
+from pr_check import pr_report
 from test_aisignoff import write
 from test_history import G3, commit, edit_lines, git, repo, result, shares  # noqa: F401
 from test_history_precedence import D, by_line, merge
@@ -71,8 +72,6 @@ def test_landed_checks_the_commit_a_merge_queue_will_land(repo, capsys, monkeypa
     code, out = lint(repo, capsys, "--landed")
     assert code == 1 and "invalid Human-Review 'TODO'" in out
     assert run(repo, capsys, "report", "--json", "--landed")[0] == 0
-    body = write(repo.parent, "body.md", D("G3", "H1", "A1"))
-    assert lint(repo, capsys, "--landed", "--declare-from", str(body))[0] == 2
     # GitHub's merge queue is recognised by its ref
     monkeypatch.setenv("GITHUB_REF", "refs/heads/gh-readonly-queue/main/pr-7-0123abc")
     code, out = lint(repo, capsys)
@@ -106,12 +105,11 @@ def test_a_pull_requests_report_shows_no_review_its_commits_claim(repo, capsys):
     assert code == 0 and "H3" not in out and "A3" not in out and "G3 10%" in out
     assert "1 line(s) that aren't on the default branch yet" in out
     assert "aren't on the default branch yet" in run(repo, capsys, "report", "--tree", "--markdown")[1]
-    # with the description, the report shows what the diff shows
-    body = write(repo.parent, "body.md", D("G3", "H1", "A1"))
-    code, out = run(repo, capsys, "report", "--tree", "--weight", "lines", "--files", "--declare-from", str(body),
-                    "--base", "HEAD^1")
-    assert code == 0 and "H1 10%" in out and "A0 100%" in out and "aren't on the default branch" not in out
-    assert run(repo, capsys, "report", "--base", "HEAD^1")[0] == 2
+    # with the description, the check before the merge shows the levels that land
+    body = write(repo.parent, "body.md", D("G3", "H1", "A0"))
+    solver = next(f for f in pr_report(repo, body, preview="pr")["files"] if f["path"] == "solver.py")
+    part = next(p for p in solver["parts"] if p["runs"] == [[2, 2]])
+    assert (part["AI-Generation"], part["Human-Review"], part["AI-Review"], part["advisory"]) == ("G3", "H1", "A0", False)
 
 
 # ------------------------------------------------------------------ M4

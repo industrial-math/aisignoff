@@ -7,6 +7,7 @@ import pytest
 from aisignoff.gate import merge, parse, template
 from aisignoff.history import _boxes, _prose_lines, findings_line, parse_message, parse_trailers, unread_names
 from aisignoff.pullrequest import responsible_person
+from pr_check import check_pr
 from test_gate import CATCH_ALL, RANKING
 from test_review_018 import Repo, no_ci  # noqa: F401
 
@@ -214,10 +215,10 @@ def test_a_names_line_next_to_ticked_boxes_fails_before_the_merge(repo, tmp_path
     repo.commit("change")
     d = tmp_path / "d.md"
     d.write_text(BOXES)
-    code, out = repo.cli("lint", "--declare-from", str(d), "--author", "jane", "--base", "main")
+    code, out = check_pr(repo, str(d), author="jane")
     assert code == 0, out
     d.write_text(BOXES + "Assisted-by: GPT-6 (OpenAI)\n")
-    code, out = repo.cli("lint", "--declare-from", str(d), "--author", "jane", "--base", "main")
+    code, out = check_pr(repo, str(d), author="jane")
     assert code == 1 and "its Assisted-by line isn't read next to ticked level boxes" in out, out
 
 

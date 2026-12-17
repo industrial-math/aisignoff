@@ -2,16 +2,14 @@
 AI-Reviewed-by names all reviewers of the self entries of the highest level, in the order of the record files' paths and
 their entries, as contract 5.5 names them on a line; its AI-Review-Findings stay the most severe of all its self
 entries, which may be another entry's than the reviewers named."""
-import json
 
+from pr_check import pr_report
 from test_review_018 import no_ci  # noqa: F401
 from test_review_041_self_blobs import attest, branch, repo  # noqa: F401
 
 
 def whole(r):
-    code, out = r.cli("report", "--json", "--declare-from", r.desc, "--base", "main")
-    assert code == 0, out
-    pr = json.loads(out)["pull_request"]
+    pr = pr_report(r, r.desc)["pull_request"]
     return pr["AI-Review"], pr["AI-Reviewed-by"], pr["AI-Review-Findings"]
 
 

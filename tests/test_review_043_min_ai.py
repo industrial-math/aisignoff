@@ -6,6 +6,7 @@ are checked as before. Since 0.44.0, a change that lands a line is judged on eac
 description with the catch-all rule only when it lands none (test_review_044_path_rules)."""
 import pytest
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 GATE = '''version = 1
@@ -34,7 +35,7 @@ def gated(repo):
 
 
 def check(repo, tmp_path, *extra, text=D0):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main", *extra)
+    return check_pr(repo, desc(tmp_path, text), *extra)
 
 
 def test_a_change_that_only_deletes_a_file_meets_min_ai(gated, tmp_path):
@@ -62,7 +63,7 @@ def test_a_change_that_deletes_the_gate_file_meets_min_ai(gated, tmp_path):
     gated.g("rm", "-q", ".github/aisignoff-gate.toml")
     gated.commit("no gate")
     # since 0.45.0 a protected change, which a maintainer lets through
-    code, out = check(gated, tmp_path, "--allow-protected-change")
+    code, out = check(gated, tmp_path)
     assert code == 0, out
 
 

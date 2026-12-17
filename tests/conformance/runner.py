@@ -20,10 +20,11 @@ Other steps: delete = ["f"], move = { "old" = "new" }, binary = { "x.bin" = "00f
 { "link" = "target" }, branch = "pr"
 (create and switch), switch = "main", sync = "main" (merge that branch into this one, always a merge commit), land_pr = { branch = "pr", message = "..." } (merge --no-ff or squash, by the
 variant), and preview = "the pull request description", which checks the change on the current branch before its
-merge with lint --declare-from: its expect and lint go next to it. merge_preview = "the pull request description"
-checks the change as a pull request's CI run does: on a merge of the current branch into main's tip (detached), with
---base main and --preview-topic BRANCH; its expect and lint go next to it, and the step returns to the branch after it. A step has preview or
-merge_preview, not both. `allow_protected_change = true` gives either lint check the maintenance flag.
+merge with check-pr --base main: its expect, lint and protection go next to it. Expect gives the levels of Candidate's
+report, lint the status of Candidate (default 0), which is the exit code, and protection (optional) the status of
+Protection. merge_preview = "the pull request description" checks the change as a pull request's CI run can: on a merge
+of the current branch into main's tip (detached), with --preview-topic; the step returns to the branch after it. A step
+has preview or merge_preview, not both.
 
     [expect]                         # after the last step: each file's lines as "G H A F" ("--" for none)
     "f.py" = ["G0 H1 A0 F-", "G3 H1 A0 F-"]
@@ -38,7 +39,7 @@ Every case is also checked with a blame cache carried forward from commit to com
 must give the same result as no cache. aisignoff runs without the environment variables of the contract's section 8
 that can change a result (a merge queue's GITHUB_REF, an event's default branch, a token for the organisation's
 default), so that the results don't depend on the CI run that checks them. A key the runner doesn't know, and an
-expect or lint in a step without preview, are errors of the case: they would otherwise be checked by nothing.
+expect, lint or protection in a step without preview, are errors of the case: they would otherwise be checked by nothing.
 """
 from __future__ import annotations
 
@@ -55,7 +56,7 @@ AXES = ("AI-Generation", "Human-Review", "AI-Review", "Findings")
 NAMES = {"reviewers": "AI-Reviewed-by", "reviewed-by": "Reviewed-by"}  # [expect] tables of names, and their key
 CASE_KEYS = {"description", "contract", "land", "root", "step", "expect"}
 STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch", "commit", "sync", "land_pr", "label",
-             "preview", "merge_preview", "expect", "lint", "allow_protected_change"}
+             "preview", "merge_preview", "expect", "lint", "protection"}
 LAND_PR_KEYS = {"branch", "message"}
 # section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
 # the runner itself, per run)
@@ -73,10 +74,8 @@ def check_case(spec: dict, name: str) -> list[str]:
         out += [f"{name} step {n}: unknown key {k!r} (a step has {', '.join(sorted(STEP_KEYS))})"
                 for k in sorted(set(s) - STEP_KEYS)]
         out += [f"{name} step {n}: {k!r} goes with preview or merge_preview, which this step hasn't: it would be "
-                "checked by nothing" for k in ("expect", "lint", "allow_protected_change") if k in s and "preview" not in s
+                "checked by nothing" for k in ("expect", "lint", "protection") if k in s and "preview" not in s
                 and "merge_preview" not in s]
-        if "allow_protected_change" in s and type(s["allow_protected_change"]) is not bool:
-            out.append(f"{name} step {n}: allow_protected_change must be a boolean")
         if "preview" in s and "merge_preview" in s:
             out.append(f"{name} step {n}: preview and merge_preview in one step: their expect would be shared")
         if "land_pr" in s:
@@ -176,30 +175,43 @@ class Built:
             self.labels[s["label"]] = self.git("rev-parse", "HEAD")
         if "commit" in s or "land_pr" in s or "sync" in s:
             self.cli("report", "--json", cache=True)  # the cache, carried forward from commit to commit
-        options = ("--allow-protected-change",) if s.get("allow_protected_change") else ()
         if "preview" in s:
-            description = self.root.parent / f"description-{self.tick}.md"
-            description.write_text(self.sub(s["preview"]), encoding="utf-8")
-            args = ("--declare-from", str(description), "--base", "main")
-            self.compare(s.get("expect", {}), problems, f"{where} (preview)", args, s.get("lint", 0),
-                         lint_options=options)
+            self.check_pr(s["preview"], s, problems, f"{where} (preview)")
         if "merge_preview" in s:
             # Build the preview and identify its two expected parents independently.
             branch = self.git("symbolic-ref", "--short", "HEAD")
+            topic = self.git("rev-parse", "HEAD")
             self.git("switch", "-q", "--detach", "main")
             self.git("merge", "-q", "--no-ff", "-m", f"Merge {branch} into main", branch)
-            description = self.root.parent / f"description-{self.tick}.md"
-            description.write_text(self.sub(s["merge_preview"]), encoding="utf-8")
-            args = ("--declare-from", str(description), "--base", "main")
-            self.compare(s.get("expect", {}), problems, f"{where} (merge preview)", args, s.get("lint", 0),
-                         lint_options=("--preview-topic", branch, *options))
+            self.check_pr(s["merge_preview"], s, problems, f"{where} (merge preview)", topic)
             self.git("switch", "-q", branch)
 
-    def lines(self, args: tuple = (), cache: bool = False, key: str | None = None) -> tuple[dict, dict]:
-        code, out = self.cli("report", "--json", *args, cache=cache)
+    def check_pr(self, text: str, s: dict, problems: list, where: str, preview_of: str | None = None) -> None:
+        """The check before the merge of HEAD, or of the topic PREVIEW_OF that HEAD is a merge preview of."""
+        description = self.root.parent / f"description-{self.tick}.md"
+        description.write_text(self.sub(text), encoding="utf-8")
+        topic = ("--topic", preview_of, "--preview-topic", preview_of) if preview_of else \
+            ("--topic", self.git("rev-parse", "HEAD"))
+        code, out = self.cli("check-pr", "--base", "main", *topic, "--declare-from", str(description))
+        result = json.loads(out)
+        expect = s.get("expect", {})
+        candidate = result["candidate"]
+        if not code == candidate["status"] == expect.get("lint", s.get("lint", 0)):
+            problems.append(f"{where}: check-pr exited {code}, expected {expect.get('lint', s.get('lint', 0))}:\n"
+                            f"{candidate['output']}")
+        if "protection" in s and result["protection"]["status"] != s["protection"]:
+            problems.append(f"{where}: protection: expected {s['protection']}, got {result['protection']}")
+        self.differ(expect, candidate.get("report", {"files": []}), problems, where)
+
+    def report(self, cache: bool = False) -> dict:
+        code, out = self.cli("report", "--json", cache=cache)
         if code:
             raise AssertionError(f"report --json exited {code}: {out}")
-        data = json.loads(out)
+        return json.loads(out)
+
+    @staticmethod
+    def lines(data: dict, key: str | None = None) -> dict:
+        """path -> each line's levels (or the names of KEY), from the "files" of report --json or of check-pr."""
         files = {}
         for f in data["files"]:
             parts = f.get("parts")
@@ -213,31 +225,35 @@ class Built:
                 for a, b in p["runs"]:
                     levels[a - 1:b] = [show(p)] * (b - a + 1)
             files[f["path"]] = levels
-        return files, data
+        return files
 
-    def compare(self, expect: dict, problems: list, where: str, args: tuple = (), lint: int = 0, lint_options: tuple = ()) -> None:
+    def differ(self, expect: dict, data: dict, problems: list, at: str) -> None:
+        """What differs between the levels, names and mode a case expects and DATA."""
+        files = self.lines(data)
+        for path, want in expect.items():
+            if path in ("lint", "mode", *NAMES):
+                continue
+            if files.get(path) != want:
+                problems.append(f"{at}: {path}: expected {want}, got {files.get(path)}")
+        for table, key in NAMES.items():
+            if table not in expect:
+                continue
+            names = self.lines(data, key)
+            for path, want in expect[table].items():
+                if names.get(path) != want:
+                    problems.append(f"{at}: {path} {table}: expected {want}, got {names.get(path)}")
+        if "mode" in expect and data.get("mode") != expect["mode"]:
+            problems.append(f"{at}: mode: expected {expect['mode']}, got {data.get('mode')}")
+
+    def compare(self, expect: dict, problems: list, where: str) -> None:
         """Every expectation, without the blame cache and with the one carried forward from commit to commit."""
         for cache in (False, True):
             at = f"{where}{' (cache)' if cache else ''}"
-            files, data = self.lines(args, cache=cache)
-            for path, want in expect.items():
-                if path in ("lint", "mode", *NAMES):
-                    continue
-                got = files.get(path)
-                if got != want:
-                    problems.append(f"{at}: {path}: expected {want}, got {got}")
-            for table, key in NAMES.items():
-                if table not in expect:
-                    continue
-                names, _ = self.lines(args, cache=cache, key=key)
-                for path, want in expect[table].items():
-                    if names.get(path) != want:
-                        problems.append(f"{at}: {path} {table}: expected {want}, got {names.get(path)}")
-            if "mode" in expect and data.get("mode") != expect["mode"]:
-                problems.append(f"{at}: mode: expected {expect['mode']}, got {data.get('mode')}")
-            code, out = self.cli("lint", *args, *lint_options, cache=cache)
-            if code != expect.get("lint", lint):
-                problems.append(f"{at}: lint exited {code}, expected {expect.get('lint', lint)}:\n{out}")
+            self.differ(expect, self.report(cache=cache), problems, at)
+            code, out = self.cli("lint", cache=cache)
+            if code != expect.get("lint", 0):
+                problems.append(f"{at}: lint exited {code}, expected {expect.get('lint', 0)}:\n{out}")
+
 
 def run(case: Path, root: Path, land: str) -> list[str]:
     """Build CASE in ROOT (landing its pull requests by LAND) and return what differs from its expectations."""
@@ -250,8 +266,7 @@ def run(case: Path, root: Path, land: str) -> list[str]:
         built.step(s, problems, f"{case.stem} [{land}] step {n}")
     built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")
     # every file, not only those the case lists: the same with the blame cache as without (contract 2.4 and 7)
-    plain, _ = built.lines()
-    cached, _ = built.lines(cache=True)
+    plain, cached = built.lines(built.report()), built.lines(built.report(cache=True))
     if cached != plain:
         problems.append(f"{case.stem} [{land}]: the blame cache changed the result: {plain} vs {cached}")
     return problems

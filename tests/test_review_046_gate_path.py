@@ -5,6 +5,7 @@ the commit, or without path. An entry whose file no longer exists is judged by t
 judges its reviewer the same way before it writes."""
 import pytest
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 REVIEWER = "Reviewer, new session"
@@ -36,7 +37,7 @@ def review(repo, tmp_path, c, *path, branch):
                         "--to", "reviews/r.toml")
     if attested[0] == 0:
         repo.commit("review")
-    checked = repo.cli("lint", "--declare-from", desc(tmp_path, ""), "--base", "main")
+    checked = check_pr(repo, desc(tmp_path, ""))
     return attested, checked
 
 
@@ -54,7 +55,7 @@ def test_both_spellings_are_judged_by_the_name_now(repo, tmp_path, strict, ok):
                                           *([f'path = "{path[0]}"'] if path else []), 'AI-Review = "A1"',
                                           f'AI-Reviewed-by = "{REVIEWER}"', 'AI-Review-Findings = "none"'])
             repo.commit("written by hand")
-            lint, lout = repo.cli("lint", "--declare-from", desc(tmp_path, ""), "--base", "main")
+            lint, lout = check_pr(repo, desc(tmp_path, ""))
             assert lint == 1 and "needs tier 2 for an A1 review of new" in lout, lout
 
 
@@ -65,5 +66,5 @@ def test_a_file_that_is_gone_is_judged_by_the_rules_for_everything(repo, tmp_pat
     repo.write("reviews/r.toml", ["version = 1", "[[attestations]]", f'commit = "{c}"', 'path = "old"',
                                   'AI-Review = "A1"', f'AI-Reviewed-by = "{REVIEWER}"', 'AI-Review-Findings = "none"'])
     repo.commit("a review of a file that is gone")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, ""), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, ""))
     assert (code == 0) == ok and ("needs tier 2 for an A1 review of this change" in out) != ok, out

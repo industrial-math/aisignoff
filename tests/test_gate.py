@@ -7,6 +7,7 @@ from aisignoff import gate
 from aisignoff.gate import GateError, Model, check, environment, find, merge, parse, parse_name
 from aisignoff.history import parse_checkboxes
 from aisignoff.model import Declaration
+from pr_check import check_pr, protected
 from test_review_018 import DECL, Repo, no_ci  # noqa: F401
 
 RANKING = '''version = 1
@@ -180,9 +181,9 @@ def description(tmp_path, model, effort):
 
 
 def test_lint_checks_a_pull_request_against_the_gate(repo, tmp_path):
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path, "Claude Opus 6 (Anthropic)", "high"))
+    code, out = check_pr(repo, description(tmp_path, "Claude Opus 6 (Anthropic)", "high"))
     assert code == 0, out
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path, "Claude Opus 6 (Anthropic)", "medium"))
+    code, out = check_pr(repo, description(tmp_path, "Claude Opus 6 (Anthropic)", "medium"))
     assert code == 1 and "below the tier 3 that the gate needs to write src/a.py" in out
     # history is never judged by the gate: lint of the default branch passes, whatever the rules
     repo.g("switch", "-q", "main")
@@ -190,12 +191,11 @@ def test_lint_checks_a_pull_request_against_the_gate(repo, tmp_path):
     assert repo.cli("lint")[0] == 0
 
 
-def test_the_rules_of_the_default_branch_apply(repo, tmp_path):
-    loose = RANKING + CATCH_ALL  # a pull request that drops the src/** rule can't pass with it
+def test_the_rules_of_the_proposal_apply(repo, tmp_path):
+    loose = RANKING + CATCH_ALL  # drops the src/** rule: the proposal passes with it, and Protection says so
     repo.write(".github/aisignoff-gate.toml", [loose])
     repo.commit("loosen")
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path, "Claude Opus 6 (Anthropic)", "medium"))
-    assert code == 1 and "below the tier 3" in out
+    assert protected(repo, description(tmp_path, "Claude Opus 6 (Anthropic)", "medium")) == (0, 1, [".github/aisignoff-gate.toml"])
 
 
 def test_an_invalid_gate_stops_the_check(repo, tmp_path):
@@ -204,8 +204,11 @@ def test_an_invalid_gate_stops_the_check(repo, tmp_path):
     repo.commit("broken gate\n\n" + DECL)
     repo.g("switch", "-q", "feature")
     repo.g("rebase", "-q", "main")
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path, "Claude Opus 6 (Anthropic)", "high"))
-    assert code == 2 and 'rule for path = "**"' in out
+    code, out = check_pr(repo, description(tmp_path, "Claude Opus 6 (Anthropic)", "high"))
+    assert code == 1 and 'rule for path = "**"' in out  # the proposal's own rules, so a pull request can repair them
+    repo.write(".github/aisignoff-gate.toml", [RANKING + CATCH_ALL])
+    repo.commit("repair the gate")
+    assert protected(repo, description(tmp_path, "Claude Opus 6 (Anthropic)", "high")) == (0, 1, [".github/aisignoff-gate.toml"])
 
 
 def test_the_organisations_default_is_read_with_the_repositorys_on_top(tmp_path, monkeypatch):

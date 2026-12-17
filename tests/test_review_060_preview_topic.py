@@ -68,9 +68,3 @@ def test_a_topic_checkout_with_a_merge_commit_stays_valid(r, monkeypatch):
     r.g("switch", "-q", "topic")
     r.g("merge", "-q", "--no-ff", "-m", "sync", "main")
     assert check(r, "--landing-branch", "main", "--topic", "topic")[0] == (0, 0)
-
-
-def test_legacy_lint_still_asks_for_the_topic(r, monkeypatch):
-    github_preview(r, monkeypatch)
-    code, out = r.cli("lint", "--base", "main", "--declare-from", str(r.desc), "--author", "Dev")
-    assert code == 1 and "--preview-topic" in out, out

@@ -7,6 +7,7 @@ import os
 
 import pytest
 
+from pr_check import check_pr
 from test_gate import CATCH_ALL, RANKING  # noqa: F401
 from test_review_018 import HIST, Repo, no_ci  # noqa: F401
 
@@ -137,7 +138,7 @@ def test_removing_the_correction_of_an_excluded_file_is_refused(tmp_path, monkey
     repo.commit("drop it")
     desc = tmp_path / "d.md"
     desc.write_text(G0)
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main")
+    code, out = check_pr(repo, str(desc))
     assert code == 1 and "removes SIGNOFF.toml [[commits]] entry 1" in out
 
 

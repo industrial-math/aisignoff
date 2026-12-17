@@ -1,10 +1,11 @@
 """The AI review of a change as a whole (0.46.0, the maintainer's decision on GPT Astra's third finding of the review of
 0.45.1): the lowest over the files in which the change lands lines, each file's review the highest of the change's
 "self" entries that name it. A file without an entry is A0, and a change that lands no line is A0. One meaning
-everywhere: pull_request.AI-Review of report --json (what the check before the merge shows) and badge --commits for
+everywhere: pull_request.AI-Review of check-pr's candidate.report and badge --commits for
 the landed commit. Its reviewers are all those of the entries at that level; its findings the most severe of all."""
 import json
 
+from pr_check import check_pr, pr_report
 from test_review_041_self_blobs import edit
 from test_review_042_findings_per_file import repo  # noqa: F401
 
@@ -17,9 +18,7 @@ def attest(r, path, level, findings, who, name):
 
 
 def whole(r):
-    code, out = r.cli("report", "--json", "--declare-from", r.desc, "--base", "main")
-    assert code == 0, out
-    pr = json.loads(out)["pull_request"]
+    pr = pr_report(r, r.desc)["pull_request"]
     return pr["AI-Review"], pr["AI-Reviewed-by"], pr["AI-Review-Findings"]
 
 
@@ -53,7 +52,7 @@ def test_a_major_finding_stays_visible_at_partial_a0(repo, tmp_path):
     attest(repo, "a.py", "A1", "major", "GPT Terra (OpenAI)", "partial")
     repo.commit("review of a.py")
     assert whole(repo) == ("A0", [], "major")
-    code, out = repo.cli("lint", "--declare-from", repo.desc, "--base", "main")
+    code, out = check_pr(repo, repo.desc)
     assert code == 0 and "Pull request AI review: A0 (findings: major)" in out, out
 
 

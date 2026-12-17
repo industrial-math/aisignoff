@@ -1,13 +1,13 @@
 """0.38.0, the review of 0.37.0 for 1.0 (interface 1 and 7): the check before the merge parses the gate file a change
 brings, and a remote on a host other than github.com without gh signed in to it has no organisation's default. Since
-0.45.0 the gate file is a protected setting: a change of it passes only with --allow-protected-change, which then checks
-the file it leaves (test_review_045_protected_gate), and no pull request repairs a gate file that landed broken."""
+0.61.0 a pull request is judged by the gate file it leaves, and Protection reports the change of it."""
 import os
 import stat
 
 import pytest
 
 from aisignoff import gate, prbody
+from pr_check import check_pr, protected
 from test_gate import CATCH_ALL, RANKING
 from test_reviews_0331 import D0, GATE, desc, repo  # noqa: F401
 
@@ -36,20 +36,19 @@ def change_gate(repo, text, branch="gate"):
 def test_a_change_that_brings_an_invalid_gate_file_fails(repo, tmp_path, text, what):
     gated(repo)
     change_gate(repo, text)
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and ".github/aisignoff-gate.toml" in out and what in out, out
 
 
-def test_a_valid_change_of_the_gate_file_is_still_judged_by_the_base(repo, tmp_path):
+def test_a_valid_change_of_the_gate_file_is_protected(repo, tmp_path):
     gated(repo)
     change_gate(repo, GATE.replace('min-ai = "A1"', ""))
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
-    assert code == 0 and "changes .github/aisignoff-gate.toml (allowed by --allow-protected-change)" in out, out
+    assert protected(repo, desc(tmp_path)) == (0, 1, [".github/aisignoff-gate.toml"])
 
 
 def test_a_change_that_adds_a_gate_file_without_catch_all_rules_fails(repo, tmp_path):
     change_gate(repo, RANKING + '\n[[develop]]\npath = "src/**"\nmin-tier = 0\n')
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and 'rule for path = "**"' in out, out
 
 
@@ -65,8 +64,8 @@ def test_a_broken_gate_file_on_the_default_branch_stops_the_check(repo, tmp_path
     repo.g("switch", "-qc", "other")
     repo.write("b.py", ["b"])
     repo.commit("b")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 2 and "reviw" in out, out
+    code, out = check_pr(repo, desc(tmp_path))
+    assert code == 1 and "reviw" in out, out
 
 
 def test_plain_lint_never_reads_the_gate_file(repo):
@@ -96,7 +95,7 @@ def test_a_host_without_gh_signed_in_to_it_has_no_default(repo, tmp_path, monkey
     repo.g("switch", "-qc", "b")
     repo.commit("b")
     gate._org_cache.clear()
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
     # no request to the host: only gh's own login was looked at
     assert all(line.startswith("auth token") for line in log.read_text().splitlines()), log.read_text()
@@ -110,8 +109,8 @@ def test_required_stays_an_error_on_such_a_host(repo, tmp_path, monkeypatch):
     repo.g("switch", "-qc", "b")
     repo.write("b.py", ["b"])
     repo.commit("b")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 2 and 'inherit = "required"' in out and "forge.example.invalid" in out, out
+    code, out = check_pr(repo, desc(tmp_path))
+    assert code == 1 and 'inherit = "required"' in out and "forge.example.invalid" in out, out
 
 
 def test_a_host_with_gh_signed_in_to_it_is_asked(tmp_path, monkeypatch):

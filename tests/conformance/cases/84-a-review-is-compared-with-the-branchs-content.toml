@@ -29,7 +29,6 @@ commit = "main moves on\n\nAI-Generation: G1\nAssisted-by: Claude Opus 6 (Anthro
 switch = "pr1"
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 lint = 1
-expect = { "f.py" = ["G3 H1 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F1"] }
 [[step]]
 merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 lint = 1

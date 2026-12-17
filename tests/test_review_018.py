@@ -11,6 +11,8 @@ import pytest
 
 from aisignoff.project import Project
 
+from pr_check import check_pr
+
 HIST = '''version = 4
 
 [history]
@@ -79,8 +81,7 @@ class Repo:
         desc = tmp / "description.md"
         desc.write_text(description)
         try:
-            return self.cli("lint", "--declare-from", str(desc), "--author", "dev", "--base", "main",
-                            "--preview-topic", branch)
+            return check_pr(self, str(desc), author="dev", preview=branch)
         finally:
             self.g("checkout", "-q", "main")
 
@@ -165,7 +166,7 @@ def test_a_re_review_in_a_new_record_file_clears_a_finding(repo):
     assert repo.problems() == []
 
 
-# ------------------------------------------------------------------ [review] dir is protected
+# ------------------------------------------------------------------ a move of [review] dir
 def test_a_pull_request_cant_move_the_review_folder(repo, tmp_path):
     """Finding 3: [review] dir decides which files need no declaration and which are add-only."""
     repo.write("src/solver.py", ["def f():", "    return 1"])
@@ -176,7 +177,7 @@ def test_a_pull_request_cant_move_the_review_folder(repo, tmp_path):
     repo.commit("move the review folder")
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("dir-src", DECL, tmp_path)
-    assert code == 1 and "alters [review] dir in SIGNOFF.toml" in out, out
+    assert code == 1 and "a review-folder move must carry every file" in out, out
 
     repo.g("checkout", "-q", "-b", "rewrite", "main")
     (repo.d / "SIGNOFF.toml").write_text(HIST + '\n[review]\ndir = "reviews2"\n')
@@ -190,8 +191,7 @@ def test_a_pull_request_cant_move_the_review_folder(repo, tmp_path):
     desc.write_text(DECL)
     repo.g("checkout", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "Merge preview", "rewrite")
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "dev", "--base", "HEAD^1",
-                         "--allow-protected-change")
+    code, out = check_pr(repo, str(desc), author="dev", base="HEAD^1")
     repo.g("checkout", "-q", "main")
     assert code == 1 and "the change modifies reviews/old-review.md" in out, out
 

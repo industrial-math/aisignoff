@@ -1,9 +1,10 @@
-"""The findings of the two independent reviews of 0.30.0: the check of a pull request without --base, and the
+"""The findings of the two independent reviews of 0.30.0: the records of SIGNOFF.toml under the check of a pull request, and the
 description's findings line left empty in report --json."""
 import json
 
 import pytest
 
+from pr_check import check_pr, pr_report, proposal_result
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 DECL = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Alice\nAI-Review: A0\n"
@@ -26,24 +27,26 @@ def attested(tmp_path, monkeypatch):
     return repo, desc
 
 
-# ---------------------------------------------------------------- the check without --base
-def test_without_base_the_check_still_refuses_a_protected_change_and_a_removed_record(attested):
+# ---------------------------------------------------------------- the records of SIGNOFF.toml
+def test_the_check_refuses_a_removed_record_next_to_a_protected_change(attested):
     repo, desc = attested
     repo.g("switch", "-qc", "pr")
     (repo.d / "SIGNOFF.toml").write_text(TOML.replace("version = 4\n", 'version = 4\nexclude = ["a.py"]\n'))
     repo.write("b.py", ["c"])
     repo.commit("pr")
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Alice")
-    assert code == 1 and "alters exclude" in out and "removes SIGNOFF.toml [[attestations]] entry 1" in out
+    result = proposal_result(repo, desc, author="Alice")
+    code, out = result["candidate"]["status"], result["candidate"]["output"]
+    assert result["protection"]["changes"] == ["SIGNOFF.toml"]
+    assert code == 1 and "removes SIGNOFF.toml [[attestations]] entry 1" in out
 
 
-def test_without_base_the_check_refuses_a_rewritten_record(attested):
+def test_the_check_refuses_a_rewritten_record(attested):
     repo, desc = attested
     repo.g("switch", "-qc", "pr2")
     text = (repo.d / "SIGNOFF.toml").read_text().replace('Reviewed-by = "Bob"', 'Reviewed-by = "Mallory"')
     (repo.d / "SIGNOFF.toml").write_text(text)
     repo.commit("rewrite the record")
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Alice")
+    code, out = check_pr(repo, str(desc), author="Alice")
     assert code == 1 and "which still covers lines" in out
 
 
@@ -52,9 +55,10 @@ def test_an_empty_findings_line_is_null_in_report_json(attested, tmp_path):
     repo, _ = attested
     desc = tmp_path / "e.md"
     desc.write_text("PR\n\n" + DECL + "AI-Review-Findings: \n")
-    code, out = repo.cli("report", "--json", "--declare-from", str(desc), "--author", "Alice")
-    assert code == 0, out
-    assert json.loads(out)["pull_request"]["AI-Review-Findings"] is None
+    repo.g("switch", "-qc", "pr")
+    repo.write("b.py", ["c"])
+    repo.commit("pr")
+    assert pr_report(repo, desc, author="Alice")["pull_request"]["AI-Review-Findings"] is None
 
 
 # ---------------------------------------------------------------- the core review
@@ -93,7 +97,7 @@ def test_a_record_of_side_only_content_can_be_removed_after_merge(core, tmp_path
     repo.commit("remove the attestation")
     desc = tmp_path / "d.md"
     desc.write_text(D0)
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main")
+    code, out = check_pr(repo, str(desc))
     assert code == 0, out
 
 
@@ -144,7 +148,7 @@ def test_a_correction_is_judged_on_the_axes_it_sets_only(core, tmp_path):
     repo.commit("correct the human review")
     desc = tmp_path / "d.md"
     desc.write_text(D0)
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main")
+    code, out = check_pr(repo, str(desc))
     assert code == 0, out
 
 

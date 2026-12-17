@@ -1,6 +1,7 @@
 """Independent protected-change and candidate checks."""
 import json
 import pytest
+from pr_check import check_pr
 from test_review_018 import Repo, HIST, DECL, no_ci  # noqa: F401
 
 
@@ -90,7 +91,7 @@ def test_initial_adoption_and_candidate_branch_do_not_skip_check(tmp_path):
 
 
 @pytest.mark.parametrize('main_alias', [False, True])
-def test_legacy_lint_uses_base_default_for_local_nonstandard_branch(tmp_path, main_alias):
+def test_check_pr_uses_base_default_for_local_nonstandard_branch(tmp_path, main_alias):
     root = tmp_path / 'repo'
     root.mkdir()
     r = Repo(root, HIST.replace('default-branch = "main"', 'default-branch = "develop"'))
@@ -104,26 +105,7 @@ def test_legacy_lint_uses_base_default_for_local_nonstandard_branch(tmp_path, ma
     r.commit('proposal\n\n' + DECL)
     desc = tmp_path / 'description'
     desc.write_text(DECL)
-    code, out = r.cli('lint', '--base', 'develop', '--declare-from', str(desc), '--author', 'Dev')
-    assert code == 0, out
-
-
-def test_legacy_lint_allows_correcting_equal_tip_branch_alias(tmp_path):
-    root = tmp_path / 'repo'
-    root.mkdir()
-    r = Repo(root, HIST.replace('default-branch = "main"', 'default-branch = "develop"'))
-    r.write('f.py', ['value = 1'])
-    r.commit('baseline\n\n' + DECL)
-    r.g('branch', 'develop')
-    r.g('update-ref', 'refs/remotes/origin/main', 'main')
-    r.g('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
-    r.g('switch', '-qc', 'topic')
-    r.write('SIGNOFF.toml', [HIST])
-    r.commit('correct default branch')
-    desc = tmp_path / 'description'
-    desc.write_text(DECL)
-    code, out = r.cli('lint', '--base', 'main', '--declare-from', str(desc), '--author', 'Dev',
-                      '--allow-protected-change')
+    code, out = check_pr(r, str(desc), base='develop', author='Dev')
     assert code == 0, out
 
 

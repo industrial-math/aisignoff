@@ -5,6 +5,7 @@ import pytest
 
 from aisignoff.config import ConfigError, load
 from aisignoff.history import parse_checkboxes, _level_value
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 TOML = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H0"\n'
@@ -85,7 +86,7 @@ def test_a_change_may_delete_a_record_that_names_nothing(repo, tmp_path):
     repo.commit("drop the wrong record")
     desc = tmp_path / "d.md"
     desc.write_text(D0)
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main")
+    code, out = check_pr(repo, str(desc))
     assert code == 0, out
 
 

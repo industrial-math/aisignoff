@@ -5,6 +5,7 @@ UTF-8 deleted by a pull request (18), and a NUL in a string of SIGNOFF.toml (19)
 import pytest
 
 from aisignoff.config import ConfigError, load
+from pr_check import check_pr
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
 
@@ -133,11 +134,11 @@ def test_a_description_gives_each_axis_in_one_form(repo, tmp_path):
              "AI-Review: A0\n")
     desc = tmp_path / "d.md"
     desc.write_text(alike)
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
+    code, out = check_pr(repo, str(desc), author="Dev")
     # 0.44.0: before the merge, one form per axis, also where the two agree (test_review_044_one_form)
     assert code == 1 and "it gives AI-Generation both as a key line and as a ticked box: use one form" in out, out
     desc.write_text(alike.replace("AI-Generation: G3", "AI-Generation: G2"))
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--author", "Dev", "--base", "main")
+    code, out = check_pr(repo, str(desc), author="Dev")
     assert code == 1 and "gives AI-Generation differently" in out and "Human-Review differently" not in out, out
 
 
@@ -176,7 +177,7 @@ def test_a_pull_request_may_delete_a_record_file_that_isnt_utf8(repo, tmp_path):
     repo.commit("delete it")
     desc = tmp_path / "d.md"
     desc.write_text("Deletes a record file that can't be read.\n")
-    code, out = repo.cli("lint", "--declare-from", str(desc), "--base", "main", "--author", "Dev")
+    code, out = check_pr(repo, str(desc), author="Dev")
     assert code == 0 and "only deletes record files" in out, out
 
 
