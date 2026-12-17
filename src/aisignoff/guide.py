@@ -114,7 +114,8 @@ def _differences(target: Config, work: Config) -> list[str]:
 def _implicit_target(root: Path, proposed: str | None) -> tuple[tuple[str, str] | None, str]:
     """(the ref and commit of the branch that a pull request would go into, "") without --base, or (None, why no
     branch can be selected). The branch is the one that origin or the CI event names, else the one that the committed
-    settings of main or master name, else that branch itself. PROPOSED, the checkout's own setting, is the topic's
+    settings of main or master name, else that branch itself. Its commit is the one check-pr binds to
+    (history.target_snapshot). PROPOSED, the checkout's own setting, is the topic's
     word: it counts only where there is no main or master, and against a guess it leaves the target open."""
     known = history.known_default_branch(root)
     guesses = history.default_branch_names(root, None)
@@ -122,7 +123,7 @@ def _implicit_target(root: Path, proposed: str | None) -> tuple[tuple[str, str] 
     if name is None:
         return None, "no local default branch could be resolved"
     for follow in (True, False):
-        snapshot = history.default_snapshot(root, name)
+        snapshot = history.target_snapshot(root, name)
         if snapshot is None:
             return None, f"there is no local copy of the default branch {name}"
         try:
