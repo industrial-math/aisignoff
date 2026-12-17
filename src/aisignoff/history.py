@@ -1265,7 +1265,7 @@ class History:
         # the commits of HEAD that aren't on the default branch yet
         self.pending: set[str] = set()
         if self.head and self.head != self.base:
-            self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}",
+            self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}", "--",
                                      check=self.snapshot) or "").split())
         self._head_modes: dict[str, str] = {}
         self.head_files = self._tree(self.head, self._head_modes if snapshot else None) if self.head else {}
@@ -1292,7 +1292,7 @@ class History:
         self._preview_removed: set[str] = set()
         removed = self.base_blobs.keys() - self.head_files.keys()
         if self.base and self.head and self.head != self.base and removed:
-            if self.base in _git(self.root, "rev-list", "--first-parent", self.head).splitlines():
+            if self.base in _git(self.root, "rev-list", "--first-parent", self.head, "--").splitlines():
                 self._preview_removed = {self.prefix + path for path in removed}
         self._target_paths: dict[str, dict[str, set[str]]] = {}
         self._owned_paths: dict[str, dict[str, set[str]]] | None = None
@@ -1345,7 +1345,7 @@ class History:
         landed = self.head
         if tip and tip != self.head:
             # the commits of the default branch that HEAD doesn't have, newest first: the one below them is it
-            ahead = (_git(self.root, "rev-list", "--first-parent", tip, f"^{self.head}", check=False) or "").split()
+            ahead = (_git(self.root, "rev-list", "--first-parent", tip, f"^{self.head}", "--", check=False) or "").split()
             landed = (self._resolve(ahead[-1] + "^") if ahead else tip) or self.head
         if base is None or self.declared is None:
             return landed
@@ -1404,7 +1404,7 @@ class History:
     def _load_chain(self) -> None:
         if self.base is None:  # no commit yet
             return
-        records = _records(_git(self.root, "log", "--first-parent", f"--format={self.FORMAT}", self.base))
+        records = _records(_git(self.root, "log", "--first-parent", f"--format={self.FORMAT}", self.base, "--"))
         for i, record in enumerate(records):
             self.order[record[0]] = len(records) - i
             self._remember(*record)
@@ -1555,8 +1555,9 @@ class History:
         """The declaration of a commit: its message, corrected axis by axis by [[commits]]; its AI review is A0
         whenever it declares anything (the record files raise it, 0.37.0)."""
         if sha not in self._trailers:  # a commit that isn't on the default branch's first-parent chain
-            out = _git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, check=False) or ""
-            self._remember(*(_records(out) or [(sha, "", "", "", "")])[0])
+            # "--": a file can have the name of the commit. A commit that can't be read stops the command (exit code 2):
+            # an empty message would pass for one that declares nothing
+            self._remember(*_records(_git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, "--"))[0])
         pieces = dict(self._trailers[sha])
         pieces.update(self.corrections.get(sha, {}))
         return with_owner_ai(pieces, self.describe(sha))
@@ -1594,7 +1595,7 @@ class History:
             # the file is for reformatting: a commit that declares levels gives its lines back to
             # the commits before it, which is a quiet way to lower them
             declares = bool(self.commit_pieces(sha))
-            parents = (_git(self.root, "rev-list", "--parents", "-n", "1", sha, check=False) or "").split()[1:]
+            parents = (_git(self.root, "rev-list", "--parents", "-n", "1", sha, "--", check=False) or "").split()[1:]
             why = "declares levels" if declares else "is a merge" if len(parents) > 1 else None
             if why:
                 out.append(f"{name} lists {self.describe(sha)}, which {why}: blame gives the lines it changed to the "
@@ -1688,11 +1689,11 @@ class History:
                 index.advance(self.order[sha], changes)
         if self.head and self.head != self.base:
             parent = self.base or _git(self._top, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
-            diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head)
+            diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head, "--")
             index.advance(self.newest, change_log("\x1e\0" + diff)[0][1])
         if self.snapshot:
             return index
-        work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head) if self.head else ""
+        work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head, "--") if self.head else ""
         changes = change_log("\x1e\0" + work)[0][1]
         untracked = _git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
         for path in untracked.split("\0"):
@@ -1704,7 +1705,7 @@ class History:
 
     def _file_steps(self, span: str) -> list[tuple[str, list[Change]]]:
         log = _git(self._top, "log", "--first-parent", "--diff-merges=first-parent", "--root", "--reverse",
-                   "--format=%x1e%H", "-M", "--raw", "--no-abbrev", "-z", span)
+                   "--format=%x1e%H", "-M", "--raw", "--no-abbrev", "-z", span, "--")
         return change_log(log)
 
     def _content_binding(self, path: str, blob: str, at: int) -> tuple[int | None, str | None]:
@@ -1818,7 +1819,7 @@ class History:
                 tip = topic.current.get(anchor.path)
                 return (next((s for s in reversed(topic.versions[tip.sequence]) if s.at <= at), None)
                         if tip else None)
-        chain = _git(self._top, "rev-list", "--first-parent", sha).splitlines()
+        chain = _git(self._top, "rev-list", "--first-parent", sha, "--").splitlines()
         fork = next((c for c in chain if c in self.order), None)
         if fork is None:
             return None

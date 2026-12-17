@@ -91,7 +91,7 @@ def _check_settings(root: Path, config) -> None:
             continue
         since = commit_of_hash(root, rev) or ""
         tip = tip or (_git(root, "rev-parse", "--verify", "--quiet", "HEAD", check=False) or "").strip()
-        chain = (_git(root, "rev-list", "--first-parent", tip, check=False) or "").split() if tip else []
+        chain = (_git(root, "rev-list", "--first-parent", tip, "--", check=False) or "").split() if tip else []
         if not since or since not in chain:
             raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
 
@@ -184,7 +184,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)
-    log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev)
+    log = _git(root, "log", "--first-parent", f"--format={History.FORMAT}", rev, "--")
     since = config.history.ai_reviews_since if config.history.enabled else None
     since = commit_of_hash(root, since) if since else None
     reset = set((_git(root, "rev-list", "--first-parent", since, "--", check=False) or "").split()) if since else set()

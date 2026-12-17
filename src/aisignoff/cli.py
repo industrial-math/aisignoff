@@ -445,7 +445,7 @@ def _landed_chain(project: Project) -> list[str]:
     it is checked out, else its tip), so that attest --commit and correct write no entry that lint then refuses."""
     from .history import default_tip
     tip = default_tip(project.root, project.config.history.default_branch) or "HEAD"
-    return (_git_out(project.root, "rev-list", "--first-parent", tip) or "").split()
+    return (_git_out(project.root, "rev-list", "--first-parent", tip, "--") or "").split()
 
 
 def _history_results(project: Project, args, quiet: bool = False):
@@ -2182,7 +2182,7 @@ def cmd_correct(args) -> int:
     # the commit's message, corrected by the entry, must be a valid declaration, as lint will check it
     from .history import combine, parse_landed, pieces_from_values
     from .model import validate
-    log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, strip=False) or "\0"
+    log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, "--", strip=False) or "\0"
     author, message = log.split("\0", 1)
     body = message.split("\n", 1)[1] if "\n" in message else ""
     pieces, _ = parse_landed(body, author, "the commit")
