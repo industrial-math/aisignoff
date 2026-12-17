@@ -2,6 +2,25 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.63.0
+
+Makes review records, descriptions and the history read one way before and after the merge. See [To 0.63](migrating.md#to-063) before upgrading.
+
+- **Breaking: a bare carriage return in `.git-blame-ignore-revs` is an error.** The check before the merge read such a line as one entry and a checkout as two, so an entry could pass and then fail `lint`. Every command stops with exit code `2` now. `\r\n` line ends are fine, and a pull request can correct the file.
+- **Breaking: `pr-body --model` names every model or stops.** It could tick a box in a comment or a fenced example, take the box of another version or vendor, or leave a model out with only a note. It now ticks only boxes that the check reads. If the template has no place for a model, it prints nothing and gives exit code `2`.
+- **Breaking (the check before the merge): a new review of a file's content needs content that has landed.** A pull request that only adds reviews could record a file's future content, and the record then covered the change that brought it. An older landed version is enough, also when none of its lines is left. Landed records are read as before.
+- **Breaking (the check before the merge): the description of a review-only pull request can't hold an AI review either.** What it said of one was dropped without a word. It now fails, as in every other pull request. An empty description, `AI-Review: A0` and an untouched template stay legal.
+- **Breaking (the check before the merge): a model is the same at every effort.** `GPT-5.5 (OpenAI) [effort=xhigh]` counted as another model than `GPT-5.5 (OpenAI)`, so an A2 or A3 of its own work passed. Landed records are read as before.
+- **Breaking: every command refuses a name that the locale can't decode.** `--author`, `--model`, `--effort`, `--responsible` and `--title` took escaped bytes for a name that isn't ASCII (`LC_ALL=C` without UTF-8 mode). They now give exit code `2`, and both results of `check-pr` are `2`, as `annotate`, `attest` and `correct` refused names before. The message asks for a UTF-8 locale. The names of committed files work in every locale.
+- **Breaking: `badge --commits` stops on an ignore-revs entry that names no commit.** It gives exit code `2` and writes no badge. It printed a warning before.
+- **Fixed: `badge --commits` counts no AI review without `[history]`.** Record files are inactive there, and every change counts as A0.
+- **Fixed: a file named like a commit's hash no longer hides the commit's message.** A branch commit that says G3 passed under a G0 description. A commit that can't be read stops the command.
+- **Fixed: `attest` refuses a file whose name isn't UTF-8.** It ended with an internal error. It now gives exit code `2` and writes nothing.
+- **Fixed: `guide` works with a missing or broken `SIGNOFF.toml` in the working copy.** It briefs the target's settings, as with `--base`, and notes what is wrong with the working copy.
+- **Fixed: a rename and a copy in one change are fast to check.** The deleted file was blamed again for each line that came from it.
+- **Changed: the limitations name `working-tree-encoding`.** Don't set it for `SIGNOFF.toml`, the record files, the gate file and the ignore-revs file.
+- **Added: conformance cases 118 to 120** for the content that a new review names, the description of a review-only pull request and the lines of the ignore-revs file.
+
 ## 0.62.0
 
 Closes gaps in the check of a pull request that let a mistake pass. See [To 0.62](migrating.md#to-062) before upgrading.
