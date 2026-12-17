@@ -130,7 +130,7 @@ def _history_result(path: str, parts: list) -> FileResult:
     return FileResult(path, main.declaration, errors, parts, index)
 
 
-def resolve(root: Path, config: Config, path: str) -> Declaration:
+def resolve(config: Config, path: str) -> Declaration:
     """Declaration of one file: its annotation in SIGNOFF.toml. The content of a file is never read
     for a declaration."""
     annotation = config.match(path)
@@ -172,7 +172,7 @@ class Project:
         by line; 'declared' (a Declaration, or one history.Piece per axis) then declares the
         change that isn't on the default branch yet, which starts at 'base' if given."""
         files = self.files()
-        fallback = {f: resolve(self.root, self.config, f) for f in files}
+        fallback = {f: resolve(self.config, f) for f in files}
 
         def one(f: str) -> FileResult:
             annotation = self.config.match(f)

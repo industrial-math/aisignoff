@@ -1,8 +1,9 @@
 """The paths in which a change lands at least one line or unit."""
 from __future__ import annotations
 
-from .config import FILENAME, matches
+from .config import FILENAME
 from .diff import EMPTY_BLOBS, SYMLINK_MODE, _blob_units, changed_lines
+from .globbing import matches
 from .history import _git, blame
 from .review_history import in_folder
 

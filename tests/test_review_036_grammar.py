@@ -119,7 +119,7 @@ def test_an_indented_template_declares_nothing():
     quote = "\n".join("    " + line for line in (TEMPLATE + " GPT-6 (OpenAI), reviews/x.md\n\n"
                                                    "AI-Review-Findings: none").split("\n"))
     body = f"A filled-in template now looks like this:\n\n{quote}\n"
-    assert parse_message(body, "jane", "d") == ({}, None)
+    assert parse_message(body, "jane", "d") == ({}, False)
     assert findings_line(body) is None
 
 
@@ -147,7 +147,7 @@ def test_the_template_aisignoff_writes_is_read():
                                                                     "- [x] **Claude Opus 6** (Anthropic) [effort=high]")
               .replace("- [ ] **H1**", "- [x] **H1**"))
     pieces, both = parse_message(ticked, "jane", "d")
-    assert both is None
+    assert both is False
     assert [pieces[i].level for i in range(2)] == ["G3", "H1"] and 2 not in pieces  # with_owner_ai adds its A0
     assert pieces[0].names == ("Claude Opus 6 (Anthropic) [effort=high]",)
     assert "**A" not in text and "AI-Review-Findings" not in text  # it has no AI review section any more
@@ -234,4 +234,4 @@ def test_a_names_line_next_to_ticked_boxes_stays_ignored_in_history(repo):
 def test_an_a_box_declares_nothing(text):
     pieces, _ = parse_message(f"- [x] **G0** x\n- [x] **H1** y\n- [x] {text}\n", "jane", "d")
     assert sorted(pieces) == [0, 1]
-    assert parse_message(f"- [x] {text}\n", "jane", "d") == ({}, None)
+    assert parse_message(f"- [x] {text}\n", "jane", "d") == ({}, False)

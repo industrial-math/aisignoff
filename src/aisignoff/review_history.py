@@ -62,11 +62,6 @@ def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:
     return _parse_folder(text, rev)
 
 
-def boundary_folder(root: Path, rev: str) -> str:
-    """The active folder at a replay boundary."""
-    return folder_at(root, rev)
-
-
 def _parse_folder(text: str | None, rev: str) -> str:
     if text is None:
         return ""
@@ -138,7 +133,7 @@ def review_steps(root: Path, rev: str, after: str | None = None):
     for sha, changes in reversed(steps):
         parent = sha + "^1"
         if folder is None:
-            folder = boundary_folder(root, parent)
+            folder = folder_at(root, parent)
         old = folder
         for change in changes:
             if change.paths == [FILENAME]:

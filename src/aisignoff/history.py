@@ -35,11 +35,10 @@ from pathlib import Path, PurePosixPath
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, LEVEL_KEYS, LIST_KEYS, REPORT,
                     Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
                     valid_findings, validate, worst_findings)
 
-UNCOMMITTED = "0" * 40
 # the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
 CHANGE = "the change"
 _REV_LIKE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/^~@{}-]{0,79}")  # a hash, tag or branch, as an entry names one
@@ -786,7 +785,7 @@ def generation_in_both_forms(text: str) -> list[str]:
     return [key for key in MESSAGE_AXES[0] if key in filled]
 
 
-def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
+def parse_landed(body: str, author: str, source: str) -> dict[int, Piece]:
     """parse_message for the message of a commit, whose author is "Name <email>": the human review of
     ticked boxes in a commit authored by a bot (a squashed pull request that a bot opened) is by the
     "Responsible person" the message names, as before the merge. Without one, the author stays the
@@ -798,7 +797,7 @@ def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece],
         who, problems, _ = reviewer(body, name)
         author = author if problems else who  # without a usable Responsible person line, the author as written
     pieces, both = parse_message(body, author, source)
-    return form_conflicts(pieces, both, body, author, source), both
+    return form_conflicts(pieces, both, body, author, source)
 
 
 def _form(piece: Piece) -> tuple:
@@ -810,7 +809,7 @@ def _form_text(piece: Piece) -> str:
     return piece.level + (f" by {'; '.join(piece.names)}" if piece.names else "")
 
 
-def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author: str,
+def form_conflicts(pieces: dict[int, Piece], both: bool, body: str, author: str,
                    source: str) -> dict[int, Piece]:
     """PIECES of a message that has key lines and ticked level boxes (BOTH: parse_message says so), with the problem of
     each axis that the two forms both give, but differently: by its level or its names. It is an error of that axis
@@ -880,19 +879,16 @@ def message_ai_review_problems(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
+def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece], bool]:
     """The declaration in a commit message body or a pull request description: its "Key: value"
     lines, or the ticked checkboxes of a pull request template. One or the other: with both, both
-    count (the lines where they overlap) and the second value is the problem to report. Generation
+    count (the lines where they overlap) and the second value is true, for form_conflicts. Generation
     and human review only (with_owner_ai adds the A0 of its AI review)."""
     from_trailers = parse_trailers(body, source)
     from_boxes = parse_checkboxes(body, author.strip(), source)
     if from_trailers and not any(ticked and _DECLARING_BOX.match(item) for ticked, item, _ in _boxes(body)):
         from_boxes = {}  # a template left unticked next to "Key: value" lines: the lines declare
-    both = None
-    if from_trailers and from_boxes:
-        both = (f"{source} declares levels both as trailers and as ticked checkboxes; "
-                "use one of them, or settle it with a [[commits]] entry")
+    both = bool(from_trailers and from_boxes)
     merged = {**from_boxes, **from_trailers}
     if both and 0 in from_boxes and 0 in from_trailers \
             and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
@@ -1450,7 +1446,7 @@ class History:
         self.subjects[sha] = subject.strip()
         self.parents[sha] = parents.split()
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, _ = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
+        pieces = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
         self._trailers[sha] = pieces
         if sha in self.order and message_ai_review(body):
             # an AI review in the way messages gave one before 0.37.0: not read, only counted for a note
@@ -1675,7 +1671,6 @@ class History:
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
         """Reviews indexed by their current target paths, in recording order."""
         out: dict[str | None, list[Checked]] = {}
-        from .gate import judge
         base = self.base_config() if self.declared is not None else None
         if self.declared is not None:
             flags, _ = match_in_order(base.attestations if base else [], self.config.attestations)
@@ -1687,7 +1682,7 @@ class History:
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
         # by identity: entries compare field by field, which for each of them over all the others is quadratic
         records = {id(a) for a in self.config.review_attestations}
-        for seq, (a, _recorded, pending, at) in enumerate(entries):
+        for seq, (a, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
             if id(a) in records and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)
@@ -2029,7 +2024,6 @@ class History:
     def _review_record(self, a, where: str, target: Checked | None) -> None:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
-        from .gate import judge
         from .pullrequest import review_problems
 
         piece = self._attestation_pieces(a).get(2)
@@ -2072,23 +2066,18 @@ class History:
         return self._reports
 
     def _recorded_order(self, own: list, records: list) -> list[tuple]:
-        """(attestation, the commit of the default branch that recorded it or None, whether it hasn't
-        landed yet, the ordinal it is ordered by) of the entries of
+        """(attestation, whether it hasn't landed yet, the ordinal it is ordered by) of the entries of
         SIGNOFF.toml (OWN) and of the record files of the review folder (RECORDS), in the order they
-        were recorded: by that commit, those that haven't landed last. On a tie (the same commit),
+        were recorded: by the commit that recorded each, those that haven't landed last. On a tie (the same commit),
         SIGNOFF.toml first, then the record files by path, each in the order of its entries. The entries of
         SIGNOFF.toml record a person's review only (0.30.0), whose level counts whenever it was recorded: they are
         listed first."""
         late = self.newest
-        by_ordinal = {n: sha for sha, n in self.order.items()}
         rows = [(0, 0, "", a.index, a) for a in own]
         added = self._review_order(records)
         rows += [(added.get(a.filename, late), 1, a.filename, a.index, a) for a in records]
         rows.sort(key=lambda r: r[:4])
-        return [(r[4], by_ordinal.get(r[0]), r[0] == late, r[0]) for r in rows]
-
-    # an array of tables header, with the key bare, "quoted" or 'quoted', and spaces as TOML allows them
-    _HEADER = r"^[ \t]*\[\[[ \t]*(?:{name}|\"{name}\"|'{name}')[ \t]*\]\][ \t]*(?:#.*)?$"
+        return [(r[4], r[0] == late, r[0]) for r in rows]
 
     def _landed_entries(self, late: int) -> list[int]:
         """For the [[commits]] entries of SIGNOFF.toml: 0 for each entry that the default branch's SIGNOFF.toml has
@@ -2145,9 +2134,9 @@ class History:
             return {}
         if self._record_orders is not None:
             return self._record_orders
-        from .review_history import boundary_folder, branch_folder_moves, changes_between, is_record, review_steps, tree_paths
+        from .review_history import branch_folder_moves, changes_between, folder_at, is_record, review_steps, tree_paths
         start = self._by_ordinal.get(self.ai_since)
-        folder = boundary_folder(self.root, start) if start else ""
+        folder = folder_at(self.root, start) if start else ""
         # All files active at the inclusive cutoff are already reset. Seed their dates so an exact move
         # carries the reset forward; a later addition or activation is recorded at its real date.
         at = ({name: self.ai_since for name in tree_paths(self.root, start, folder) if is_record(name, folder)}
@@ -2231,7 +2220,6 @@ class History:
                 return None
             out.append(before[line - 1])
         return out
-
 
     def _writers(self, path: str, lines: int) -> list[str | None]:
         """For a file with lines that aren't on the default branch yet: the commit of the change

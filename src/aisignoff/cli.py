@@ -1184,7 +1184,7 @@ def _check_candidate(proposal: _Proposal, text: str, args) -> tuple[int, dict | 
 def cmd_check_pr(args) -> int:
     """Evaluate candidate and protection against one pinned, committed proposal."""
     import hashlib
-    from .history import _commit, HistoryError
+    from .history import HistoryError
     from .gate import GateError
     from .diff import DiffError
     handled = (UsageError, ConfigError, ProjectError, HistoryError, DiffError, GateError, OSError)
@@ -1576,10 +1576,8 @@ def _pattern(root: Path, arg: str) -> str:
     return pattern
 
 
-def _append_annotation(root: Path, patterns: list[str], values: dict, precedence: str | None,
-                       comments: list[str] = ()) -> Path:
-    block = ["", *[f"# {c}" for c in comments], "[[annotations]]",
-             f"path = {_toml_value(patterns[0] if len(patterns) == 1 else patterns)}"]
+def _append_annotation(root: Path, patterns: list[str], values: dict, precedence: str | None) -> Path:
+    block = ["", "[[annotations]]", f"path = {_toml_value(patterns[0] if len(patterns) == 1 else patterns)}"]
     if precedence:
         block.append(f'precedence = "{precedence}"')
     block += [f"{k} = {_toml_value(v)}" for k, v in values.items()]
@@ -1641,7 +1639,6 @@ def _review_target(project: Project, name: str) -> Path:
                          f"{folder}/pull12.toml (files in its subfolders aren't read as records)")
     if target.exists():
         raise UsageError(f"{rel} exists: the review folder keeps every review as it was recorded, so write a new file")
-    import subprocess
     try:
         from .history import git_env
         # without GIT_LITERAL_PATHSPECS, with which check-ignore doesn't apply the ignore rules' patterns
@@ -1659,7 +1656,6 @@ def _review_target(project: Project, name: str) -> Path:
 def _new_record_name(project: Project, what: str) -> Path:
     """A new record file in the review folder: <date>-<what>.toml, numbered if that exists."""
     import datetime
-    import re
     stem = f"{datetime.date.today().isoformat()}-{re.sub(r'[^A-Za-z0-9._-]+', '-', what)[:40].strip('-') or 'record'}"
     folder = project.root / fs_name(project.config.review_dir)
     target, n = folder / f"{stem}.toml", 1
@@ -2197,14 +2193,12 @@ def cmd_correct(args) -> int:
         if names in values and level not in values:
             raise UsageError(f"{names} without {level}")
     # the commit's message, corrected by the entry, must be a valid declaration, as lint will check it
-    from .history import combine, parse_landed, pieces_from_values
-    from .model import validate
+    from .history import combine, commit_of_hash, parse_landed, pieces_from_values
     log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, "--", strip=False) or "\0"
     author, message = log.split("\0", 1)
     body = message.split("\n", 1)[1] if "\n" in message else ""
-    pieces, _ = parse_landed(body, author, "the commit")
+    pieces = parse_landed(body, author, "the commit")
     for entry in project.config.commits:  # the corrections it has already, in their order, then this one
-        from .history import commit_of_hash
         if commit_of_hash(root, entry.commit) == sha:
             pieces.update(pieces_from_values(entry.values, "an earlier correction", "commit"))
     pieces.update(pieces_from_values(values, "the correction", "commit"))
@@ -2225,28 +2219,8 @@ def cmd_correct(args) -> int:
 
 
 # ---------------------------------------------------------------- gc
-def _table_spans(text: str, kind: str, count: int | None, name: str, why: str) -> tuple[list[str], dict]:
-    """The lines of TEXT (at newlines only, as TOML and git read lines) and, for each [[kind]] table by its 1-based
-    position, the range of its lines: from its header to the next header, without the comment lines right above
-    that one. With COUNT (the number of [[kind]] entries TOML reads), a file whose headers don't match it (entries
-    written another way, such as an inline array) raises ConfigError: its entries can't be told apart by line."""
-    from .history import History
-    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)
-    header = re.compile(r"^\s*\[")
-    own = re.compile(History._HEADER.format(name=re.escape(kind)))
-    starts = [i for i, line in enumerate(lines) if header.match(line)]
-    if count is not None and sum(1 for i in starts if own.match(lines[i].rstrip("\r\n"))) != count:
-        raise ConfigError(f"the [[{kind}]] entries of {name} aren't all written as [[{kind}]] tables, so {why}")
-    spans, n = {}, 0
-    for k, start in enumerate(starts):
-        if not own.match(lines[start].rstrip("\r\n")):
-            continue
-        n += 1
-        end = starts[k + 1] if k + 1 < len(starts) else len(lines)
-        while end - 1 > start and lines[end - 1].lstrip().startswith("#"):
-            end -= 1
-        spans[n] = (start, end)
-    return lines, spans
+# an array of tables header, with the key bare, "quoted" or 'quoted', and spaces as TOML allows them
+_TABLE_HEADER = r"^[ \t]*\[\[[ \t]*(?:{name}|\"{name}\"|'{name}')[ \t]*\]\][ \t]*(?:#.*)?$"
 
 
 def remove_tables(text: str, kind: str, indices: set[int], count: int | None = None) -> str:
@@ -2255,11 +2229,21 @@ def remove_tables(text: str, kind: str, indices: set[int], count: int | None = N
     header's key may be bare, "quoted" or 'quoted', as TOML allows. With COUNT (the number of
     [[kind]] entries TOML reads), a file whose headers don't match it (entries written another way,
     such as an inline array) raises ConfigError: its entries can't be told apart by line."""
-    lines, spans = _table_spans(text, kind, count, FILENAME, "gc can't tell which lines to delete; delete them by hand")
+    lines = re.findall(r"[^\n]*\n|[^\n]+$", text)  # at newlines only, as TOML and git read lines
+    own = re.compile(_TABLE_HEADER.format(name=re.escape(kind)))
+    starts = [i for i, line in enumerate(lines) if re.match(r"\s*\[", line)]
+    tables = [k for k, i in enumerate(starts) if own.match(lines[i].rstrip("\r\n"))]
+    if count is not None and len(tables) != count:
+        raise ConfigError(f"the [[{kind}]] entries of {FILENAME} aren't all written as [[{kind}]] tables, so gc can't "
+                          "tell which lines to delete; delete them by hand")
     drop: set[int] = set()
-    for n, (start, end) in spans.items():
-        if n in indices:
-            drop.update(range(start, end))
+    for n, k in enumerate(tables, start=1):
+        if n not in indices:
+            continue
+        start, end = starts[k], starts[k + 1] if k + 1 < len(starts) else len(lines)
+        while end - 1 > start and lines[end - 1].lstrip().startswith("#"):
+            end -= 1
+        drop.update(range(start, end))
     # every other line stays as it is, blank ones too: they can be part of a string over several lines
     return "".join(line for i, line in enumerate(lines) if i not in drop)
 
@@ -2687,7 +2671,6 @@ def _parser() -> argparse.ArgumentParser:
     g.add_argument("--reviewed-by", action="append", metavar="PERSON")
     _add_declare_from(g)
     p.set_defaults(func=cmd_diff, ai=None, ai_reviewed_by=None)
-
 
     p = sub.add_parser("badge", help="write shields.io endpoint JSON files")
     p.add_argument("--out", default="badges", help="output directory (default: badges)")

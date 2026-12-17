@@ -48,7 +48,6 @@ record file that no longer covers any line).
 """
 from __future__ import annotations
 
-import os
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -143,7 +142,6 @@ class Config:
     # the [[attestations]] of the record files in the review folder, by path
     review_attestations: list[Attestation] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # for the reader, never a failure
-    # version = 3: AI review levels here, and in commit messages are of the scale before version 4
 
     def is_excluded(self, path: str) -> bool:
         return self.in_review_dir(path) or any(matches(p, path) for p in self.exclude)
@@ -537,10 +535,8 @@ def parse(data: dict, path: Path) -> Config:
         if {GEN, ASSISTED} & set(a.values):
             raise ConfigError(f"{where}: an attestation records a review; correct the generation of a commit with a "
                               "[[commits]] entry")
-    notes: list[str] = []
     return Config(path=path, annotations=annotations, exclude=exclude, history=history,
-                  commits=commits, attestations=attestations, notes=notes,
-                  review_dir=review_dir)
+                  commits=commits, attestations=attestations, review_dir=review_dir)
 
 
 def _commits(data: dict, name: str, root: Path | None = None) -> list[CommitEntry]:

@@ -246,8 +246,8 @@ def find(gate: Gate, named: Named) -> Model | None:
     return found[0] if found and not open_vendors(named, found) else None
 
 
-def environment(gate: Gate, text: str, role: str) -> tuple[Model | None, int | None, list[str]]:
-    """(the entry, its tier, problems) of one name of Assisted-by (role "writer") or AI-Reviewed-by."""
+def environment(gate: Gate, text: str) -> tuple[Model | None, int | None, list[str]]:
+    """(the entry, its tier, problems) of one name of Assisted-by or AI-Reviewed-by."""
     named = parse_name(text)
     choices = open_vendors(named, closest(named, gate.models))
     if choices:
@@ -288,7 +288,7 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
             if not ranked:
                 writers.append((parse_name(name).name, None))
                 continue
-            model, tier, problems = environment(gate, name, "writer")
+            model, tier, problems = environment(gate, name)
             writers.append((model.name if model is not None else parse_name(name).name, tier))
             if not new(0):
                 continue  # landed: its name and tier are history
@@ -313,7 +313,7 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
         for name in d.ai_reviewed_by:
             if mentions_self_check(name):
                 continue  # no independent review: it gives no tier
-            model, tier, problems = environment(gate, name, "reviewer")
+            model, tier, problems = environment(gate, name)
             out += [f"{AI_REVIEWED}: {p}" for p in problems]
             if model is not None and tier is not None:
                 reviewers.append((model, tier, name))

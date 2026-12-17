@@ -61,9 +61,9 @@ class Template:
 
 # ---------------------------------------------------------------- choosing among what a place offers
 def _choose(files: dict[str, str], folders: dict[str, list[str]], name: str | None, where: str
-            ) -> tuple[str, str] | None:
+            ) -> str | None:
     """From the template files (location -> path) and template folders (location -> its .md paths)
-    of one repository, the path to use and a label, or None if it has none. NAME picks a template
+    of one repository, the path to use, or None if it has none. NAME picks a template
     of a folder, by its file name with or without .md."""
     if not files and not folders:
         return None
@@ -72,16 +72,16 @@ def _choose(files: dict[str, str], folders: dict[str, list[str]], name: str | No
         offered = [p for loc in LOCATIONS for p in folders.get(loc, [])]
         for p in offered:
             if p.rsplit("/", 1)[-1].lower() == wanted:
-                return p, p
+                return p
         names = ", ".join(p.rsplit("/", 1)[-1] for p in offered) or "none"
         raise PrBodyError(f"{where} has no pull request template {name!r} (templates in a "
                           f"PULL_REQUEST_TEMPLATE folder: {names})")
     for loc in LOCATIONS:
         if loc in files:
-            return files[loc], files[loc]
+            return files[loc]
     offered = [p for loc in LOCATIONS for p in folders.get(loc, [])]
     if len(offered) == 1:
-        return offered[0], offered[0]
+        return offered[0]
     if offered:
         raise PrBodyError(f"{where} has several pull request templates: "
                           f"{', '.join(p.rsplit('/', 1)[-1] for p in offered)}. Pick one with --template NAME")
@@ -120,12 +120,11 @@ def local(top: Path, name: str | None) -> Template | None:
                 folders.setdefault(loc, []).extend(
                     _join(loc, f"{e.name}/{f.name}") for f in sorted(e.iterdir())
                     if f.is_file() and not f.is_symlink() and f.name.lower().endswith(".md"))
-    chosen = _choose(files, folders, name, "this repository")
-    if chosen is None:
+    path = _choose(files, folders, name, "this repository")
+    if path is None:
         return None
-    path, label = chosen
     try:
-        return Template((top / path).read_text(encoding="utf-8"), label)
+        return Template((top / path).read_text(encoding="utf-8"), path)
     except UnicodeDecodeError as e:
         raise PrBodyError(f"{path} isn't UTF-8 text, as GitHub reads a pull request template: {e}") from e
 
@@ -320,14 +319,13 @@ def remote(host: str, owner: str, name: str | None, fetch: Fetch = fetch_github)
                 folders.setdefault(loc, []).extend(
                     _join(loc, f"{n}/{f['name']}") for f in sorted(listing(_join(loc, n)), key=lambda f: f["name"])
                     if f.get("type") == "file" and f["name"].lower().endswith(".md"))
-    chosen = _choose(files, folders, name, repo)
-    if chosen is None:
+    path = _choose(files, folders, name, repo)
+    if path is None:
         return None
-    path, label = chosen
     body = fetch(host, repo, path, True)
     if body is None:
         return None
-    return Template(body.decode("utf-8", "replace"), f"{repo}: {label}")
+    return Template(body.decode("utf-8", "replace"), f"{repo}: {path}")
 
 
 # ---------------------------------------------------------------- putting it together
@@ -363,18 +361,16 @@ def find(root: Path, name: str | None = None, remote_name: str | None = None, of
 
 
 # ---------------------------------------------------------------- pull requests opened by bots
-def gh_account(host: str = "github.com") -> tuple[str | None, bool]:
+def gh_account() -> tuple[str | None, bool]:
     """Who gh would open the pull request as: (login, is a bot). A GitHub App's installation token,
     such as the GITHUB_TOKEN of a workflow, can't read /user and is a bot without a login of its
     own here. (None, False): gh isn't installed, isn't signed in, or can't reach GitHub."""
     from .pullrequest import is_bot
     if not shutil.which("gh"):
         return None, False
-    args = ["gh", "api", "user", "--jq", ".login"]
-    if host != "github.com":
-        args[2:2] = ["--hostname", host]
     try:
-        r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2, text=True, encoding="utf-8", errors="replace")
+        r = subprocess.run(["gh", "api", "user", "--jq", ".login"], capture_output=True, timeout=TIMEOUT * 2, text=True,
+                           encoding="utf-8", errors="replace")
     except (OSError, subprocess.TimeoutExpired):
         return None, False
     if r.returncode == 0 and r.stdout.strip():

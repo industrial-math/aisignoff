@@ -34,11 +34,6 @@ def too_deep(results) -> str | None:
     return next((r.path for r in results if r.path.count("/") > MAX_FOLDERS), None)
 
 
-def status_level(result, key: str) -> str:
-    """Level for counting: the declared level if the declaration is valid, else 'undeclared'."""
-    return axis_level(result.declaration, result.errors, key)
-
-
 def _new_dir(name: str, path: str) -> dict:
     return {"name": name, "path": path, "type": "dir", "files": 0, "lines": 0,
             "counts": {key: {w: Counter() for w in WEIGHTS} for key, _, _ in AXES},
@@ -149,7 +144,7 @@ def _build_tree(root: Path, results) -> dict:
                     file_counts[key][w][axis_level(d, errors, key)] += amount
         # the level of most lines (with one part: the file's level)
         levels = {key: max(file_counts[key]["lines"].items(), key=lambda kv: kv[1])[0]
-                  if lines else status_level(r, key) for key, _, _ in AXES}
+                  if lines else axis_level(r.declaration, r.errors, key) for key, _, _ in AXES}
         chain = [top]
         node = top
         for i, part in enumerate(parts[:-1]):
@@ -302,12 +297,13 @@ def _git(root: Path, *args: str) -> str | None:
     return out.stdout.strip() or None if out.returncode == 0 else None
 
 
-def report_meta(root: Path, title: str | None = None, link: str | None = None, since: dict | None = None) -> dict:
+def report_meta(root: Path, title: str | None = None, since: dict | None = None) -> dict:
     """Header facts for the HTML report. On GitHub Actions, files link to the commit's blob view."""
     root = Path(root)
     commit = os.environ.get("GITHUB_SHA") or _git(root, "rev-parse", "HEAD")
     repo = os.environ.get("GITHUB_REPOSITORY")
-    if link is None and repo and commit:
+    link = None
+    if repo and commit:
         server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
         prefix = _git(root, "rev-parse", "--show-prefix") or ""  # a project root below the top of the repo
         link = f"{server}/{repo}/blob/{commit}/{prefix}"

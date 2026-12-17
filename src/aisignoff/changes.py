@@ -26,7 +26,6 @@ from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 UNKNOWN = "unknown"
 
 
-
 @dataclass
 class Changes:
     """How many of the commits declare which level, per axis."""
@@ -157,7 +156,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     for sha, parents, _subject, author, message in _records(log or ""):
         out.commits += 1
         body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, _ = parse_landed(body, author, f"commit {short(sha)}")
+        pieces = parse_landed(body, author, f"commit {short(sha)}")
         pieces = with_owner_ai({**pieces, **corrections.get(sha, {})}, f"commit {short(sha)}")
         if pieces.get(0) is not None:
             declared[sha] = (pieces, parents.split()[0] if parents else None)

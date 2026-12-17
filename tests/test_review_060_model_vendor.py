@@ -77,9 +77,9 @@ def test_a_landed_writer_without_a_vendor_counts_like_an_unknown_one(models):
 def test_the_effective_ranking_counts(org, repo):
     """One vendor from the organisation's default, the other from the repository."""
     rules = gate.merge(gate.parse(HEAD + org + RULES, "org")[0], gate.parse(HEAD + repo + RULES, GATE)[0])
-    _, tier, problems = gate.environment(rules, "Nova 2", "writer")
+    _, tier, problems = gate.environment(rules, "Nova 2")
     assert tier is None and "vendor" in problems[0]
-    assert gate.environment(rules, "Nova 2 (Hi)", "writer")[1:] == (4, [])
+    assert gate.environment(rules, "Nova 2 (Hi)")[1:] == (4, [])
 
 
 BOXES = {"Hi": "- [ ] **Nova 2** (Hi) [effort=]", "Lo": "- [ ] **Nova 2** (Lo) [effort=]",
