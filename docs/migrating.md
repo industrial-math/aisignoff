@@ -4,6 +4,26 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.64
+
+- **Give `--landing-branch` the branch's name without its remote.** `--landing-branch origin/main` now gives both results
+  `2` where `origin/main` was fetched. It took a local branch named `origin/main` before, if there was one. Write `main`,
+  or `refs/heads/origin/main` for a branch with that whole name. Such a local branch no longer stands in for the fetched
+  default branch, so `lint` and `check-pr` can report what they missed.
+- **End the last line with a line feed, `\r\n`, or nothing.** A carriage return alone at the end of a description is
+  part of the last line's value, so `Human-Review: H1` followed by one is an invalid level. At the end of
+  `.git-blame-ignore-revs` it stops every command with exit code `2`. Landed commit messages are read in the same way.
+  Git writes a line feed at the end of a message, unless told to keep it as it is.
+- **Write `SIGNOFF.toml` with `\n` or `\r\n` line ends.** `lint` accepted a lone carriage return as one, which is no
+  valid TOML. The check before the merge refused the file already.
+- **Keep a file at the path of `.git-blame-ignore-revs`.** A folder there that holds files, or a file that can't be read,
+  now stops `lint` and the reports with exit code `2`. They took it for a missing list.
+- **Leave the AI review out of a description in every form.** `- **AI-Review:** A2` in a list or with the key in bold now
+  fails the check, as the plain line does, and so do `AI-Reviewed-by` and `AI-Review-Report`. Record the review with
+  `aisignoff attest`. `A0` and empty fields stay fine.
+- **Commit before `attest --self` in a repository with a file named `HEAD`.** The command recorded the committed content
+  there although the file was edited. Check such records: the named content has to be the one that was reviewed.
+
 ## To 0.63
 
 - **End the lines of `.git-blame-ignore-revs` with a line feed.** A carriage return inside a line now stops every command

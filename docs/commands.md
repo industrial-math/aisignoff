@@ -29,7 +29,7 @@ aisignoff --root . lint
 |---|---|
 | `0` | the command did what was asked; for `lint`, everything is declared and valid |
 | `1` | `lint` or `check-pr` found a candidate problem, `protect` found a protected change, or `attest --self` refused a review-folder reconfiguration |
-| `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
+| `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, except with `--landed`, which doesn't look it up, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
 | `3` | an internal error: a bug in aisignoff, reported with a traceback |
 
 ## Level options
