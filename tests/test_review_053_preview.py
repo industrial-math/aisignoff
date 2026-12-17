@@ -45,7 +45,7 @@ def test_intermediate_base_behind_remote_does_not_skip_binding(repo):
     repo.g('update-ref', 'refs/remotes/origin/main', 'HEAD')
     repo.g('switch', '-q', 'main')
     code, out = check(repo, intermediate)
-    assert code == 2 and 'fetch the target again' in out, out
+    assert code == 1 and 'the target moved' in out, out  # 2 before 0.62, which took the preview for the target
 
 
 def test_missing_or_already_landed_remote_keeps_stale_refusal(repo):

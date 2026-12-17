@@ -148,7 +148,7 @@ def test_base_snapshot_for_both_roles(repo, capsys):
 
 def test_base_ref_identifies_head_local_and_preview(repo, capsys):
     sha = repo.g("rev-parse", "HEAD")
-    assert f"`HEAD (main)` at `{sha}`" in run_guide(repo, capsys)
+    assert f"Target base: `main` at `{sha}`" in run_guide(repo, capsys)
     repo.g("switch", "-qc", "feature")
     assert f"`main` at `{sha}`" in run_guide(repo, capsys)
     repo.g("branch", "-D", "main")

@@ -85,7 +85,7 @@ def test_the_report_must_be_added_or_modified_by_the_change(feature, tmp_path):
         code, out = pr(feature, tmp_path, a2(report=name))
         assert code == 1 and f"{name} isn't part of this change" in out or name == "solver.py"
     code, out = pr(feature, tmp_path, a2(report="../../../../../../../../etc/hostname"))
-    assert code == 1 and "is outside the repository" in out
+    assert code == 1 and "is outside the project" in out
     # a report of this change, also one whose path has a space; since 0.45.0 a committed one (a report only in the
     # work tree doesn't count, test_review_045_records)
     write(feature, "reviews/pull 7.md", "# this review\n")

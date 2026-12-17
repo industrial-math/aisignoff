@@ -408,12 +408,15 @@ def _described(text: str, author: str) -> _Description:
 
 def _read_description(source: str) -> bytes:
     """The bytes of --declare-from, as git stores a message: no newline translation (a lone carriage return breaks no
-    line), and UTF-8 whatever the locale."""
-    return sys.stdin.buffer.read() if source == "-" else Path(source).read_bytes()
-
-
-def _unreadable_description(source: str, e: Exception) -> UsageError:
-    return UsageError(f"cannot read {'standard input' if source == '-' else source}: {e}")
+    line), UTF-8 whatever the locale, and no NUL, which git refuses in a message."""
+    try:
+        data = sys.stdin.buffer.read() if source == "-" else Path(source).read_bytes()
+        data.decode("utf-8")
+        if b"\0" in data:
+            raise ValueError("it has a NUL byte, which git takes in no commit message")
+    except (OSError, ValueError) as e:
+        raise UsageError(f"cannot read {'standard input' if source == '-' else source}: {e}") from e
+    return data
 
 
 def _declared(args) -> tuple[Declaration | dict | None, list]:
@@ -426,11 +429,7 @@ def _declared(args) -> tuple[Declaration | dict | None, list]:
         return (Declaration.from_mapping(values, "declared for this change") if values else None), []
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    try:
-        text = _read_description(args.declare_from).decode("utf-8")
-    except (OSError, UnicodeDecodeError) as e:
-        raise _unreadable_description(args.declare_from, e) from e
-    description = _described(text, args.author or "")
+    description = _described(_read_description(args.declare_from).decode("utf-8"), args.author or "")
     return description.pieces, description.problems
 
 
@@ -817,16 +816,25 @@ def _validate_protection_inputs(host: str, paths) -> tuple[str, ...]:
 
 def _protection_inputs(args, *, validate: bool = True):
     """Read the local comparison inputs shared by protect and check-pr."""
-    from .history import _commit
+    from .history import _commit, is_ambiguous
     root = Path(os.path.abspath(args.root))
     if any(path.is_symlink() for path in (root, *root.parents)):
         raise UsageError("the project root must not be a symbolic link or inside one")
     host = os.environ.get("GIT_HOST", "github")
     paths = [git_name(path) for path in getattr(args, "protect_path", None) or ()]
     extra = _validate_protection_inputs(host, paths) if validate else tuple(paths)
+    # A result names one comparison, so git's preference (a tag before a branch) never decides which.
+    for option in ("--base", "--topic", "--preview-topic"):
+        rev = getattr(args, option[2:].replace("-", "_"), None)
+        if rev is not None and is_ambiguous(root, rev):
+            raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
+                             f"or a qualified name (refs/heads/{rev} for the branch)")
     base, head = _commit(root, args.base), _commit(root, "HEAD")
     if not base or not head:
         raise UsageError("can't read the supplied base or HEAD: fetch both commits")
+    if base == head:
+        raise UsageError("nothing to compare: the target and the candidate (HEAD) are the same commit. Provide an "
+                         "independently fetched target")
     return root, host, tuple(extra), base, head
 
 
@@ -834,18 +842,11 @@ def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
     from .config import committed_config
-    from .history import _commit, _git, is_ambiguous, is_merge_preview, landing_branch
+    from .history import _commit, _git, is_merge_preview, landing_branch, target_snapshot
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
         raise UsageError("check-pr does not support merge queue context; check the pull request instead")
-    if base == head:
-        raise UsageError("the target and candidate are the same commit: provide an independently fetched target")
-    # A result names one comparison, so git's preference (a tag before a branch) never decides which.
-    for option, rev in (("--base", args.base), ("--topic", args.topic), ("--preview-topic", args.preview_topic)):
-        if rev is not None and is_ambiguous(root, rev):
-            raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
-                             f"or a qualified name (refs/heads/{rev} for the branch)")
     requested_branch = git_name(getattr(args, "landing_branch", None) or "") or None
     if requested_branch and requested_branch.startswith("refs/heads/"):
         requested_branch = requested_branch.removeprefix("refs/heads/")
@@ -857,8 +858,6 @@ def _prepare_proposal(args) -> _Proposal:
         branch = requested_branch
         if _git(root, "check-ref-format", "--branch", branch, check=False) is None:
             raise UsageError("--landing-branch must name a valid branch")
-        target = (_commit(root, f"refs/remotes/origin/{branch}") or
-                  _commit(root, f"refs/heads/{branch}"))
     else:
         try:
             old = committed_config(root, base)
@@ -868,17 +867,15 @@ def _prepare_proposal(args) -> _Proposal:
         if landing.known and not landing.agreed:
             raise UsageError(f"can't tell which branch the proposal lands on: {landing.why()}. Give it with "
                              "--landing-branch, or make the two agree")
-        branch, target = landing.names[0], landing.tip
+        branch = landing.names[0]
     named_base = (_git(root, "rev-parse", "--symbolic-full-name", args.base, check=False) or "").strip()
     for prefix in ("refs/heads/", "refs/remotes/origin/"):
         if named_base.startswith(prefix) and named_base[len(prefix):] != branch:
             raise UsageError("--base names a different branch than the independently selected landing branch")
-    if args.preview_topic and target == head:
-        remote = _commit(root, f"refs/remotes/origin/{branch}")
-        if remote and remote == base:
-            target = remote
-    if target is None:
+    snapshot = target_snapshot(root, branch)  # one rule, whoever names the branch
+    if snapshot is None:
         raise UsageError("cannot determine the independently selected default branch tip")
+    target_ref, target = snapshot
     # HEAD never stands in for the topic: a checkout of something else would be judged as the proposal.
     topic = _commit(root, args.topic)
     if topic is None:
@@ -906,7 +903,8 @@ def _prepare_proposal(args) -> _Proposal:
     if base != target:
         if _git(root, "merge-base", target, base, check=False) == base + "\n":
             raise ProposalRefusal("the target moved: fetch the target and take it into the topic")
-        raise UsageError("--base is not the independently selected default branch tip; fetch the target again")
+        raise UsageError(f"--base is not the tip of {target_ref}, the independently selected default branch; fetch the "
+                         "target again")
     if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
         raise ProposalRefusal("the split check needs a clean checkout of committed inputs")
     problem = proposal_problem(root, base, head, topic if args.preview_topic is not None else None)
@@ -1184,8 +1182,9 @@ def cmd_check_pr(args) -> int:
         if args.topic is None:
             raise UsageError("check-pr needs --topic: the tip of the pull request's branch, fetched independently of "
                              "the checkout (git rev-parse TOPIC for a local branch)")
-        if os.environ.get("GITHUB_ACTIONS", "").lower() == "true" and not args.author:
-            raise UsageError("a hosted check-pr needs the independently supplied pull request author")
+        if not (args.author or "").strip():  # without it, the rule for a bot's pull request is silently skipped
+            raise UsageError("check-pr needs --author: the login of the pull request's author, as the host gives it "
+                             "(your own for a check before you open one)")
         if args.pr_number is not None and args.pr_number < 1:
             raise UsageError("--pr-number must be a positive pull request number")
         # Read the exact bytes once, including stdin. A description that can't be read is reported after the
@@ -1193,9 +1192,8 @@ def cmd_check_pr(args) -> int:
         description, unread = b"", None
         try:
             description = _read_description(args.declare_from)
-            description.decode("utf-8")
-        except (OSError, UnicodeDecodeError) as e:
-            unread = _unreadable_description(args.declare_from, e)
+        except UsageError as e:
+            unread = e
         try:
             proposal = _prepare_proposal(args)
         except ProposalRefusal as e:
@@ -2490,11 +2488,11 @@ def _add_landed(p) -> None:
                    "default branch's")
 
 
-def _add_declare_from(p) -> None:
+def _add_declare_from(p, author: str = "with --declare-from: who the human review of a ticked template is by (the "
+                      "pull request's author)") -> None:
     p.add_argument("--declare-from", metavar="FILE", help="declare the change from the text of its pull request "
                    "description (- for standard input), read as the merge or squash commit's message will be")
-    p.add_argument("--author", metavar="NAME", help="with --declare-from: who the human review of a ticked "
-                   "template is by (the pull request's author)")
+    p.add_argument("--author", metavar="NAME", help=author)
 
 
 def _check_options(args) -> None:
@@ -2568,7 +2566,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.add_argument("--strict", action="store_true", help="also fail on warnings")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
-    _add_declare_from(p)
+    _add_declare_from(p, "required: the pull request's author as the host names it, who the human review of a ticked "
+                      "template is by")
     p.add_argument("--base", metavar="REV", help="independently fetched landing target commit")
     p.set_defaults(func=cmd_check_pr)
 

@@ -44,7 +44,7 @@ aisignoff --root . lint
 | `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
 | `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
 | `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
-| `--report PATH` or `--report URL` | the report of an AI review (required for A2 and A3) | `attest` |
+| `--report PATH` or `--report URL` | the report of an AI review (required for A2 and A3): its path from the project root, as git tracks it, or an `http` or `https` link with a host | `attest` |
 | `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `init` and `annotate` without `[history]` |
 
 `diff` takes generation and human review only: a change's AI review is recorded in a record file, and without `[history]` the level options leave a changed line's AI review to its annotation. With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and write A0 without them; `attest` and `correct` are refused.
@@ -86,7 +86,7 @@ aisignoff lint --strict --max-files 20
 aisignoff lint --landed
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request. Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
+Fails if any file lacks a valid declaration, or if no files were found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request. Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own. In a checkout of a branch, `lint` also judges the record files that the branch adds: their findings, their report and their reviewer. Landed ones are read as they are. Whether a record belongs into the pull request that adds it is for [`check-pr`](#check-pr).
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
 
@@ -104,9 +104,13 @@ is Candidate's; a definite protected change can therefore give Candidate `0` and
 An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
 Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. The revisions, the
 remote and the description are read before a stale or dirty proposal is refused, so a missing one gives `2`
-there too. A description that is missing or isn't UTF-8 text is such an input on every comparison; the message names
+there too. A description that is missing, isn't UTF-8 text or has a NUL byte is such an input on every comparison; the message names
 the file given, or standard input. One that can be read and declares too little fails Candidate alone (`1`).
-[`protect`](#protect) reads no description. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
+Candidate also decides which records the proposal may add: a change adds only `self` records of its own
+review, each of the content it lands, and a pull request that only adds files to the review folder adds none
+([contract 4.4.3](contract.md#44-the-review-folder)). [`protect`](#protect) reads no description. An error in the command line itself, such as an unknown option or a negative
+`--max-files`, comes before the check: exit code `2`, a message on standard error and no JSON. Treat missing or invalid
+JSON as a failure of both results. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
 also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
 after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
 when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself
@@ -133,7 +137,8 @@ findings and errors, plus file and repository results from the same evaluation. 
 never treat an omitted report as success. The target and topic must be independently fetched. `--landing-branch`
 names the independently verified landing branch. Without it, the branch is the one that `origin` or the CI event
 names, else the `default-branch` in the `SIGNOFF.toml` of `--base`, else `main` or `master`; if the first two name
-branches with different tips, both results are `2`. `--topic` is required and names the tip of the pull request's
+branches with different tips, both results are `2`. `--base` must be the tip of that branch as fetched from `origin`
+(`origin/main`); a local branch counts only where `origin` has no branch of this name here. `--topic` is required and names the tip of the pull request's
 branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
 another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
 same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
@@ -142,8 +147,9 @@ same commit as `--preview-topic`, and the check verifies it. Without `--topic`, 
 In automation, pass full hashes or qualified names. For a local branch its name is enough, unless a tag has the same
 name: a name that git finds more than once in `--base`, `--topic`, `--preview-topic` or `--landing-branch` gives both
 results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`.
-Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
-provide it when human review is declared through template boxes. `--protect-path PATH` can be
+Shared-input errors can omit the identifiers. `--author` is required and names the pull request's author as the host
+gives it: the human review of ticked template boxes is by them, and a bot has to name its
+[responsible person](pull-requests.md#kinds-of-pull-requests). Without it both results are `2`. `--protect-path PATH` can be
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose
 them. These identifiers help a trusted integration compare its inputs; they do not prove
 that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
@@ -154,7 +160,7 @@ In 1.x, only these keys of the object keep their name and meaning ([contract 6.3
 
 | Key | Value |
 |---|---|
-| `candidate.status`, `protection.status` | `0`, `1` or `2`, always there |
+| `candidate.status`, `protection.status` | `0`, `1` or `2`, in every object; a [usage error](#check-pr) prints no object |
 | `protection.applicable` | `true` or `false`, there unless `protection.status` is `2` |
 | `base`, `candidate_commit`, `topic` | the full hashes of the compared commits |
 | `landing_branch` | the name of the branch given with `--landing-branch`, without `refs/heads/` |
@@ -171,7 +177,8 @@ aisignoff protect --base "$BASE_SHA"
 
 Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
 committed base to compare with committed `HEAD`. Unlike `check-pr`, it does not require a clean
-checkout or verify ancestry or target freshness. A designated preview can be checked with
+checkout or verify ancestry or target freshness. A `--base` that is `HEAD`'s own commit exits `2`, since there is
+nothing to compare, and so does a name that git finds more than once, such as a tag and a branch. A designated preview can be checked with
 `--preview-topic`. A protected change exits `1`, an unusable comparison exits `2`, and no protected
 change or a static-to-static comparison exits `0`. The command does not authorize a change or validate its
 reviews. `GIT_HOST` chooses the trusted host's repository-level paths; repeat `--protect-path PATH`
@@ -269,7 +276,7 @@ aisignoff guide --skills        # write both guides into the repository's .claud
 
 Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
 
-The briefing names the local target ref and commit. It uses the same default-branch selection as `check-pr`: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
+The briefing names the local target ref and commit. It selects the branch and its commit as `check-pr` does, so `origin/main` comes before a local `main`, also one that is ahead: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
 
 - **dev** covers generation, model and effort, and where the declaration goes. It leaves human signoff to the person and AI review to an independent reviewer. When the change is ready, use [`pr-body`](#pr-body) to get the description to fill in.
 - **review** covers independent review, severity and how to report findings. When authorised to record, use the example for the applicable review type. The live guide uses the target's configured review folder in its example.

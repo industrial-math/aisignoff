@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.61.0"
+      - run: pip install "aisignoff==0.62.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -99,7 +99,7 @@ Keep the check required when the base moves. On GitHub, require branches to be u
             --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" > proposal.json || true
 ```
 
-The example also verifies that the fetched refs are those of the event, and that the result is complete. Pass the description through a file, as here, and treat its contents as data. [`signoff-lint.yml`](#example-workflows) runs the same command on the merge preview as one step next to `lint`, fails on Candidate and shows Protection as a notice.
+The example also verifies that the fetched refs are those of the event, and that the result is complete. Do the same in a workflow of your own: an error in the command line itself gives exit code `2` and no JSON, so a missing or empty `proposal.json` is a failure of both results. `jq -e '.candidate.status == 0' proposal.json` fails on it. Pass the description through a file, as here, and treat its contents as data. [`signoff-lint.yml`](#example-workflows) runs the same command on the merge preview as one step next to `lint`, fails on Candidate and shows Protection as a notice.
 
 ### GitLab, Forgejo and other hosts
 
@@ -113,6 +113,8 @@ The command is the same. One job writes the JSON, and two jobs read `.candidate.
 | `--topic` | the event file, as on GitHub | `CI_COMMIT_SHA`, without merged results pipelines |
 | the description | the event file, as on GitHub | `CI_MERGE_REQUEST_DESCRIPTION`, or the API: the variable cuts off a long text |
 | `--author` | the event file, as on GitHub | the merge request's author, from the API |
+
+If `--base`, `--topic`, `--author` or the description is missing, or the author is blank, both results are `2` on every host, so a variable that isn't set can't weaken the check.
 
 Give the repository a gate file of its own, or sign `gh` in to the host ([Other CI systems](#other-ci-systems)).
 
@@ -193,7 +195,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.61.0   # the same version as in your workflows
+    rev: v0.62.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

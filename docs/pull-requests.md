@@ -12,7 +12,7 @@ aisignoff check-pr --base origin/main --landing-branch main --topic HEAD \
 - `--base REV` names the current target tip, and `--landing-branch NAME` the branch it is the tip of.
 - `--topic REV` names the tip of the pull request's branch. If `HEAD` is a CI merge preview, pass the independently fetched topic here and as `--preview-topic`. See [CI](ci.md#pull-requests).
 - `--declare-from FILE` (`-` for standard input) reads the description.
-- `--author LOGIN` supplies the pull request author for human review declared using template boxes.
+- `--author LOGIN` (required) is the pull request's author, as the host gives it. Human review declared with template boxes is by them, and a bot's pull request has to name its responsible person. Before you open one, give your own login.
 
 The command prints JSON with two results. **Candidate** judges the proposal, under the configuration and the gate that the proposal itself has. Its status is the exit code. **Protection** says whether the proposal changes [protected inputs](protection.md), such as `SIGNOFF.toml` or the gate, which a repository can reserve to maintainers. To read the text of the first one, add `| jq -r .candidate.output`. The [command reference](commands.md#check-pr) lists every key.
 

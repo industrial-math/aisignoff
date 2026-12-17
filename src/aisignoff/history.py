@@ -193,7 +193,6 @@ def default_branch_names(root: Path, setting: str | None) -> list[str]:
 class Landing(NamedTuple):
     """The default branch as the checks before the merge select it (landing_branch)."""
     names: tuple[str, ...]  # the names it may have; the first is the authority's
-    tip: str | None
     known: str | None  # what origin or the CI event names
     configured: str | None  # what the committed target's SIGNOFF.toml names
     agreed: bool  # false for a guess, and where KNOWN and CONFIGURED are branches with different tips
@@ -214,34 +213,36 @@ def landing_branch(root: Path, configured: str | None) -> Landing:
     known = known_default_branch(root)
     name = known or configured
     names = [name] if name else default_branch_names(root, None)
-    tip = default_tip(root, name)
     agreed = name is not None
     if known and configured and configured != known:
         # two names of one commit are no disagreement: a change may correct the setting
-        agreed = tip is not None and any(_commit(root, f"refs/{kind}/{configured}") == tip
-                                         for kind in ("heads", "remotes/origin"))
+        tips = [snapshot[1] for n in (known, configured) if (snapshot := target_snapshot(root, n))]
+        agreed = len(tips) == 2 and tips[0] == tips[1]
         if agreed:
             names.append(configured)
-    return Landing(tuple(names), tip, known, configured, agreed)
+    return Landing(tuple(names), known, configured, agreed)
+
+
+def target_snapshot(root: Path, name: str) -> tuple[str, str] | None:
+    """The ref and commit of branch NAME as a proposal's target: origin's where it was fetched, else the local branch.
+    Commits that only the local branch has aren't on the target, so a proposal that contains them changes them too.
+    The estimates for work in progress read branch_tip instead, which takes a local branch that is ahead."""
+    for shown, ref in ((f"origin/{name}", f"refs/remotes/origin/{name}"), (name, f"refs/heads/{name}")):
+        if commit := _commit(root, ref):
+            return shown, commit
+    return None
 
 
 def branch_tip(root: Path, names: list[str]) -> str | None:
     """The tip of the first of NAMES that exists: origin's, or the local branch when it is ahead of origin's (commits
     that aren't pushed yet) or the only one."""
-    snapshot = _branch_snapshot(root, names)
-    return snapshot[1] if snapshot else None
-
-
-def _branch_snapshot(root: Path, names: list[str]) -> tuple[str, str] | None:
     for n in names:
         remote, local = _commit(root, f"refs/remotes/origin/{n}"), _commit(root, f"refs/heads/{n}")
         if remote and local and subprocess.run([*GIT, "-C", str(root), "merge-base", "--is-ancestor", remote, local],
                                                env=git_env(), capture_output=True).returncode == 0:
-            return n, local
-        if remote:
-            return f"origin/{n}", remote
-        if local:
-            return n, local
+            return local
+        if remote or local:
+            return remote or local
     return None
 
 
@@ -302,18 +303,9 @@ def read_stored_record(root: Path, data: bytes, name: str, width: int | None) ->
 def default_tip(root: Path, setting: str | None) -> str | None:
     """The tip of the default branch as lint reads it (HEAD when it is checked out), for the commands that only
     need where it is (badge --commits)."""
-    snapshot = default_snapshot(root, setting)
-    return snapshot[1] if snapshot else None
-
-
-def default_snapshot(root: Path, setting: str | None) -> tuple[str, str] | None:
-    """The local ref and commit selected by default_tip."""
     names = default_branch_names(root, setting)
     current = (_git(root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
-    if current and current in names:
-        head = _commit(root, "HEAD")
-        return (f"HEAD ({current})", head) if head else None
-    return _branch_snapshot(root, names)
+    return _commit(root, "HEAD") if current and current in names else branch_tip(root, names)
 
 
 def _event_default_branch() -> list[str]:

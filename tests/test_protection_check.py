@@ -22,8 +22,6 @@ def test_protection_ignores_candidate_exclude_and_ordinary_changes(tmp_path):
     r.commit('change config and code\n\n' + DECL)
     code, out = r.cli('protect', '--base', 'main')
     assert code == 1 and 'protected change' in out, out
-    code, out = r.cli('protect', '--base', 'HEAD')
-    assert code == 0 and 'No protected changes' in out, out
 
 
 def test_gate_and_ignore_changes_include_deletions_and_renames(tmp_path):
@@ -56,14 +54,14 @@ def test_noop_invalid_candidate_and_unknown_base(tmp_path):
     assert r.cli('protect', '--base', 'missing')[0] == 2
 
 
-def test_same_commit_comparison_is_unchanged(tmp_path):
+def test_same_commit_comparison_is_refused(tmp_path):
     root = tmp_path / 'repo'
     root.mkdir()
     r = Repo(root, HIST)
     r.write('SIGNOFF.toml', [HIST.replace('default-branch = "main"', 'default-branch = "other"')])
     r.commit('protected change')
     code, out = r.cli('protect', '--base', 'HEAD')
-    assert code == 0 and 'No protected changes' in out, out
+    assert code == 2 and 'nothing to compare' in out, out  # 0.62.0: it passed, and nothing was compared
 
 
 def test_standalone_protect_rejects_unused_comparison_options(tmp_path):
