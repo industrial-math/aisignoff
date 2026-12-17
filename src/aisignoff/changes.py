@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .config import Config, config_path, parse, read_toml
 from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
-                      check_git, check_hash_widths, hash_width, parse_landed, read_stored_record,
+                      check_git, check_hash_widths, fs_name, hash_width, parse_landed, read_stored_record,
                       pieces_from_values, short, with_owner_ai, ignored_revs)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
@@ -81,11 +81,13 @@ def _check_settings(root: Path, config) -> None:
     if h.default_branch and tip is None:
         raise HistoryError(f"[history] default-branch: there is no branch {h.default_branch} here (neither "
                            f"origin/{h.default_branch} nor {h.default_branch})")
-    if h.ignore_revs_file and (root / h.ignore_revs_file).is_symlink():
-        raise HistoryError(f"{h.ignore_revs_file} is a symbolic link: the blame ignore file must be a regular file of "
-                           "the project")
-    if h.ignore_revs_file and not (root / h.ignore_revs_file).is_file():
-        raise HistoryError(f"[history] ignore-revs-file: {h.ignore_revs_file} does not exist")
+    if h.ignore_revs_file:
+        path = root / fs_name(h.ignore_revs_file)  # the settings give the name as git does, whatever the locale
+        if path.is_symlink():
+            raise HistoryError(f"{h.ignore_revs_file} is a symbolic link: the blame ignore file must be a regular file of "
+                               "the project")
+        if not path.is_file():
+            raise HistoryError(f"[history] ignore-revs-file: {h.ignore_revs_file} does not exist")
     for key, rev in (("require-trailers-since", h.require_trailers_since), ("ai-reviews-since", h.ai_reviews_since)):
         if not rev:
             continue
