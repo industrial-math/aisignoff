@@ -8,9 +8,17 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request cancels the run of the previous one. Every other run is its own group.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+# The ruleset of main requires checks by these job names: test (3.11) to test (3.14), and lowest-git. A job that
+# is renamed, or left out by a path filter of the workflow, would keep every pull request waiting.
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     strategy:
       matrix:
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
@@ -18,21 +26,37 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # the whole history, for line-by-line declarations ([history])
+      - name: Leave a pull request that changes only documentation to 3.15 and lowest-git
+        id: scope
+        if: github.event_name == 'pull_request' && matrix.python != '3.15'
+        # HEAD is the merge of the pull request into its base. --no-renames: a file moved into docs/ counts at
+        # its old path too.
+        run: |
+          files=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          if [ -n "$files" ] && ! grep -qvE '^(docs/|reviews/|README\.md$|CHANGELOG\.md$)' <<< "$files"; then
+            echo "docs-only=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-python@v7
+        if: steps.scope.outputs.docs-only != 'true'
         with:
           python-version: ${{ matrix.python }}
       - run: pip install -e . pytest
-      - run: pytest -q
+        if: steps.scope.outputs.docs-only != 'true'
+      - run: python scripts/run_tests.py
+        if: steps.scope.outputs.docs-only != 'true'
       - name: The tool declares its own files
+        if: matrix.python == '3.15'   # once here, and with the oldest git below
         env:
           GH_TOKEN: ${{ github.token }}
         run: aisignoff lint
   lowest-git:
     # the oldest git that aisignoff supports (MIN_GIT in src/aisignoff/history.py): Ubuntu 22.04's 2.34
     runs-on: ubuntu-latest
-    container: ubuntu:22.04
+    timeout-minutes: 30
+    container: buildpack-deps:22.04-scm   # Ubuntu 22.04 with its git, curl and ca-certificates: no apt
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates curl && git --version
+      - name: Check that the image has git 2.34
+        run: git --version && git --version | grep -q '^git version 2\.34\.'
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
@@ -44,5 +68,5 @@ jobs:
           uv venv --python 3.11 /opt/venv
           echo "/opt/venv/bin" >> "$GITHUB_PATH"
       - run: uv pip install --python /opt/venv/bin/python -e . pytest
-      - run: pytest -q
+      - run: python scripts/run_tests.py
       - run: aisignoff lint
