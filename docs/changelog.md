@@ -9,6 +9,7 @@ Makes the [contract](contract.md) precise enough for 1.0. See [To 0.66](migratin
 - **Changed: the contract text was rewritten for 1.0; behaviour changes are listed separately.** This release has one, the next entry. One definition now says what a 1.x release may change: stable observations on supported inputs. Its exceptions stand once, in [section 10](contract.md#10-not-covered). [Section 6.8](contract.md#68-the-check-of-a-pull-request) has one table of both statuses of `check-pr`, with which failure counts first and the protected paths of each host. The numbered rules have anchors.
 - **Breaking (the check before the merge): a negative `tier` in a gate file is refused.** Such a model was in the ranking, but only a rule with a negative `min-tier` accepted it. The messages about `tier`, `min-tier` and `tier-diff` say "integer" now, which is what they always had to be.
 - **Fixed: pages that contradicted the program or the contract.** Among them are the JSON keys of `report` and `diff`, the exit codes of `lint` and `check-pr`, what `init` writes, when a record file may be deleted, and which lines a commit of the ignore-revs file keeps.
+- **Fixed: the conformance runner no longer passes on the caller's `GIT_HOST`.** With an invalid value such as `GitHub`, case 113 failed. The runner now clears every variable of [section 8](contract.md#8-environment). Its line in the manifest changed; what a case asserts didn't.
 
 ## 0.65.1
 
