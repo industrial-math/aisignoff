@@ -16,6 +16,7 @@ Leaves one check of a pull request, `check-pr`, before 1.0 freezes the commands.
 - **Changed: the example workflows `signoff-lint.yml` and `signoff-badges.yml` run `check-pr`.** They fail on Candidate and show a protected change as a notice. `signoff-proposal.yml` shows both as separate checks.
 - **Fixed: `check-pr` says why a proposed `SIGNOFF.toml` can't be read.** Candidate only said that the comparison was incomplete.
 - **Fixed: `attest --self` works in every locale.** A changed file whose name isn't ASCII ended it with an internal error where Python can't encode the name (`LC_ALL=C` without UTF-8 mode).
+- **Fixed: a refused name that isn't ASCII says what to do.** Where the locale isn't UTF-8, `annotate`, `attest` and `correct` still refuse such a name of a person or a model. The message now asks for a UTF-8 locale. It blamed the encoding of the name.
 - **Changed: the conformance corpus checks previews with `check-pr`.** Case 109 is gone with its rule. Cases 84, 86 and 91 expect no levels of a stale proposal, 108, 110, 112 and 115 no longer pass a flag, and 113 is judged by the gate it brings. No landed level changes.
 
 ## 0.60.0

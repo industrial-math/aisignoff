@@ -111,6 +111,10 @@ def _values(args) -> dict:
                 if not item.strip() or any(ord(c) < 32 or ord(c) == 127 for c in item):
                     raise UsageError(f"{key} values must be non-empty single-line text: {item!r}")
                 if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
+                    name = git_name(item)
+                    if not any(0xD800 <= ord(c) <= 0xDFFF for c in name):  # it is UTF-8: only the locale isn't
+                        raise UsageError(f"{key}: {name!r} isn't ASCII, and the locale of this shell isn't UTF-8: set a "
+                                         "UTF-8 locale (such as LC_ALL=C.UTF-8) and run the command again")
                     raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
     report = getattr(args, "report", None)
