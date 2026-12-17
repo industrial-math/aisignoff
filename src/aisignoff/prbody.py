@@ -96,11 +96,12 @@ def _join(loc: str, name: str) -> str:
 def git_toplevel(root: Path) -> Path:
     from .history import git_env
     try:
-        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                           encoding="utf-8", errors="surrogateescape", env=git_env())
+        # bytes, decoded as the file system names the folder in this locale
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, env=git_env())
     except FileNotFoundError:
         return root
-    return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else root
+    top = os.fsdecode(r.stdout).rstrip("\n")
+    return Path(top) if r.returncode == 0 and top else root
 
 
 def local(top: Path, name: str | None) -> Template | None:

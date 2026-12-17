@@ -573,7 +573,7 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     if not getattr(args, "split", False):
         return _prepare_binding_legacy(args)
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import QUEUE_REF, _commit, _git, check_git, default_tip
+    from .history import QUEUE_REF, _commit, _git, check_git, default_tip, from_top
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -589,8 +589,7 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     project.candidate_policy = True
     project.use_cache = False  # A binding verdict must not trust a cache supplied with the change.
     if project.config.history.enabled and project.config.review_dir:
-        top = Path(_git(root, "rev-parse", "--show-toplevel").rstrip("\n"))
-        folder = (root / project.config.review_dir).relative_to(top).as_posix()
+        folder = from_top(root, project.config.review_dir)
         # A review folder is excluded from declarations. Keep common host workflow
         # and action directories outside it even if protection is not required.
         for path in (f".{host}/{kind}" for host in ("github", "gitlab", "forgejo", "gitea")
@@ -1150,23 +1149,23 @@ class _Proposal:
 @contextlib.contextmanager
 def _isolated_proposal(proposal: _Proposal):
     """Evaluate pinned objects in a private checkout, never a concurrently changing HEAD."""
-    from .history import _git, git_env
-    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
+    from .history import git_args, git_env, top_folder
+    top = top_folder(proposal.root)
     relative_root = proposal.root.relative_to(top)
     with tempfile.TemporaryDirectory(prefix="aisignoff-proposal-") as temp:
         clone = Path(temp) / "repo"
         env = git_env()
         def git(*args):
-            run = subprocess.run(["git", *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            run = subprocess.run(["git", *git_args(args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if run.returncode:
                 raise UsageError("cannot create an isolated checkout of the pinned proposal")
-        git("clone", "--shared", "--no-checkout", "--quiet", str(top), str(clone))
-        git("-C", str(clone), "update-ref", f"refs/heads/{proposal.branch}", proposal.base)
-        git("-C", str(clone), "update-ref", f"refs/remotes/origin/{proposal.branch}", proposal.base)
-        git("-C", str(clone), "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{proposal.branch}")
+        git("clone", "--shared", "--no-checkout", "--quiet", os.fsencode(top), os.fsencode(clone))
+        git("-C", os.fsencode(clone), "update-ref", f"refs/heads/{proposal.branch}", proposal.base)
+        git("-C", os.fsencode(clone), "update-ref", f"refs/remotes/origin/{proposal.branch}", proposal.base)
+        git("-C", os.fsencode(clone), "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{proposal.branch}")
         if proposal.remote_url:
-            git("-C", str(clone), "remote", "set-url", "origin", proposal.remote_url)
-        git("-C", str(clone), "checkout", "--quiet", "--detach", proposal.head)
+            git("-C", os.fsencode(clone), "remote", "set-url", "origin", proposal.remote_url)
+        git("-C", os.fsencode(clone), "checkout", "--quiet", "--detach", proposal.head)
         yield dataclasses.replace(proposal, root=clone / relative_root)
 
 
@@ -1190,7 +1189,7 @@ def _protection_inputs(args, *, validate: bool = True):
     if any(path.is_symlink() for path in (root, *root.parents)):
         raise UsageError("the project root must not be a symbolic link or inside one")
     host = os.environ.get("GIT_HOST", "github")
-    paths = getattr(args, "protect_path", None) or ()
+    paths = [git_name(path) for path in getattr(args, "protect_path", None) or ()]
     extra = _validate_protection_inputs(host, paths) if validate else tuple(paths)
     base, head = _commit(root, args.base), _commit(root, "HEAD")
     if not base or not head:
@@ -1213,7 +1212,7 @@ def _prepare_proposal(args) -> _Proposal:
         if rev is not None and is_ambiguous(root, rev):
             raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
                              f"or a qualified name (refs/heads/{rev} for the branch)")
-    requested_branch = getattr(args, "landing_branch", None)
+    requested_branch = git_name(getattr(args, "landing_branch", None) or "") or None
     if requested_branch and requested_branch.startswith("refs/heads/"):
         requested_branch = requested_branch.removeprefix("refs/heads/")
     elif requested_branch and _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{requested_branch}",
@@ -1312,9 +1311,8 @@ def _comparison_identity(proposal: _Proposal) -> dict:
     """Public identifiers for the committed inputs; never include credentials or policy bytes."""
     from . import prbody
     from .config import committed_config
-    from .history import _git
-    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
-    relative = proposal.root.relative_to(top).as_posix()
+    from .history import _git, from_top, top_folder
+    top = top_folder(proposal.root)
     project_paths = {FILENAME, ".github/aisignoff-gate.toml", ".git-blame-ignore-revs"}
     modes = []
     for rev in (proposal.base, proposal.head):
@@ -1326,10 +1324,10 @@ def _comparison_identity(proposal: _Proposal) -> dict:
         modes.append("absent" if config is None else "history" if config.history.enabled else "static")
         if config and config.history.ignore_revs_file:
             project_paths.add("/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", ".")))
-    watched = {str((proposal.root / path).relative_to(top)) for path in project_paths}
+    watched = {from_top(proposal.root, path) for path in project_paths}
     watched.update(_host_protection_paths(proposal.host, proposal.extra_paths))
     remote = prbody.identity_of(proposal.remote_url) if proposal.remote_url else None
-    return {"repository": list(remote) if remote else None, "project_root": relative,
+    return {"repository": list(remote) if remote else None, "project_root": from_top(proposal.root),
             "object_format": _git(top, "rev-parse", "--show-object-format").strip(),
             "base_tree": _git(top, "rev-parse", proposal.base + "^{tree}").strip(),
             "candidate_tree": _git(top, "rev-parse", proposal.head + "^{tree}").strip(),
@@ -1342,12 +1340,11 @@ def _raw_protection_details(proposal: _Proposal) -> dict:
     """Explain known committed differences independently of protection applicability."""
     from .config import committed_config
     from .gate import FILE as GATE_FILE, GateError, committed_file, parse
-    from .history import _git, HistoryError
+    from .history import _git, HistoryError, from_top, top_folder
     from .pullrequest import _entry_at
-    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
-    prefix = proposal.root.relative_to(top)
+    top = top_folder(proposal.root)
     def relative(path):
-        return (prefix / path).as_posix()
+        return from_top(proposal.root, path)
     watched = {relative(FILENAME): "configuration", relative(GATE_FILE): "gate",
                relative(".git-blame-ignore-revs"): "ignore revisions"}
     watched.update({path: "host protection" for path in _host_protection_paths(proposal.host, ())})
@@ -1410,10 +1407,10 @@ def _protected_changes(root: Path, base: str, head: str, *, host: str,
     """Compare literal committed protected inputs, independently of the candidate's filters."""
     from .config import committed_config
     from .gate import FILE as GATE_FILE
-    from .history import _git
+    from .history import from_top, top_folder
     from .pullrequest import _entry_at
 
-    top = Path(_git(root, "rev-parse", "--show-toplevel").rstrip("\n"))
+    top = top_folder(root)
     before_entry, after_entry = _entry_at(root, base, FILENAME), _entry_at(root, head, FILENAME)
     try:
         before = committed_config(root, base)
@@ -1447,12 +1444,12 @@ def _protected_changes(root: Path, base: str, head: str, *, host: str,
     changes = set()
     for where, path in watched:
         if _entry_at(where, base, path) != _entry_at(where, head, path):
-            changes.add(str((where / path).relative_to(top)))
+            changes.add(from_top(where, path))
         prior, current = obstruction(where, base, path), obstruction(where, head, path)
         if prior != current:
             for entry in (prior, current):
                 if entry is not None:
-                    changes.add(str((where / entry[0]).relative_to(top)))
+                    changes.add(from_top(where, entry[0]))
     changes = sorted(changes)
     return (1 if changes else 0), changes, True, incomplete
 
@@ -1552,8 +1549,8 @@ def cmd_check_pr(args) -> int:
                 protection_result = verdict(status, "\n".join(changes))
                 protection_result.update({"applicable": applicable, "changes": changes, "incomplete": incomplete})
                 from .pullrequest import _entry_at
-                from .history import _git
-                top = Path(_git(snapshot.root, "rev-parse", "--show-toplevel").rstrip("\n"))
+                from .history import top_folder
+                top = top_folder(snapshot.root)
                 details = []
                 for name in changes:
                     before, after = _entry_at(top, snapshot.base, name), _entry_at(top, snapshot.head, name)

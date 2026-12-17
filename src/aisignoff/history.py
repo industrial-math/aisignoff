@@ -31,7 +31,7 @@ import threading
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from typing import NamedTuple
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .gate import judge
 from .globbing import matches
@@ -305,6 +305,17 @@ def git_name(name: str) -> str:
     """The reverse of fs_name: a name as the file system gave it (a folder walked, a path on the command line), in
     the form git gives it."""
     return os.fsencode(name).decode("utf-8", "surrogateescape")
+
+
+def top_folder(root: Path) -> Path:
+    """The top of the repository that ROOT is in, as the file system takes it."""
+    return Path(fs_name(_git(root, "rev-parse", "--show-toplevel").rstrip("\n")))
+
+
+def from_top(root: Path, path: str = ".") -> str:
+    """The name from the top of the repository of PATH, a name relative to ROOT: both as git gives them, so no step
+    goes through the file system's encoding."""
+    return (PurePosixPath(_git(root, "rev-parse", "--show-prefix").rstrip("\n")) / path).as_posix()
 
 
 def git_args(args) -> list:
@@ -1214,7 +1225,7 @@ class History:
         self._target_paths: dict[str, dict[str, set[str]]] = {}
         self._owned_paths: dict[str, dict[str, set[str]]] | None = None
         self._target_origins: dict[str, list[tuple]] = {}
-        self._top = Path(fs_name(_git(self.root, "rev-parse", "--show-toplevel").rstrip("\n")))
+        self._top = top_folder(self.root)
         self._check_entries()
         self.attestations = self._load_attestations()
         evidence = dict.fromkeys(t.evidence for _, t in self.attestation_keys if t.evidence is not None)

@@ -293,7 +293,7 @@ def committed_review_records(root: Path, config: Config, *, strict: bool = False
     """For the check before the merge, which works on commits: the [[attestations]] of the record files of the review
     folder as HEAD has them, and the record files of the work tree that aren't committed as they are (untracked, or
     with changes in the work tree or the index, a deletion included), which are read as committed."""
-    from .history import _git, _git_bytes, git_name
+    from .history import _git, _git_bytes
     if not config.review_dir:
         return [], []
     folder = f"./{config.review_dir}/"
@@ -302,7 +302,6 @@ def committed_review_records(root: Path, config: Config, *, strict: bool = False
     for row in (listed or "").split("\0"):
         meta, _, name = row.partition("\t")
         parts = meta.split()
-        name = git_name(name) if name else name
         if len(parts) != 3 or not config.is_record_file(name):
             continue
         if parts[0] == "120000":
@@ -324,7 +323,7 @@ def committed_review_records(root: Path, config: Config, *, strict: bool = False
                  ("diff", "--cached", "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--", folder),
                  ("ls-files", "-z", "--others", "--exclude-standard", "--", folder)):
         if head or args[0] == "ls-files":
-            differ |= {git_name(f) for f in (_git(root, *args, check=False) or "").split("\0") if f}
+            differ |= {f for f in (_git(root, *args, check=False) or "").split("\0") if f}
     if not head:
         differ |= {a.filename for a in config.review_attestations}
     return out, sorted(f for f in differ if config.is_record_file(f))

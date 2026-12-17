@@ -315,11 +315,13 @@ _URL = re.compile(r"https?://[^\s/]\S*", re.I)
 
 def _report_problem(root: Path, report: str, changed: set[str] | None) -> str | None:
     import os
-    from .history import _git, git_name
+    from .history import _git, fs_name, git_name
     if _URL.fullmatch(report):
         return None
-    top = Path((_git(root, "rev-parse", "--show-toplevel", check=False) or str(root)).rstrip("\n")).resolve()
-    full, spelling = (root / report).resolve(), Path(os.path.abspath(root / report))
+    shown = _git(root, "rev-parse", "--show-toplevel", check=False)
+    top = (Path(fs_name(shown.rstrip("\n"))) if shown else root).resolve()
+    named = root / fs_name(report)  # the record gives the name as git does
+    full, spelling = named.resolve(), Path(os.path.abspath(named))
     if not full.is_relative_to(top) or not spelling.is_relative_to(top):
         return (f"the review report {report} is outside the repository: commit this review's report with the pull "
                 "request, or link it")
