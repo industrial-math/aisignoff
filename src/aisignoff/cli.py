@@ -39,7 +39,7 @@ FINDINGS_BADGE = "aisignoff-findings.json"
 # exit codes: 0 fine, 1 the command found a problem (lint, a check of a proposal) or refuses the change, 2 the command
 # couldn't run (usage, configuration, a file that can't be read or written), 3 an internal error (a bug in aisignoff)
 EXIT_PROBLEMS, EXIT_USAGE, EXIT_INTERNAL = 1, 2, 3
-RETIRED_URL = "https://www.industrial-mathematics.org/aisignoff/migrating/#to-061"
+RETIRED_URL = "https://www.industrial-mathematics.org/aisignoff/migrating-0x/#to-061"  # "To 0.61", the 0.x archive
 DEFAULT_SKILLS = ".claude/skills"  # guide --skills without a folder: in the repository
 ISSUES_URL = "https://github.com/industrial-math/aisignoff/issues"
 _SURROGATE = re.compile("[\ud800-\udfff]")  # stands for a byte that Python couldn't decode

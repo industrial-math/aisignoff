@@ -22,7 +22,7 @@ def test_the_old_options_name_the_replacement(r, command, options):
     code, out = r.cli(command, *options)
     assert code == 2, out
     option = next(o for o in options if o != "--json").split("=")[0]
-    for word in (option, "check-pr", "protect", "/migrating/#to-061"):
+    for word in (option, "check-pr", "protect", "/migrating-0x/#to-061"):
         assert word in out, out
 
 
