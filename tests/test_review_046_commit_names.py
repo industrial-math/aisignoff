@@ -6,6 +6,7 @@ of a commit that isn't on the default branch: in history and before the merge of
 line."""
 import json
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 CHANGED = "a file that commit didn't change"
@@ -53,7 +54,7 @@ def test_the_review_pull_request_that_adds_it_fails(repo, tmp_path):
     repo.g("switch", "-qc", "review")
     repo.write("reviews/r.toml", entry(c, "x"))
     repo.commit("a review with the name now")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, ""), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, ""))
     assert code == 1 and f"names x, {CHANGED}" in out, out
 
 
@@ -62,7 +63,7 @@ def test_the_name_in_the_commit_is_followed(repo, tmp_path):
     repo.g("switch", "-qc", "review")
     repo.write("reviews/r.toml", entry(c, "a"))
     repo.commit("a review with the name in the commit")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, ""), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, ""))
     assert code == 0, out
     repo.g("switch", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "review", "review")

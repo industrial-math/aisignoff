@@ -7,6 +7,7 @@ import sys
 
 import pytest
 
+from pr_check import check_pr, protected
 from test_gate import RANKING
 from test_review_018 import Repo, no_ci  # noqa: F401
 
@@ -50,7 +51,7 @@ def test_a_generation_needs_a_model_also_with_a_ranking(repo, tmp_path):
     repo.write("b.py", ["x"])
     repo.commit("b")
     text = "AI-Generation: G3\nAssisted-by: ,\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, text))
     assert code == 1 and "Assisted-by" in out
 
 
@@ -60,7 +61,7 @@ def test_a_record_with_a_line_separator_in_its_name_is_a_record(repo, tmp_path):
     repo.write("reviews/r x.toml", [f'[[attestations]]\ncommit = "{repo.sha}"\nAI-Review = "A1"\n'
                                          'AI-Reviewed-by = "Claude Opus 6 (Anthropic), new session"\nAI-Review-Findings = "none"'])
     repo.commit("edit and a record")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and "names commit" in out and "a change adds only the record of its own review" in out
 
 
@@ -70,8 +71,7 @@ def test_which_files_an_override_covers_is_protected(repo, tmp_path):
         fh.write('\n[[annotations]]\npath = "a.py"\nprecedence = "override"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
                  'Reviewed-by = "Jane"\n')
     repo.commit("override a.py")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and 'precedence = "override"' in out
+    assert protected(repo, desc(tmp_path)) == (0, 1, ["SIGNOFF.toml"])
 
 
 def test_a_correction_of_a_commit_off_the_first_parent_history_may_be_deleted(repo, tmp_path):
@@ -87,19 +87,18 @@ def test_a_correction_of_a_commit_off_the_first_parent_history_may_be_deleted(re
     repo.g("switch", "-qc", "drop")
     (repo.d / "SIGNOFF.toml").write_text(TOML)
     repo.commit("drop it")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
 
 
-def test_a_change_that_excludes_a_file_it_edits_must_split_the_maintenance(repo, tmp_path):
+def test_protection_reports_a_change_that_excludes_a_file_it_edits(repo, tmp_path):
     repo.write("src/s.py", ["s"])
     repo.commit("s\n\n" + D0.replace("A0", "A1\nAI-Reviewed-by: Claude Opus 6 (Anthropic), new session\nAI-Review-Findings: none"))
     repo.g("switch", "-qc", "pr")
     repo.write("src/s.py", ["changed"])
     (repo.d / "SIGNOFF.toml").write_text(TOML.replace("version = 4\n", 'version = 4\nexclude = ["src/s.py"]\n'))
     repo.commit("edit and exclude")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
-    assert code == 1 and "src/s.py" in out and "Put the maintenance in its own change" in out, out
+    assert protected(repo, desc(tmp_path)) == (0, 1, ["SIGNOFF.toml"])
 
 
 def test_the_ignore_revs_file_is_the_projects_and_names_commits(repo):

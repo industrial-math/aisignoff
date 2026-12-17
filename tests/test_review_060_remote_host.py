@@ -34,8 +34,6 @@ def test_every_check_stops(r, url):
     code, result = check_pr(r)
     out = json.dumps(result)
     assert (code, result["protection"]["status"]) == (2, 2) and "names no host" in out and "s3cret" not in out, out
-    code, out = r.cli("lint", "--base", "main", "--declare-from", str(r.desc), "--author", "Dev")
-    assert code == 2 and "git remote set-url" in out and "s3cret" not in out, out
 
 
 def test_guide_and_pr_body_say_so(r):

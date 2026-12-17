@@ -9,6 +9,7 @@ import sys
 
 import pytest
 
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 CONFIG = 'version = 4\n[history]\ndefault-branch = "main"\n'
@@ -84,7 +85,7 @@ def test_a_merge_of_the_changes_own_at_its_tip_is_checked(repo, tmp_path):
     repo.commit("Real topic branch merge\n\n" + G0.replace("G0", "G3\nAssisted-by: Model"))
     desc = tmp_path / "d.md"
     desc.write_text(G0)
-    code, out = repo.cli("lint", "--base", "main", "--declare-from", str(desc))
+    code, out = check_pr(repo, str(desc))
     assert code == 1 and "says G3, above the G0" in out
 
 

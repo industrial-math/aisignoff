@@ -3,6 +3,7 @@ import json
 
 import pytest
 
+from pr_check import pr_report
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 TOML = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
@@ -33,14 +34,13 @@ def test_a_record_without_a_reviewer_is_refused_whatever_it_covers(repo):
     assert code == 2 and "AI-Reviewed-by is required" in out
 
 
-def test_the_tree_json_has_the_pull_request(repo, tmp_path):
+def test_the_candidate_report_has_the_pull_request(repo, tmp_path):
     repo.g("switch", "-qc", "pr")
     repo.write("b.py", ["x"])
     repo.commit("b")
-    code, out = repo.cli("report", "--tree", "--json", "--declare-from", desc(tmp_path, D0.replace("A0", "A2")),
-                         "--base", "main")
+    report = pr_report(repo, desc(tmp_path, D0.replace("A0", "A2")))
     # 0.37.0: a description that gives an AI review is an error that says where AI reviews go
-    assert code == 0 and any("its line 'AI-Review: A2'" in e for e in json.loads(out)["pull_request"]["errors"])
+    assert any("its line 'AI-Review: A2'" in e for e in report["pull_request"]["errors"])
 
 
 def test_diff_json_lists_the_repositorys_problems(repo):

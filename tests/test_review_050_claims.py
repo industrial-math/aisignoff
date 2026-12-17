@@ -1,6 +1,6 @@
 """The gate checks claims individually and uses the target's rules throughout."""
 
-from test_review_038_gate_file import landed_broken
+from pr_check import check_pr
 from test_review_044_gate_leaves import org  # noqa: F401
 from test_reviews_0331 import D0, GATE, TOML, desc, repo  # noqa: F401
 
@@ -9,7 +9,7 @@ GATE_FILE = ".github/aisignoff-gate.toml"
 
 
 def check(repo, tmp_path, *args, body=D0):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, body), "--base", "main", *args)
+    return check_pr(repo, desc(tmp_path, body), *args)
 
 
 def self_entry(repo, level, reviewer, report=None):
@@ -76,24 +76,13 @@ def test_each_correction_is_judged_even_when_another_sets_the_same_axis(repo, tm
     assert "[[commits]] entry 2" not in out, out
 
 
-def test_an_unusable_target_gate_takes_precedence_over_a_stale_topic(repo, tmp_path):
-    repo.g("switch", "-qc", "topic")
-    repo.write("topic", ["topic"])
-    repo.commit("topic")
-    repo.g("switch", "-q", "main")
-    landed_broken(repo)
-    repo.g("switch", "-q", "topic")
-    code, out = check(repo, tmp_path)
-    assert code == 2 and "default branch" in out and "reviw" in out, out
-
-
-def test_missing_default_required_only_by_a_permitted_gate_edit_is_exit_one(repo, org, tmp_path):
+def test_missing_default_required_only_by_a_gate_edit_is_exit_one(repo, org, tmp_path):
     repo.write(GATE_FILE, [GATE])
     repo.commit("local gate\n\n" + D0)
     repo.g("switch", "-qc", "topic")
     repo.write(GATE_FILE, [GATE.replace("inherit = false", 'inherit = "required"')])
     repo.commit("require default")
-    code, out = check(repo, tmp_path, "--allow-protected-change")
+    code, out = check(repo, tmp_path)
     assert code == 1 and "can't be found" in out, out
 
 

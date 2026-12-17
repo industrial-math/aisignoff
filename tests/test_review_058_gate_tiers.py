@@ -44,15 +44,12 @@ def test_an_effort_has_one_tier():
     assert got.models[0].tiers == {"high": 3, "low": 1} and got.models[0].tier(None) == 3
 
 
-def test_the_check_stops_on_the_targets_gate_and_fails_the_candidates(tmp_path, monkeypatch):
+def test_the_check_fails_a_gate_that_asks_for_a_tier_without_a_ranking(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch, **{GATE: HEAD + PLAIN + TIERS[0]})
     r.write("f.py", ["edit"])
     r.commit("edit")
-    body = tmp_path / "description"
     out = check(r, (1, 0))["candidate"]["output"]
-    assert "asks for a tier" in out and "can't be used as the gate's rules" in out
-    code, out = r.cli("lint", "--base", "main", "--declare-from", str(body), "--author", "Dev")
-    assert code == 2 and "asks for a tier" in out and "correct .github/aisignoff-gate.toml by a commit" in out
+    assert "asks for a tier" in out and "the target branch's gate can't be used" in out
 
 
 def test_the_gate_init_writes_is_usable_as_it_is(tmp_path):

@@ -11,6 +11,7 @@ import pytest
 from aisignoff import visualize
 from aisignoff.config import ConfigError, load
 
+from pr_check import pr_report
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 from test_review_0193 import H3
 
@@ -25,12 +26,17 @@ def repo(tmp_path, monkeypatch):
     return Repo(d)
 
 
-def levels(r, path, *args, env=None):
-    """Each line's human review, from report --json (runs expanded)."""
-    out = subprocess.run([sys.executable, "-m", "aisignoff", "report", "--json", *args], cwd=r.d,
-                         capture_output=True, text=True, env={**os.environ, **(env or {})})
-    assert out.returncode == 0, out.stdout + out.stderr
-    f = next(f for f in json.loads(out.stdout)["files"] if f["path"] == path)
+def levels(r, path, description=None, env=None):
+    """Each line's human review, from report --json, or from check-pr with a description (runs expanded)."""
+    env = {**os.environ, **(env or {})}
+    if description is None:
+        out = subprocess.run([sys.executable, "-m", "aisignoff", "report", "--json"], cwd=r.d,
+                             capture_output=True, text=True, env=env)
+        assert out.returncode == 0, out.stdout + out.stderr
+        files = json.loads(out.stdout)["files"]
+    else:
+        files = pr_report(r, description, env=env)["files"]
+    f = next(f for f in files if f["path"] == path)
     by_line = {}
     for p in f["parts"]:
         for first, last in p["runs"]:
@@ -43,7 +49,7 @@ def before_and_after(r, tmp_path, path, env=None):
     """The levels the check before the merge shows, and those after a merge commit declared the same way."""
     description = tmp_path / "description.md"
     description.write_text(H3)
-    before = levels(r, path, "--base", "main", "--declare-from", str(description), env=env)
+    before = levels(r, path, description, env=env)
     r.g("switch", "-q", "main")
     r.g("merge", "-q", "--no-ff", "feature", "-m", "Merge\n\n" + H3)
     return before, levels(r, path, env=env)

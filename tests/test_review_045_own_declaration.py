@@ -5,6 +5,7 @@ or a person's attestation in SIGNOFF.toml, counts in the record after the merge,
 precedence = "override" is judged for generation and human review only."""
 import json
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 GATE = '''version = 1
@@ -30,7 +31,7 @@ REVIEW = ["-a", "A1", "--findings", "major", "--ai-reviewed-by", "Reviewer, new 
 
 
 def check(repo, tmp_path, text, *extra):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main", *extra)
+    return check_pr(repo, desc(tmp_path, text), *extra)
 
 
 def reviewed_then_replaced(repo):

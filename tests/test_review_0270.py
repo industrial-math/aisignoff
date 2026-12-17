@@ -10,6 +10,7 @@ import sys
 
 from aisignoff import guide
 from aisignoff.visualize import _source
+from pr_check import check_pr
 from test_review_0252 import levels, repo, run  # noqa: F401
 from test_review_018 import DECL, no_ci  # noqa: F401
 
@@ -64,7 +65,7 @@ def test_a_local_branch_named_master_isnt_the_default_branch_origin_names(repo, 
     repo.commit("feature\n\nAI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\n")
     desc = tmp_path / "d.md"
     desc.write_text(G0)
-    code, out = repo.cli("lint", "--declare-from", str(desc))
+    code, out = check_pr(repo, str(desc))
     assert code == 1 and "above the G0 of the pull request" in out
 
 
@@ -134,7 +135,7 @@ def test_a_deletion_by_a_higher_generation_fails_the_check(repo, tmp_path):
     repo.commit("delete\n\nAI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\n")
     desc = tmp_path / "d.md"
     desc.write_text(G0)
-    code, out = repo.cli("lint", "--declare-from", str(desc))
+    code, out = check_pr(repo, str(desc))
     assert code == 1 and "says G3, above the G0 of the pull request" in out
 
 

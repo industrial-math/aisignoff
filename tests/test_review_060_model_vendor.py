@@ -1,11 +1,11 @@
 """A name without a vendor that matches several equally specific models is an error (0.60.0). The first one of the file
 counted before, so its position chose the tier, and pr-body wrote its vendor into the declaration."""
-import json
 
 import pytest
 
 from aisignoff import gate, prbody
 from aisignoff.model import Declaration
+from pr_check import check_pr
 from test_review_018 import no_ci  # noqa: F401
 from test_split_checks import GATE, proposal
 
@@ -23,38 +23,35 @@ def body(name):
 
 @pytest.fixture
 def judged(tmp_path, monkeypatch):
-    """(status, output) of check-pr and of the binding lint for a change that NAME wrote, with a ranking."""
+    """(status, output) of check-pr for a change that NAME wrote, with a ranking."""
     def run(models, name):
         r = proposal(tmp_path, monkeypatch, **{GATE: HEAD + models + RULES})
         r.write("f.py", ["two"])
         r.commit("edit")
         desc = tmp_path / "description"
         desc.write_text(body(name))
-        args = ("--base", "main", "--declare-from", str(desc), "--author", "Dev")
-        split, out = r.cli("check-pr", "--topic", "topic", "--landing-branch", "main", *args)
-        legacy, text = r.cli("lint", *args)
-        return (split, json.loads(out)["candidate"]["output"]), (legacy, text)
+        return check_pr(r, desc)
     return run
 
 
 @ORDERS
 def test_a_missing_vendor_fails_in_either_order(judged, models):
-    for status, out in judged(models, "Nova 2"):
-        assert status == 1 and "Nova 2 (Hi)" in out and "Nova 2 (Lo)" in out and "vendor" in out, out
+    status, out = judged(models, "Nova 2")
+    assert status == 1 and "Nova 2 (Hi)" in out and "Nova 2 (Lo)" in out and "vendor" in out, out
 
 
 @ORDERS
 @pytest.mark.parametrize("name,expected", [("Nova 2 (Hi)", 0), ("Nova 2 (Lo)", 1), ("Nova 2.3 (Hi)", 0)])
 def test_a_named_vendor_decides(judged, models, name, expected):
-    assert [status for status, _ in judged(models, name)] == [expected, expected]
+    assert judged(models, name)[0] == expected
 
 
 def test_a_more_specific_match_is_unique(judged):
-    assert [status for status, _ in judged(HI + LO + NEWER, "Nova 2.1")] == [0, 0]
+    assert judged(HI + LO + NEWER, "Nova 2.1")[0] == 0
 
 
 def test_a_single_match_needs_no_vendor(judged):
-    assert [status for status, _ in judged(HI, "Nova 2")] == [0, 0]
+    assert judged(HI, "Nova 2")[0] == 0
 
 
 @ORDERS

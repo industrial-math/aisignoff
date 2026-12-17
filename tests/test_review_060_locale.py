@@ -102,22 +102,3 @@ def test_a_landing_branch_is_named_alike(tmp_path):
     results = [run(r.root, locale, *args) for locale in (UTF8, ASCII)]
     assert [code for code, _, _ in results] == [0, 0], results
     assert results[0][1] == results[1][1]
-
-
-def test_legacy_lint_agrees(tmp_path):
-    r = project(tmp_path, below="prüfung")
-    args = ("lint", "--base", "main", "--declare-from", str(tmp_path / "description"), "--author", "Dev")
-    assert [run(r.root, locale, *args)[0] for locale in (UTF8, ASCII)] == [0, 0]
-
-
-def test_uncommitted_records_are_told_by_their_git_name(tmp_path):
-    """The second loop: what the work tree changes of the committed records."""
-    r = project(tmp_path)
-    (r.root / "reviews/café.toml").write_text("changed")
-    r.write("reviews/neu ü.toml", ["untracked"])
-    script = ("import sys; from pathlib import Path; from aisignoff.config import committed_config, "
-              "committed_review_records as f; r = Path('.'); a, b = f(r, committed_config(r)); "
-              "print(ascii([sorted({x.filename for x in a}), b]))")
-    seen = [subprocess.run([sys.executable, "-c", script], cwd=r.root, capture_output=True, text=True, check=False,
-                           env={**os.environ, **locale}) for locale in (UTF8, ASCII)]
-    assert [s.stdout.strip() for s in seen] == [ascii([["reviews/café.toml"], ["reviews/café.toml", "reviews/neu ü.toml"]])] * 2

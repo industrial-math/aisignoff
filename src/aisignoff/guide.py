@@ -112,7 +112,7 @@ def _differences(target: Config, work: Config) -> list[str]:
 
 
 def _implicit_target(root: Path, proposed: str | None) -> tuple[tuple[str, str] | None, str]:
-    """(the ref and commit of the branch that the binding check would select, "") without --base, or (None, why no
+    """(the ref and commit of the branch that a pull request would go into, "") without --base, or (None, why no
     branch can be selected). The branch is the one that origin or the CI event names, else the one that the committed
     settings of main or master name, else that branch itself. PROPOSED, the checkout's own setting, is the topic's
     word: it counts only where there is no main or master, and against a guess it leaves the target open."""

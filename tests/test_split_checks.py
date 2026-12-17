@@ -1,8 +1,6 @@
 """Regression cases for separate Candidate and Protection results on one pinned proposal."""
 import hashlib
 import json
-import subprocess
-import sys
 
 import pytest
 
@@ -77,26 +75,6 @@ def test_invalid_host_only_blocks_protection(tmp_path, monkeypatch, value):
     monkeypatch.setenv("GIT_HOST", value)
     r.commit("proposal")
     check(r, (0, 2))
-
-
-@pytest.mark.parametrize('config', [HIST, STATIC], ids=['history', 'static'])
-@pytest.mark.parametrize('body,expected', [(DECL, 0), ('AI-Generation: G9\n', 1)], ids=['valid', 'invalid'])
-def test_legacy_lint_stdin_matches_file(tmp_path, monkeypatch, config, body, expected):
-    r = proposal(tmp_path, monkeypatch, config)
-    r.write('f.py', ['changed'])
-    r.commit('proposal\n\n' + DECL)
-    desc = tmp_path / 'description'
-    desc.write_text(body)
-
-    def run(source):
-        return subprocess.run(
-            [sys.executable, '-m', 'aisignoff', 'lint', '--base', 'main', '--declare-from', source, '--author', 'Dev'],
-            cwd=r.d, input=body if source == '-' else None, capture_output=True, text=True,
-        )
-
-    from_file, from_stdin = run(str(desc)), run('-')
-    assert from_file.returncode == from_stdin.returncode == expected
-    assert (from_file.stdout, from_file.stderr) == (from_stdin.stdout, from_stdin.stderr)
 
 
 def test_check_pr_refuses_merge_queue_context(tmp_path, monkeypatch):
@@ -284,7 +262,8 @@ def test_candidate_report_and_comparison_use_candidate_policy(tmp_path, monkeypa
     r.commit('tighten and change')
     result = check(r, (1, 1))
     report = result['candidate']['report']
-    assert report['pull_request']['applies'] is True
+    assert set(report['pull_request']) == {'AI-Generation', 'Human-Review', 'AI-Review', 'Assisted-by', 'AI-Reviewed-by',
+                                           'Reviewed-by', 'source', 'AI-Review-Findings', 'errors'}
     assert any(item['errors'] for item in report['files'])
     identity = result['comparison']
     assert identity['candidate_tree'] == r.g('rev-parse', 'HEAD^{tree}')

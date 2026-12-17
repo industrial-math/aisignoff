@@ -1,8 +1,8 @@
 """The smaller decisions on GPT Astra's review of 0.45.1 (0.46.0):
 
-- the base branch's gate rules are loaded for every pull request into a branch with [history]: rules that can't be
-  used stop the check (exit code 2) also for a change that only adds a report, and for a permitted change of protected
-  settings; a permitted gate change whose file requires an organisation's default that isn't found fails (exit 1);
+- the gate's rules are loaded for every proposal with [history]: rules that can't be used fail it, also one that only
+  adds a report (since 0.61.0 the proposal's own rules), and so does a gate change whose file requires an
+  organisation's default that isn't found;
 - the word checks ("a self-check is A0", "A2 and A3 need a different model") judge what the change declares, not a
   review the record combines from elsewhere, with and without a ranking;
 - a SIGNOFF.toml of an earlier commit that can't be read, where history needs the review folder of that time, stops
@@ -12,6 +12,7 @@ import json
 
 import pytest
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, TOML, desc, repo  # noqa: F401
 
 CATCH_ALL = 'version = 1\ninherit = false\n[[develop]]\npath = "**"\n[[review]]\npath = "**"\n'
@@ -23,26 +24,22 @@ def gated(repo, text):
     repo.commit("gate\n\n" + D0)
 
 
-# ---------------------------------------------------------------- the base's rules, for every pull request
-@pytest.mark.parametrize("kind", ["a report alone", "history turned off"])
-def test_unusable_base_rules_stop_every_pull_request(repo, tmp_path, kind):
+# ---------------------------------------------------------------- the rules, for every pull request
+def test_unusable_rules_fail_a_report_alone(repo, tmp_path):
     gated(repo, "version = 1\n")  # no catch-all rules: can't be used
     repo.g("switch", "-qc", "pr")
-    if kind == "a report alone":
-        repo.write("reviews/report.md", ["findings"])
-    else:
-        (repo.d / "SIGNOFF.toml").write_text(TOML.replace("[history]\nenabled = true\n", "") + 'AI-Review = "A0"\n')
+    repo.write("reviews/report.md", ["findings"])
     repo.commit("the change")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
-    assert code == 2 and 'has no [[develop]] rule for path = "**"' in out, out
+    code, out = check_pr(repo, desc(tmp_path))
+    assert code == 1 and 'has no [[develop]] rule for path = "**"' in out, out
 
 
-def test_a_permitted_gate_file_that_requires_a_missing_default_fails(repo, tmp_path):
+def test_a_gate_file_that_requires_a_missing_default_fails(repo, tmp_path):
     gated(repo, CATCH_ALL)
     repo.g("switch", "-qc", "pr")
     repo.write(".github/aisignoff-gate.toml", [CATCH_ALL.replace("inherit = false", 'inherit = "required"')])
     repo.commit("require the default")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--allow-protected-change")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and "can't be used as the gate's rules" in out and "inherit = \"required\"" in out, out
 
 
@@ -63,7 +60,7 @@ def test_an_old_review_by_the_writer_doesnt_veto_restored_content(repo, tmp_path
     repo.g("switch", "-qc", "pr")
     repo.write("f", ["original"])
     repo.commit("restore")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, SOL), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, SOL))
     assert code == 0 and "review by a different model" not in out, out
 
 
@@ -76,7 +73,7 @@ def test_the_changes_own_review_by_its_writer_still_fails(repo, tmp_path):
                          "--findings", "none", "--to", "reviews/r.toml")
     assert code == 0, out
     repo.commit("its review")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, SOL), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, SOL))
     assert code == 1 and "A2 is a review by a different model" in out, out
 
 

@@ -1,8 +1,8 @@
-"""Which commit is the target of the binding lint (contract 4.4.3): the branch that origin or the CI event names, else
-the one the committed target configures, else a guess. A wrong default branch must not turn the check into the
-exemption of a stacked pull request, which passes without a declaration."""
+"""Which branch a proposal lands on (contract 4.4.3): the one that origin or the CI event names, else the one the
+committed target configures, else a guess. A wrong default branch must never change what the check compares."""
 import pytest
 
+from pr_check import check_pr
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
 TRUNK = HIST.replace('"main"', '"trunk"')
@@ -34,8 +34,8 @@ def advance(r, branch):
     r.g("switch", "-q", current)
 
 
-def lint(r, base, *args):
-    return r.cli("lint", "--base", base, "--declare-from", r.desc, "--author", "Dev", *args)
+def check(r, base, **given):
+    return check_pr(r, r.desc, base=base, **given)
 
 
 def origin(r, name, at=None):
@@ -56,19 +56,19 @@ def on_trunk(tmp_path):
 
 def test_the_targets_setting_comes_before_a_local_main(tmp_path):
     r = on_trunk(tmp_path)
-    code, out = lint(r, "trunk")
-    assert code == 0 and "doesn't go into the default branch" not in out, out
-    code, out = lint(r, "trunk", "--preview-topic", "does-not-exist")
+    code, out = check(r, "trunk")
+    assert code == 0, out
+    code, out = check(r, "trunk", preview="does-not-exist")
     assert code == 2 and "does-not-exist" in out, out
     advance(r, "trunk")
-    code, out = lint(r, "trunk")
+    code, out = check(r, "trunk")
     assert code == 1 and "the topic does not contain its current tip" in out, out
 
 
 def test_the_lines_are_declared_against_the_configured_target(tmp_path):
     r = on_trunk(tmp_path)
     (tmp_path / "description").write_text("nothing declared\n")
-    code, out = lint(r, "trunk")
+    code, out = check(r, "trunk")
     assert code == 1 and "declares nothing" in out, out
 
 
@@ -78,10 +78,10 @@ def test_the_proposal_never_names_the_target(tmp_path):
     r.g("branch", "other")
     r.write("SIGNOFF.toml", [HIST.replace('"main"', '"other"')])
     r.commit("name another branch")
-    code, out = lint(r, "main", "--allow-protected-change")
+    code, out = check(r, "main")
     assert code == 1 and "independently selected landing branch" in out, out
     advance(r, "main")
-    code, out = lint(r, "main", "--allow-protected-change")
+    code, out = check(r, "main")
     assert code == 1, out
 
 
@@ -93,29 +93,29 @@ def test_an_adoption_never_names_the_target(tmp_path):
     r.g("switch", "-qc", "topic")
     r.write("SIGNOFF.toml", [HIST.replace('"main"', '"other"')])
     r.commit("adopt")
-    code, out = lint(r, "main")
+    code, out = check(r, "main")
     assert code == 1 and "independently selected landing branch" in out, out
 
 
-def test_a_guess_never_gives_the_exemption(tmp_path):
+def test_a_guess_never_selects_another_branch(tmp_path):
     r = new(tmp_path, NO_NAME)
     r.g("switch", "-qc", "trunk")
     r.write("g", ["on trunk"])
     r.commit("on trunk\n\n" + DECL)
     topic(r)
-    code, out = lint(r, "trunk")
-    assert code == 2 and "main is only a guess" in out and "set-head" in out, out
+    code, out = check(r, "trunk")
+    assert code == 2 and "independently selected landing branch" in out, out
     origin(r, "trunk")
-    code, out = lint(r, "trunk")
-    assert code == 0 and "doesn't go into the default branch" not in out, out
+    code, out = check(r, "trunk")
+    assert code == 0, out
 
 
 def test_a_guess_that_contains_the_base_still_binds(tmp_path):
     r = new(tmp_path, NO_NAME)
     topic(r)
-    assert lint(r, "main")[0] == 0
+    assert check(r, "main")[0] == 0
     advance(r, "main")
-    code, out = lint(r, "main")
+    code, out = check(r, "main")
     assert code == 1 and "the target moved" in out, out
 
 
@@ -127,7 +127,7 @@ def test_two_authorities_that_disagree_refuse(tmp_path, monkeypatch, how):
     else:
         (tmp_path / "event.json").write_text('{"repository": {"default_branch": "main"}}')
         monkeypatch.setenv("GITHUB_EVENT_PATH", str(tmp_path / "event.json"))
-    code, out = lint(r, "trunk")
+    code, out = check(r, "trunk")
     assert code == 2 and "names main" in out and "names trunk" in out, out
 
 
@@ -137,35 +137,22 @@ def test_the_known_branch_binds_though_the_setting_drifted(tmp_path):
     advance(r, "main")
     origin(r, "main")
     topic(r)
-    code, out = lint(r, "main")
+    landing = ("--landing-branch", "main")  # origin and the target's setting disagree: the caller selects
+    assert check(r, "main")[0] == 2
+    code, out = check_pr(r, r.desc, *landing)
     assert code == 1 and "independently selected landing branch" in out, out  # the candidate still names trunk
     r.write("SIGNOFF.toml", [HIST])
     r.commit("correct the setting")
     (tmp_path / "description").write_text("nothing declared\n")
-    code, out = lint(r, "main", "--allow-protected-change")
+    code, out = check_pr(r, r.desc, *landing)
     assert code == 1 and "declares nothing" in out, out
 
 
 def test_a_known_branch_that_was_not_fetched_is_not_replaced(tmp_path):
     r = on_trunk(tmp_path)
     r.g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/elsewhere")
-    code, out = lint(r, "trunk")
-    assert code == 2 and "fetch it" in out, out
-
-
-@pytest.mark.parametrize("config", [HIST, TRUNK, NO_NAME], ids=["setting", "other name", "origin only"])
-def test_a_real_stacked_branch_stays_exempt(tmp_path, config):
-    """Its lines are declared by the pull request that lands them on the default branch."""
-    r = new(tmp_path, config)
-    if config == TRUNK:
-        r.g("branch", "trunk")
-    if config == NO_NAME:
-        origin(r, "main")
-    topic(r, "lower")
-    topic(r, "upper", "c")
-    (tmp_path / "description").write_text("nothing declared\n")
-    code, out = lint(r, "lower")
-    assert code == 0 and "doesn't go into the default branch" in out, out
+    code, out = check(r, "trunk")
+    assert code == 2 and "names elsewhere" in out, out
 
 
 def test_an_attached_preview_binds_to_the_configured_branch(tmp_path):
@@ -173,7 +160,7 @@ def test_an_attached_preview_binds_to_the_configured_branch(tmp_path):
     r.g("update-ref", "refs/remotes/origin/trunk", "trunk")
     r.g("switch", "-q", "trunk")
     r.g("merge", "-q", "--no-ff", "-m", "preview", "topic")
-    code, out = lint(r, "origin/trunk", "--preview-topic", "topic")
+    code, out = check(r, "origin/trunk", preview="topic")
     assert code == 0, out
-    code, out = lint(r, "origin/trunk", "--preview-topic", "trunk")
+    code, out = check(r, "origin/trunk", preview="trunk")
     assert code == 1 and "parents don't match" in out, out

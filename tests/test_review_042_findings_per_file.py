@@ -6,6 +6,7 @@ import json
 
 import pytest
 
+from pr_check import pr_report
 from test_review_018 import Repo, no_ci  # noqa: F401
 from test_review_041_self_blobs import DECL, branch, check, edit, levels
 
@@ -70,8 +71,7 @@ def test_self_findings_are_the_most_severe_for_the_pull_request(repo):
     code, out = attest(repo, "--finding", "major=a.py", "--finding", "trivial=b.py")
     assert code == 0, out
     repo.commit("review")
-    code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
-    pr = json.loads(out)["pull_request"]
+    pr = pr_report(repo, repo.desc)["pull_request"]
     assert pr["AI-Review-Findings"] == "major", pr
 
 
@@ -193,6 +193,5 @@ def test_the_findings_of_the_pull_request_are_the_most_severe_of_all_its_entries
     code, out = attest(repo, "b.py", name="pr")
     assert code == 0, out
     repo.commit("reviews")
-    code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
-    pr = json.loads(out)["pull_request"]
+    pr = pr_report(repo, repo.desc)["pull_request"]
     assert pr["AI-Review"] == "A1" and pr["AI-Review-Findings"] == "major", pr

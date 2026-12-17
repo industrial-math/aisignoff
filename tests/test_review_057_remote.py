@@ -36,12 +36,6 @@ def test_check_pr_reports_a_bad_remote(r):
     assert "https://[example.invalid/team/repo.git isn't valid" in out and "s3cret" not in out
 
 
-def test_lint_reports_a_bad_remote(r):
-    r.g("remote", "add", "origin", BAD)
-    code, out = r.cli("lint", "--base", "main", "--declare-from", str(r.desc), "--author", "Dev")
-    assert code == 2 and "git remote set-url" in out and "s3cret" not in out and "Traceback" not in out, out
-
-
 def test_guide_warns_of_a_bad_remote(r):
     r.g("remote", "add", "origin", BAD)
     code, out = r.cli("guide", "--role", "dev", "--base", "main")

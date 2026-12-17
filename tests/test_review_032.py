@@ -8,6 +8,7 @@ import pytest
 
 from aisignoff.history import parse_checkboxes
 from aisignoff.model import findings_value
+from pr_check import check_pr, pr_report
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 TOML = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H0"\n'
@@ -67,10 +68,12 @@ def test_a_diff_drivers_algorithm_doesnt_change_the_preview(repo, tmp_path):
     repo.write("f", [" a", " ", "a", " c"])
     repo.write(".gitattributes", ["f diff=custom"])
     repo.commit("f\n\nAI-Generation: G3\nAssisted-by: M\nHuman-Review: H0\nReviewed-by: Jane\nAI-Review: A0\n")
+    repo.g("switch", "-qc", "pr")
     repo.write("f", [" a", " c", " ", "a", "d"])
-    plain = repo.cli("report", "--json", "--declare-from", desc(tmp_path))[1]
+    repo.commit("edit")
+    plain = pr_report(repo, desc(tmp_path))
     repo.g("config", "diff.custom.algorithm", "histogram")
-    assert repo.cli("report", "--json", "--declare-from", desc(tmp_path))[1] == plain
+    assert pr_report(repo, desc(tmp_path)) == plain
 
 
 # ---------------------------------------------------------------- major 4: a moved folder keeps the order
@@ -95,7 +98,7 @@ def test_conflicting_generations_of_a_branch_commit_count_with_the_highest(repo,
     repo.g("switch", "-qc", "pr")
     repo.write("f.py", ["x"])
     repo.commit("f\n\nAI-Generation: G3\nAI-Generation: G0\n")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and "says G3, above the G0" in out
 
 
@@ -126,7 +129,7 @@ def test_a_record_file_that_cant_be_read_may_be_deleted(repo, tmp_path):
     repo.g("switch", "-qc", "fix")
     (repo.d / "reviews/bad.toml").unlink()
     repo.commit("remove it")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
 
 
@@ -138,7 +141,7 @@ def test_a_record_the_change_adds_needs_its_reviewer_also_when_it_covers_no_line
     repo.g("switch", "-qc", "pr")
     repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{sha}"\nAI-Review = "A1"\nAI-Review-Findings = "none"'])
     repo.commit("review")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, "Review\n"), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, "Review\n"))
     assert code == 2 and "AI-Reviewed-by is required" in out  # 0.35.1: a configuration error
 
 
@@ -168,9 +171,13 @@ def test_correct_and_attest_commit_refuse_a_commit_of_a_feature_branch(repo):
 def test_a_description_on_standard_input_is_utf8_whatever_the_locale(repo):
     env = {**os.environ, "LC_ALL": "C", "LANG": "C", "PYTHONUTF8": "0", "PYTHONCOERCECLOCALE": "0"}
     text = (D0.replace("Jane", "José")).encode("utf-8")
-    r = subprocess.run([sys.executable, "-m", "aisignoff", "report", "--json", "--declare-from", "-"], cwd=repo.d,
-                       input=text, capture_output=True, env=env)
-    assert json.loads(r.stdout.decode("utf-8"))["pull_request"]["Reviewed-by"] == ["José"]
+    repo.g("switch", "-qc", "pr")
+    repo.write("b.py", ["b"])
+    repo.commit("b")
+    r = subprocess.run([sys.executable, "-m", "aisignoff", "check-pr", "--base", "main", "--topic", "pr",
+                        "--declare-from", "-"], cwd=repo.d, input=text, capture_output=True, env=env)
+    report = json.loads(r.stdout.decode("utf-8"))["candidate"]["report"]
+    assert report["pull_request"]["Reviewed-by"] == ["José"]
 
 
 def test_findings_emphasis_and_a_final_point_in_either_order():

@@ -4,6 +4,7 @@ record was recorded. The report of an A2 or A3 review is a file the change's com
 the work tree doesn't count."""
 import json
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 REVIEW = ["-a", "A1", "--findings", "major", "--ai-reviewed-by", "GPT Sol 6 (OpenAI), new session"]
@@ -33,7 +34,7 @@ def test_a_record_that_covers_a_line_cant_be_deleted(repo, tmp_path):
     repo.g("switch", "-qc", "drop")
     repo.g("rm", "-q", "reviews/red.toml")
     repo.commit("drop the record")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and "the change deletes reviews/red.toml" in out, out
 
 
@@ -47,8 +48,8 @@ def test_a_report_only_in_the_work_tree_doesnt_count(repo, tmp_path):
     assert code == 0, out
     repo.commit("record")
     repo.write("reviews/pr.md", ["prose"])
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and "reviews/pr.md isn't committed" in out, out
+    code, out = check_pr(repo, desc(tmp_path))
+    assert code == 1 and "the review report reviews/pr.md isn't in this change" in out, out
     repo.commit("report")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out

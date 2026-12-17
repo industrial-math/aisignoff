@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from pr_check import check_pr
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
 BOXES = ("- [x] **G2** AI-generated\n- [x] **G3** AI-autonomous\n\n- [x] **Claude Opus 5.5** (Anthropic)\n")
@@ -59,9 +60,7 @@ def test_a_description_reads_like_the_commit_it_becomes(tmp_path, end, valid):
     r.g("switch", "-qc", "topic")
     r.write("f.py", ["one"])
     r.commit("edit")
-    args = ("--base", "main", "--declare-from", str(desc), "--author", "Dev")
-    codes = {"check-pr": r.cli("check-pr", "--topic", "topic", "--landing-branch", "main", *args)[0],
-             "lint": r.cli("lint", *args)[0]}
+    codes = {"check-pr": check_pr(r, desc)[0]}
     r.g("switch", "-q", "main")
     r.g("merge", "-q", "--squash", "topic")
     subprocess.run(["git", "-C", str(d), "commit", "-q", "--cleanup=verbatim", "-F", "-"], input=b"land\n\n" + body,

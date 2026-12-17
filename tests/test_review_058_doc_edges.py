@@ -2,6 +2,7 @@
 the check of the review folder's place belongs to history mode."""
 import pytest
 
+from pr_check import check_pr
 from test_review_018 import no_ci  # noqa: F401
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 from test_split_checks import CONFIG, HIST, STATIC, check, proposal
@@ -15,16 +16,13 @@ def review(repo):
     return repo
 
 
-@pytest.mark.parametrize("command", [("lint",), ("check-pr", "--landing-branch", "main", "--topic", "topic")])
 @pytest.mark.parametrize("author,text,said", [
     ("Jane", "", None),  # a person answers for their own review: the description may stay empty
     ("dependabot[bot]", "", "can't take responsibility"),
     ("dependabot[bot]", "Responsible person: @other[bot]\n", "is a bot account"),
     ("dependabot[bot]", "Responsible person: @jane\n", None)])
-def test_a_review_opened_by_a_bot_names_who_answers_for_it(review, tmp_path, command, author, text, said):
-    command = [review.g("rev-parse", "topic") if c == "topic" else c for c in command]
-    code, out = review.cli(*command, "--base", review.g("rev-parse", "main"), "--author", author,
-                           "--declare-from", desc(tmp_path, text))
+def test_a_review_opened_by_a_bot_names_who_answers_for_it(review, tmp_path, author, text, said):
+    code, out = check_pr(review, desc(tmp_path, text), author=author)
     assert code == (1 if said else 0), out
     assert said is None or said in out
 

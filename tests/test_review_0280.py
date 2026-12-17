@@ -6,6 +6,7 @@ import pytest
 
 from aisignoff import gate
 from aisignoff.gate import GateError, check, merge, parse
+from pr_check import check_pr
 from test_gate import CATCH_ALL, RANKING, decl, rules  # noqa: F401
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
@@ -69,10 +70,10 @@ def test_a_rule_tightened_after_the_fork_applies(repo, tmp_path):
     repo.write(".github/aisignoff-gate.toml", [GATE + '\n[[develop]]\npath = "src/**"\nmin-tier = 4\n'])
     repo.commit("tighten\n\n" + DECL)
     repo.g("switch", "-q", "feature")
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
+    code, out = check_pr(repo, description(tmp_path))
     assert code == 1 and "target moved" in out, out
     repo.g("merge", "-q", "--no-ff", "-m", "sync main", "main")
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
+    code, out = check_pr(repo, description(tmp_path))
     assert code == 1 and "below the tier 4" in out
 
 
@@ -86,7 +87,7 @@ def test_without_history_no_gate_applies(repo, tmp_path):
     repo.g("switch", "-qc", "feature")
     repo.write("src/a.py", ["x"])
     repo.commit("change")
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
+    code, out = check_pr(repo, description(tmp_path))
     assert code == 0 and "below the tier 4" not in out, out
 
 
@@ -108,7 +109,7 @@ def test_commands_and_pull_requests_refuse_unranked_models(repo, tmp_path, monke
         fh.write('\n[[annotations]]\npath = "a.py"\nAI-Generation = "G3"\nHuman-Review = "H1"\n'
                  'Assisted-by = ["Mystery 1"]\nReviewed-by = ["Dev"]\n')
     repo.commit("annotate by hand")
-    code, out = repo.cli("lint", "--declare-from", description(tmp_path), "--base", "main")
+    code, out = check_pr(repo, description(tmp_path))
     assert code == 1 and "[[annotations]]" in out and "isn't a model of the gate's ranking" in out
 
 

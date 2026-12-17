@@ -1,8 +1,8 @@
 """Guards (0.27.0): properties that every special case has to keep, so that a new one shows up as a failing
 test instead of a review finding.
 
-- Before and after the merge: the levels the check before the merge shows for a pull request (lint
-  --declare-from on the merge preview) are the levels its lines have once it has landed, as a merge or a
+- Before and after the merge: the levels the check before the merge shows for a pull request (check-pr
+  on the merge preview) are the levels its lines have once it has landed, as a merge or a
   squash, for the kinds of content and history that the earlier reviews found differences in.
 - The cache: the result of aisignoff's own repository is the same with and without the blame cache."""
 import json
@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 
 import pytest
+
+from pr_check import pr_report
 
 TOML = 'version = 4\n\n[history]\nenabled = true\ndefault-branch = "main"\n'
 BASE = "AI-Generation: G0\nHuman-Review: H2\nReviewed-by: Dev\nAI-Review: A0\n"
@@ -30,15 +32,13 @@ def commit(d, message):
     git(d, "commit", "-q", "--allow-empty", "-m", message)
 
 
-def report(d, *args):
-    env = {**os.environ, "AISIGNOFF_NO_CACHE": "1"}
-    for k in ("GITHUB_REF", "GITHUB_EVENT_PATH", "GITHUB_ACTIONS", "GITHUB_EVENT_NAME"):
-        env.pop(k, None)
-    p = subprocess.run([sys.executable, "-m", "aisignoff", "report", "--json", *args], cwd=d, capture_output=True,
-                       text=True, env=env)
-    assert p.returncode == 0, p.stderr
+def report(d):
+    return by_line(run_report(d)["files"])
+
+
+def by_line(files):
     out = {}
-    for f in json.loads(p.stdout)["files"]:
+    for f in files:
         for part in f.get("parts") or []:
             # the levels and the errors: a preview that passes must land as a result that passes
             text = " ".join(str(part[k]) for k in ("AI-Generation", "Human-Review", "AI-Review", "Findings"))
@@ -47,6 +47,16 @@ def report(d, *args):
                 for n in range(a, b + 1):
                     out[(f["path"], n)] = text
     return out
+
+
+def run_report(d):
+    env = {**os.environ, "AISIGNOFF_NO_CACHE": "1"}
+    for k in ("GITHUB_REF", "GITHUB_EVENT_PATH", "GITHUB_ACTIONS", "GITHUB_EVENT_NAME"):
+        env.pop(k, None)
+    p = subprocess.run([sys.executable, "-m", "aisignoff", "report", "--json"], cwd=d, capture_output=True,
+                       text=True, env=env)
+    assert p.returncode == 0, p.stderr
+    return json.loads(p.stdout)
 
 
 def write(d, name, content):
@@ -138,7 +148,7 @@ def test_the_check_before_the_merge_shows_what_lands(tmp_path, scenario, method)
     # the merge preview, as a pull request's CI run checks it out
     git(d, "switch", "-q", "--detach", "main")
     git(d, "merge", "-q", "--no-ff", "pr", "-m", "Merge preview")
-    before = report(d, "--declare-from", str(description))
+    before = by_line(pr_report(d, description, preview="pr")["files"])
     assert all(text.endswith(" | ") for text in before.values()), before  # a preview without errors
     # landed
     git(d, "switch", "-q", "main")

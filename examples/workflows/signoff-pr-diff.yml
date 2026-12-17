@@ -13,7 +13,7 @@
 #     declared by the pull request that lands them on the default branch.
 #
 # It only reads the repository, so it also works for pull requests from forks. It doesn't
-# fail the check on its own: that's the job of "aisignoff lint".
+# fail the check on its own: that's the job of "aisignoff check-pr".
 name: aisignoff PR diff
 
 on:
@@ -27,7 +27,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.60.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.61.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   diff:
@@ -52,7 +52,7 @@ jobs:
         run: |
           # the merge preview's first parent: the base branch as this run merged it (the event's
           # base.sha can be older, and then the change would include the base branch's new commits)
-          # Use the preview parent for this working diff estimate. Binding lint fetches the actual target.
+          # The preview's parent is enough to show the diff. check-pr judges against the target as fetched.
           BASE=$(git rev-parse HEAD^1)
           printf '%s\n' "$DESCRIPTION" > "$RUNNER_TEMP/description.md"
           {

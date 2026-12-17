@@ -60,7 +60,7 @@ def test_changed_during_run(tmp_path, monkeypatch, capsys, event):
     r.g("switch", "-q", "topic")
     args = arguments(r, tmp_path / "description")
     assert evaluate(args, capsys) == (1, 0)
-    original = cli.cmd_lint
+    original = cli._check_candidate
 
     def in_progress(*a, **kw):
         if event == "head_roundtrip":
@@ -72,7 +72,7 @@ def test_changed_during_run(tmp_path, monkeypatch, capsys, event):
             r.g("update-ref", "refs/remotes/origin/main", other)
         return result
 
-    with patch.object(cli, "cmd_lint", in_progress):
+    with patch.object(cli, "_check_candidate", in_progress):
         pair = evaluate(args, capsys)
     assert pair == ((1, 0) if event == "head_roundtrip" else (2, 2))
 

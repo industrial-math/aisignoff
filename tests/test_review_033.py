@@ -4,6 +4,7 @@ import json
 import pytest
 
 from aisignoff.config import ConfigError, load
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 TOML = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H0"\n'
@@ -40,7 +41,7 @@ def test_a_reset_record_may_be_deleted_also_after_the_review_folder_moved(repo, 
     repo.g("switch", "-qc", "drop")
     (repo.d / "rev2/r1.toml").unlink()
     repo.commit("drop the reset record")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 0, out
 
 
@@ -67,8 +68,7 @@ def test_a_branch_commit_with_lines_and_boxes_counts_with_the_highest_generation
     repo.g("switch", "-qc", "pr")
     repo.write("f.py", ["x"])
     repo.commit("f\n\nAI-Generation: G1\nAssisted-by: M\n\n- [x] **G3** AI-autonomous\n")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D0.replace("G0", "G1\nAssisted-by: M")),
-                         "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, D0.replace("G0", "G1\nAssisted-by: M")))
     assert code == 1 and "says G3, above the G1" in out
 
 

@@ -6,6 +6,7 @@ import pytest
 from aisignoff.cli import main, remove_tables
 from aisignoff.config import ConfigError, load
 
+from pr_check import check_pr
 from test_aisignoff import write
 from test_history import commit, edit_lines, git, repo, result  # noqa: F401
 
@@ -94,11 +95,11 @@ def test_gc_deletes_what_covers_no_line(repo, capsys):
     assert "Nothing to delete" in capsys.readouterr().out
 
 
-def _pull_request(repo, capsys, body_text):
+def _pull_request(repo, body_text):
     git(repo, "checkout", "-q", "--detach", "main")
     git(repo, "merge", "-q", "--no-ff", "pr", "-m", "preview")
     body = write(repo.parent, "body.md", body_text)
-    return lint(repo, capsys, "--declare-from", str(body), "--base", "HEAD^1")
+    return check_pr(repo, body, preview="pr")
 
 
 @pytest.mark.parametrize("dead", [True, False])
@@ -113,7 +114,7 @@ def test_a_change_may_delete_a_record_file_that_covers_no_line(repo, capsys, dea
     git(repo, "checkout", "-q", "-b", "pr")
     git(repo, "rm", "-q", "reviews/a1.toml")
     commit(repo, "gc")
-    code, out = _pull_request(repo, capsys, "Delete records that cover no line.\n")
+    code, out = _pull_request(repo, "Delete records that cover no line.\n")
     if dead:
         assert code == 0, out
         assert "only deletes record files of the review folder" in out and "only adds" not in out

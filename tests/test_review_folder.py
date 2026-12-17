@@ -9,6 +9,7 @@ from aisignoff.config import ConfigError, load
 from aisignoff.model import counted_findings
 from aisignoff.project import Project
 
+from pr_check import check_pr
 from test_aisignoff import write
 from test_history import commit, edit_lines, git, repo  # noqa: F401
 
@@ -143,7 +144,7 @@ def _pull_request(repo, capsys, body_text, *args):
     git(repo, "checkout", "-q", "--detach", "main")
     git(repo, "merge", "-q", "--no-ff", "pr", "-m", "preview")
     body = write(repo.parent, "body.md", body_text)
-    return lint(repo, capsys, "--declare-from", str(body), "--base", "HEAD^1", *args)
+    return check_pr(repo, body, *args, preview="pr")
 
 
 def test_a_review_pull_request_declares_nothing(landed, capsys):

@@ -12,7 +12,7 @@ write = { "SIGNOFF.toml" = ["version = 4", "[history]", "[review]", "dir = \"che
 commit = "switch folder later"
 [[step]]
 merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
-allow_protected_change = true
+protection = 1
 lint = 1
 [[step]]
 switch = "main"

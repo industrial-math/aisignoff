@@ -10,6 +10,7 @@ import sys
 import threading
 
 from aisignoff.model import _same_model
+from pr_check import check_pr
 from test_review_0252 import A2_NONE, levels, repo, run  # noqa: F401
 from test_review_018 import DECL, no_ci  # noqa: F401
 
@@ -80,7 +81,7 @@ def test_a_reviewer_line_without_a_model_next_to_the_writing_model_isnt_a2(repo,
     repo.commit("its review")  # 0.43.0: the check reads the record files of the commits
     desc = tmp_path / "d.md"
     desc.write_text(DECL)
-    code, out = repo.cli("lint", "--declare-from", str(desc))
+    code, out = check_pr(repo, str(desc))
     assert code == 1 and "names only models that wrote it" in out
 
 
@@ -174,7 +175,7 @@ def test_a_badge_written_to_a_named_pipe_goes_through_it(repo):
 
 def test_stderr_that_cant_be_written_exits_2(repo):
     with open("/dev/full", "w") as full:
-        p = subprocess.run([sys.executable, "-m", "aisignoff", "lint", "--declare-from", "missing.md"], cwd=repo.d,
+        p = subprocess.run([sys.executable, "-m", "aisignoff", "diff", "HEAD", "--declare-from", "missing.md"], cwd=repo.d,
                            stderr=full, stdout=subprocess.DEVNULL)
     assert p.returncode == 2
 

@@ -11,6 +11,7 @@ import pytest
 
 from aisignoff import guide, prbody
 from aisignoff.gate import GateError, check, merge, parse
+from pr_check import check_pr
 from test_gate import CATCH_ALL, RANKING, decl, rules  # noqa: F401
 from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 from test_review_0252 import levels  # noqa: F401
@@ -53,7 +54,7 @@ def test_an_annotation_is_checked_by_the_files_it_covers(repo, tmp_path):
         fh.write('\n[[annotations]]\npath = "docs/**"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
                  'Reviewed-by = ["Dev"]\n')
     repo.commit("annotate")
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
+    code, out = check_pr(repo, text(tmp_path, G0))
     assert code == 1 and "(docs/a): the gate needs at least H2" in out
 
 
@@ -76,8 +77,8 @@ def test_without_signoff_toml_the_base_must_resolve_and_no_gate_applies(repo, tm
     repo.g("switch", "-qc", "feature")
     repo.write("docs/a", ["x"])
     repo.commit("change")
-    assert repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "no-such-branch")[0] == 2
-    code, out = repo.cli("lint", "--declare-from", text(tmp_path, G0), "--base", "main")
+    assert check_pr(repo, text(tmp_path, G0), base="no-such-branch")[0] == 2
+    code, out = check_pr(repo, text(tmp_path, G0))
     assert code == 0 and "the gate needs" not in out  # 0.31: without [history], no gate
 
 

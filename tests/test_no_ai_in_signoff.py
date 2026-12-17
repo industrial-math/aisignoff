@@ -6,6 +6,7 @@ import re
 import pytest
 
 from aisignoff.config import ConfigError, load
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 TOML = "version = 4\n[history]\nenabled = true\n"
@@ -142,7 +143,7 @@ def test_static_mode_has_no_attestations_corrections_or_gate(static, tmp_path):
     static.commit("b")
     desc = tmp_path / "d.md"
     desc.write_text(G0)
-    code, out = static.cli("lint", "--declare-from", str(desc), "--base", "main")
+    code, out = check_pr(static, str(desc))
     assert code == 0 and "the gate needs" not in out, out  # no gate without [history]
 
 

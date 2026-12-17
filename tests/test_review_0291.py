@@ -7,6 +7,7 @@ import subprocess
 import pytest
 
 from aisignoff.project import Project
+from pr_check import check_pr, pr_report
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 DECL = ("AI-Generation: G3\nAssisted-by: Claude Opus 5.5 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane Doe\n"
@@ -19,10 +20,12 @@ def record(blob, name, findings):
             f'AI-Reviewed-by = "GPT Sol 6.2 (OpenAI), reviews/{name}.md"\nAI-Review-Findings = "{findings}"\n')
 
 
-def findings(repo, *args):
-    code, out = repo.cli("report", "--json", *args)
-    assert code == 0, out
-    f = next(x for x in json.loads(out)["files"] if x["path"] == "f.py")
+def findings(repo, files=None):
+    if files is None:
+        code, out = repo.cli("report", "--json")
+        assert code == 0, out
+        files = json.loads(out)["files"]
+    f = next(x for x in files if x["path"] == "f.py")
     return [p["Findings"] for p in f["parts"] for a, b in p["runs"] for _ in range(a, b + 1)]
 
 
@@ -76,7 +79,7 @@ def test_the_changes_own_review_counts_after_the_reviews_that_have_landed(repo, 
     r.commit("restore f")
     desc = tmp_path / "d.md"
     desc.write_text(DECL)
-    assert findings(r, "--declare-from", str(desc), "--base", "main")[1] == "F3"  # as after the merge
+    assert findings(r, pr_report(r, desc)["files"])[1] == "F3"  # as after the merge
 
 
 # ---------------------------------------------------------------- a default branch 0.29 can't read
@@ -90,7 +93,7 @@ def test_the_check_before_the_merge_stops_on_a_default_branch_it_cant_read(repo,
     r.commit("remove [policy]")
     desc = tmp_path / "d.md"
     desc.write_text(G0)
-    code, out = r.cli("lint", "--declare-from", str(desc))
+    code, out = check_pr(r, str(desc))
     assert code == 2 and ("of the default branch can't be read" in out or "was removed in aisignoff" in out)
 
 

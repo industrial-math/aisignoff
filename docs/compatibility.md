@@ -1,6 +1,6 @@
 # Compatibility
 
-aisignoff is at 0.60.0. While the format still changes, it stays below 1.0: a 0.x release may change what this page lists, with a **Breaking** note in the [changelog](changelog.md), so pin an exact version in a workflow or a pre-commit hook. From 1.0.0 on, it follows [semantic versioning](https://semver.org), and this page lists what that covers. The exact terms are in the draft of the [1.0 contract](contract.md).
+aisignoff is at 0.61.0. While the format still changes, it stays below 1.0: a 0.x release may change what this page lists, with a **Breaking** note in the [changelog](changelog.md), so pin an exact version in a workflow or a pre-commit hook. From 1.0.0 on, it follows [semantic versioning](https://semver.org), and this page lists what that covers. The exact terms are in the draft of the [1.0 contract](contract.md).
 
 ## What 1.x will keep stable
 
@@ -20,7 +20,7 @@ From 1.0, a minor or patch release (1.1, 1.0.1, …) won't break any of these; b
 Two things stay deliberately open:
 
 - **Fixes that change levels.** A release may fix a result that contradicts the contract, or decide a case the contract expressly leaves open (or the [known limitations](limitations.md) of 1.0.0 name as open), under **Levels** in the changelog, with what changes for which lines; it never changes a result the contract and the corpus decide correctly. Where they say nothing about an input, the behaviour of 1.0.0 stays. Where this page and the contract differ, the contract counts. The pages the contract names as of 1.0.0 (the level tables, the `SIGNOFF.toml` reference, the command reference, the JSON keys) are part of the baseline for what they are named for: a release corrects whichever of such a page and the code is wrong, under **Fixed**. Pin an exact version in CI to raise such changes on purpose.
-- **The preview.** A binding check uses a clean, synchronized candidate. For landing attribution, use a verified merge preview. Git pairing, units and the author of the landing commit can affect the final levels or names. A working estimate also reflects local content and conversion. The landed result counts ([contract 2.6](contract.md#2-what-a-result-depends-on)).
+- **The preview.** The check of a pull request uses a clean, synchronized candidate. For landing attribution, use a verified merge preview. Git pairing, units and the author of the landing commit can affect the final levels or names. A working estimate also reflects local content and conversion. The landed result counts ([contract 2.6](contract.md#2-what-a-result-depends-on)).
 
 Deprecations come at least six months and one minor release before 2.0, with the replacement named.
 

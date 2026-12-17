@@ -12,6 +12,7 @@ import pytest
 from aisignoff.history import findings_line, parse_checkboxes
 from aisignoff.model import _model_words, _same_model, findings_level_of, mentions_self_check
 from aisignoff.project import Project
+from pr_check import check_pr
 from test_review_018 import DECL, Repo, no_ci  # noqa: F401
 
 A2_NONE = 'AI-Review = "A2"\nAI-Reviewed-by = "GPT Sol (OpenAI), https://example.org/r"\nAI-Review-Findings = "none"\n'
@@ -132,7 +133,7 @@ def test_an_a2_reviewer_that_names_no_model_is_an_error(repo, tmp_path):
     repo.commit("its review")  # 0.43.0: the check reads the record files of the commits
     desc = tmp_path / "d.md"
     desc.write_text(DECL)
-    code, out = repo.cli("lint", "--declare-from", str(desc))
+    code, out = check_pr(repo, str(desc))
     assert code == 1 and "names no model" in out
 
 
@@ -143,7 +144,7 @@ def test_key_lines_next_to_an_unticked_template_declare(repo, tmp_path):
     repo.commit("x")
     desc = tmp_path / "d.md"
     desc.write_text("- [ ] **G3** AI\n- [ ] **H1** tested\n- [ ] **A0** none\n\n" + DECL)
-    code, out = repo.cli("lint", "--declare-from", str(desc))
+    code, out = check_pr(repo, str(desc))
     assert "both as trailers" not in out and code == 0, out
 
 

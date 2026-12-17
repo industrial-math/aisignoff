@@ -6,6 +6,7 @@ import json
 import pytest
 
 from aisignoff.config import ConfigError, load
+from pr_check import check_pr
 from test_review_018 import Repo, no_ci  # noqa: F401
 
 TOML = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H0"\n'
@@ -84,7 +85,7 @@ def test_a_record_reset_by_the_setting_may_be_deleted(repo, tmp_path):
     repo.commit("drop the reset record")
     d = tmp_path / "d.md"
     d.write_text(D0)
-    code, out = repo.cli("lint", "--declare-from", str(d), "--base", "main")
+    code, out = check_pr(repo, str(d))
     assert code == 0, out
 
 

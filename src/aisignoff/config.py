@@ -143,9 +143,6 @@ class Config:
     # the [[attestations]] of the record files in the review folder, by path
     review_attestations: list[Attestation] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)  # for the reader, never a failure
-    # load(committed=True): the record files of the work tree that can't be read, which the check before the merge
-    # reads as committed instead (cli._committed_records); every other command stops on them
-    unread_records: list[str] = field(default_factory=list)
     # version = 3: AI review levels here, and in commit messages are of the scale before version 4
 
     def is_excluded(self, path: str) -> bool:
@@ -224,8 +221,8 @@ def committed_config(root: Path, rev: str = "HEAD") -> Config | None:
     return load_text(text, path)
 
 
-def load(root: Path, committed: bool = False, *, snapshot: bool = False) -> Config:
-    """Load the configuration and records. A binding lint reads the configuration at HEAD."""
+def load(root: Path, *, snapshot: bool = False) -> Config:
+    """Load the configuration and records. SNAPSHOT: the configuration as HEAD has it (check-pr), without records."""
     if snapshot:
         return committed_config(root) or Config(path=None)
     data = read_toml(root)
@@ -233,11 +230,11 @@ def load(root: Path, committed: bool = False, *, snapshot: bool = False) -> Conf
         return Config(path=None)
     config = parse(data, config_path(root))
     if config.history.enabled:
-        config.review_attestations = load_review_records(root, config, config.unread_records if committed else None)
+        config.review_attestations = load_review_records(root, config)
     return config
 
 
-def load_review_records(root: Path, config: Config, unread: list[str] | None = None) -> list[Attestation]:
+def load_review_records(root: Path, config: Config) -> list[Attestation]:
     """The [[attestations]] of the record files in the review folder, by path: its *.toml files.
     Those of its subfolders are evidence (the test project of an A3 review, a config), never read:
     one that looks like a record file is noted, since it counts for nothing there."""
@@ -277,29 +274,21 @@ def load_review_records(root: Path, config: Config, unread: list[str] | None = N
                                     f"file: record files go directly into {config.review_dir}/")
             continue
         try:
-            try:
-                data = file.read_bytes()
-            except OSError as e:
-                raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
-            out += read_record_file(data, name, root)
-        except ConfigError as e:
-            if unread is None:
-                raise
-            unread.append(str(e))  # UNREAD: the caller reads the committed records and decides
+            data = file.read_bytes()
+        except OSError as e:
+            raise ConfigError(f"{name} can't be read: {e.strerror or e}") from e
+        out += read_record_file(data, name, root)
     return out
 
 
-def committed_review_records(root: Path, config: Config, *, strict: bool = False) -> tuple[list[Attestation], list[str]]:
+def committed_review_records(root: Path, config: Config) -> list[Attestation]:
     """For the check before the merge, which works on commits: the [[attestations]] of the record files of the review
-    folder as HEAD has them, and the record files of the work tree that aren't committed as they are (untracked, or
-    with changes in the work tree or the index, a deletion included), which are read as committed."""
+    folder as HEAD has them."""
     from .history import _git, _git_bytes
     if not config.review_dir:
-        return [], []
-    folder = f"./{config.review_dir}/"
+        return []
     out: list[Attestation] = []
-    listed = _git(root, "ls-tree", "-z", "HEAD", "--", folder, check=strict)
-    for row in (listed or "").split("\0"):
+    for row in _git(root, "ls-tree", "-z", "HEAD", "--", f"./{config.review_dir}/").split("\0"):
         meta, _, name = row.partition("\t")
         parts = meta.split()
         if len(parts) != 3 or not config.is_record_file(name):
@@ -313,20 +302,11 @@ def committed_review_records(root: Path, config: Config, *, strict: bool = False
                 raise ConfigError(f"can't read the committed review record {name}")
             out += read_record_file(data, name, root)
     for parent in (Path(config.review_dir), *Path(config.review_dir).parents[:-1]):
-        entry = _git(root, "ls-tree", "HEAD", "--", parent.as_posix(), check=strict)
+        entry = _git(root, "ls-tree", "HEAD", "--", parent.as_posix())
         if entry and entry.startswith("120000"):
             raise ConfigError(f"the review folder {config.review_dir}/ is (inside) a symbolic link: "
                               "it must be a folder of the repository")
-    head = listed is not None
-    differ: set[str] = set()
-    for args in (("diff", "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--", folder),
-                 ("diff", "--cached", "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--", folder),
-                 ("ls-files", "-z", "--others", "--exclude-standard", "--", folder)):
-        if head or args[0] == "ls-files":
-            differ |= {f for f in (_git(root, *args, check=False) or "").split("\0") if f}
-    if not head:
-        differ |= {a.filename for a in config.review_attestations}
-    return out, sorted(f for f in differ if config.is_record_file(f))
+    return out
 
 
 def _not_ignored(root: Path, folder: Path) -> set[str] | None:

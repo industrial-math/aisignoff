@@ -7,6 +7,7 @@ import pytest
 
 from aisignoff.config import ConfigError, parse_record_file
 from aisignoff.model import Declaration, path_items, reviewer_names, validate
+from pr_check import check_pr
 from test_review_018 import DECL, HIST, no_ci  # noqa: F401
 from test_split_checks import GATE, STRICT, proposal
 
@@ -36,14 +37,10 @@ def record(r, reviewer, report=None, level="A2", name="new"):
 
 
 def verdict(r):
-    """The exit code and the output of check-pr, with which the binding lint agrees."""
+    """The status and the output of Candidate."""
     desc = r.d.parent / "description"
     desc.write_text(DECL)
-    args = ("--base", "main", "--declare-from", str(desc), "--author", "Dev")
-    code, out = r.cli("check-pr", "--topic", "topic", *args)
-    legacy, text = r.cli("lint", *args)
-    assert legacy == code, out + text
-    return code, json.loads(out)["candidate"]["output"]
+    return check_pr(r, desc)
 
 
 def judge(r, reviewer, report=None, level="A2"):

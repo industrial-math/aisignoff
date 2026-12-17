@@ -33,7 +33,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.60.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.61.0"   # pin a release, so a new version can't break your CI unannounced
   WEIGHT: files                # or "lines": weight each file by its number of lines
 
 jobs:
@@ -87,8 +87,17 @@ jobs:
             echo "The pull request changed while fetching it. Run the check again." >&2
             exit 1
           fi
-          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" \
-            --base "origin/$BASE" --preview-topic refs/aisignoff/topic
+          TOPIC=$(git rev-parse refs/aisignoff/topic)
+          result=0
+          aisignoff check-pr --base "$(git rev-parse "refs/remotes/origin/$BASE")" --landing-branch "$BASE" \
+            --topic "$TOPIC" --preview-topic "$TOPIC" --declare-from "$RUNNER_TEMP/description.md" \
+            --author "$AUTHOR" > "$RUNNER_TEMP/aisignoff-proposal.json" || result=$?
+          jq -r .candidate.output "$RUNNER_TEMP/aisignoff-proposal.json"
+          # Protected changes are shown, not refused. To require that check, add signoff-proposal.yml.
+          jq -r 'select(.protection.status != 0)
+            | "::notice title=aisignoff protection::" + (.protection.output | gsub("\n"; ", "))' \
+            "$RUNNER_TEMP/aisignoff-proposal.json"
+          exit "$result"
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6   # only the default branch's runs write it: a pull request never changes the cache
         with:

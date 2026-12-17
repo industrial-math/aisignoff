@@ -1,4 +1,4 @@
-description = "First history adoption validates the candidate gate and applies the target's rules."
+description = "First history adoption is judged by the gate it brings, which must be usable."
 contract = "4.5 6.7"
 
 [[step]]
@@ -15,8 +15,9 @@ lint = 1
 [[step]]
 write = { ".github/aisignoff-gate.toml" = ["version = 1", "inherit = false", "[[develop]]", 'path = "**"', "[[review]]", 'path = "**"', 'min-human = "H3"'] }
 commit = "repair the proposed gate"
-merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+merge_preview = "AI-Generation: G0\nHuman-Review: H3\nReviewed-by: Jane\n"
 expect = { f = ["G0 H1 A0 F-"] }
+protection = 1
 
 [[step]]
 delete = [".github/aisignoff-gate.toml"]

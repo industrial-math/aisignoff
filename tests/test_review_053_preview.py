@@ -1,6 +1,7 @@
 """An attached preview binds to the independently fetched default tip."""
 
 import pytest
+from pr_check import check_pr
 from test_review_041_self_blobs import DECL, branch, repo  # noqa: F401
 
 
@@ -12,7 +13,7 @@ def attached(repo):
 
 
 def check(repo, base='origin/main'):
-    return repo.cli('lint', '--declare-from', repo.desc, '--base', base, '--preview-topic', 'pr')
+    return check_pr(repo, repo.desc, base=base, preview='pr')
 
 
 def test_attached_preview_of_fresh_target_passes(repo):
@@ -44,7 +45,7 @@ def test_intermediate_base_behind_remote_does_not_skip_binding(repo):
     repo.g('update-ref', 'refs/remotes/origin/main', 'HEAD')
     repo.g('switch', '-q', 'main')
     code, out = check(repo, intermediate)
-    assert code == 1 and 'target moved' in out, out
+    assert code == 2 and 'fetch the target again' in out, out
 
 
 def test_missing_or_already_landed_remote_keeps_stale_refusal(repo):
@@ -60,8 +61,7 @@ def test_missing_or_already_landed_remote_keeps_stale_refusal(repo):
 
 def test_attached_preview_requires_the_independent_topic(repo):
     attached(repo)
-    code, out = repo.cli('lint', '--declare-from', repo.desc, '--base', 'origin/main',
-                         '--preview-topic', 'main')
+    code, out = check_pr(repo, repo.desc, base='origin/main', preview='main')
     assert code == 1 and "parents don't match" in out, out
 
 
@@ -72,16 +72,16 @@ def test_attached_preview_with_dirty_input_still_fails(repo):
     assert code == 1 and 'clean checkout' in out, out
 
 
-def test_detached_preview_keeps_existing_selection(repo):
+def test_detached_preview_passes_too(repo):
     attached(repo)
     old = repo.g('rev-parse', 'origin/main')
     repo.g('switch', '-q', '--detach')
     code, out = check(repo, old)
-    assert code == 1 and 'target moved' in out, out
+    assert code == 0, out
 
 
-def test_queue_stays_nonbinding(repo, monkeypatch):
+def test_a_merge_queue_is_refused(repo, monkeypatch):
     attached(repo)
     monkeypatch.setenv('GITHUB_REF', 'refs/heads/gh-readonly-queue/main/pr-1')
     code, out = check(repo)
-    assert code == 0, out
+    assert code == 2 and 'merge queue' in out, out

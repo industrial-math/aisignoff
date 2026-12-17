@@ -10,7 +10,7 @@
 #     "Responsible person: @<requester>", for the requester to review, tick and merge
 #   - runs again when the issue is edited and updates the pull request
 #
-# The description declares the change to SIGNOFF.toml: "aisignoff lint --declare-from" fails until the
+# The description declares the change to SIGNOFF.toml: "aisignoff check-pr" fails until the
 # requester has ticked their review, which is the human signoff.
 #
 # It runs as github-actions[bot]. Pull requests opened with GITHUB_TOKEN start no workflows, so
@@ -42,7 +42,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.60.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.61.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   request:

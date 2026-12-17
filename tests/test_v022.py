@@ -9,6 +9,7 @@ import pytest
 from aisignoff import config as config_module
 from aisignoff.config import ConfigError, load
 
+from pr_check import pr_report
 from test_review_018 import DECL, Repo, no_ci  # noqa: F401
 from test_review_0193 import H3
 
@@ -69,10 +70,14 @@ def repo(tmp_path, monkeypatch):
     return Repo(d)
 
 
-def levels(r, *args):
-    code, out = r.cli("report", "--json", *args)
-    assert code == 0, out
-    f = next(f for f in json.loads(out)["files"] if f["path"] == "data")
+def levels(r, description=None):
+    if description is None:
+        code, out = r.cli("report", "--json")
+        assert code == 0, out
+        files = json.loads(out)["files"]
+    else:
+        files = pr_report(r, description)["files"]
+    f = next(f for f in files if f["path"] == "data")
     return sorted((p["runs"], p["Human-Review"]) for p in f["parts"])
 
 
@@ -93,7 +98,7 @@ def test_the_check_before_the_merge_shows_what_lands(repo, tmp_path, before, att
     description = tmp_path / "description.md"
     description.write_text(H3)
     expected = [([[1, 1]], "H3"), ([[2, 3]], "H1")]  # lines 2 and 3 were in the binary version
-    assert levels(repo, "--base", "main", "--declare-from", str(description)) == expected
+    assert levels(repo, description) == expected
     repo.g("switch", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "feature", "-m", "Merge the text\n\n" + H3)
     assert levels(repo) == expected  # landed: git blame says the same
@@ -111,4 +116,4 @@ def test_a_binary_new_side_is_still_one_unit(repo, tmp_path):
     repo.commit("binary")
     description = tmp_path / "description.md"
     description.write_text(H3)
-    assert levels(repo, "--base", "main", "--declare-from", str(description)) == [([[1, 1]], "H3")]
+    assert levels(repo, description) == [([[1, 1]], "H3")]

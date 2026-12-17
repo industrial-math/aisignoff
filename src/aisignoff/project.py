@@ -138,15 +138,14 @@ def resolve(root: Path, config: Config, path: str) -> Declaration:
 
 
 class Project:
-    def __init__(self, root: Path, committed: bool = False, *, snapshot: bool = False):
+    def __init__(self, root: Path, *, snapshot: bool = False):
         root = Path(root)
         if not root.is_dir():
             raise ProjectError(f"project root {root} is not a directory")
         self.root = root.resolve()
         self.snapshot = snapshot
-        self.candidate_policy = False
         self.proposal_topic: str | None = None
-        self.config = load(self.root, committed, snapshot=snapshot)  # COMMITTED: see config.load
+        self.config = load(self.root, snapshot=snapshot)
         self.history_problems: list[str] = []
         self.history_warnings: list[str] = []  # lint shows them; --strict fails on them
         self.history_notes: list[str] = []  # for the reader: never a failure
@@ -186,7 +185,7 @@ class Project:
             history = self._history(declared, base, quiet, pool.map, policy=policy)
             if history is None:
                 return [FileResult(f, d, validate(d)) for f, d in fallback.items()]
-            if self.candidate_policy:
+            if self.snapshot:
                 # Resolve once on the caller's snapshot context before worker threads use it.
                 history.gate_rules()
             out = list(pool.map(one, files))
@@ -232,8 +231,7 @@ class Project:
             from .cache import BlameCache
             history = History(self.root, self.config, declared, base, self.landed,
                               BlameCache(self.root) if self.use_cache else None, snapshot=self.snapshot,
-                              proposal_topic=self.proposal_topic, map_files=map_files, policy=policy,
-                              candidate_policy=self.candidate_policy)
+                              proposal_topic=self.proposal_topic, map_files=map_files, policy=policy)
         except HistoryError as e:
             raise ProjectError(str(e))
         self.history_used = True

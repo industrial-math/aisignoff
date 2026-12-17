@@ -9,9 +9,9 @@ The rules come from two files:
 
 - the organisation's default, aisignoff/gate.toml in its .github repository (GitHub's place for defaults,
   like the pull request template), read through GitHub's API when the gate has something to judge;
-- the repository's own, .github/aisignoff-gate.toml, as the default branch has it (a protected setting: a pull
-  request that changes it fails unless --allow-protected-change lets it, and is checked with the default branch's). Its models replace the organisation's of the same name and
-  version, and its rules come after the organisation's: the last matching rule counts, as for annotations.
+- the repository's own, .github/aisignoff-gate.toml, as the proposal under check has it (a change of it is
+  reported by the protection check, for maintainers to decide). Its models replace the organisation's of the same
+  name and version, and its rules come after the organisation's: the last matching rule counts, as for annotations.
 
     version = 1
     inherit = true            # read the organisation's default too (the default)
@@ -70,7 +70,7 @@ class DefaultUnreadable(GateError):
 class DefaultNotUnderstood(DefaultUnreadable):
     """The organisation's default is read, but this release doesn't understand it (a key or a kind of rule it doesn't
     know, a higher version): it stops the check like a default that can't be read, for every pull request. The way
-    out is the maintainers' (raise the pin, or a commit to the default branch)."""
+    out is the maintainers' (raise the pin, or inherit = false)."""
 
 
 class DefaultMissing(DefaultUnreadable):
@@ -494,24 +494,16 @@ def committed_file(root: Path, rev: str) -> str | None:
 
 
 def load(root: Path, base: str | None, fetch=None) -> Gate | None:
-    """The gate's rules for a change into the default branch at BASE (its commit): the repository's file as
-    BASE has it, on top of the organisation's default. None: neither exists (the gate then checks what aisignoff
-    always checked, with the words of model names). Without BASE, the file as the work tree has it.
-
-    The gate file is a protected setting (0.45.0): no pull request changes the rules it is checked with, so when the
-    rules of BASE can't be used, the check stops for every pull request (GateError, exit code 2). The way out is the
-    maintainer's: a commit to the default branch, or for the organisation's default a newer release or a reachable
-    host."""
+    """The gate's rules with the repository's file as the commit BASE has it (the work tree's without BASE), on top
+    of the organisation's default. None: neither exists (the gate then checks what aisignoff always checked, with
+    the words of model names). GateError: they can't be used, which stops the check (exit code 2)."""
     repo_text = committed_file(root, base) if base else change_file(root)
     try:
         return rules(root, repo_text, fetch)
     except DefaultUnreadable:
         raise
     except GateError as e:
-        if base is None:
-            raise
-        raise GateError(f"{e}. The gate's rules of the default branch can't be used, so no pull request can be "
-                        f"checked: correct {FILE} by a commit to the default branch") from e
+        raise GateError(f"{e}. The gate's rules can't be used: correct {FILE}") from e
 
 
 def change_file(root: Path) -> str | None:
@@ -535,14 +527,13 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
             try:
                 org, _ = parse(org_text, f"the organisation's {ORG_FILE}")
             except GateError as e:
-                # read, but not understood: it stops the check like a default that can't be read, for every pull
-                # request; no pull request chooses its own rules because of it (contract 6.7)
+                # read, but not understood: it stops the check like a default that can't be read (contract 6.7)
                 where = _org_where(root)
                 raise DefaultNotUnderstood(
                     f"{e}. This aisignoff can't use the organisation's default "
                     f"({where[1] + '/.github: ' if where else ''}{ORG_FILE}), so no pull request can be checked: if "
                     "the default is valid, it needs a newer aisignoff. The maintainers raise the aisignoff pin, or set "
-                    f"inherit = false in {FILE} by a commit to the default branch; else the organisation corrects "
+                    f"inherit = false in {FILE}; else the organisation corrects "
                     "its default") from e
         elif inherit == "required":
             where = _org_where(root)
@@ -602,7 +593,7 @@ def _org_default(root: Path, fetch=None) -> str | None:
         except prbody.Unreachable as e:
             raise DefaultUnreadable(f"the organisation's default gate ({owner}/.github: {ORG_FILE}) can't be read "
                                     f"({e}), so no pull request can be checked: run the check where the host can be reached, or "
-                                    f"set inherit = false in {FILE} by a commit to the default branch") from e
+                                    f"set inherit = false in {FILE}") from e
         try:
             cache[(host, owner)] = body.decode("utf-8") if body is not None else None
         except UnicodeDecodeError as e:

@@ -1,10 +1,10 @@
 # CI and workflows
 
-The examples include the earlier combined `lint` workflow and a separate proposal workflow.
-The latter evaluates a proposed change once and reports Candidate and Protection as independent
-jobs. A repository can require either or both and configure its own bypass permissions. Review
-[Protection of policy and check inputs](protection.md) and migrate the required host checks
-explicitly; installing a newer version alone does not change repository settings.
+Two commands do the checks: `aisignoff lint` checks what has landed, and [`aisignoff check-pr`](pull-requests.md)
+checks a pull request. The second reports Candidate and Protection as separate results. A repository can
+require either or both and configure its own bypass permissions. Review
+[Protection of policy and check inputs](protection.md) before you choose. Installing a newer version
+does not change the checks your host requires.
 
 These checks help people spot mistakes. They do not prove that the declared review took place or
 that the description and result remain unchanged until merge. Rerun after changing the description,
@@ -41,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.60.0"
+      - run: pip install "aisignoff==0.61.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -52,9 +52,9 @@ jobs:
           key: aisignoff-${{ github.sha }}
 ```
 
-Require this check for declarations already in the checkout. Use the binding pull request check below to require the description that will declare the pending lines. Pin the version, so that a new release can't change your check unannounced, and raise the pin when you update.
+Require this check for declarations already in the checkout. Use the pull request check below to require the description that will declare the pending lines. Pin the version, so that a new release can't change your check unannounced, and raise the pin when you update.
 
-With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, plain lint can use a shallow checkout. For binding pull request checks, fetch the ancestry needed to verify the sync. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
+With [line-level declarations](history.md), check out the whole history (`fetch-depth: 0`). That also fetches the default branch, which aisignoff needs to tell which lines have landed. Without `[history]`, plain lint can use a shallow checkout. For the check of a pull request, fetch the ancestry needed to verify the sync. The cache steps keep the [blame cache](cache.md) from run to run, which makes `lint` fast on a long history; without them, each run blames the whole history. A pull request's run only restores it, so no pull request can change what a later run reads.
 
 `lint --strict` also fails on warnings: annotations that match no file (for example after a rename), and attestations that can't count. Undeclared reverts and commits that look like pull requests are notes, which never fail.
 
@@ -71,42 +71,56 @@ The guide looks for the repository variable first and tries the organisation var
 
 ## Pull requests
 
-For a binding pull request check, use a clean, full checkout and fetch the actual target tip immediately before the check. The topic must contain that tip. When checking GitHub's merge preview, also fetch the pull request head ref. Pass the target as `--base` and the topic as `--preview-topic`. The two commits must be the preview's parents in that order, and the preview's tree must equal the topic's tree. A stale preview calls for a fresh run or a fresh preview. A local preview attached to the default branch uses its matching `origin` tracking ref as the target when that ref contains `--base`; fetch that ref from the actual target first. For a manually constructed preview, detach at the fetched target before merging the topic.
+Use a clean, full checkout and fetch the actual target tip immediately before the check. The topic must contain that tip. Pass the target as `--base`, its branch as `--landing-branch` and the tip of the pull request's branch as `--topic`. On GitHub, check out the pull request's head, as below, or keep the merge preview and pass the topic as `--preview-topic` too. The preview must have the target and the topic as its parents in that order, and the topic's tree. A stale preview calls for a fresh run.
 
-Keep the check required when the base moves. On GitHub, require branches to be up to date before merging, and rerun after the topic has merged or rebased the target. Recheck description edits as well as topic pushes. Set the default message for merge and squash commits to **Pull request title and description** and disable rebase merging so the description lands in git.
+Keep the check required when the base moves. On GitHub, require branches to be up to date before merging, and rerun after the topic has merged or rebased the target. Recheck description edits as well as topic pushes. Set the default message for merge and squash commits to **Pull request title and description** and disable rebase merging so the description lands in git. A pull request into another branch lands nothing on the default branch: with `branches: [main]` under `pull_request`, the check runs once it is retargeted.
 
-### Update a reusable workflow
+### GitHub
 
-In the workflow that runs the pull request check, keep the full checkout and use the following step. A workflow called from this repository's `.github/workflows/file-signoff.yml` can use the same step. Add `edited` to the caller's pull request event types alongside `opened`, `synchronize` and `reopened`. Give the job `contents: read` and `pull-requests: read`, and install aisignoff 0.50 or later before running it.
+[`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml) is the whole workflow: one job evaluates the proposal, and the jobs **Candidate** and **Protection** each show one result, so that a ruleset can require them separately. This is its central step. The job needs `contents: read` and `pull-requests: read`, and `edited` among the event types next to `opened`, `synchronize` and `reopened`.
 
 ```yaml
-      - name: Check the pull request's declaration
-        if: github.event_name == 'pull_request'
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ github.event.pull_request.number }}/head
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Evaluate the proposal
         env:
-          PR: ${{ github.event.pull_request.number }}
           GH_TOKEN: ${{ github.token }}
+          GIT_HOST: github
         run: |
-          PR_DATA="$RUNNER_TEMP/aisignoff-pr.json"
-          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" > "$PR_DATA"
-          BASE=$(jq -er .base.ref "$PR_DATA")
-          AUTHOR=$(jq -er .user.login "$PR_DATA")
-          jq -r '.body // ""' "$PR_DATA" > "$RUNNER_TEMP/description.md"
-          # Fetch target and topic separately from the preview. Keep the event's preview on PR runs.
-          git fetch origin "+refs/heads/$BASE:refs/remotes/origin/$BASE" \
-            "+refs/pull/$PR/head:refs/aisignoff/topic"
-          if [ "$(git rev-parse refs/aisignoff/topic)" != "$(jq -er .head.sha "$PR_DATA")" ]; then
-            echo "The pull request changed while fetching it. Run the check again." >&2
-            exit 1
-          fi
-          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" \
-            --base "origin/$BASE" --preview-topic refs/aisignoff/topic
+          BASE_REF=$(jq -er .pull_request.base.ref "$GITHUB_EVENT_PATH")
+          BASE_SHA=$(jq -er .pull_request.base.sha "$GITHUB_EVENT_PATH")
+          TOPIC_SHA=$(jq -er .pull_request.head.sha "$GITHUB_EVENT_PATH")
+          AUTHOR=$(jq -er .pull_request.user.login "$GITHUB_EVENT_PATH")
+          jq -jr '.pull_request.body // ""' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/description.md"
+          aisignoff check-pr --base "$BASE_SHA" --landing-branch "$BASE_REF" --topic "$TOPIC_SHA" \
+            --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" > proposal.json || true
 ```
 
-For a dispatched check, the [lint example](#example-workflows) fetches and checks out `refs/pull/N/merge` after reading the pull request. It checks the same current target and independently fetched topic. Pass the description through a file as above. Treat its contents as data.
+The example also verifies that the fetched refs are those of the event, and that the result is complete. Pass the description through a file, as here, and treat its contents as data. [`signoff-lint.yml`](#example-workflows) runs the same command on the merge preview as one step next to `lint`, fails on Candidate and shows Protection as a notice.
+
+### GitLab, Forgejo and other hosts
+
+The command is the same. One job writes the JSON, and two jobs read `.candidate.status` and `.protection.status` from it, as [shown for any host](protection.md#evaluating-a-proposal). Only the values come from elsewhere:
+
+| Value | Forgejo and Gitea Actions | GitLab, in a merge request pipeline |
+|---|---|---|
+| `GIT_HOST` | `forgejo` or `gitea` | `gitlab`, with `--protect-path .gitlab-ci.yml` |
+| `--landing-branch` | the event file, as on GitHub | `CI_MERGE_REQUEST_TARGET_BRANCH_NAME` |
+| `--base` | the event file, as on GitHub | the fetched tip of that branch |
+| `--topic` | the event file, as on GitHub | `CI_COMMIT_SHA`, without merged results pipelines |
+| the description | the event file, as on GitHub | `CI_MERGE_REQUEST_DESCRIPTION`, or the API: the variable cuts off a long text |
+| `--author` | the event file, as on GitHub | the merge request's author, from the API |
+
+Give the repository a gate file of its own, or sign `gh` in to the host ([Other CI systems](#other-ci-systems)).
+
+### On every host
 
 With a merge queue, add `merge_group:` to the triggers. The queue checks the landed message and lines. Keep the earlier check of claims on the pull request. See [Merge queues](pull-requests.md#merge-queues).
 
-Maintainers can commit protected settings directly or authorize a maintenance pull request with `--allow-protected-change`. Keep scope, mode, attribution, review-folder and gate changes in maintenance pull requests of their own. See [what the check reads](pull-requests.md#what-it-checks).
+A change of a protected setting gives Protection `1`. Who may land it is for the host to decide: see [Requiring and overriding results](protection.md#requiring-and-overriding-results).
 
 ## Releases
 
@@ -118,8 +132,8 @@ Ready-to-copy files are in [`examples/`](https://github.com/industrial-math/aisi
 
 | File | What it does |
 |---|---|
-| [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the check of the pull request's description, also when it is edited |
-| [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml) | evaluates the proposal once and reports Candidate and Protection as separate jobs |
+| [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; `check-pr` on pull requests, also when the description is edited |
+| [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml) | the check of a pull request: evaluates the proposal once and reports Candidate and Protection as separate jobs |
 | [`signoff-badges.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
 | [`signoff-pr-diff.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
 | [`signoff-pr-files.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |
@@ -157,7 +171,7 @@ The workflow writes the change on the branch `signoff-request/issue-<n>` and ope
 The pull request description comes from the repository's PR template (else the organisation's default from its `.github` repository, else "Key: value" lines): the change as a diff and `Closes #<n>` under the first heading, **G0** ticked, since the workflow is a deterministic tool, and `Responsible person: @<requester>`. The requester reviews *Files changed*, ticks their own review of the change and merges. That description declares the change to `SIGNOFF.toml`, not the files the change declares, which the form's answers do.
 
 !!! note "Pull requests that change only SIGNOFF.toml"
-    aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare, but its description still declares the change: [`lint --declare-from`](pull-requests.md) requires it to be complete, so the check stays red until the requester has ticked their review. That is the human signoff the workflow leaves to them.
+    aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare, but its description still declares the change: [`check-pr`](pull-requests.md) requires it to be complete, so the check stays red until the requester has ticked their review. That is the human signoff the workflow leaves to them.
 
 Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows (GitHub's rule against loops), apart from `workflow_dispatch`. That's why the workflow starts your lint workflow on the branch, so its check shows on the pull request. It passes the pull request's number as the input `pull-request`, and the example lint workflow then checks the description, which fails until the requester has ticked their review (a lint workflow without that input is started without it). When the requester edits the description, the description check of the lint workflow's `pull_request` run (enable it, with `edited` among its types) checks it again.
 
@@ -179,7 +193,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.60.0   # the same version as in your workflows
+    rev: v0.61.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
@@ -190,6 +204,6 @@ The hook checks the whole repository, not only the staged files, because an anno
 
 Anything that runs Python works the same way: install aisignoff, check out the whole history, run `aisignoff lint`, and read the exit code. For your own checks, `aisignoff report --json` gives every file's declaration in a [stable format](compatibility.md).
 
-On a host other than GitHub (GitLab, Forgejo, a server of your own), legacy binding `lint` has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). To avoid depending on an organisation default, the candidate gate can set `inherit = false`. Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land; that check does not replace the split pull request comparison.
+On a host other than GitHub (GitLab, Forgejo, a server of your own), `check-pr` has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). To avoid depending on an organisation default, set `inherit = false` in the gate file. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land; that does not replace the check of the pull request.
 
 A gate file in the repository (`.github/aisignoff-gate.toml`, with `inherit = false`, or `true` with the organisation's rules as a base) is the robust choice, since it is read from the repository itself. The organisation's default depends on the hosting service: it is fetched from GitHub with `gh` or a token; on another host an inherited default needs `gh` signed in to that host with `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules and opts out of inheritance ([The rules file](gate.md#the-rules-file)).

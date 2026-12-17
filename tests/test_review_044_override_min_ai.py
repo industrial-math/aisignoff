@@ -4,11 +4,12 @@ review can meet a minimum on it. attest --self without paths leaves it out and s
 before."""
 import pytest
 
+from pr_check import check_pr
 from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 
 def check(repo, tmp_path, text):
-    return repo.cli("lint", "--declare-from", desc(tmp_path, text), "--base", "main")
+    return check_pr(repo, desc(tmp_path, text))
 
 
 OVERRIDE = '''

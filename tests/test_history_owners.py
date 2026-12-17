@@ -7,6 +7,7 @@ from aisignoff.cli import main
 from aisignoff.config import ConfigError, load
 from aisignoff.project import Project
 
+from pr_check import check_pr
 from test_aisignoff import write
 from test_history import G3, commit, edit_lines, git, repo, result, shares  # noqa: F401
 from test_history_edges import TEMPLATE, nested  # noqa: F401
@@ -45,8 +46,6 @@ def test_a_pull_request_into_another_pull_request_fails_nothing(repo, capsys):
     assert by_line(r)[2].declaration.short() == "G3 -- --" and by_line(r)[2].advisory and r.errors == []
     # B's description declares nothing for main: it is A's pull request that lands the lines there
     body = write(repo.parent, "b.md", D("G3", "H3", "A2"))
-    code, out = lint(repo, capsys, "--declare-from", str(body), "--base", "a")
-    assert code == 0 and "doesn't go into the default branch" in out
     assert by_line(result(repo)[0])[3].declaration.short() == "G3 -- --"
     capsys.readouterr()
     assert main(["--root", str(repo), "diff", "a", "--json", "--declare-from", str(body)]) == 0
@@ -55,7 +54,7 @@ def test_a_pull_request_into_another_pull_request_fails_nothing(repo, capsys):
     assert any("doesn't go into the default branch" in n for n in data["notes"])
 
 
-def test_lint_checks_the_description_of_a_pull_request_into_the_default_branch(repo, capsys):
+def test_the_check_reads_the_description_of_a_pull_request_into_the_default_branch(repo, capsys):
     git(repo, "checkout", "-q", "-b", "pr")
     edit_lines(repo, [2])
     commit(repo, "agent", AGENT)
@@ -67,19 +66,18 @@ def test_lint_checks_the_description_of_a_pull_request_into_the_default_branch(r
     git(repo, "merge", "-q", "--no-ff", "pr", "-m", "preview")
     # the template with its A boxes unticked: a description declares no AI review (0.37.0)
     body = write(repo.parent, "body.md", TEMPLATE.replace("- [x] **A1**", "- [ ] **A1**").format(a2=" ", model=""))
-    code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane", "--base", "HEAD^1")
+    code, out = check_pr(repo, body, author="jane", preview="pr")
     assert code == 0 and "All files are declared" in out
     body.write_text(TEMPLATE.format(a2="x", model="GPT Sol (OpenAI), reviews/pull7.md") + "\nAI-Review-Findings: none\n")
-    code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane", "--base", "HEAD^1")
+    code, out = check_pr(repo, body, author="jane", preview="pr")
     assert code == 1 and "its ticked A1, A2 box" in out and "its AI-Review-Findings line" in out, out
-    assert lint(repo, capsys, "--declare-from", str(body))[0] == 1  # the template names nobody for the review
+    assert check_pr(repo, body, author=None, preview="pr")[0] == 1  # the template names nobody for the review
     body.write_text(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""))  # the template, not filled in
-    code, out = lint(repo, capsys, "--declare-from", str(body), "--author", "jane")
+    code, out = check_pr(repo, body, author="jane", preview="pr")
     assert code == 1 and "it declares nothing" in out
     body.write_text("Just a description.\n")  # nothing declared at all
-    code, out = lint(repo, capsys, "--declare-from", str(body))
+    code, out = check_pr(repo, body, author=None, preview="pr")
     assert code == 1 and "declares no Human-Review (required for a pull request into the default branch)" in out
-    assert lint(repo, capsys, "--base", "main")[0] == 2 and lint(repo, capsys, "--author", "x")[0] == 2
 
 
 def test_an_unfilled_template_or_empty_level_lines_declare_nothing(repo):

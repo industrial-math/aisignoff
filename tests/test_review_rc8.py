@@ -6,6 +6,7 @@ import pytest
 from aisignoff.cli import main
 from aisignoff.model import Declaration, _same_model, mentions_self_check, validate
 
+from pr_check import check_pr, protected
 from test_aisignoff import write
 from test_history import BASE_TOML, commit, git, repo  # noqa: F401
 
@@ -26,7 +27,7 @@ def lint(root, *args, capsys):
 DECLARED = "AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
 
 
-def pr(root, tmp_path, text, capsys, *more):
+def pr(root, tmp_path, text):
     """The check before the merge. 0.37.0: TEXT's AI review (A1-A3) is the change's "self" record, which the
     reviewer adds to the branch; the description declares generation and human review only."""
     from aisignoff.history import message_ai_review, parse_trailers
@@ -54,7 +55,7 @@ def pr(root, tmp_path, text, capsys, *more):
         git(root, "add", "reviews/self.toml")
         git(root, "commit", "-q", "-m", "the record", "--", "reviews/self.toml")
     try:
-        return lint(root, "--declare-from", str(desc), "--base", "main", "--author", "jane", *more, capsys=capsys)
+        return check_pr(root, desc, author="jane")
     finally:
         if level:
             git(root, "reset", "-q", "--soft", "HEAD^")
@@ -73,65 +74,65 @@ def feature(repo):
     return repo
 
 
-def test_the_report_must_be_added_or_modified_by_the_change(feature, tmp_path, capsys):
-    code, out = pr(feature, tmp_path, a2(report="reviews/old.md"), capsys)
+def test_the_report_must_be_added_or_modified_by_the_change(feature, tmp_path):
+    code, out = pr(feature, tmp_path, a2(report="reviews/old.md"))
     assert code == 1 and "reviews/old.md isn't part of this change: it was there before" in out
     for name in ("README.md", "SIGNOFF.toml", "solver.py"):
         write(feature, "README.md", "# readme\n") if name == "README.md" else None
         if name == "README.md":
             commit(feature, "readme on the branch")  # part of the change now: skip, checked below
             continue
-        code, out = pr(feature, tmp_path, a2(report=name), capsys)
+        code, out = pr(feature, tmp_path, a2(report=name))
         assert code == 1 and f"{name} isn't part of this change" in out or name == "solver.py"
-    code, out = pr(feature, tmp_path, a2(report="../../../../../../../../etc/hostname"), capsys)
+    code, out = pr(feature, tmp_path, a2(report="../../../../../../../../etc/hostname"))
     assert code == 1 and "is outside the repository" in out
     # a report of this change, also one whose path has a space; since 0.45.0 a committed one (a report only in the
     # work tree doesn't count, test_review_045_records)
     write(feature, "reviews/pull 7.md", "# this review\n")
-    code, out = pr(feature, tmp_path, a2(report="reviews/pull 7.md"), capsys)
-    assert code == 1 and "isn't committed" in out, out
+    code, out = pr(feature, tmp_path, a2(report="reviews/pull 7.md"))
+    assert code == 1 and "isn't in this change" in out, out
     commit(feature, "the report")
-    assert pr(feature, tmp_path, a2(report="reviews/pull 7.md"), capsys)[0] == 0
+    assert pr(feature, tmp_path, a2(report="reviews/pull 7.md"))[0] == 0
     write(feature, "reviews/new.md", "# this review\n")
     commit(feature, "another report")
-    assert pr(feature, tmp_path, a2(report="reviews/new.md"), capsys)[0] == 0
+    assert pr(feature, tmp_path, a2(report="reviews/new.md"))[0] == 0
     # an earlier report stays as it was recorded: a change that modifies it fails (0.44.0: in its commits, which the
     # add-only check reads)
     write(feature, "reviews/old.md", "# replaced by this review\n")
     commit(feature, "modify the earlier report")
-    code, out = pr(feature, tmp_path, a2(report="reviews/old.md"), capsys)
+    code, out = pr(feature, tmp_path, a2(report="reviews/old.md"))
     assert code == 1 and "the change modifies reviews/old.md" in out
 
 
-def test_a_report_without_a_model_fails(feature, tmp_path, capsys):
+def test_a_report_without_a_model_fails(feature, tmp_path):
     write(feature, "reviews/new.md", "# this review\n")
     text = a2().replace("GPT Sol (OpenAI), reviews/r.md", "reviews/new.md")
-    code, out = pr(feature, tmp_path, text, capsys)
+    code, out = pr(feature, tmp_path, text)
     assert code == 1 and "AI-Reviewed-by names 'reviews/new.md'" in out
 
 
 # ------------------------------------------------------------------ the findings line
-def test_the_findings_are_required_for_a1_to_a3(feature, tmp_path, capsys):
+def test_the_findings_are_required_for_a1_to_a3(feature, tmp_path):
     a1 = "AI-Review: A1\nAI-Reviewed-by: Claude Opus, new session\n"
     # A1 gives its findings, but needs no report
     for value in ("none", "major"):
-        assert pr(feature, tmp_path, a1 + f"AI-Review-Findings: {value}\n", capsys)[0] == 0
-    code, out = pr(feature, tmp_path, a1, capsys)
+        assert pr(feature, tmp_path, a1 + f"AI-Review-Findings: {value}\n")[0] == 0
+    code, out = pr(feature, tmp_path, a1)
     assert code == 1 and "A1 needs a line 'AI-Review-Findings:'" in out
     write(feature, "reviews/new.md", "# this review\n")
     commit(feature, "the report")  # since 0.45.0 the report is committed
-    assert pr(feature, tmp_path, a2("critical", "reviews/new.md"), capsys)[0] == 0
+    assert pr(feature, tmp_path, a2("critical", "reviews/new.md"))[0] == 0
     # a description's findings line says where AI reviews go now (0.37.0); left empty, it is an older template's
     desc = tmp_path.parent / "d.md"
     desc.write_text(DECLARED + "AI-Review-Findings: n/a\n")
-    code, out = lint(feature, "--declare-from", str(desc), "--base", "main", "--author", "jane", capsys=capsys)
+    code, out = check_pr(feature, desc, author="jane")
     assert code == 1 and "its AI-Review-Findings line" in out
     desc.write_text(DECLARED + "AI-Review-Findings:\n")
-    assert lint(feature, "--declare-from", str(desc), "--base", "main", "--author", "jane", capsys=capsys)[0] == 0
+    assert check_pr(feature, desc, author="jane")[0] == 0
 
 
 # ------------------------------------------------------------------ .git-blame-ignore-revs
-def test_a_pull_request_cant_change_the_blame_ignore_file(repo, tmp_path, capsys):
+def test_a_change_of_the_blame_ignore_file_is_protected(repo, tmp_path):
     write(repo, "solver.py", "".join(f"agent {i}\n" for i in range(1, 11)))
     sha = commit(repo, "agent rewrite", "AI-Generation: G3\nAssisted-by: M\nHuman-Review: H0\nReviewed-by: Jane\n"
                                         "AI-Review: A0\n")
@@ -139,19 +140,9 @@ def test_a_pull_request_cant_change_the_blame_ignore_file(repo, tmp_path, capsys
     write(repo, ".git-blame-ignore-revs", sha + "\n")
     commit(repo, "ignore it")
     text = ("AI-Generation: G0\nHuman-Review: H2\nReviewed-by: jane\nAI-Review: A0\n")
-    code, out = pr(repo, tmp_path, text, capsys)
-    assert code == 1 and "edits the entries of .git-blame-ignore-revs" in out
-    code, out = pr(repo, tmp_path, text, capsys, "--allow-protected-change")
-    assert code == 0 and "edits the entries of .git-blame-ignore-revs (allowed" in out
-    # a comment changes no entry
-    git(repo, "checkout", "-q", "main")
-    write(repo, ".git-blame-ignore-revs", sha + "\n")
-    commit(repo, "ignore it on main")
-    git(repo, "checkout", "-q", "feature")
-    git(repo, "merge", "-q", "main")
-    write(repo, ".git-blame-ignore-revs", "# the agent's rewrite\n" + sha + "\n")
-    commit(repo, "a comment")
-    assert pr(repo, tmp_path, text, capsys)[0] == 0
+    desc = tmp_path.parent / "ignore.md"
+    desc.write_text(text)
+    assert protected(repo, desc, author="jane") == (0, 1, [".git-blame-ignore-revs"])
 
 
 # ------------------------------------------------------------------ model names

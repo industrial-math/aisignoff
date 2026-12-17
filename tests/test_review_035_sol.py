@@ -4,6 +4,7 @@ import subprocess
 
 import pytest
 
+from pr_check import check_pr, protected
 from test_gate import RANKING
 from test_review_018 import Repo, no_ci  # noqa: F401
 
@@ -62,7 +63,7 @@ def test_a_change_cant_name_another_default_branch(repo, tmp_path):
     # GitHub's merge preview: a detached merge of the pull request into main, checked against main and the independent topic
     repo.g("switch", "-q", "--detach", "main")
     repo.g("merge", "-q", "--no-ff", "pr", "-m", "preview")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main", "--preview-topic", "pr")
+    code, out = check_pr(repo, desc(tmp_path), preview="pr")
     assert code == 1, out
 
 
@@ -74,8 +75,7 @@ def test_reordering_annotations_that_uncovers_an_override_is_protected(repo, tmp
     repo.g("switch", "-qc", "pr")
     (repo.d / "SIGNOFF.toml").write_text(TOML + plain + over)
     repo.commit("swap")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
-    assert code == 1 and 'precedence = "override"' in out
+    assert protected(repo, desc(tmp_path)) == (0, 1, ["SIGNOFF.toml"])
 
 
 def test_a_hash_is_never_a_tag(repo):
@@ -103,7 +103,7 @@ def test_a_correction_follows_the_file_through_a_rename(repo, tmp_path):
     with open(repo.d / "SIGNOFF.toml", "a") as fh:
         fh.write(f'\n[[commits]]\ncommit = "{sha}"\nHuman-Review = "H0"\nReviewed-by = "Jane"\n')
     repo.commit("correct")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path))
     assert code == 1 and "H1" in out, out  # judged with the rules of src/, where the file is now
 
 
@@ -117,7 +117,7 @@ def test_a_self_check_gives_no_tier(repo, tmp_path):
                                      '["Claude Opus 6 (Anthropic) [effort=high], self-check", '
                                      '"Claude Sonnet 6 (Anthropic), new session"]', 'AI-Review-Findings = "none"'])
     repo.commit("record the review")
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, D0), "--base", "main")
+    code, out = check_pr(repo, desc(tmp_path, D0))
     assert code == 1 and "tier" in out, out
 
 
@@ -177,7 +177,7 @@ def test_a_bot_pull_request_names_its_responsible_persons_login(repo, tmp_path):
     repo.write("b.py", ["x"])
     repo.commit("b")
     text = D0.replace("Reviewed-by: Jane", "Reviewed-by: Joanne") + "Responsible person: @ann\n"
-    code, out = repo.cli("lint", "--declare-from", desc(tmp_path, text), "--author", "example[bot]")
+    code, out = check_pr(repo, desc(tmp_path, text), author="example[bot]")
     assert code == 1 and "@ann" in out
 
 
@@ -194,7 +194,7 @@ def test_a_lone_carriage_return_breaks_no_line(repo, tmp_path):
     repo.commit("b")
     d = tmp_path / "cr.md"
     d.write_bytes(b"PR\rAI-Generation: G0\rHuman-Review: H1\rReviewed-by: Jane\rAI-Review: A0\r")
-    code, out = repo.cli("lint", "--declare-from", str(d), "--base", "main")
+    code, out = check_pr(repo, str(d))
     assert code == 1, out
 
 

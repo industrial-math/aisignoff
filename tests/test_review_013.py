@@ -4,6 +4,7 @@ import json
 
 from aisignoff.project import Project
 
+from pr_check import check_pr
 from test_history import G3, commit, edit_lines, git, repo, result  # noqa: F401
 from test_history_precedence import D, by_line, merge
 from test_history_owners import lint
@@ -86,13 +87,13 @@ def test_a_pull_requests_run_needs_the_default_branch(tmp_path, capsys, monkeypa
     commit(tmp_path, "agent", G3)
     body = tmp_path.parent / "body.md"
     body.write_text("Just a description.\n")
-    code, out = lint(tmp_path, capsys, "--declare-from", str(body), "--base", "HEAD^1")
+    code, out = check_pr(tmp_path, body, base="develop")
     assert code == 2, out
     # GitHub's event names it
     event = tmp_path.parent / "event.json"
     event.write_text(json.dumps({"repository": {"default_branch": "develop"}}))
     monkeypatch.setenv("GITHUB_EVENT_PATH", str(event))
-    code, out = lint(tmp_path, capsys, "--declare-from", str(body), "--base", "HEAD^1")
+    code, out = check_pr(tmp_path, body, base="develop")
     assert code == 1 and "declares no Human-Review" in out and "no default branch" not in out
 
 

@@ -130,7 +130,7 @@ F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attent
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
 | `AI-Review-Report` | for a new A2 or A3 in a record file; optional for A1 |
 
-Before the merge, the check of a pull request (`lint --declare-from`, and the lines of a change that hasn't landed) also fails on declarations that contradict the definitions:
+Before the merge, the check of a pull request (`check-pr`) also fails on declarations that contradict the definitions:
 
 - **An AI review names a model that reviewed.** A1–A3 whose `AI-Reviewed-by` names no model, such as a vendor alone (`Anthropic`). A1 may name the model that wrote the content, in a new session.
 - **A self-check is A0.** A1–A3 whose `AI-Reviewed-by` names only a self-check, the same session or the generating session.
