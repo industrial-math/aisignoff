@@ -28,6 +28,12 @@ changes, and check the intended actor's effective host permissions. Preserve a d
 route for an unreadable target configuration: an ordinary Protection bypass does not make an
 unusable Candidate comparison pass. See [Protection](protection.md).
 
+## To 0.58
+
+- **A symlink or binary file changed in whitespace only is a changed unit.** Its old review no longer counts for the
+  proposal. A gate that needs an AI review of the path now asks for one of the new content. Landed levels do not change:
+  the report already gave such a unit to the commit that changed it.
+
 ## To 0.57
 
 1. **Name the default branch where `lint --base` can't find it.** The check takes the name from `origin` or GitHub's event, then from `default-branch` in the target's `SIGNOFF.toml`, then guesses `main` or `master`. With a guess, a `--base` outside that branch now stops with exit code `2`; it used to pass as a stacked pull request. Run `git remote set-head origin --auto` after the fetch, or set `[history] default-branch`. If `origin` and the setting name different branches, correct the setting.

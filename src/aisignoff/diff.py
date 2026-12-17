@@ -193,8 +193,9 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
     Compares BASE with TIP when given, else the working tree (tracked files, renames detected).
     The caller adds any untracked files. Paths are relative to root, and only files below root count.
 
-    With ignore_whitespace, lines that differ only in whitespace are no change (git diff -w), as
-    for git blame -w.
+    With ignore_whitespace, text lines that differ only in whitespace are no change (git diff -w), as
+    for git blame -w. Only text has lines that git blame follows: a symlink or a binary file is a unit,
+    owned by the last commit that changed its bytes, so any change of them counts.
 
     With units, a binary old side counts as one unit: its removed lines are [1], however many lines
     of it git's text diff removed (for counting; without units they are the lines git's diff gives,
@@ -221,7 +222,34 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
             # the binary version is replaced, also where git's text diff only inserts lines before it
             if key in result and key[0] is not None:
                 result[key] = ([1], result[key][1])
+    if ignore_whitespace:
+        result.update(_suppressed_units(root, endpoints, result))
     return result
+
+
+def _suppressed_units(root: Path, endpoints: list[str], shown: dict) -> dict:
+    """The changed units that 'git diff -w' leaves out, or shows without a changed line, because their bytes
+    differ only in whitespace: read from the raw change, which no whitespace option or attribute touches."""
+    from .history import change_log, hash_file
+    raw = _git(root, "diff", "-M", "--raw", "-z", "--no-abbrev", "--relative", *endpoints, "--")
+    left = []
+    for change in change_log("\x1e\0" + raw)[0][1]:
+        old, new = change.paths[0], change.paths[-1]
+        if change.status[0] not in "MR" or change.after[0] == "160000" or any(shown.get((old, new), ())):
+            continue  # added, deleted or of another type (never left out), a submodule, or shown
+        before, after = change.before[1], change.after[1]
+        if not after.strip("0"):
+            after = hash_file(root, new) or after  # an edit that isn't staged
+        if before != after:  # the same bytes: a pure rename or a mode change
+            left.append((old, new, before, after, change.after[0]))
+    units = _blob_units(root, [blob for *_, before, after, _ in left for blob in (before, after)])
+    out = {}
+    for old, new, before, after, mode in left:
+        link = mode == SYMLINK_MODE
+        if link or (units[after][1] if after in units else _file_is_binary(root, new)):
+            count = 1 if link else units.get(before, (1, False))[0]
+            out[(old, new)] = (list(range(1, count + 1)), [1])
+    return out
 
 
 def _parse_diff(root: Path, out: str, suppressed: list,
