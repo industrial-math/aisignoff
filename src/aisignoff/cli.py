@@ -41,6 +41,7 @@ EXIT_PROBLEMS, EXIT_USAGE, EXIT_INTERNAL = 1, 2, 3
 RETIRED_URL = "https://www.industrial-mathematics.org/aisignoff/migrating/#to-061"
 DEFAULT_SKILLS = ".claude/skills"  # guide --skills without a folder: in the repository
 ISSUES_URL = "https://github.com/industrial-math/aisignoff/issues"
+_SURROGATE = re.compile("[\ud800-\udfff]")  # stands for a byte that Python couldn't decode
 
 
 class UsageError(Exception):
@@ -115,15 +116,13 @@ def _values(args) -> dict:
             for item in items:
                 if not item.strip() or any(ord(c) < 32 or ord(c) == 127 for c in item):
                     raise UsageError(f"{key} values must be non-empty single-line text: {item!r}")
-                if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
-                    raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
     report = getattr(args, "report", None)
     if report is not None:
         report = git_name(report)
         if values[AIR] not in FINDINGS_REVIEWS:
             raise UsageError("--report belongs to an independent AI review: give it with -a A1, A2 or A3")
-        if not report.strip() or any(ord(c) < 32 or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in report):
+        if not report.strip() or any(ord(c) < 32 or ord(c) == 127 for c in report) or _SURROGATE.search(report):
             raise UsageError(f"--report must be a path or a URL, one line of UTF-8 text: {report!r}")
         values[REPORT] = report
     findings = getattr(args, "findings", None)
@@ -1187,6 +1186,7 @@ def cmd_check_pr(args) -> int:
         return result["candidate"]["status"]
 
     try:
+        _check_text_options(args)
         if not args.base or args.declare_from is None:
             raise UsageError("check-pr needs --base and --declare-from")
         if args.topic is None:
@@ -2506,16 +2506,23 @@ def _add_declare_from(p, author: str = "with --declare-from: who the human revie
     p.add_argument("--author", metavar="NAME", help=author)
 
 
-TEXT_OPTIONS = ("author", "assisted_by", "reviewed_by", "ai_reviewed_by", "model", "title")
+TEXT_OPTIONS = ("author", "assisted_by", "reviewed_by", "ai_reviewed_by", "model", "effort", "responsible", "title")
 
 
-def _read_text_options(args) -> None:
-    """The options that are text, such as names, as UTF-8 whatever the locale (git_name): a name compares and is written
-    alike everywhere. Paths are brought into this form where they are used, since they first name a file."""
+def _check_text_options(args) -> None:
+    """Options that are text, such as names, are refused where Python couldn't decode them (a surrogate stands for each
+    such byte): a name that came out differently would compare and be written as another one. They aren't decoded
+    again here. Paths and revisions name something in the repository by its bytes, so they aren't checked."""
     for name in TEXT_OPTIONS:
-        value = getattr(args, name, None)
-        if value:
-            setattr(args, name, [git_name(v) for v in value] if isinstance(value, list) else git_name(value))
+        value = getattr(args, name, None) or ()
+        for item in [value] if isinstance(value, str) else value:
+            if not _SURROGATE.search(item):
+                continue
+            option, text = "--" + name.replace("_", "-"), git_name(item)
+            if _SURROGATE.search(text):
+                raise UsageError(f"{option} must be UTF-8 text: {item!r} has bytes in another encoding")
+            raise UsageError(f"{option}: {text!r} isn't ASCII, and the locale of this shell isn't UTF-8: set a UTF-8 "
+                             "locale (such as LC_ALL=C.UTF-8) and run the command again")
 
 
 def _check_options(args) -> None:
@@ -2727,7 +2734,8 @@ def _main(argv: list[str] | None = None) -> int:
             getattr(sys, name).reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         _check_options(args)
-        _read_text_options(args)
+        if args.command != "check-pr":  # which refuses them in its JSON, as its other inputs
+            _check_text_options(args)
         code = args.func(args)
         sys.stdout.flush()  # a write that fails at the end is the environment's (exit 2), not a silent exit 120
         return code

@@ -27,9 +27,10 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
   there, which are inactive in static mode and without a `SIGNOFF.toml`. With `[history]`, nothing changes.
 - **`badge --commits` stops with exit code `2` on an ignore-revs entry that names no commit,** and writes no badge. It
   printed a warning before. `lint` fails on the same entry: remove it, or give the full hash of the commit that landed.
-- **Names on the command line are UTF-8 in every locale.** `--author`, `--assisted-by`, `--reviewed-by`,
-  `--ai-reviewed-by`, `--model` and `--title` no longer need a UTF-8 locale. A name in another encoding, such as Latin-1
-  in a Latin-1 locale, is refused where it is written to a file.
+- **Set a UTF-8 locale where a name on the command line isn't ASCII,** such as `LC_ALL=C.UTF-8`. In a locale that
+  can't decode it, every command now stops with exit code `2`, and `check-pr` gives both results `2`. `annotate`,
+  `attest` and `correct` did so already. `--author`, `--model`, `--effort`, `--responsible` and `--title` took escaped
+  bytes for the name. The names of committed files need no such locale.
 
 ## To 0.62
 

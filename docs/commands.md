@@ -21,7 +21,7 @@ aisignoff --root . lint
 | [`pr-body`](#pr-body) | print the pull request template to fill in |
 | [`template`](#template) | write the pull request template with the model boxes of the gate's ranking |
 
-**Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version. Options are given by their full names (`--declare-from`, not `--decl`): an abbreviation is a usage error (exit code `2`). The short forms are `-g`, `-H` and `-a`, and `--option=value` works.
+**Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version. Options are given by their full names (`--declare-from`, not `--decl`): an abbreviation is a usage error (exit code `2`). The short forms are `-g`, `-H` and `-a`, and `--option=value` works. A name or other text that the locale can't decode is refused (exit code `2`): set a UTF-8 locale such as `LC_ALL=C.UTF-8`.
 
 **Exit codes:**
 
