@@ -493,8 +493,8 @@ def parse(data: dict, path: Path) -> Config:
             raise ConfigError(f"{where}: precedence must be 'closest' or 'override'")
         values = _parse_values(table, ("path", "precedence"), where)
         if history.enabled:
-            # with [history], an AI review comes from a pull request's description (checked by the gate) or a record
-            # file: an annotation is the fallback for generation and human review, its AI review is A0
+            # with [history], an AI review comes from a record file only: an annotation is the fallback for generation
+            # and human review, its AI review is A0
             _no_ai_review(values, where, name)
             values[AIR] = "A0"
         annotations.append(Annotation(index=i, paths=paths, precedence=precedence, values=values, filename=name))

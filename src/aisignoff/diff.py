@@ -396,7 +396,8 @@ def _line_declarations(r: FileResult, lines: list[int]):
 
 
 def _with_declared(d: Declaration, kinds, declared: Declaration | None, history: bool):
-    """File-level mode: a change declared with --declare takes those levels for its added lines.
+    """File-level mode: a change with a declaration of its own (--declare-from, or the level options) takes
+    those levels for its added lines.
     (In history mode, History applies it line by line; files with precedence = "override" stay
     at their file-level declaration.)"""
     if declared is None or kinds is not None or history:
@@ -541,7 +542,7 @@ def _counts(c: dict) -> str:
     return " · ".join(f"{lv} +{n}" for lv, n in c.items()) or "-"
 
 
-def _moves(data: dict, threshold: float = 0.05) -> list[str]:
+def _moves(data: dict, threshold: float = 0.05) -> list[tuple[str, str]]:
     out = []
     for key, title, levels in AXES:
         before, after = data["before"].get(key, {}), data["after"].get(key, {})

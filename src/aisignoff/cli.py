@@ -1,4 +1,5 @@
-"""Command-line interface: aisignoff init | lint | report | annotate | attest | correct | gc | diff | badge | guide | pr-body | template."""
+"""Command-line interface: aisignoff init | lint | protect | check-pr | report | annotate | attest | correct | gc | diff |
+badge | guide | pr-body | template."""
 from __future__ import annotations
 
 import argparse
@@ -35,8 +36,8 @@ AXIS_INFO = (  # key, short, title, levels, badge file, colour
 FINDINGS_BADGE = "aisignoff-findings.json"
 
 
-# exit codes: 0 fine, 1 lint found a problem, 2 the command couldn't run (usage, configuration, a file
-# that can't be read or written), 3 an internal error (a bug in aisignoff)
+# exit codes: 0 fine, 1 the command found a problem (lint, a check of a proposal) or refuses the change, 2 the command
+# couldn't run (usage, configuration, a file that can't be read or written), 3 an internal error (a bug in aisignoff)
 EXIT_PROBLEMS, EXIT_USAGE, EXIT_INTERNAL = 1, 2, 3
 RETIRED_URL = "https://www.industrial-mathematics.org/aisignoff/migrating/#to-061"
 DEFAULT_SKILLS = ".claude/skills"  # guide --skills without a folder: in the repository
@@ -2426,8 +2427,9 @@ def cmd_badge(args) -> int:
 # ---------------------------------------------------------------- main
 def _add_values(p: argparse.ArgumentParser, required: bool, axes: str = "GHA") -> None:
     """The level options of the axes a command may declare: G (generation), H (human review), A (AI review).
-    SIGNOFF.toml never declares an AI review (0.31.0), so the commands that write it take no A; a record file never
-    holds a person's review or a generation, so attest takes A and H, each into its own file."""
+    With [history], SIGNOFF.toml never declares an AI review (0.31.0): correct takes no A, and annotate has an -a of
+    its own for static declarations. A record file never holds a person's review or a generation, so attest takes A
+    and H, each into its own file."""
     if "G" in axes:
         p.add_argument("-g", "--generation", choices=GENERATION, required=required)
         p.add_argument("--assisted-by", action="append", metavar="TOOL", help="repeatable (G1-G3)")

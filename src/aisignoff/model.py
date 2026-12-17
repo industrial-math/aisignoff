@@ -52,9 +52,9 @@ def at_least(level: str, minimum: str) -> bool:
     return ORDER[level] >= ORDER[minimum]
 
 
-# How severe a review's finding is, lowest first (docs/levels.md, after IEEE Std 1044-2009). A
-# commit message or pull request description that declares A1, A2 or A3 says the highest severity
-# the review found in the change itself, in a line "AI-Review-Findings: minor" ("none": no finding).
+# How severe a review's finding is, lowest first (docs/levels.md, after IEEE Std 1044-2009). The
+# record of an A1, A2 or A3 review says the highest severity the review found in what it covers,
+# as AI-Review-Findings ("none": no finding).
 # The reviewer only reviews: it records what it found and changes nothing. A finding blocks
 # nothing; it becomes the findings level of the lines that review covered (FINDINGS_LEVELS).
 SEVERITIES = ("trivial", "minor", "major", "critical")

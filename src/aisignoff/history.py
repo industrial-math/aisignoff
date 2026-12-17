@@ -2317,8 +2317,8 @@ class History:
                 if fields[k + 2] not in ("unspecified", "unset")}
 
     def line_origins(self, path: str) -> list[tuple]:
-        """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
-        that isn't on the default branch."""
+        """Where each line of a file comes from: ("landed", ...) as in _landed_origin, or ("pending", the commit of the
+        change that wrote it, or None) for a line that isn't on the default branch."""
         if self._is_symlink(path):  # one unit, as git sees it (never read what it points to)
             return [self._unit_origin(path)]
         data = self._stored(path)
@@ -2385,8 +2385,7 @@ class History:
         if origins is None:
             origins = self.line_origins(path)
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
-        late = self.newest
-        # the AI reviews that the change under check adds (record files that haven't landed)
+        late = self.newest  # where the records stand that the change under check adds
         for origin in origins:
             covering = [a for a in attestations if self._covers(a, origin)]
             # Origins that differ only by line number or original path have the same declaration
