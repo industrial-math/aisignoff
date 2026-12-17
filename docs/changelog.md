@@ -2,6 +2,19 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.59.0
+
+Gives the report of an AI review its own key and closes wrong passes of new review records. See [To 0.59](migrating.md#to-059) before upgrading.
+
+- **Breaking: the report of an AI review has its own key, `AI-Review-Report`.** A new A2 or A3 entry of a record file needs it, an A1 may give it. It is the path of a file the change adds or changes, or a link. `attest --report` writes it, and `review_entries` in the JSON has it as `report`. `AI-Reviewed-by` of a new entry names models only: a path, a link or a name with a slash is an error. Landed records keep their levels.
+- **Breaking (the check before the merge): every new A1, A2 and A3 names a model that reviewed.** With only a report's path, a vendor or a self-check, an A1 gave its level and could meet a gate's `min-tier`.
+- **Fixed: a review by the writing model is never independent because of another name beside it.** The check of the entry and the check of each line now read the same names. Before, a report's path could count as a second reviewer.
+- **Fixed: a pull request can delete a landed record with a hash of the wrong length.** Since 0.58.0 such a record stopped every command, and the check refused its removal too.
+- **Fixed: `badge --commits` agrees with `lint` on hashes of the wrong length.** It counts no review of such a record, and stops on an ignore-revs file that `lint` refuses.
+- **Fixed: `attest --self` no longer damages a record with several entries.** A repeated review could remove the wrong lines when a text in the record looked like a table. It now checks the result and writes nothing if the other entries would change. Line ends are kept.
+- **Fixed: loading many review entries is faster.** Every entry was compared with all others.
+- **Added: conformance case 116** for the report in its own key.
+
 ## 0.58.0
 
 Closes older wrong passes and settles what the JSON output promises. See [To 0.58](migrating.md#to-058) before upgrading.
