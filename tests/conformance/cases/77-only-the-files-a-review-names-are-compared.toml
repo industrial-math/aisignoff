@@ -1,5 +1,5 @@
 description = "The check before the merge compares each \"self\" entry with its file and nothing else (0.41): a push after the reviews to a file no entry names passes, and that file has no AI review; a push to a reviewed file fails, also when another reviewer recorded it."
-contract = "4.4"
+contract = "4.4 5.3"
 land = ["merge", "squash"]
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"], "g.py" = ["x"] }

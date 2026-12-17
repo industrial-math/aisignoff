@@ -18,6 +18,18 @@ def test_conformance(case, land, tmp_path):
     assert not problems, "\n".join(problems)
 
 
+# numbers of cases that are gone; a number is never given again, so that a case named somewhere stays the same case
+RETIRED = {1, 6, 11, 12, 15, 22, 25, 28, 29, 33, 34, 38, 40, 52, 53, 59, 66, 69, 70, 71, 72, 74, 78, 81, 84, 89, 91,
+           101, 102, 103, 104, 109}
+
+
+def test_a_case_number_is_used_once():
+    numbers = [int(case.name.split("-")[0]) for case in runner.cases()]
+    assert len(numbers) == len(set(numbers)), "two cases have one number"
+    assert not RETIRED & set(numbers), "a new case takes the next number, not one of a removed case"
+    assert set(range(1, max(numbers) + 1)) == RETIRED | set(numbers), "add the number of a removed case to RETIRED"
+
+
 @pytest.mark.parametrize("args", [["--version"], ["--no-such-option"], ["lint"]])
 def test_a_command_of_the_runner_is_a_command_of_its_own(args, tmp_path, monkeypatch):
     """The exit code, both outputs and the environment are those of python -m aisignoff (the runner forks its commands
@@ -29,11 +41,12 @@ def test_a_command_of_the_runner_is_a_command_of_its_own(args, tmp_path, monkeyp
         assert runner.COMMANDS.run(args, env) == (r.returncode, r.stdout + r.stderr)
 
 
-def test_the_corpus_covers_review_rules_and_section_5():
+def test_the_corpus_covers_sections_4_and_5():
     import tomllib
     pinned = {section for case in runner.cases()
               for section in tomllib.loads(case.read_text(encoding="utf-8")).get("contract", "").split()}
-    for section in ("4.4.3", "4.4.4", "4.4.7", "4.5", "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8"):
+    for section in ("4.2", "4.3", "4.4", "4.4.3", "4.4.4", "4.4.7", "4.5", "5.1", "5.2", "5.3", "5.4", "5.5", "5.6", "5.7", "5.8",
+                    "6.7"):
         assert section in pinned, f"no case pins contract {section}"
 
 

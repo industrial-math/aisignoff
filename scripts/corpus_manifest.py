@@ -11,7 +11,7 @@ with the keys in the order of the file and without spaces (json.dumps with ensur
 without a change of its line, while a change of a step, an expected level or an exit code changes it. A last line
 gives the SHA-256 of tests/conformance/runner.py as a file, and the name runner.py: the runner says what the steps
 and expectations of a case mean. It marks the state of the corpus that the 1.0 contract (section 3) binds: adding a case adds a line, and
-changing the line of an existing case is a change of the baseline, which needs a fix under section 3 with a Levels
+changing or removing the line of an existing case is a change of the baseline, which needs a fix under section 3 with a Levels
 entry in the changelog, or 2.0. tests/test_conformance.py runs the check, so CI fails while a case file and its line
 disagree."""
 from __future__ import annotations
@@ -26,8 +26,8 @@ ROOT = Path(__file__).resolve().parent.parent
 CASES = ROOT / "tests" / "conformance" / "cases"
 RUNNER = ROOT / "tests" / "conformance" / "runner.py"
 MANIFEST = ROOT / "tests" / "conformance" / "cases.sha256"
-RULE = ("adding a case adds a line; changing the line of an existing case changes the baseline of the 1.0 contract "
-        "(section 3): a fix under its three conditions, listed under Levels in the changelog, or 2.0")
+RULE = ("adding a case adds a line; changing or removing the line of an existing case changes the baseline of the "
+        "1.0 contract (section 3): a fix under its three conditions, listed under Levels in the changelog, or 2.0")
 
 
 def digest(text: str) -> str:
