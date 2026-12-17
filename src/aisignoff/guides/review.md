@@ -26,7 +26,8 @@ authorised independent review.
 | **A2** Check by a different model | A1 by a capable model absent from `Assisted-by`. Different versions of the same model count as the same model. | Findings and one committed report or a link |
 | **A3** Validated by a different model | A2 with new evidence such as tests, benchmarks, a reference implementation or a second derivation. | Findings, report and committed evidence |
 
-Check the effective gate for the required reviewer tier and its relation to the writer's tier.
+Check the effective gate for the required reviewer tier and its relation to the writer's tier. A gate
+without a ranking asks for no tier.
 Use the actual model, version, vendor and known effort. Without a gate, use the levels guidance.
 
 Review everything your record covers. For a change, read the full diff of each file you record.

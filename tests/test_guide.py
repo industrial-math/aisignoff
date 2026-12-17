@@ -12,6 +12,10 @@ from test_review_018 import Repo
 
 HISTORY = 'version = 4\n[history]\nenabled = true\n'
 RULES = """
+[[model]]
+name = "Editor"
+tier = 1
+
 [[develop]]
 path = "**"
 min-tier = 1
@@ -245,7 +249,7 @@ def test_effective_gate_sources(repo, capsys, monkeypatch, repository_gate):
     assert "PR check expects" in out and "(match," in out
     if repository_gate:
         assert "Writer [effort=...]`: tier 3" in out and "min-tier 3" in out
-        assert gate.FILE in effective.models[0].source
+        assert gate.FILE in effective.models[-1].source
     else:
         assert "Writer [effort=...]`: tier 1" in out and "Repository gate: none" in out
 
