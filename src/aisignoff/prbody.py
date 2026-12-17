@@ -399,7 +399,9 @@ def responsible_login(value: str) -> str:
 def with_responsible(text: str, login: str | None) -> str:
     """TEXT with a line "Responsible person: @LOGIN" (a placeholder without LOGIN), which a pull
     request opened by a bot needs: below the template's comment that asks for it, else at the end.
-    Unchanged when the text has one already."""
+    Unchanged when the text has one already. The line goes only where the check reads it: not below a comment that is
+    part of an example, and nowhere (PrBodyError) in a text whose end is hidden."""
+    from .history import _prose_lines
     from .pullrequest import responsible_person
     if responsible_person(text):
         return text
@@ -409,8 +411,15 @@ def with_responsible(text: str, login: str | None) -> str:
             end = text.find("\n", m.end())
             end = len(text) if end == -1 else end + 1
             rest = text[end:].lstrip("\n")
-            return text[:end] + "\n" + line + "\n" + ("\n" + rest if rest else "")
-    return text.rstrip("\n") + "\n\n" + line + "\n"
+            filled = text[:end] + "\n" + line + "\n" + ("\n" + rest if rest else "")
+            if line in _prose_lines(filled):
+                return filled
+    filled = text.rstrip("\n") + "\n\n" + line + "\n"
+    if line not in _prose_lines(filled):
+        raise PrBodyError("the template has a code block or a comment that is never closed, which hides the "
+                          "\"Responsible person\" line from the check before the merge. Nothing was printed: close it in "
+                          "the template")
+    return filled
 
 
 # ---------------------------------------------------------------- the models of the agent that opens it

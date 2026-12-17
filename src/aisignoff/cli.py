@@ -333,7 +333,10 @@ def cmd_pr_body(args) -> int:
         if bot:
             print(f"aisignoff pr-body: gh is signed in as {account or 'a GitHub App'}, a bot account", file=sys.stderr)
     if bot:
-        new = prbody.with_responsible(text, login)
+        try:
+            new = prbody.with_responsible(text, login)
+        except prbody.PrBodyError as e:
+            raise UsageError(str(e))
         if new != text and login is None:
             print(f"aisignoff pr-body: a pull request opened by a bot names the human who reviews it: replace "
                   f"\"{prbody.RESPONSIBLE_PLACEHOLDER}\" on the \"Responsible person\" line with their login "

@@ -9,6 +9,8 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **Use one form for the generation in a pull request template.** `pr-body --model` stops with exit code `2` where the
   template has G boxes and also fills in an `AI-Generation:` or `Assisted-by:` line. It ticked the model's box before,
   and the check could read another model from the line. Remove the lines or leave their values empty.
+- **Close every code block and comment of a template that bots use.** `pr-body --responsible` and `--bot` stop with exit
+  code `2` where an unclosed one would hide the `Responsible person` line from the check. They printed it there before.
 
 ## To 0.64
 
