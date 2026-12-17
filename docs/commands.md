@@ -8,7 +8,7 @@ aisignoff --root . lint
 |---|---|
 | [`init`](#init) | create `SIGNOFF.toml` |
 | [`annotate`](#annotate) | declare files in `SIGNOFF.toml` |
-| [`lint`](#lint) | check that everything has a valid declaration |
+| [`lint`](#lint) | check that the files have a valid declaration |
 | [`check-pr`](#check-pr) | evaluate candidate and protected changes as separate results |
 | [`protect`](#protect) | compare protected changes against a trusted target |
 | [`report`](#report) | summaries, the folder tree and the interactive report |
@@ -27,9 +27,9 @@ aisignoff --root . lint
 
 | Code | Meaning |
 |---|---|
-| `0` | the command did what was asked; for `lint`, everything is declared and valid |
-| `1` | `lint` or `check-pr` found a candidate problem, `protect` found a protected change, `attest --self` refused a review-folder reconfiguration, or `gc` can't delete entries of `SIGNOFF.toml` without changing others |
-| `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, except with `--landed`, which doesn't look it up, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
+| `0` | the command did what was asked; for `lint`, at least one file was checked and nothing blocks. Lines that haven't landed can still lack a declaration |
+| `1` | `lint` or `check-pr` found a candidate problem, an invalid gate file of the repository included, `protect` found a protected change, `attest --self` refused a review-folder reconfiguration, or `gc` can't delete entries of `SIGNOFF.toml` without changing others |
+| `2` | the command couldn't run: a usage error, an inherited gate that can't be reached or used, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, except with `--landed`, which doesn't look it up, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
 | `3` | an internal error: a bug in aisignoff, reported with a traceback |
 
 ## Level options
@@ -67,9 +67,11 @@ aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 
 Creates a commented `SIGNOFF.toml`. With `-g` and `-H` (both or neither), it adds a default annotation for `**`, whose AI review is A0 (written as `AI-Review = "A0"` without `--history`; without it, `-a` with its names and findings declares another, as for `annotate`); without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists.
 
-With `--history`, it also writes `.github/aisignoff-gate.toml`, unless the file exists. When an organisation default exists or cannot be read, its example catch-all rules are commented out so they do not replace inherited rules; otherwise the required `[[develop]]` and `[[review]]` rules for `**` are active. It also adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone.
+With `--history`, it also writes `.github/aisignoff-gate.toml`, unless the file exists. When an organisation default exists or cannot be read, its example catch-all rules are commented out so they do not replace inherited rules; otherwise the required `[[develop]]` and `[[review]]` rules for `**` are active.
 
-A workflow that sets up a repository runs `aisignoff init --history`: without `-g` and `-H`, the `**` annotation is a commented example that a person fills in, and `lint` fails until then (no file has a declaration).
+With or without `--history`, it adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone, in both modes.
+
+A workflow that sets up a repository runs `aisignoff init --history`: without `-g` and `-H`, the `**` annotation is a commented example that a person fills in. Once the files have landed, `lint` fails until it is filled in, unless their commits declare them. Before that, as in a repository without a commit, `lint` only notes lines that aren't declared yet.
 
 ## annotate
 
@@ -107,10 +109,11 @@ remote and the description are read before a stale or dirty proposal is refused,
 there too. A description that is missing, isn't UTF-8 text or has a NUL byte is such an input on every comparison; the message names
 the file given, or standard input. One that can be read and declares too little fails Candidate alone (`1`).
 Candidate also decides which records the proposal may add: a change adds only `self` records of its own
-review, each of the content it lands, and a pull request that only adds files to the review folder adds none
-([contract 4.4.3](contract.md#44-the-review-folder)). [`protect`](#protect) reads no description. An error in the command line itself, such as an unknown option or a negative
+review, each of the content it lands, and a pull request that only adds files to the review folder adds no `self` entries, only reviews of what has landed
+([contract 4.4.3](contract.md#s4-4-3)). [`protect`](#protect) reads no description. An error in the command line itself, such as an unknown option or a negative
 `--max-files`, comes before the check: exit code `2`, a message on standard error and no JSON. Treat missing or invalid
-JSON as a failure of both results. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
+JSON as a failure of both results. A `--pr-number` below 1 does give JSON, with both results `2`.
+An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
 also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
 after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
 when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself
@@ -138,7 +141,7 @@ never treat an omitted report as success. The target and topic must be independe
 names the independently verified landing branch. Without it, the branch is the one that `origin` or the CI event
 names, else the `default-branch` in the `SIGNOFF.toml` of `--base`, else `main` or `master`; if the first two name
 branches with different tips, both results are `2`. `--base` must be the tip of that branch as fetched from `origin`
-(`origin/main`); a local branch counts only where `origin` has no branch of this name here. `--topic` is required and names the tip of the pull request's
+(`origin/main`), and if it is a branch's name, that of this branch: another branch with the same tip gives `2`; a local branch counts only where `origin` has no branch of this name here. `--topic` is required and names the tip of the pull request's
 branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
 another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
 same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
@@ -154,6 +157,14 @@ gives it: the human review of ticked template boxes is by them, and a bot has to
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose
 them. These identifiers help a trusted integration compare its inputs; they do not prove
 that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
+
+| Option | Effect |
+|---|---|
+| `--strict` | Candidate also fails on warnings, as `lint --strict` does |
+| `--max-files N` | list up to `N` files for each problem (default 10) |
+| `--pr-number N` | record the pull request's number in the result; nothing is checked with it |
+
+The contract has the [table of both statuses](contract.md#68-the-check-of-a-pull-request) for every kind of failure.
 
 ### Stable keys
 
@@ -263,7 +274,7 @@ Writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai
 
 With `--commits`, it counts changes instead of files: the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as the check before the merge reads a pull request description, the ticked boxes of the template or "Key: value" lines. It writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, needs no `SIGNOFF.toml`, and skips commits without a generation level (from before the declarations). A human review that a commit leaves out counts as `unknown`. With `[history]`, the AI review is the change's [whole-change level](levels.md#ai-review-a0-to-a3). It uses the original `self` entries from record files added in the review folder active at that commit. Without `[history]`, record files are inactive, so every change counts as A0. An exact folder move carries the recording date and adds no review. Later garbage collection, moving the folder, and in-place repairs leave the original records available to the badge. The current line report uses the records as they are today.
 
-The commit badge applies today's `[[commits]]` corrections and `[history] ai-reviews-since` cutoff. It applies today's exclusion and override patterns to the paths of that commit, outside its historical review folder and `SIGNOFF.toml`. Changed text follows today's blame settings. A pure rename, a mode-only edit or a deletion alone contributes no path. A newly added empty file or one emptied by the commit contributes a unit. Overridden files that land a line or unit count at A0. Either way, commits are counted by the hard rules only, as `lint` reads history: an axis that breaks a hard rule (H2 without `Reviewed-by`), a level that isn't one (`g3`), and an axis with conflicting levels in one message count as `unknown` (the conflict with a warning); the rest counts as declared. The values of the earlier policies, `AI-Verification: V0`–`V3`, are read as `lint` reads them: they aren't levels, so that axis is `unknown`. Whether a reviewer is a self-check or a model that wrote the change is judged before the merge, never here. In a shallow clone it stops with exit code `2`: it would count only the commits at hand. With `[history]`, it also stops, with the same code and before it writes a badge, on an ignore-revs file that `lint` refuses: one that can't be used as a whole, or one with an entry that names no commit. `--markdown` prints a summary for a CI job summary. The organisation's *Signoff-Badges* workflow runs it.
+The commit badge applies today's `[[commits]]` corrections and `[history] ai-reviews-since` cutoff. It applies today's exclusion and override patterns to the paths of that commit, outside its historical review folder and `SIGNOFF.toml`. Changed text follows today's blame settings. A pure rename, a mode-only edit or a deletion alone contributes no path. A newly added empty file or one emptied by the commit contributes a unit. Overridden files that land a line or unit count at A0. Either way, commits are counted by the hard rules only, as `lint` reads history: an axis that breaks a hard rule (H2 without `Reviewed-by`), a level that isn't one (`g3`), and an axis with conflicting levels in one message count as `unknown` (the conflict with a warning); the rest counts as declared. The key `AI-Verification` of earlier policies is ignored, as `lint` ignores it: such a commit counts as A0. Whether a reviewer is a self-check or a model that wrote the change is judged before the merge, never here. In a shallow clone it stops with exit code `2`: it would count only the commits at hand. With `[history]`, it also stops, with the same code and before it writes a badge, on an ignore-revs file that `lint` refuses: one that can't be used as a whole, or one with an entry that names no commit. `--markdown` prints a summary for a CI job summary. The organisation's *Signoff-Badges* workflow runs it.
 
 ## guide
 

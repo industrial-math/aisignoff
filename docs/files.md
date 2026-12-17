@@ -34,7 +34,7 @@ Reviewed-by = "Jane Doe"
 ```
 
 - **The last matching annotation wins.** Put the general default first and the exceptions after it.
-- **`path`** is one glob or a list, relative to the repository root. `*` stays within a folder, `**` crosses folders (`**/` also matches no folder), `?` is one character, and a backslash makes the next character literal (`\*`, `\?`, `\\`). Every other character, `[`, `]` and `!` included, is literal, and so is a leading or trailing `/` (`src/` matches no file: write `src/**`); a leading `./` is left out. `lint` warns about an annotation that matches no file, and `lint --strict` fails on it.
+- **`path`** is one glob or a list, relative to the repository root. `*` stays within a folder, `**` crosses folders (`**/` also matches no folder), `?` is one character, and a backslash makes the next character literal (`\*`, `\?`, `\\`). Every other character, `[`, `]` and `!` included, is literal, and so is a leading or trailing `/` (`src/` matches no file: write `src/**`); one leading `./` is left out. The glob has to match the whole path, with its case. So `**/x.py` and `./**/x.py` match `x.py` in the root, and `/x.py` and `X.py` don't. `lint` warns about an annotation that matches no file, and `lint --strict` fails on it.
 - **Names** (`Assisted-by`, `Reviewed-by`) take a string or a list.
 - **The AI review:** in history mode an annotation never gives one (a configuration error): its AI review is A0. In static mode it gives all three levels, `AI-Review` included.
 
@@ -54,8 +54,11 @@ In history mode, by default (`precedence = "closest"`), each line is declared by
 
 ## Which files are checked
 
+For the commands that read the checkout:
+
 - **In a git repository:** tracked files plus untracked files that aren't ignored, so `.gitignore` is respected. If git can't be run there, aisignoff stops rather than ignoring `.gitignore`.
 - **Outside git:** every file below the root.
+- **In [`check-pr`](commands.md#check-pr):** the files and symbolic links of the committed candidate.
 - **Never:** `SIGNOFF.toml` itself, the files of the [review folder](reviews.md#the-review-folder), and anything that matches `exclude`.
 
 aisignoff never reads a declaration from the content of a file: declarations come from `SIGNOFF.toml`, the review folder and git. Files are opened only to count their lines (and to see that one is binary), to show their text in the [folder report](report.md#the-interactive-report) with `--with-source`, and to pass `.git-blame-ignore-revs` on to git.

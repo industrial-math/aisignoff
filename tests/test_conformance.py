@@ -18,6 +18,17 @@ def test_conformance(case, land, tmp_path):
     assert not problems, "\n".join(problems)
 
 
+CASE_113 = runner.CASES / "113-history-adoption-validates-the-proposed-gate.toml"
+
+
+@pytest.mark.parametrize("land", runner.variants(CASE_113))
+def test_a_case_does_not_depend_on_the_callers_git_host(land, tmp_path, monkeypatch):
+    """GIT_HOST=GitHub is invalid (uppercase), so Protection would be 2 instead of the 1 that case 113 expects."""
+    monkeypatch.setenv("GIT_HOST", "GitHub")
+    problems = runner.run(CASE_113, tmp_path / "repo", land)
+    assert not problems, "\n".join(problems)
+
+
 # numbers of cases that are gone; a number is never given again, so that a case named somewhere stays the same case
 RETIRED = {1, 6, 11, 12, 15, 22, 25, 28, 29, 33, 34, 38, 40, 52, 53, 59, 66, 69, 70, 71, 72, 74, 78, 81, 84, 89, 91,
            101, 102, 103, 104, 109}

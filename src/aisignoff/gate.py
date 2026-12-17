@@ -388,13 +388,13 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
             raise GateError(f"{where}: 'vendor' must be a string")
         if version is not None and (not isinstance(version, str) or not re.fullmatch(r"\d+(?:\.\d+)*", version)):
             raise GateError(f"{where}: 'version' must be a string of numbers and dots, such as \"6\" or \"6.2\"")
-        if isinstance(tier, bool) or not (isinstance(tier, int) or (isinstance(tier, dict) and tier)):
-            raise GateError(f"{where}: 'tier' must be a number, or a table of efforts and numbers")
+        if not (_is_tier(tier) or (isinstance(tier, dict) and tier)):
+            raise GateError(f"{where}: 'tier' must be an integer of 0 or more, or a table of efforts and such integers")
         tiers = {None: tier} if isinstance(tier, int) else {}
         if isinstance(tier, dict):
             for effort, t in tier.items():
-                if isinstance(t, bool) or not isinstance(t, int):
-                    raise GateError(f"{where}: the tier of effort {effort!r} must be a number")
+                if not _is_tier(t):
+                    raise GateError(f"{where}: the tier of effort {effort!r} must be an integer of 0 or more")
                 if effort.lower() in tiers:
                     # efforts are compared without case, so the file would give one effort two tiers
                     raise GateError(f"{where}: 'tier' gives the effort {effort.lower()!r} twice (efforts are compared "
@@ -429,12 +429,12 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
                     # by AI review level: { A1 = 0, A2 = 2, A3 = 2 }; a level not given needs 0
                     unknown = set(value) - set(REVIEW_LEVELS)
                     if unknown or any(isinstance(v, bool) or not isinstance(v, int) for v in value.values()):
-                        raise GateError(f"{where}: '{key}' must be a number, or a table of A1, A2 and A3 with numbers")
+                        raise GateError(f"{where}: '{key}' must be an integer, or a table of A1, A2 and A3 with integers")
                     rule.by_level[key] = dict(value)
                     continue
                 if isinstance(value, bool) or not isinstance(value, int):
-                    raise GateError(f"{where}: '{key}' must be a number" + (", or a table of A1, A2 and A3 with numbers"
-                                                                             if kind == "review" else ""))
+                    raise GateError(f"{where}: '{key}' must be an integer" + (", or a table of A1, A2 and A3 with integers"
+                                                                              if kind == "review" else ""))
                 setattr(rule, attr, value)
             for key, attr, levels in (("min-human", "min_human", HUMAN), ("min-ai", "min_ai", AI)):
                 if key in r:
@@ -443,6 +443,11 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
                     setattr(rule, attr, r[key])
             getattr(gate, kind).append(rule)
     return gate, inherit
+
+
+def _is_tier(value) -> bool:
+    """A tier of the ranking. A rule without min-tier asks for tier 0, so a lower tier would bar a ranked model there."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 def _tables(data: dict, key: str, source: str) -> list[dict]:

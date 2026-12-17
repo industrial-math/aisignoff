@@ -37,9 +37,10 @@ has preview or merge_preview, not both.
 
 Every case is also checked with a blame cache carried forward from commit to commit (each commit warms it), which
 must give the same result as no cache. aisignoff runs without the environment variables of the contract's section 8
-that can change a result (a merge queue's GITHUB_REF, an event's default branch, a token for the organisation's
-default), so that the results don't depend on the CI run that checks them. A key the runner doesn't know, and an
-expect, lint or protection in a step without preview, are errors of the case: they would otherwise be checked by nothing.
+(a merge queue's GITHUB_REF, an event's default branch, the host GIT_HOST names, a token for the organisation's
+default), so that the results don't depend on the shell or the CI run that checks them. A key the runner doesn't
+know, and an expect, lint or protection in a step without preview, are errors of the case: they would otherwise be
+checked by nothing.
 
 Every command is a process of its own, as a user's is, with its own environment and exit code. Where the system can
 fork, that process is forked from one that has imported aisignoff and done nothing else (Commands), which saves
@@ -64,9 +65,10 @@ CASE_KEYS = {"description", "contract", "land", "root", "step", "expect"}
 STEP_KEYS = {"write", "delete", "move", "binary", "symlink", "branch", "switch", "commit", "sync", "land_pr", "label",
              "preview", "merge_preview", "expect", "lint", "protection"}
 LAND_PR_KEYS = {"branch", "message"}
-# section 8 of the contract: the variables that change a result, which no case sets (AISIGNOFF_NO_CACHE is set by
-# the runner itself, per run)
-CLEARED = ("GITHUB_ACTIONS", "GITHUB_REF", "GITHUB_SHA", "GITHUB_EVENT_PATH", "GH_TOKEN", "GITHUB_TOKEN",
+# section 8 of the contract: the variables aisignoff reads, which no case sets (AISIGNOFF_NO_CACHE is set by the
+# runner itself, per run)
+CLEARED = ("GITHUB_ACTIONS", "GITHUB_REF", "GITHUB_SHA", "GITHUB_EVENT_PATH", "GITHUB_REPOSITORY",
+           "GITHUB_SERVER_URL", "GIT_HOST", "GH_TOKEN", "GITHUB_TOKEN", "AISIGNOFF_EFFORT", "CLAUDE_EFFORT",
            "AISIGNOFF_NO_CACHE")
 
 

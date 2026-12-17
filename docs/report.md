@@ -150,7 +150,7 @@ For a repository that declares its changes in pull requests but not its files, `
 
 ## JSON output
 
-`report --json`, `report --tree --json` and `diff --json` contain `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know. A key whose values are listed here as a fixed set (`mode`, `type`, the values of `kinds`, the levels and findings) gets a new value only with a feature that a repository opts into with `requires-aisignoff` ([contract 6.3](contract.md#63-json-output-format-1)).
+`report --json`, `report --tree --json` and `diff --json` contain `"format": 1` and `"aisignoff"` (the version that wrote it). These are the keys of format 1. New keys may appear; readers ignore keys they don't know. A key whose values are listed here as a fixed set (`mode`, `type`, the values of `kinds`, the levels and findings) gets a new value only with a feature that a repository opts into with `requires-aisignoff`, and the levels and findings get none in 1.x ([contract 6.3](contract.md#63-json-output-format-1)).
 
 `report --json`, `report --tree --json` and `diff --json` also have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files ([Two modes](signoff-toml.md#two-modes)): self-declared, checked against nothing.
 
@@ -187,7 +187,7 @@ Each file object has these keys.
 | `path` | the file, relative to the project root |
 | `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis as declared: a level, an invalid value as written (which `errors` reports), or `null` when it is missing. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts`, where the file has them, for the levels of all lines |
 | `Findings` | the [findings level](levels.md#findings-f0-to-f3): `F0`–`F3` for findings on a valid A1–A3 review, or `F-` when the review or its findings do not count |
-| `AI-Review-Findings` | only where a review gave one: its findings value as written (`none`, `minor`, …) |
+| `AI-Review-Findings` | only where a review gave one: its findings value (`none`, `trivial`, `minor`, `major` or `critical`), in this form however the entry spells it |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | lists of names |
 | `source` | where the declaration comes from |
 | `errors` | list of problems (empty when valid); with `[history]`, those of all parts, each with its lines |
@@ -201,9 +201,9 @@ Reports show a branch's lines without a pull request's description. For the leve
 
 For an applicable history-mode proposal, `AI-Review` is the [whole-change level](levels.md#ai-review-a0-to-a3). It is the lowest of the highest `self` review for each file that lands a line or unit. An unreviewed file, an overridden file or an empty population gives `A0`. `AI-Reviewed-by` lists distinct reviewer names from the change’s `self` entries at the summary level in record path and entry order. At `A0` the reviewer list is empty. `AI-Review-Findings` shows the worst raw severity of any of the change's `self` entries, including at `A0`. It is `null` only if no entry gives findings. This summary field never declares a file or line.
 
-**`report --tree --json`:** the root folder, with `name` (`"."` for the root, whatever its folder is called; the folder's or file's name below it), `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead.
+**`report --tree --json`:** the root folder, with `name` (`"."` for the root, whatever its folder is called; the folder's or file's name below it), `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead. A level that doesn't occur has no key.
 
-A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the file-level keys of `report --json`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]`, except under an override, `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
+A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the six level and name keys, `source`, and `AI-Review-Findings` where a review gave one; the findings level is in `levels`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]`, except under an override, `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
 
 **`diff --json`:**
 
@@ -214,9 +214,9 @@ A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, 
 | `history` | whether lines were resolved from history: `true` where `mode` is `"history"` (both are kept) |
 | `rows` | one per folder (or file with `--files`): `name`, `added`, `removed`, `levels_added`, `levels_removed` (per axis, lines by level) |
 | `total` | the same for the whole change |
-| `attested` | attestations the change adds, or entries it changes: `path` and `blob` for a review of a file, `commit` and `path` (`null` for every file) for a review of a commit's lines, and `commit` (`"self"`) with `path` and `blob` for the change's own review of a file (the lines the change lands in it, its content as reviewed); `levels`; and `findings` for an AI review of A1, A2 or A3 |
+| `attested` | attestations the change adds, or entries it changes. A review of a file's content has `path` and `blob`, and no `commit`. A review of a commit's lines has `commit` and `path` (`null` for every file), and no `blob`. The change's own review has `commit` (`"self"`) and `path`, and `blob` if the entry gives one (an entry from before 0.41 can lack it, and its `path` is then `null` if it lacks that too). Each has `levels` (the review levels it gives), and `findings` only if an AI review of A1–A3 gives them |
 | `before`, `after` | the repository's shares by lines, per axis and level, in percent (0 to 100) |
-| `problems` | what is wrong with the repository (as in `report --json`) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
+| `problems` | what is wrong with the repository (as in `report --json`, but not that no files were found) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
 | `notes`, `note` | messages for the reader (`note` is `null` when there is none) |
 
 `lint` has no JSON output: its result is its exit code (0, 1, 2 or 3). `check-pr` always prints JSON, which isn't format 1: see [which of its keys are stable](commands.md#stable-keys).

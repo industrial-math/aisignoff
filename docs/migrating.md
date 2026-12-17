@@ -4,6 +4,13 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.66
+
+- **Give every `tier` of a ranking as an integer of 0 or more.** A negative one makes the gate file unusable: Candidate is
+  `1` for the repository's own file, and `2` in every repository that inherits it from the organisation. Only a rule
+  with a negative `min-tier` accepted such a model. Remove the model or effort from the ranking to keep it out, or give
+  it a tier of 0 or more if it may write.
+
 ## To 0.65
 
 - **Use one form for the generation in a pull request template.** `pr-body --model` stops with exit code `2` where the
