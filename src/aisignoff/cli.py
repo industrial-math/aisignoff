@@ -23,8 +23,8 @@ from .globbing import escape
 from .history import fs_name, git_name
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
                     GENERATION, HUM, HUMAN, NO_FINDINGS, REPORT, REVIEWED, SEVERITIES, UNREVIEWED, Declaration,
-                    counted_findings, counted_level, LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
-from .project import Project, ProjectError, weighted_parts
+                    counted_findings, LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
+from .project import Project, ProjectError, level_counts, weighted_parts
 
 SPEC_URL = "https://www.industrial-mathematics.org/aisignoff/levels/"  # what each level means and requires
 AXIS_INFO = (  # key, short, title, levels, badge file, colour
@@ -184,9 +184,17 @@ def _open(root, snapshot: bool = False) -> Project:
         raise UsageError(str(e))
 
 
-def _results(project: Project):
+def _refuse_by_gate(root: Path, values: dict, paths: list[str | None], **scope) -> None:
+    """The gate's rules on what annotate and attest are about to write (_gate_command_problems)."""
+    found = _gate_command_problems(root, Declaration.from_mapping(values, "command line"), paths, **scope)
+    if found:
+        raise UsageError("the gate's rules refuse it: " + "; ".join(found))
+
+
+def _results(project: Project, quiet: bool = False):
+    """QUIET: the caller shows the warnings (lint)."""
     try:
-        return project.results()
+        return project.results(quiet=quiet)
     except ProjectError as e:
         raise UsageError(str(e))
 
@@ -451,16 +459,6 @@ def _landed_chain(project: Project) -> list[str]:
     from .history import default_tip
     tip = default_tip(project.root, project.config.history.default_branch) or "HEAD"
     return (_git_out(project.root, "rev-list", "--first-parent", tip, "--") or "").split()
-
-
-def _history_results(project: Project, args, quiet: bool = False):
-    """The results as lint and report see them: with HEAD as a commit of the default branch with --landed. QUIET: the
-    caller shows the warnings (lint)."""
-    project.landed = args.landed
-    try:
-        return project.results(quiet=quiet)
-    except ProjectError as e:
-        raise UsageError(str(e))
 
 
 def _repository_problems(project: Project, results=None) -> list[str]:
@@ -1316,7 +1314,8 @@ def cmd_check_pr(args) -> int:
 
 def cmd_lint(args) -> int:
     project = _open(args.root)
-    results = _history_results(project, args, quiet=True)  # its warnings are shown below, with the others
+    project.landed = args.landed
+    results = _results(project, quiet=True)  # its warnings are shown below, with the others
     return _print_check(project, results, args)
 
 
@@ -1391,7 +1390,8 @@ def cmd_report(args) -> int:
     if args.tree and args.json and args.markdown:
         raise UsageError("give --json or --markdown, not both")
     project = _open(args.root)
-    results = _history_results(project, args)
+    project.landed = args.landed
+    results = _results(project)
     if (args.with_source or args.since) and not args.html:
         raise UsageError("--with-source and --since need --html")
     if args.html or args.tree:
@@ -1466,27 +1466,21 @@ def cmd_report(args) -> int:
             print(f"\nnote: {STATIC_NOTE}")
         return 0
     weight = "lines" if project.history_used else "files"
-    units = defaultdict(float)
+    total = 0.0
     for r in results:
         for _, _, w in weighted_parts(project.root, r, weight):
-            units["all"] += w
-    total = units["all"] or 1
+            total += w
+    total = total or 1
     print(f"{len(results)} files" + (f", {int(total)} lines, declared line by line" if weight == "lines" else
                                       f"; {STATIC_NOTE}") + "\n")
     for key, _, title, levels, _, _ in AXIS_INFO:
-        counts = Counter()
-        for r in results:
-            for d, errors, w in weighted_parts(project.root, r, weight):
-                counts[counted_level(d, errors, key)] += w
+        counts = level_counts(project.root, results, weight, key)
         print(title)
         for level, name in list(levels.items()) + [("undeclared", "missing or invalid declaration")]:
             if counts[level]:
                 print(f"  {level:<10} {name:<38} {counts[level]:>5g}  {100 * counts[level] / total:5.1f}%")
         print()
-    counts = Counter()
-    for r in results:
-        for d, errors, w in weighted_parts(project.root, r, weight):
-            counts[counted_findings(d, errors)] += w
+    counts = level_counts(project.root, results, weight, FINDINGS_AXIS)
     print("Findings (left open by the independent AI reviews)")
     for level, name in list(FINDINGS_LEVELS.items()) + [(UNREVIEWED, "No independent AI review since last change")]:
         if counts[level]:
@@ -1707,10 +1701,7 @@ def cmd_annotate(args) -> int:
     if dynamic:  # without [history], no gate: the declarations are static
         # generation and human review only, as the check before the merge judges an annotation: its AI review is A0,
         # which min-ai doesn't ask of an annotation
-        gate_problems = _gate_command_problems(root, Declaration.from_mapping({AIR: "A0", **values}, "command line"),
-                                               patterns, axes={0, 1})
-        if gate_problems:
-            raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
+        _refuse_by_gate(root, {AIR: "A0", **values}, patterns, axes={0, 1})
     target = _append_annotation(root, patterns, values, args.precedence)
     print(f"Added an annotation for {', '.join(patterns)} to {target}")
     return 0
@@ -1771,6 +1762,34 @@ def _self_folder_changed(project: Project, start: str, head: str) -> bool:
             or any(step.old != step.folder for step in review_steps(root, head, start)))
 
 
+def _inside(root: Path, arg: str, full: str) -> str:
+    """The file or folder ARG, whose absolute path is FULL, as git names it from the project root ("": the root)."""
+    rel = os.path.relpath(full, str(root))
+    if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
+        raise UsageError(f"{arg} is outside the project root {root}")
+    return "" if rel == "." else git_name(Path(rel).as_posix())
+
+
+def _file_paths(root: Path, given: list[str], files: set[str]) -> list[str]:
+    """The files attest records whole: those of FILES (the declared ones) that the command names (a folder: those
+    in it)."""
+    chosen: list[str] = []
+    for arg in given:
+        if not os.path.lexists(arg):
+            raise UsageError(f"{arg} does not exist")
+        rel = _inside(root, arg, _real(arg))
+        if os.path.isdir(arg) and not os.path.islink(arg):
+            found = sorted(f for f in files if not rel or f.startswith(rel + "/"))
+            if not found:
+                raise UsageError(f"{arg} contains no declared files")
+        elif rel in files:
+            found = [rel]
+        else:
+            raise UsageError(f"{arg} is not a file that needs a declaration (excluded or ignored?)")
+        chosen += [f for f in found if f not in chosen]
+    return chosen
+
+
 def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
     """The files attest --self records: those of the change that the command names (a folder: those in it), else all."""
     root = project.root
@@ -1782,10 +1801,7 @@ def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
     for arg in args.paths:
         if not os.path.lexists(arg):
             raise UsageError(f"{arg} does not exist")
-        rel = os.path.relpath(_real(arg), str(root))
-        if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
-            raise UsageError(f"{arg} is outside the project root {root}")
-        rel = "" if rel == "." else git_name(Path(rel).as_posix())
+        rel = _inside(root, arg, _real(arg))
         if os.path.isdir(arg) and not os.path.islink(arg):
             found = sorted(f for f in files if not rel or f.startswith(rel + "/"))
             if not found:
@@ -1851,10 +1867,7 @@ def _commit_paths(project: Project, args, sha: str, files: set[str], history) ->
     now = {name: history.commit_targets(sha, name) for name in sorted(history.commit_names(sha))}
     chosen: list[str] = []
     for arg in args.paths:
-        rel = os.path.relpath(os.path.abspath(arg), str(root))
-        if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
-            raise UsageError(f"{arg} is outside the project root {root}")
-        rel = "" if rel == "." else git_name(Path(rel).as_posix())
+        rel = _inside(root, arg, os.path.abspath(arg))  # a file that may be gone: no link is resolved
         found = [name for name in now if not rel or name == rel or name.startswith(rel + "/")]
         if not found:
             _not_in_commit(sha, rel, now, "the path given is")
@@ -1941,10 +1954,7 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     if dirty:
         raise UsageError(f"{_named_files(dirty)} isn't committed as it is: a review names the content of a commit, so "
                          "commit it first (or name the files to record)")
-    gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"), list(chosen),
-                                           scope="review")
-    if gate_problems:
-        raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
+    _refuse_by_gate(args.root, values, list(chosen), scope="review")
     blobs = {rel: files[rel] for rel in chosen}
     stale = _stale_entries(project, start, blobs, files)
     rewrites: dict[str, str | None] = {}  # record file -> its text without the stale entries; None: delete it
@@ -2083,27 +2093,7 @@ def cmd_attest(args) -> int:
                              "merged branch?): an attestation of a commit covers the lines that commit landed on the "
                              "default branch, so name its merge or squash commit")
     files = set(project.files())
-    chosen: list[str] = []
-    now: dict[str, set[str]] = {}
-    if sha:
-        chosen, now = _commit_paths(project, args, sha, files, history)
-    for arg in [] if sha else args.paths:
-        if not os.path.lexists(arg):
-            raise UsageError(f"{arg} does not exist")
-        rel = os.path.relpath(_real(arg), str(root))
-        if rel == ".." or rel.startswith(".." + os.sep) or os.path.isabs(rel):
-            raise UsageError(f"{arg} is outside the project root {root}")
-        rel = "" if rel == "." else git_name(Path(rel).as_posix())  # as git names it, as project.files() does
-        if os.path.isdir(arg) and not os.path.islink(arg):
-            found = sorted(f for f in files if not rel or f.startswith(rel + "/"))
-            if not found:
-                raise UsageError(f"{arg} contains no declared files")
-            chosen += [f for f in found if f not in chosen]
-        elif rel in files:
-            if rel not in chosen:
-                chosen.append(rel)
-        else:
-            raise UsageError(f"{arg} is not a file that needs a declaration (excluded or ignored?)")
+    chosen, now = _commit_paths(project, args, sha, files, history) if sha else (_file_paths(root, args.paths, files), {})
     touched = [name for name, targets in now.items() if targets & files]
     if not sha:
         current = set(chosen)
@@ -2112,10 +2102,7 @@ def cmd_attest(args) -> int:
     else:
         current = history.commit_targets(sha)
     if AIR in values:
-        gate_problems = _gate_command_problems(args.root, Declaration.from_mapping(values, "command line"),
-                                               sorted(current) or [None], scope="review")
-        if gate_problems:
-            raise UsageError("the gate's rules refuse it: " + "; ".join(gate_problems))
+        _refuse_by_gate(args.root, values, sorted(current) or [None], scope="review")
     for rel in sorted(current if not sha or chosen else ()):
         annotation = project.config.match(rel)
         if annotation is not None and annotation.precedence == "override":
@@ -2267,10 +2254,7 @@ def cmd_gc(args) -> int:
     project = _open(args.root)
     if not project.config.history.enabled:
         raise UsageError("gc needs [history]: without it, every entry counts as written")
-    try:
-        project.results()
-    except ProjectError as e:
-        raise UsageError(str(e))
+    _results(project)
     if not project.history_used:
         raise UsageError("gc needs the whole git history (a shallow clone?)")
     if project.history_problems:
@@ -2365,10 +2349,10 @@ def percentages(counts: dict) -> dict:
     return result
 
 
-def badge_json(label: str, counts: Counter, keys: list[str], color: str) -> dict:
+def badge_json(label: str, counts: Counter, keys: list[str], color: str, empty: str = "no files") -> dict:
     shown = {k: counts[k] for k in keys if counts[k]}
     if not shown:
-        return {"schemaVersion": 1, "label": label, "message": "no files", "color": "lightgrey"}
+        return {"schemaVersion": 1, "label": label, "message": empty, "color": "lightgrey"}
     pct = percentages(shown)
     parts = [f"{k} {pct[k]}%" if pct[k] else f"{k} <1%" for k in shown]
     return {"schemaVersion": 1, "label": label, "message": " · ".join(parts),
@@ -2384,15 +2368,6 @@ COMMIT_BADGES = (  # file, label, levels, colour
 )
 
 
-def commit_badge_json(label: str, counts: Counter, keys: list[str], color: str) -> dict:
-    shown = {k: counts[k] for k in keys if counts[k]}
-    if not shown:
-        return {"schemaVersion": 1, "label": label, "message": "no declarations yet", "color": "lightgrey"}
-    pct = percentages(shown)
-    parts = [f"{k} {pct[k]}%" if pct[k] else f"{k} <1%" for k in shown]
-    return {"schemaVersion": 1, "label": label, "message": " · ".join(parts), "color": color}
-
-
 def cmd_badge_commits(args) -> int:
     from . import changes
     from .history import HistoryError
@@ -2405,8 +2380,8 @@ def cmd_badge_commits(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for (filename, label, levels, color), counts in zip(COMMIT_BADGES, (found.generation, found.human, found.ai)):
-        (out / filename).write_text(json.dumps(commit_badge_json(label, counts, levels, color), ensure_ascii=False),
-                                    encoding="utf-8")
+        (out / filename).write_text(json.dumps(badge_json(label, counts, levels, color, "no declarations yet"),
+                                               ensure_ascii=False), encoding="utf-8")
         written.append(str(out / filename))
     for problem in found.problems:
         print(f"warning: {problem}", file=sys.stderr)
@@ -2432,18 +2407,12 @@ def cmd_badge(args) -> int:
         suffix += " (self-declared)"  # static declarations: nothing checked them against history
     written = []
     for key, _, title, levels, filename, color in AXIS_INFO:
-        counts = Counter()
-        for r in results:
-            for d, errors, w in weighted_parts(project.root, r, args.weight):
-                counts[counted_level(d, errors, key)] += w
+        counts = level_counts(project.root, results, args.weight, key)
         label = {GEN: "AI generation", HUM: "human review", AIR: "AI review"}[key] + suffix
         (out / filename).write_text(json.dumps(badge_json(label, counts, [*levels, "undeclared"], color),
                                                ensure_ascii=False), encoding="utf-8")
         written.append(str(out / filename))
-    counts = Counter()
-    for r in results:
-        for d, errors, w in weighted_parts(project.root, r, args.weight):
-            counts[counted_findings(d, errors)] += w
+    counts = level_counts(project.root, results, args.weight, FINDINGS_AXIS)
     badge = badge_json("AI review findings" + suffix, counts, [*FINDINGS_LEVELS, UNREVIEWED], "2DA44E")
     if badge["message"] != "no files":
         # the flags: an open critical or major finding

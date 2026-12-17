@@ -5,13 +5,14 @@ import os
 import stat
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import FILENAME, Config, load
 from .history import BINARY_PROBE, fs_name, git_name
-from .model import Declaration, printable, validate
+from .model import Declaration, axis_level, printable, validate
 
 ALWAYS_SKIPPED = {FILENAME}
 
@@ -112,6 +113,15 @@ def weighted_parts(root: Path, result: FileResult, weight: str):
         return [(result.declaration, result.errors, w)]
     total = sum(p.lines for p in result.parts) or 1
     return [(p.declaration, p.errors, p.lines if weight == "lines" else p.lines / total) for p in result.parts]
+
+
+def level_counts(root: Path, results: list[FileResult], weight: str, key: str) -> Counter:
+    """Level -> the weight that has it, on one axis (FINDINGS_AXIS: the findings levels)."""
+    counts = Counter()
+    for r in results:
+        for d, errors, w in weighted_parts(root, r, weight):
+            counts[axis_level(d, errors, key)] += w
+    return counts
 
 
 def _history_result(path: str, parts: list) -> FileResult:

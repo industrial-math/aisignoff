@@ -17,7 +17,7 @@ from pathlib import Path
 from .model import (AI, AIR, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN, GENERATION, HUM, HUMAN, Declaration,
                     axis_level, markdown, printable, unset, validate)
 from .history import BINARY_PROBE, GIT, _subcommand, comparable, fs_name, git_args, git_env
-from .project import FileResult, Project, line_count
+from .project import FileResult, Project, level_counts, line_count
 
 AXES = ((GEN, "Generation", GENERATION), (HUM, "Human review", HUMAN), (AIR, "AI review", AI),
         (FINDINGS_AXIS, "Findings", FINDINGS_LEVELS))
@@ -411,13 +411,9 @@ def _with_declared(d: Declaration, kinds, declared: Declaration | None, history:
 
 def _shares(root: Path, results) -> dict:
     """Per axis: level -> share of all lines (0-100)."""
-    from .project import weighted_parts
     out = {}
     for key, _, _ in AXES:
-        counts = Counter()
-        for r in results:
-            for d, errors, w in weighted_parts(root, r, "lines"):
-                counts[axis_level(d, errors, key)] += w
+        counts = level_counts(root, results, "lines", key)
         total = sum(counts.values()) or 1
         out[key] = {lv: 100 * c / total for lv, c in counts.items()}
     return out
