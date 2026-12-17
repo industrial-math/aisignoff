@@ -95,9 +95,9 @@ aisignoff finds the default branch as `origin`'s default branch, else the one Gi
 
 ## Details
 
-- **Whitespace-only changes** keep a line's owner (`git blame -w`). Where indentation has meaning, set `ignore-whitespace = false`.
+- **Whitespace-only changes** keep a text line's owner (`git blame -w`). Where indentation has meaning, set `ignore-whitespace = false`. A binary file or a symlink has no lines: any change of its bytes counts.
 - **Reformatting commits** would own every line they touch: list them in `.git-blame-ignore-revs` [after they have landed](reviews.md#records-that-cover-no-line), and their lines go back to the commits before them. `lint` warns about a listed commit that declares levels, is a merge or looks like a pull request.
-- **Binary and empty files and symlinks** are one unit, counted as one line, owned by the commit that last changed them (the ignore-revs file doesn't apply to them). A text file after a binary version of it follows git's line diff.
+- **Binary and empty files and symlinks** are one unit, counted as one line, owned by the commit that last changed them (the ignore-revs file and `ignore-whitespace` don't apply to them). A text file after a binary version of it follows git's line diff.
 - **Moved lines** normally belong to the commit that moved them between files. Git decides which origins survive a rename or copy. See [Duplicate origins](limitations.md#reviews-are-declarations).
 - **Pull requests into another branch** declare nothing: the pull request that lands their lines on the default branch does. In a stacked pull request merged into its base, the base's description declares everything. The check needs to [know the default branch](pull-requests.md#the-check-before-the-merge) to tell such a pull request from one into the default branch.
 - **Outside a git work tree,** history mode falls back to the annotations, with a warning (which `lint --strict` fails on), and the results are marked like static mode's.

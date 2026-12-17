@@ -37,7 +37,7 @@ Human-Review = "H2"
 Reviewed-by = "Jane Doe"
 ```
 
-Every commit hash the file stores is a full one (40 hex digits, or 64 in a SHA-256 repository), and so is every hash of a record file and of the ignore-revs file: an abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). An abbreviation would name another commit once another object with the same digits is in a clone. The commands take whatever git resolves and write the full hash.
+Every commit hash the file stores is a full one (40 hex digits, or 64 in a SHA-256 repository, where 40 are an abbreviation), and so is every hash of a record file and of the ignore-revs file: an abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). An abbreviation would name another commit once another object with the same digits is in a clone. The commands take whatever git resolves and write the full hash.
 
 No key or string value of `SIGNOFF.toml` or of a record file may hold a NUL character (`\u0000`), which no path, branch name or hash can hold: that is a configuration error. Names may hold any other text.
 
@@ -94,7 +94,7 @@ What a complete declaration needs is on [Levels and findings](levels.md#what-a-v
 
 | Key | Value |
 |---|---|
-| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root, in any spelling (`./././`), and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. This protected setting changes in a maintenance pull request of its own. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
+| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root, in any spelling (`./././`), and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. With `[history]`, the check before the merge refuses a folder that overlaps the host's `workflows` or `actions` ([Protection](protection.md#protected-inputs)); in static mode nothing checks this. This protected setting changes in a maintenance pull request of its own. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
 
 ## `[[annotations]]`
 
@@ -117,8 +117,8 @@ Line-level declarations from git, described in [How a line gets its levels](hist
 | `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
 | `ai-reviews-since` | none | a commit of the default branch, by its full hash (never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to and including that commit count for nothing. Review-folder history is reconstructed from that commit; its configuration and later folder changes must be readable or repaired. An exact review-folder move keeps the original recording date. Later applicable reviews still count ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
 | `require-trailers-since` | none | a commit of the default branch, by its full hash: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
-| `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
-| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires; one that a pull request adds names a commit of the default branch's first-parent history, and a file that git ignores doesn't count.
+| `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a text line's owner. A binary file or a symlink changes with any of its bytes |
+| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error. Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires; one that a pull request adds names a commit of the default branch's first-parent history, and a file that git ignores doesn't count. |
 
 ## `[[commits]]`
 

@@ -154,20 +154,43 @@ For a repository that declares its changes in pull requests but not its files, `
 
 `report --json`, `report --tree --json` and `diff --json` also have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files ([Two modes](signoff-toml.md#two-modes)): self-declared, checked against nothing.
 
-**`report --json`:** `files`, a list with one object per file, sorted by path. In history mode, `review_entries` lists each AI record entry by its record `file` and one-based `entry` number. Each object includes its `path`, `commit` and `blob` (`null` where absent), and `covers_lines`, a boolean. It includes coverage by reviews that another review supersedes. The boolean concerns lines resolved in the report, so an excluded file or one under an override can still keep a record that shows `false` here.
+**`report --json`:** `files`, a list with one object per file, sorted by path. In history mode it also has `review_entries`, a list with one object per `[[attestations]]` entry, of two kinds:
+
+- **A person's review**, an entry of `SIGNOFF.toml`: `file` is `"SIGNOFF.toml"`. These come first.
+- **An AI review**, an entry of a record file: `file` is the record file's path, such as `"reviews/pull12.toml"`.
+
+Both kinds have the same keys.
+
+| Key | Value |
+|---|---|
+| `file` | the file the entry stands in, relative to the project root |
+| `entry` | the entry's number among the `[[attestations]]` of that file, from 1 |
+| `path` | the file it reviews, or `null` for every file of `commit` |
+| `commit` | the commit it reviews as written, `"self"` for a change's own review, or `null` for a review of a file's content |
+| `blob` | the hash of the content it reviews, or `null` |
+| `covers_lines` | whether it reaches a line of the report, also where another review of that line wins |
+
+```json
+"review_entries": [
+  {"file": "SIGNOFF.toml", "entry": 1, "path": "solver.py", "commit": null, "blob": "5626abf…", "covers_lines": true},
+  {"file": "reviews/pull12.toml", "entry": 1, "path": "solver.py", "commit": "self", "blob": "814f4a4…", "covers_lines": false}
+]
+```
+
+To read AI reviews only, skip the rows of `SIGNOFF.toml`. The report resolves no lines of an excluded file or of one under an override, so an entry kept for such a file can show `false`. `report --tree --json` has no `review_entries`.
 
 Each file object has these keys.
 
 | Key | Value |
 |---|---|
 | `path` | the file, relative to the project root |
-| `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis as declared: a level, an invalid value as written (which `errors` reports), or `null` when it is missing. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts` for the levels of all lines |
+| `AI-Generation`, `Human-Review`, `AI-Review` | the file's level on each axis as declared: a level, an invalid value as written (which `errors` reports), or `null` when it is missing. With `[history]`, this and the other file-level keys are those of the part with the most lines (the first of them on a tie): read `parts`, where the file has them, for the levels of all lines |
 | `Findings` | the [findings level](levels.md#findings-f0-to-f3): `F0`–`F3` for findings on a valid A1–A3 review, or `F-` when the review or its findings do not count |
 | `AI-Review-Findings` | only where a review gave one: its findings value as written (`none`, `minor`, …) |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | lists of names |
 | `source` | where the declaration comes from |
 | `errors` | list of problems (empty when valid); with `[history]`, those of all parts, each with its lines |
-| `parts` | only with `[history]`: a list of runs of lines with one declaration |
+| `parts` | only with `[history]`, and not for a file under [`precedence = "override"`](signoff-toml.md#annotations): a list of runs of lines with one declaration. An override declares the whole file, so its file-level keys hold for every line |
 
 Each part has the six level and name keys above, `Findings` (and `AI-Review-Findings` where given), `source`, `errors`, `lines` (how many), `runs` (a list of `[first, last]` pairs of line numbers, one per run of consecutive lines), `kinds` (an object with one key per axis: where it comes from: `commit` (the line's owner), `branch` (a commit of the change that hasn't landed), `attestation`, `file` (the annotation), `declared` (the description given with `--declare-from`), `required` (nothing gives it where a declaration is needed: the part has an error for it, but not when its lines wait for their pull request, whose description is to give it) or `null` (nothing, and none is needed: a file that no annotation matches has `null` and the error "no declaration")) and `advisory` (`true` for lines that haven't landed and wait for their pull request).
 
@@ -179,7 +202,7 @@ For an applicable history-mode proposal, `AI-Review` is the [whole-change level]
 
 **`report --tree --json`:** the root folder, with `name` (`"."` for the root, whatever its folder is called; the folder's or file's name below it), `path`, `type` (`dir` or `file`), `files`, `lines`, `errors` (files with errors), `counts` and `children` (the same, one per folder or file). `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value): `lines` counts lines, `files` counts files, a file whose lines have several levels split by their line shares (so `1.75` of two files can be G0; read both as JSON numbers, which may have a fraction); the axis `Findings` counts `F0`–`F3` and `F-` instead.
 
-A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the file-level keys of `report --json`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]` `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
+A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the file-level keys of `report --json`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]`, except under an override, `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). It has no `children`.
 
 **`diff --json`:**
 
@@ -195,5 +218,5 @@ A file node is a leaf: `name`, `path`, `type` (`file`), `files` (`1`), `lines`, 
 | `problems` | what is wrong with the repository (as in `report --json`) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
 | `notes`, `note` | messages for the reader (`note` is `null` when there is none) |
 
-`lint` has no JSON output: its result is its exit code (0, 1, 2 or 3).
+`lint` has no JSON output: its result is its exit code (0, 1, 2 or 3). `check-pr` always prints JSON, which isn't format 1: see [which of its keys are stable](commands.md#stable-keys).
 

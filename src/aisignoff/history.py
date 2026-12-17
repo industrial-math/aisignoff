@@ -197,11 +197,38 @@ def _branch_snapshot(root: Path, names: list[str]) -> tuple[str, str] | None:
 def commit_of_hash(root: Path, rev: str) -> str | None:
     """The commit whose full hash is REV, None if there is none. Every hash that SIGNOFF.toml, a record file or the
     ignore-revs file stores is a full one (the configuration refuses an abbreviation) and is read this way: as an
-    object's name, never a ref's, since a tag or branch with such a name could move and take the levels with it."""
+    object's name, never a ref's, since a tag or branch with such a name could move and take the levels with it.
+    40 digits in a SHA-256 repository are an abbreviation, which git resolves to another, longer name."""
     if not _FULL_HASH.fullmatch(rev or ""):
         return None
     rev = rev.lower()
-    return rev if (_git(root, "cat-file", "-t", rev, check=False) or "").strip() == "commit" else None
+    return rev if _commit(root, rev) == rev else None
+
+
+def hash_width(root: Path) -> int | None:
+    """The hex digits of a full object name of this repository: 40, or 64 with the SHA-256 object format. None where
+    there is no repository."""
+    name = _git(root, "rev-parse", "--show-object-format", check=False)
+    return None if name is None else 64 if name.strip() == "sha256" else 40
+
+
+def check_hash_widths(root: Path, config) -> None:
+    """Every hash that SIGNOFF.toml and the record files store must be a full object name of this repository, before
+    any is resolved: the files can be read without it, so reading them accepts both lengths, and where there is no
+    repository this does too (the hashes are then bound to nothing)."""
+    from .config import SELF, wrong_width
+    stored = [(f"[history] {key}", value) for key, value in
+              (("require-trailers-since", config.history.require_trailers_since),
+               ("ai-reviews-since", config.history.ai_reviews_since))]
+    stored += [(f"{e.filename} [[commits]] entry {e.index}: 'commit'", e.commit) for e in config.commits]
+    for a in config.attestations + config.review_attestations:
+        where = f"{a.filename} [[attestations]] entry {a.index}"
+        stored += [(f"{where}: 'commit'", None if a.commit == SELF else a.commit), (f"{where}: 'blob'", a.blob)]
+    stored = [(where, value) for where, value in stored if value]
+    width = hash_width(root) if stored else None
+    for where, value in stored:
+        if width is not None and len(value) != width:
+            raise HistoryError(f"{where}: {wrong_width(root, value, width)}")
 
 
 def default_tip(root: Path, setting: str | None) -> str | None:
@@ -988,17 +1015,15 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
             raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
         return []
     ignored = []
+    width = hash_width(root)
     for number, line in enumerate(text.split("\n"), 1):
         rev = line.split("#", 1)[0].strip()
         if not rev:
             continue
-        if re.fullmatch(r"[0-9a-fA-F]{4,63}", rev) and not _FULL_HASH.fullmatch(rev):
+        if re.fullmatch(r"[0-9a-fA-F]{4,64}", rev) and len(rev) != width:
             # git blame itself takes only full hashes from the file: an abbreviation would stop it
-            from .config import full_name_of
-            found = full_name_of(root, rev)
-            raise HistoryError(f"{name} line {number}: {rev} is abbreviated: a full commit hash is required (40 hex "
-                               f"digits, or 64 in a SHA-256 repository); 'git rev-parse {rev}' prints it"
-                               + (f": here that is {found}" if found else ""))
+            from .config import wrong_width
+            raise HistoryError(f"{name} line {number}: {wrong_width(root, rev, width)}")
         sha = commit_of_hash(root, rev) if _FULL_HASH.fullmatch(rev) else None  # a hash, never a name
         if sha is None:
             # only something that looks like a revision is repeated: never a line of another kind of file
@@ -1052,6 +1077,7 @@ class History:
         check_git()
         self.root = Path(root)
         self.config = config
+        check_hash_widths(self.root, config)
         self.snapshot = snapshot
         self.policy = policy
         self.candidate_policy = candidate_policy
@@ -1129,6 +1155,7 @@ class History:
         self.origins: dict[str, set[tuple]] = {}  # the different origins of the lines of each file resolved
 
         self._changed: set[str] | None | bool = False  # see _change_files: not read yet
+        self._reports: set[str] | None = None  # see _new_reports: not read yet
         self._record_orders: dict[str, int] | None = None
         self._evidence: dict[tuple[int, Snapshot, bool], frozenset[tuple]] = {}
         self._map_files = map_files
@@ -1615,7 +1642,7 @@ class History:
             raise HistoryError(f"cannot establish the recording path {path} in the current tree")
         current_blob = blob = index.blob(current)
         if rev:
-            sha = self._resolve(rev)
+            sha = self._resolve(f"{rev}^{{commit}}")  # an option's revision: whatever git resolves, not a stored hash
             if sha is None:
                 raise HistoryError(f"{rev} is not a commit")
             if sha in self.order or sha == self.head:
@@ -1830,18 +1857,11 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .pullrequest import cited_report, committed_change_files, review_problems
+        from .pullrequest import cited_report, review_problems
 
         piece = self._attestation_pieces(a).get(2)
-        changed = committed_change_files(self.root, self.base) or set()
-        if self.candidate_policy and self.base:
-            from .review_history import branch_folder_moves, changes_between, folder_at
-            old = folder_at(self.root, self.base)
-            new = self.config.review_dir if self.config.history.enabled else ""
-            if old != new:
-                moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
-                                            changes_between(self.root, self.base, self.head))
-                changed -= {self.prefix + path for path in moves.values()}
+        # only an A2 or A3 names a report
+        changed = self._new_reports() if piece is not None and piece.level in ("A2", "A3") else set()
         errors = review_problems(self.root, piece, a.values.get(FINDINGS), changed)
         self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
@@ -1865,6 +1885,23 @@ class History:
         for path in sorted(paths or {None}, key=lambda p: p or ""):
             for error in judge(claim, rules, path, scope="review", axes={2}):
                 self.problems.append(f"{where}: {error}")
+
+    def _new_reports(self) -> set[str]:
+        """The files that can be the report of a new review (from the top of the repository): those the change's
+        commits add or modify, without the ones that move with the review folder. Read once for all entries."""
+        if self._reports is None:
+            from .pullrequest import committed_change_files
+            changed = committed_change_files(self.root, self.base) or set()
+            if self.candidate_policy and self.base:
+                from .review_history import branch_folder_moves, changes_between, folder_at
+                old = folder_at(self.root, self.base)
+                new = self.config.review_dir if self.config.history.enabled else ""
+                if old != new:
+                    moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
+                                                changes_between(self.root, self.base, self.head))
+                    changed -= {self.prefix + path for path in moves.values()}
+            self._reports = changed
+        return self._reports
 
     def _change_files(self) -> set[str] | None:
         """The files the change under check adds or modifies (from the top of the repository)."""

@@ -378,6 +378,7 @@ def _declared(args):
     name, problems, notes = reviewer(text, args.author or "")
     # the check before the merge. The description declares generation and human review; its AI review is A0, which
     # the "self" records the change adds raise (0.37.0): what it gives of an AI review is an error
+    _pr(args).unnamed = problems  # who answers for a bot's pull request: needed also where no level is
     pieces, both = parse_message(text, name, "the pull request description")
     from .history import unread_names
     problems = problems + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
@@ -415,6 +416,7 @@ class _PullRequest:
     pieces: dict = dataclasses.field(default_factory=dict)  # axis -> Piece
     problems: list = dataclasses.field(default_factory=list)
     notes: list = dataclasses.field(default_factory=list)
+    unnamed: list = dataclasses.field(default_factory=list)  # of the problems: a bot's that names no responsible human
     rules: object = None  # pullrequest.BaseRules of --base
     merge_base: str | None = None
     binding: bool = False
@@ -692,6 +694,8 @@ def _committed_records(project: Project) -> None:
     except ConfigError as e:
         raise UsageError(str(e))
     project.config.review_attestations = records
+    from .history import check_hash_widths
+    check_hash_widths(project.root, project.config)  # an unusable input stops the check before it refuses anything
     committed = {a.filename for a in records}
     for name in differ:
         what = ("has changes that aren't committed: the check before the merge reads it as committed"
@@ -957,6 +961,7 @@ def _pull_request(project: Project, args) -> dict | None:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
         # attests is in its attestation files, which lint checks with the others
         out["review"] = True
+        problems += [f"the pull request description: {p}" for p in pr.unnamed]
         if folder.added:
             out["notes"].append(f"this change only adds files to the review folder ({project.config.review_dir}/)"
                                 + (" and deletes record files there that cover no line" if folder.deleted else "")
@@ -2343,7 +2348,7 @@ def cmd_attest(args) -> int:
     history = project._history(None, None, quiet=True)
     sha = None
     if args.commit:
-        sha = history._resolve(args.commit)
+        sha = history._resolve(f"{args.commit}^{{commit}}")  # whatever git resolves, not a stored hash
         if not sha:
             raise UsageError(f"{args.commit} is not a commit")
         if sha not in history.order:

@@ -1,0 +1,28 @@
+description = "A symlink whose target text changes in whitespace only is a changed unit: it belongs to the change that edits it, before and after the merge, and the earlier review doesn't cover it. A text line changed the same way keeps its owner and review."
+contract = "5.1 5.6"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], "text" = ["foo bar"] }
+symlink = { "link" = "foo bar" }
+commit = "base\n\nAI-Generation: G1\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
+label = "base"
+[[step]]
+write = { "reviews/r.toml" = ["[[attestations]]", "commit = \"{base}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"none\""] }
+commit = "review\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "topic"
+delete = ["link"]
+write = { "text" = ["foobar"] }
+commit = "edit the line and remove the link"
+[[step]]
+symlink = { "link" = "foobar" }
+commit = "point the link elsewhere"
+[[step]]
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+expect = { link = ["G0 H1 A0 F-"], text = ["G1 H2 A1 F0"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "topic", message = "land\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" }
+[expect]
+link = ["G0 H1 A0 F-"]
+text = ["G1 H2 A1 F0"]

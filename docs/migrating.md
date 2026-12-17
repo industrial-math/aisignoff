@@ -28,6 +28,29 @@ changes, and check the intended actor's effective host permissions. Preserve a d
 route for an unreadable target configuration: an ordinary Protection bypass does not make an
 unusable Candidate comparison pass. See [Protection](protection.md).
 
+## To 0.58
+
+- **A symlink or binary file changed in whitespace only is a changed unit.** Its old review no longer counts for the
+  proposal. A gate that needs an AI review of the path now asks for one of the new content. Landed levels do not change:
+  the report already gave such a unit to the commit that changed it.
+- **`pr-body --model` needs the version.** A name without a version no longer ticks a box that has one. It goes into
+  the box **Other**, which a gate with versions in its ranking refuses. Pass the version that wrote the change, such as
+  `--model "Claude Opus 5.5"`.
+- **Stored hashes must have the length of the repository's object format.** In a SHA-256 repository, replace a
+  40-digit hash in `SIGNOFF.toml`, a record file or the ignore-revs file by the full one, which the message prints. It
+  stopped with an internal error before, or counted for nothing. It is a configuration error (exit code `2`) now, and so
+  is a 64-digit hash in a SHA-1 repository.
+- **A gate that asks for a tier needs a ranking.** Earlier releases let every model pass such a rule. `aisignoff init`
+  wrote one (`min-tier = { A1 = 0, A2 = 2, A3 = 2 }`) next to a ranking in comments. If neither
+  `.github/aisignoff-gate.toml` nor the organisation's default has a `[[model]]`, the check of every pull request now
+  stops. Before you raise the pin, commit the correction to the default branch: add the ranking, or set `min-tier = 0`
+  and `tier-diff = 0`.
+- **An effort stands once in a `tier` table.** A table with both `high` and `High` is refused. The last one counted
+  before.
+- **A review pull request opened by a bot names its responsible person.** It declares no levels, and the check also
+  skipped the line `Responsible person: @login`. Add it to the description, or write the description with
+  `aisignoff pr-body --responsible LOGIN`.
+
 ## To 0.57
 
 1. **Name the default branch where `lint --base` can't find it.** The check takes the name from `origin` or GitHub's event, then from `default-branch` in the target's `SIGNOFF.toml`, then guesses `main` or `master`. With a guess, a `--base` outside that branch now stops with exit code `2`; it used to pass as a stacked pull request. Run `git remote set-head origin --auto` after the fetch, or set `[history] default-branch`. If `origin` and the setting name different branches, correct the setting.

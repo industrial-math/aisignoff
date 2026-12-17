@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .config import FILENAME, Config, config_path, parse, read_toml
 from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
-                      check_git, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai,
+                      check_git, check_hash_widths, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai,
                       ignored_revs)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
@@ -178,6 +178,7 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
                            "branch can't all be counted")
     data = read_toml(root)
     config = parse(data, config_path(root)) if data is not None else Config(path=None)
+    check_hash_widths(root, config)
     _check_settings(root, config)
     out = Changes()
     corrections = _corrections(root, config)

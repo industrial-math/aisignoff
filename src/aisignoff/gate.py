@@ -36,7 +36,8 @@ The rules come from two files:
 
 A model is named in Assisted-by and AI-Reviewed-by as the ranking names it, with its version, the vendor in
 brackets and the tuning in square brackets: "Claude Opus 6 (Anthropic) [effort=high]". Without an effort, the
-model's default-effort counts, or else its smallest tier. Both files must have, together, a rule for "**" of each kind."""
+model's default-effort counts, or else its smallest tier. Both files must have, together, a rule for "**" of each kind,
+and a [[model]] when a rule asks for a tier (min-tier or tier-diff above 0)."""
 from __future__ import annotations
 
 import re
@@ -206,14 +207,21 @@ def same_entry(a: Model, b: Model) -> bool:
             and (not a.vendor or not b.vendor or _same(a.vendor, b.vendor)))
 
 
+def names_entry(named: Named, entry: Model | Named) -> bool:
+    """Whether a named model is one of ENTRY, an entry of the ranking or a template's box: the same name (and vendor,
+    where both give one), and a version that starts with the entry's. An entry without a version takes any; a name
+    without one is no model of an entry that has one, since it doesn't say which version wrote."""
+    return (_same(entry.name, named.name)
+            and not (entry.vendor and named.vendor and not _same(entry.vendor, named.vendor))
+            and (entry.version is None
+                 or (named.version is not None and named.version[:len(entry.version)] == entry.version)))
+
+
 def find(gate: Gate, named: Named) -> Model | None:
-    """The ranking's entry for a named model: the same name (and vendor, where both give one), and the most
-    specific version that the named version starts with."""
+    """The ranking's entry for a named model (names_entry), the one with the most specific version."""
     best = None
     for m in gate.models:
-        if not _same(m.name, named.name) or (m.vendor and named.vendor and not _same(m.vendor, named.vendor)):
-            continue
-        if m.version is not None and (named.version is None or named.version[:len(m.version)] != m.version):
+        if not names_entry(named, m):
             continue
         if best is None or len(m.version or ()) > len(best.version or ()):
             best = m
@@ -248,7 +256,8 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
     develop, review = gate.rule("develop", path), gate.rule("review", path)
     whole = scope == "all"
     new = (lambda axis: whole and (axes is None or axis in axes))
-    # without a ranking (the files have no [[model]] yet), the minimum levels are all the gate can check
+    # without a ranking (the files have no [[model]] yet), the minimum levels are all the gate can check: merge refuses
+    # a rule that asks for a tier then
     ranked = bool(gate.models)
     writers: list[tuple[str, int | None]] = []  # (the model's name, its tier, None: not in the ranking)
     if d.generation in GENERATION and d.generation != "G0":
@@ -364,6 +373,10 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
             for effort, t in tier.items():
                 if isinstance(t, bool) or not isinstance(t, int):
                     raise GateError(f"{where}: the tier of effort {effort!r} must be a number")
+                if effort.lower() in tiers:
+                    # efforts are compared without case, so the file would give one effort two tiers
+                    raise GateError(f"{where}: 'tier' gives the effort {effort.lower()!r} twice (efforts are compared "
+                                    "without regard to case): keep one")
                 tiers[effort.lower()] = t
         default = m.get("default-effort")
         if default is not None and (not isinstance(default, str) or default.lower() not in tiers):
@@ -441,6 +454,13 @@ def merge(org: Gate | None, repo: Gate | None) -> Gate:
         if not any("**" in r.paths for r in getattr(out, kind)):
             raise GateError(f"the gate ({', '.join(out.sources)}) has no [[{kind}]] rule for path = \"**\": add one, "
                             f"such as min-tier = 0, so that every file has a rule")
+    if not out.models:
+        for rule in out.develop + out.review:
+            for key, plain in (("min-tier", rule.min_tier), ("tier-diff", rule.tier_diff)):
+                if max(rule.by_level.get(key, {}).values(), default=plain) > 0:
+                    # nothing has a tier, so the rule would let every model pass while it reads as a minimum
+                    raise GateError(f"{rule.source}: '{key}' asks for a tier, but the gate ({', '.join(out.sources)}) "
+                                    "has no [[model]] that has one: add the ranking, or leave the key out")
     return out
 
 
@@ -572,7 +592,10 @@ def _org_default(root: Path, fetch=None) -> str | None:
 
 def summary(gate: Gate, *, sources: bool = False) -> str:
     """The rules, for the guides of the agents."""
-    lines = ["Models the gate allows (name them exactly so in Assisted-by and AI-Reviewed-by, with the effort):", ""]
+    lines = (["Models the gate allows (name them exactly so in Assisted-by and AI-Reviewed-by, with the effort):", ""]
+             if gate.models else
+             ["The gate has no ranking of models, so it asks for no tier. Name models as precisely as you can, with "
+              "their version and vendor: it compares their names by the words."])
     def provenance(source: str) -> str:
         return f" ({source})" if sources and source else ""
 
@@ -625,7 +648,8 @@ INIT_TEXT = '''# The gate: the rules a pull request has to meet before it lands 
 version = 1
 inherit = true   # the organisation's default too: aisignoff/gate.toml in its .github repository ("required": it must be readable)
 
-# The ranking of the models that may be used, here or in the organisation's default:
+# The ranking of the models that may be used, here or in the organisation's default. Without one, no rule may ask for
+# a tier, and the gate checks only min-human and min-ai:
 # [[model]]
 # name = "Claude Opus"
 # vendor = "Anthropic"
@@ -638,7 +662,8 @@ min-tier = 0
 
 [[review]]    # what an AI review of a path needs: the reviewer's tier, by level, and over the writer's with tier-diff
 path = "**"
-min-tier = { A1 = 0, A2 = 2, A3 = 2 }   # a review by a capable model (A2, A3) needs tier 2
+min-tier = 0
+# min-tier = { A1 = 0, A2 = 2, A3 = 2 }   # instead, with a ranking: a review by a capable model (A2, A3) needs tier 2
 tier-diff = 0
 '''
 

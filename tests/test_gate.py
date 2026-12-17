@@ -131,8 +131,10 @@ def test_review_rules_compare_the_reviewer_with_the_writer():
     assert check(g, "a.py", decl(a="A2", reviewers=("GPT Sol 6.2 (OpenAI) [effort=medium], reviews/r.md",))) == []
 
 
-def test_review_tiers_by_level_as_init_writes_them():
-    g = rules(gate.INIT_TEXT.split("[[review]]", 1)[1].join(["\n[[review]]", ""]))
+def test_review_tiers_by_level_as_init_suggests_them():
+    # init writes no tier for A2 and A3 (it writes no ranking), but the line for a gate that has one
+    text = gate.INIT_TEXT.replace("min-tier = 0\n# min-tier", "min-tier")
+    g = rules(text.split("[[review]]", 1)[1].join(["\n[[review]]", ""]))
     opus_low = "Claude Opus 6 (Anthropic) [effort=medium], new session"   # tier 2
     sonnet = "Claude Sonnet 6 (Anthropic), new session"                  # tier 1
     writer = ("Claude Sonnet 6 (Anthropic)",)
