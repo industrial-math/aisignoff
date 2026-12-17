@@ -67,7 +67,7 @@ def test_a_table_that_cant_be_cut_out_alone_stops_it(tmp_path):
     before = path.read_bytes()
     for args in (["gc", "--dry-run"], ["gc"]):
         code, out = r.cli(*args)
-        assert code == 1 and "nothing was deleted" in out and "[[attestations]] entry 1 (g" in out, out
+        assert code == 2 and "nothing was deleted" in out and "[[attestations]] entry 1 (g" in out, out
         assert path.read_bytes() == before
 
 

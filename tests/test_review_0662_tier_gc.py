@@ -1,8 +1,10 @@
-"""0.66.2: a negative min-tier is refused, a negative tier-diff stays allowed."""
+"""0.66.2: a negative min-tier is refused, a negative tier-diff stays allowed, and gc's refusal exits 2."""
 import pytest
 
 from aisignoff.gate import GateError, check, merge, parse
 from test_gate import CATCH_ALL, RANKING, decl
+from test_review_065_gc import attest_g, delete_g
+from test_review_018 import HIST, no_ci  # noqa: F401
 
 
 @pytest.mark.parametrize("kind,value", [
@@ -31,3 +33,15 @@ def test_a_negative_tier_diff_needs_no_ranking():
     text = 'version = 1\ninherit = false\n' + CATCH_ALL + '\n[[review]]\npath = "**"\ntier-diff = -1\n'
     assert merge(None, parse(text, "gate.toml")[0]).review[-1].tier_diff == -1
 
+
+def test_gc_that_would_change_other_entries_exits_2(tmp_path):
+    """gc can't do what was asked, as with entries written as an inline array: exit 2, nothing deleted."""
+    r = attest_g(tmp_path, HIST)
+    path = r.d / "SIGNOFF.toml"
+    path.write_text(path.read_text().replace('"alice"', '"""alice\n[QA]"""'))
+    delete_g(r)
+    before = path.read_bytes()
+    for args in (["gc", "--dry-run"], ["gc"]):
+        code, out = r.cli(*args)
+        assert code == 2 and "aisignoff gc: " in out and "nothing was deleted" in out, out
+        assert path.read_bytes() == before
