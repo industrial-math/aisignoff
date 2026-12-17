@@ -31,7 +31,7 @@ jobs:
       - name: Test
         run: |
           pip install -e . pytest
-          pytest -q
+          python scripts/run_tests.py
       - name: Build
         run: |
           pip install build
