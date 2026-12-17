@@ -127,9 +127,10 @@ replace `protection.status`; errors may leave the list partial.
 On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
 `landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
 exact description bytes. `protected_paths` lists trusted extra paths, and `inherited_policies`
-identifies fetched organisation policies. `comparison` identifies the repository
-derived from the remote, project root, tree IDs, object format, modes, complete watched paths and tool
-version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
+identifies fetched organisation policies. `comparison.repository` is
+`[host, namespace, name]` from the remote, with the full namespace (`group/subgroup` on GitLab), or `null` if
+the remote doesn't identify it, such as a proxy URL with a longer path. `comparison` also has the project
+root, tree IDs, object format, modes, complete watched paths and tool version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
 repository identity with the host. A completed `candidate.report` contains the pull request declaration,
 findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
 never treat an omitted report as success. The target and topic must be independently fetched. `--landing-branch`
@@ -278,7 +279,7 @@ It looks where GitHub does, in GitHub's order:
 1. The repository's own template: `pull_request_template.md` (in any case) in `.github/`, the root or `docs/`, or a `PULL_REQUEST_TEMPLATE/` folder there. A folder's only template is taken; of several, `--template NAME` picks one by its file name, with or without `.md`.
 2. Only when the repository has none: its owner's default, in the same places of the owner's `.github` repository, where GitHub keeps an organisation's or a user's default templates. The owner comes from the URL of the git remote `origin` (`--remote NAME` for another; without `origin`, the first remote), so a fork reads its own owner's. It asks GitHub's API with `gh` where that is installed and signed in, so a private `.github` repository and GitHub Enterprise work, and otherwise directly, with `GH_TOKEN` or `GITHUB_TOKEN` if set.
 
-When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner, it prints a short description with the declaration as "Key: value" lines (`AI-Generation:`, `Human-Review:`, `Reviewed-by:` and `Assisted-by:` empty: it declares no AI review) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
+When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner or its URL isn't valid, it prints a short description with the declaration as "Key: value" lines (`AI-Generation:`, `Human-Review:`, `Reviewed-by:` and `Assisted-by:` empty: it declares no AI review) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
 
 A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub App's token such as a workflow's `GITHUB_TOKEN`) must name the human who reviews it on a line `Responsible person: @login` (see [`--author`](#options-for-pull-requests-and-branches)). `pr-body` adds that line, below the template's comment that asks for it, else at the end, and in the fallback too, unless the text has one already:
 

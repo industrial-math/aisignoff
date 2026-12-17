@@ -1187,6 +1187,7 @@ def _protection_inputs(args, *, validate: bool = True):
 
 def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
+    from . import prbody
     from .history import _commit, _git, default_branch_names, default_tip
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
@@ -1228,6 +1229,10 @@ def _prepare_proposal(args) -> _Proposal:
     names = _git(root, "remote").split()
     selected = "origin" if "origin" in names else names[0] if names else None
     remote_url = _git(root, "remote", "get-url", selected).strip() if selected else None
+    try:
+        prbody.repository_of(remote_url or "")
+    except prbody.BadRemote as e:
+        raise UsageError(str(e)) from e
     # Refusals of a readable proposal come last: a missing input (2) must not look like a needed sync (1).
     if base != target:
         if _git(root, "merge-base", target, base, check=False) == base + "\n":
@@ -1294,7 +1299,7 @@ def _comparison_identity(proposal: _Proposal) -> dict:
             project_paths.add("/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", ".")))
     watched = {str((proposal.root / path).relative_to(top)) for path in project_paths}
     watched.update(_host_protection_paths(proposal.host, proposal.extra_paths))
-    remote = prbody.repository_of(proposal.remote_url) if proposal.remote_url else None
+    remote = prbody.identity_of(proposal.remote_url) if proposal.remote_url else None
     return {"repository": list(remote) if remote else None, "project_root": relative,
             "object_format": _git(top, "rev-parse", "--show-object-format").strip(),
             "base_tree": _git(top, "rev-parse", proposal.base + "^{tree}").strip(),

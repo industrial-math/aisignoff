@@ -542,7 +542,11 @@ def _org_default(root: Path, fetch=None) -> str | None:
     other than github.com that gh isn't signed in to has none, as a repository without a remote: nothing could fetch
     it, and no request is made (a repository on GitLab or Forgejo checks with its own gate file)."""
     from . import prbody
-    where = _org_where(root)
+    try:
+        where = _org_where(root)
+    except prbody.BadRemote as e:
+        raise DefaultUnreadable(f"the organisation's default gate can't be looked up ({e}), so no pull request can be "
+                                "checked: correct the URL with git remote set-url") from e
     if where is None:
         return None
     host, owner = where

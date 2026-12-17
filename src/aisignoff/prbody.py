@@ -132,7 +132,7 @@ def local(top: Path, name: str | None) -> Template | None:
 # ---------------------------------------------------------------- the owner's default
 def shown_url(url: str) -> str:
     """A remote URL for a message: without what may be a credential (user and password, a token)."""
-    return re.sub(r"^([a-z][a-z0-9+.-]*://)[^/@\s]*@", r"\1", url.strip(), flags=re.I)
+    return re.sub(r"^([a-z][a-z0-9+.-]*://)[^/\s]*@", r"\1", url.strip(), flags=re.I)
 
 
 def owner_of(url: str) -> tuple[str, str] | None:
@@ -142,23 +142,52 @@ def owner_of(url: str) -> tuple[str, str] | None:
     return remote[:2] if remote else None
 
 
-def repository_of(url: str) -> tuple[str, str, str] | None:
-    """(host, owner, repository) of a git remote URL."""
+def _remote_parts(url: str) -> tuple[str, list[str]] | None:
+    """(host, the parts of the path) of a git remote URL, None for a local path or a path of fewer than two parts."""
     url = url.strip()
     m = re.match(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)/?(.+)$", url)  # scp-like: git@host:owner/repo
     if m and "://" not in url:
         host, path = m.group(1), m.group(2)
     else:
-        parsed = urllib.parse.urlparse(url)
+        try:
+            parsed = urllib.parse.urlparse(url)
+        except ValueError as e:
+            # not the parser's own text: it can quote the user and password
+            raise BadRemote(f"the git remote's URL {shown_url(url)} isn't valid") from e
         if not parsed.hostname or parsed.scheme == "file":
             return None
         host, path = parsed.hostname, parsed.path
     parts = [p for p in path.split("/") if p]
     if len(parts) < 2:
         return None
-    if host in ("localhost", "127.0.0.1", "::1") or re.fullmatch(r"[\d.]+", host):
+    return host.lower(), [*parts[:-1], parts[-1].removesuffix(".git")]
+
+
+def _is_proxy(host: str) -> bool:
+    return host in ("localhost", "127.0.0.1", "::1") or re.fullmatch(r"[\d.]+", host) is not None
+
+
+def repository_of(url: str) -> tuple[str, str, str] | None:
+    """(host, owner, repository) of a git remote URL, as GitHub's API needs them."""
+    remote = _remote_parts(url)
+    if remote is None:
+        return None
+    host, parts = remote
+    return "github.com" if _is_proxy(host) else host, parts[-2], parts[-1]
+
+
+def identity_of(url: str) -> tuple[str, str, str] | None:
+    """(host, full namespace, repository) of a git remote URL, to tell repositories apart: on GitLab a namespace can
+    have several parts. None if the URL doesn't say it: the path of a proxy can hold more than the namespace."""
+    remote = _remote_parts(url)
+    if remote is None:
+        return None
+    host, parts = remote
+    if _is_proxy(host):
+        if len(parts) > 2:
+            return None
         host = "github.com"
-    return host.lower(), parts[-2], parts[-1].removesuffix(".git")
+    return host, "/".join(parts[:-1]), parts[-1]
 
 
 def remote_url(top: Path, remote: str | None) -> str | None:
@@ -184,6 +213,10 @@ Fetch = Callable[[str, str, str, bool], "bytes | None"]  # (host, repo, path, ra
 
 class Unreachable(Exception):
     """GitHub couldn't be asked: no network, no gh and not github.com, or an error other than 404."""
+
+
+class BadRemote(Unreachable):
+    """The git remote's URL can't be parsed, so it names no host to ask."""
 
 
 class Forbidden(Unreachable):
@@ -307,7 +340,10 @@ def find(root: Path, name: str | None = None, remote_name: str | None = None, of
     if url is None:
         which = f"remote {remote_name!r}" if remote_name else "git remote"
         return None, f"this repository has no pull request template, and no {which} names its owner"
-    where = owner_of(url)
+    try:
+        where = owner_of(url)
+    except BadRemote as e:
+        return None, f"this repository has no pull request template, and {e}"
     if where is None:
         return None, f"this repository has no pull request template, and the remote {shown_url(url)} names no owner"
     host, owner = where

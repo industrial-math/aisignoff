@@ -115,8 +115,13 @@ def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str
     """Briefing on the applicable configuration and gate, with its active review folder."""
     snapshot = (rev, resolve_base(root, rev)) if rev is not None else None
     url = prbody.remote_url(prbody.git_toplevel(root), None)
-    remote = prbody.repository_of(url) if url else None
-    out = ["## This repository", "", *version_notes(remote)]
+    out = ["## This repository", ""]
+    try:
+        remote = prbody.repository_of(url) if url else None
+    except prbody.BadRemote as e:
+        remote = None
+        out.append(f"- **WARNING: {e}.** Correct it with `git remote set-url`.")
+    out += version_notes(remote)
     path = root / FILENAME
     work, unread = None, None
     try:
