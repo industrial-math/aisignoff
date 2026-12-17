@@ -29,7 +29,8 @@ change makes Protection `1` without making a valid Candidate fail. A shared-comp
 both results fail. `aisignoff protect --base "$BASE_SHA"` inspects protected changes alone, comparing committed
 base and `HEAD`. `check-pr` requires `--topic`: the tip of the pull request's branch, taken from the host rather
 than from the checkout. If the checkout is a merge preview, also supply `--preview-topic "$TOPIC_SHA"`, and its
-parents and tree are verified. Any other checkout is refused.
+parents and tree are verified. Any other checkout is refused. On GitHub, `$GITHUB_SHA` of a `pull_request` run is the
+merge preview and not the topic, so it is refused as `--topic`.
 See the [command reference](commands.md#check-pr) for the returned identifiers and error statuses.
 
 For GitLab, Forgejo, or another CI system, the same command can produce one JSON artifact. Fetch

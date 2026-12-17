@@ -28,6 +28,13 @@ changes, and check the intended actor's effective host permissions. Preserve a d
 route for an unreadable target configuration: an ordinary Protection bypass does not make an
 unusable Candidate comparison pass. See [Protection](protection.md).
 
+## To 0.60
+
+- **`check-pr --topic "$GITHUB_SHA"` is refused in a `pull_request` run.** That commit is GitHub's merge preview. It
+  contains the target even when the branch doesn't, so the check passed without a sync. Pass
+  `github.event.pull_request.head.sha` as `--topic`, and as `--preview-topic` too if the job checks out the preview.
+  The example workflow does.
+
 ## To 0.59
 
 - **Give the report of a new AI review in `AI-Review-Report`.** `AI-Reviewed-by` of a new record entry names the

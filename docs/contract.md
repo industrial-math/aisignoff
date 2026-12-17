@@ -279,7 +279,9 @@ their coverage after history is disabled. Protection-only authorization does not
 
 The caller names the topic with `--topic`, independently of the checkout. `HEAD` is that commit, or a
 merge preview of it that `--preview-topic` designates and 4.4.3 verifies. A missing or unreadable topic, and
-a `HEAD` that is neither, give both results `2`.
+a `HEAD` that is neither, give both results `2`. So does a topic that is the merge preview GitHub made for the
+run (`HEAD` is `GITHUB_SHA` and `GITHUB_REF` is `refs/pull/N/merge`): it contains the target whether or not the
+branch does. Other hosts have no such check, and their trusted runner supplies the topic.
 An input that is missing or can't be read takes precedence over a refusal: the revisions, the remote and the
 description are resolved first, also on a stale or dirty proposal. Such a refusal is made before the
 committed configuration, records and gate are read. Inputs of Protection alone never change Candidate.
@@ -302,7 +304,7 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 | `GITHUB_EVENT_PATH` | the event's default branch, when `origin` names none | yes |
 | `AISIGNOFF_NO_CACHE` | any value other than empty, `0`, `false` and `no` (case and surrounding spaces ignored) turns the cache off | yes |
 | `GIT_HOST` | trusted selector for the dot-prefixed repository-level protection directory; unset means `github`. It does not relocate `.github/aisignoff-gate.toml` or identify host credentials. The trusted integration must include active host fallback paths | yes |
-| `GITHUB_REF` and `GITHUB_SHA` | a GitHub pull request merge ref whose event SHA is checked out requires `--preview-topic` in a binding lint run | yes |
+| `GITHUB_REF` and `GITHUB_SHA` | a GitHub pull request merge ref whose event SHA is checked out requires `--preview-topic` in a binding `lint` or `check-pr` run, and `check-pr` refuses it as `--topic` | yes |
 | `GITHUB_SHA`, `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` | links in the HTML report | no (the report isn't covered) |
 | `GH_TOKEN`, `GITHUB_TOKEN` | `pr-body`, the check before the merge and `guide`, when they fetch the organisation's default (the template, the gate): the token for GitHub's API, read only when `gh` isn't on `PATH` or fails. `gh` on `PATH` is used first, with its own login | the names; how the default is looked up may adapt ([6.1](#61-commands-and-options)) |
 | `AISIGNOFF_EFFORT`, `CLAUDE_EFFORT` | `pr-body --model`: the effort to fill in, without `--effort` | yes |

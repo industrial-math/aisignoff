@@ -51,6 +51,7 @@ REVERT_SUBJECT = re.compile(r'^Revert "')
 # the subject GitHub gives a pull request's merge commit, and (by default) its squash commit
 PULL_REQUEST = re.compile(r"^Merge pull request #\d+ |\(#\d+\)$")
 QUEUE_REF = "refs/heads/gh-readonly-queue/"  # GITHUB_REF of a merge queue's run: HEAD is what will land
+_MERGE_REF = re.compile(r"refs/pull/[0-9]+/merge")  # GITHUB_REF of a pull request's run: GITHUB_SHA is a merge preview
 BINARY_PROBE = 16384
 
 
@@ -154,6 +155,12 @@ def git_env() -> dict[str, str]:
 def _commit(root: Path, ref: str) -> str | None:
     """The commit a ref names, None if there is none."""
     return (_git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False) or "").strip() or None
+
+
+def is_merge_preview(head: str) -> bool:
+    """Whether the commit HEAD is the merge preview that GitHub made for the pull request of this run. A job of the
+    same run that checks out the topic itself has another HEAD, also where the topic contains merge commits."""
+    return bool(_MERGE_REF.fullmatch(os.environ.get("GITHUB_REF", ""))) and os.environ.get("GITHUB_SHA") == head
 
 
 def known_default_branch(root: Path) -> str | None:

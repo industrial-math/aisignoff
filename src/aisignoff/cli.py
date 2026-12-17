@@ -461,7 +461,8 @@ def _load_base_rules(project: Project, args) -> None:
 
 def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import QUEUE_REF, _commit, _git, check_git, default_branch_names, default_tip, known_default_branch
+    from .history import (QUEUE_REF, _commit, _git, check_git, default_branch_names, default_tip, is_merge_preview,
+                          known_default_branch)
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -541,8 +542,7 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         return project, ["the target moved: --base does not name its current tip. Fetch the target, take it in "
                          "(merge or rebase) and check again. For a merge preview, make it on a detached checkout "
                          "of the freshly fetched target"]
-    if topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
-            and os.environ.get("GITHUB_SHA") == head:
+    if topic is None and is_merge_preview(head):
         return project, ["the preview is ambiguous without an independently fetched topic. Pass --preview-topic and "
                          "refresh the preview from the current target and topic"]
     problem = proposal_problem(root, target, head, topic)
@@ -1199,7 +1199,7 @@ def _protection_inputs(args, *, validate: bool = True):
 def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
-    from .history import _commit, _git, default_branch_names, default_tip
+    from .history import _commit, _git, default_branch_names, default_tip, is_merge_preview
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
@@ -1230,6 +1230,11 @@ def _prepare_proposal(args) -> _Proposal:
     topic = _commit(root, args.topic)
     if topic is None:
         raise UsageError(f"can't read --topic {args.topic} as a commit: fetch the topic")
+    if topic == head and is_merge_preview(head):
+        # the preview contains the target whether or not the topic does, so it can't show that the topic is synced
+        raise UsageError("--topic is the merge preview that GitHub made for this pull request, not the tip of its "
+                         "branch: fetch the tip (github.event.pull_request.head.sha) and pass it as --topic and as "
+                         "--preview-topic")
     if args.preview_topic is not None and _commit(root, args.preview_topic) != topic:
         raise UsageError(f"--preview-topic {args.preview_topic} is not the commit of --topic {args.topic}")
     if args.preview_topic is None and head != topic:

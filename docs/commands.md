@@ -139,7 +139,9 @@ names the independently verified landing branch. `--topic` is required and names
 branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
 another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
 same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
-`--preview-topic`, both results are `2`. For a local branch, pass its name.
+`--preview-topic`, both results are `2`. On GitHub Actions, a `--topic` that is the checked-out merge preview
+(`$GITHUB_SHA` of a `pull_request` run) gives `2` too: pass `github.event.pull_request.head.sha`. For a local
+branch, pass its name.
 Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
 provide it when human review is declared through template boxes. `--protect-path PATH` can be
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose
