@@ -1,5 +1,15 @@
 # CI and workflows
 
+The examples include the earlier combined `lint` workflow and a separate proposal workflow.
+The latter evaluates a proposed change once and reports Candidate and Protection as independent
+jobs. A repository can require either or both and configure its own bypass permissions. Review
+[Protection of policy and check inputs](protection.md) and migrate the required host checks
+explicitly; installing a newer version alone does not change repository settings.
+
+These checks help people spot mistakes. They do not prove that the declared review took place or
+that the description and result remain unchanged until merge. Rerun after changing the description,
+target, topic or applicable policy; use the host's own bypass when appropriate.
+
 ## The basic check
 
 `aisignoff lint` exits with `0` when every file (and, with `[history]`, every line) has a valid declaration, `1` when something is missing or invalid (minimum levels are the gate's, checked before the merge), `2` when it couldn't run (a usage or configuration error, a file it can't read, git missing, or older than 2.34 where history is read), and `3` on an internal error, a bug in aisignoff. Run plain lint on pushes and use it to inspect the checkout on pull requests:
@@ -31,7 +41,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.55.0"
+      - run: pip install "aisignoff==0.56.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -109,6 +119,7 @@ Ready-to-copy files are in [`examples/`](https://github.com/industrial-math/aisi
 | File | What it does |
 |---|---|
 | [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) | `lint` on pushes, pull requests and merge queues; the folder tree in the job summary; the [folder report](report.md#the-interactive-report) as an artifact; the check of the pull request's description, also when it is edited |
+| [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml) | evaluates the proposal once and reports Candidate and Protection as separate jobs |
 | [`signoff-badges.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-badges.yml) | the same check, plus [badges](report.md#badges) committed to a `badges` branch on pushes to `main` |
 | [`signoff-pr-diff.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-diff.yml) | `aisignoff diff` of a pull request, with its description, in the job summary |
 | [`signoff-pr-files.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-pr-files.yml) | the declarations of the files a pull request changes, in the job summary and as annotations in *Files changed* |
@@ -168,7 +179,7 @@ An assistant that turns a request in plain words ("I wrote results/convergence/ 
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.55.0   # the same version as in your workflows
+    rev: v0.56.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
@@ -179,6 +190,6 @@ The hook checks the whole repository, not only the staged files, because an anno
 
 Anything that runs Python works the same way: install aisignoff, check out the whole history, run `aisignoff lint`, and read the exit code. For your own checks, `aisignoff report --json` gives every file's declaration in a [stable format](compatibility.md).
 
-On a host other than GitHub (GitLab, Forgejo, a server of your own), the check before the merge has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land.
+On a host other than GitHub (GitLab, Forgejo, a server of your own), legacy binding `lint` has no organisation's default unless `gh` is signed in to that host: it checks with the repository's `.github/aisignoff-gate.toml`, or with the built-in rules, and doesn't contact the host ([The rules file](gate.md#the-rules-file)). To avoid depending on an organisation default, the candidate gate can set `inherit = false`. Pass the merge request's description with `--declare-from`, and the base branch with `--base`, as the GitHub workflows do. In a merge queue other than GitHub's, run `lint --landed` on the commit that will land; that check does not replace the split pull request comparison.
 
-A gate file in the repository (`.github/aisignoff-gate.toml`, with `inherit = false`, or `true` with the organisation's rules as a base) is the robust choice, since it is read from the repository itself. The organisation's default depends on the hosting service: it is fetched from GitHub with `gh` or a token, and on another host there is none unless `gh` is signed in to it, which needs a `gh` that has `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules ([The rules file](gate.md#the-rules-file)).
+A gate file in the repository (`.github/aisignoff-gate.toml`, with `inherit = false`, or `true` with the organisation's rules as a base) is the robust choice, since it is read from the repository itself. The organisation's default depends on the hosting service: it is fetched from GitHub with `gh` or a token; on another host an inherited default needs `gh` signed in to that host with `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules and opts out of inheritance ([The rules file](gate.md#the-rules-file)).

@@ -1,7 +1,9 @@
 # aisignoff guide for the developing agent (aisignoff {{version}})
 
-Use the CI-pinned release and check the target's applicable gate before writing. Declare how
-the work was made. Leave human signoff to the person and AI review to an independent reviewer.
+Use the CI-pinned release and check the applicable gate before writing. The guide reports the
+target's gate; the separate candidate check uses the proposal's gate. Legacy binding lint uses
+the target's gate. Declare how the work was made. Leave human signoff to the person and AI review
+to an independent reviewer.
 
 ## What you declare
 
@@ -19,10 +21,15 @@ AI reviews. Leave their records and reports to them.
 
 {{protected_settings}}
 
-Land review-folder reconfiguration or a switch to history as maintenance. When adopting history,
-make sure the proposed gate file and any inherited organisation default are usable. A folder move uses a
-separate empty destination and keeps every file's relative path, type, mode and bytes in the same
-commit as the setting change. The author lands that change without `attest --self`.
+When adopting history, make sure the proposed gate file and any inherited organisation default are
+usable. A folder move uses a separate empty destination and keeps every file's relative path, type,
+mode and bytes in the same commit as the setting change. Moved records retain their original dates;
+they do not become fresh reviews of the proposal.
+`attest --self` currently refuses a proposal that adopts history or moves the folder. If a candidate
+gate requires A1 for a file the same proposal changes, an author cannot use that writer to supply the
+needed fresh review on that proposal. Where policy permits, first adopt with a usable A0 minimum and
+an empty folder, then propose the stricter gate with an independent fresh review. An inherited strict
+minimum can prevent this sequence; arrange the repository's authorized setup before attempting it.
 
 ## Where the declaration goes
 
@@ -95,5 +102,11 @@ gh pr create --title "TITLE" --body-file description.md
 ```
 
 Fetch the actual pull request target and use its tip for `BASE`. Only a clean, synchronized proposal can pass the binding check. Only open the pull request when authorised.
+
+If the repository uses the separate candidate and protection checks, inspect both results with
+`aisignoff check-pr --base BASE --landing-branch BRANCH --topic TOPIC --declare-from description.md
+--author AUTHOR`. Candidate uses the proposed gate; legacy `lint --base` uses the target gate and
+can disagree. `aisignoff guide --base HEAD` can estimate the committed proposed gate, but is not
+the binding proposal check. Follow the repository's trusted CI result for merging.
 
 Full rules: https://www.industrial-mathematics.org/aisignoff/levels/

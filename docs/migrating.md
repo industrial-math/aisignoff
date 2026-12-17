@@ -4,6 +4,30 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the binding check. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## Migrating to separate proposal checks
+
+The separate Candidate and Protection results are opt-in. The earlier binding `lint` workflow,
+including `--allow-protected-change` and its target-gate and isolated-maintenance rules, remains
+available during migration. Configure the new Candidate and Protection jobs on your host before
+retiring the old check, and choose which ones the repository requires. The [proposal workflow](ci.md#example-workflows)
+is one example. A failed or missing evaluation must not create passing results.
+
+The new Candidate result judges the proposal under its **candidate** gate, including a lower or
+higher minimum introduced by that proposal. Its independent Protection result covers the whole
+`SIGNOFF.toml` when history is active on either side, the gate, ignore inputs and host paths. A
+static-to-static change is not applicable to Protection. If Protection is optional, a policy
+change needs no special authorization. If it is required, set up and verify a separately scoped
+maintainer bypass before first history adoption or a protected edit. A maintainer's Protection
+bypass must not waive Candidate or unrelated required checks. A host whose bypass is broader needs
+the repository should decide how to review the change before using that bypass.
+
+Set `GIT_HOST` in trusted runner configuration (`github` is the unset default) and cover any
+host-specific workflow fallback or custom paths. Do not let the proposal select the host or the
+trusted path list. Repeat checks when a description, target, topic, inherited gate or verifier
+changes, and check the intended actor's effective host permissions. Preserve a documented recovery
+route for an unreadable target configuration: an ordinary Protection bypass does not make an
+unusable Candidate comparison pass. See [Protection](protection.md).
+
 ## To 0.55
 
 `[history] review-dir-at` has been removed. Configurations that still contain it are rejected. Before upgrading, inventory every mapping and save reports, badges and `gc --dry-run` using the previous release. Retain that version until migration is complete. A mapping could replace a **readable** historical folder as well as an unreadable one, and that substituted folder could remain active through later commits and moves. While still pinned to the old release, set `ai-reviews-since` to a readable latest default-branch first-parent commit and remove the mapping together in one isolated, trusted maintenance change. Land that change before upgrading: the new release rejects a target configuration that still contains the key. This resets all AI review credit **and findings** recorded through that cutoff; generation and human review history are unchanged. An earlier cutoff requires auditing every affected transition, subsequent folder activation and move: a previously reset review can become active again if the reconstructed chronology differs. Compare reports before and after, and re-record reviews deliberately if needed, preserving groups and order. The reset is protected maintenance.

@@ -2,6 +2,13 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.56.0
+
+- **Added: independent proposal and protection results.** `check-pr` evaluates the proposed configuration and emits both results from one pinned comparison. `protect` reports protected changes separately. Protection covers the complete `SIGNOFF.toml`, gate, ignore files and trusted host paths when either side uses history mode; static-to-static changes are not applicable. Set the trusted `GIT_HOST` to select host paths, and see [CI](ci.md) for the trust and rollout requirements.
+- **Changed: stricter proposal validation.** The split check requires a verified target and current proposal, checks new evidence and transitions, and reports unusable inherited gates. The candidate gate applies to the change introducing it. The same result includes candidate report data for consumers. Existing `lint --base` and its protection override remain available during migration; their combined behavior is not replaced automatically.
+- **Fixed: legacy landing branch authority.** A first history adoption and a drifted configured branch cannot silently bypass a check against the actual landing branch.
+- **Added: an optional split-check GitHub Actions example.** It exposes Candidate and Protection as separate jobs from one evaluation. Its 0.56.0 package pin works after that release is published; other hosts can run the same commands in their own CI.
+
 ## 0.55.0
 
 - **Breaking: historical `review-dir-at` mappings are removed.** Configurations containing one are refused. Before upgrading, use the previous release to move to a readable `ai-reviews-since` cutoff and remove the mapping in isolated maintenance. A reset discards AI review credit and findings through its cutoff; see [Upgrading](migrating.md#to-055).

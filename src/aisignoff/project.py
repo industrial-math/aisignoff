@@ -144,6 +144,7 @@ class Project:
             raise ProjectError(f"project root {root} is not a directory")
         self.root = root.resolve()
         self.snapshot = snapshot
+        self.candidate_policy = False
         self.proposal_topic: str | None = None
         self.config = load(self.root, committed, snapshot=snapshot)  # COMMITTED: see config.load
         self.history_problems: list[str] = []
@@ -185,6 +186,9 @@ class Project:
             history = self._history(declared, base, quiet, pool.map, policy=policy)
             if history is None:
                 return [FileResult(f, d, validate(d)) for f, d in fallback.items()]
+            if self.candidate_policy:
+                # Resolve once on the caller's snapshot context before worker threads use it.
+                history.gate_rules()
             out = list(pool.map(one, files))
         self.history_warnings = history.warnings()
         self.history_notes = list(dict.fromkeys(self.history_notes + history.history_notes()))
@@ -228,7 +232,8 @@ class Project:
             from .cache import BlameCache
             history = History(self.root, self.config, declared, base, self.landed,
                               BlameCache(self.root) if self.use_cache else None, snapshot=self.snapshot,
-                              proposal_topic=self.proposal_topic, map_files=map_files, policy=policy)
+                              proposal_topic=self.proposal_topic, map_files=map_files, policy=policy,
+                              candidate_policy=self.candidate_policy)
         except HistoryError as e:
             raise ProjectError(str(e))
         self.history_used = True

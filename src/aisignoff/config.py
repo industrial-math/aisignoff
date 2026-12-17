@@ -289,7 +289,7 @@ def load_review_records(root: Path, config: Config, unread: list[str] | None = N
     return out
 
 
-def committed_review_records(root: Path, config: Config) -> tuple[list[Attestation], list[str]]:
+def committed_review_records(root: Path, config: Config, *, strict: bool = False) -> tuple[list[Attestation], list[str]]:
     """For the check before the merge, which works on commits: the [[attestations]] of the record files of the review
     folder as HEAD has them, and the record files of the work tree that aren't committed as they are (untracked, or
     with changes in the work tree or the index, a deletion included), which are read as committed."""
@@ -298,7 +298,7 @@ def committed_review_records(root: Path, config: Config) -> tuple[list[Attestati
         return [], []
     folder = f"./{config.review_dir}/"
     out: list[Attestation] = []
-    listed = _git(root, "ls-tree", "-z", "HEAD", "--", folder, check=False)
+    listed = _git(root, "ls-tree", "-z", "HEAD", "--", folder, check=strict)
     for row in (listed or "").split("\0"):
         meta, _, name = row.partition("\t")
         parts = meta.split()
@@ -314,7 +314,7 @@ def committed_review_records(root: Path, config: Config) -> tuple[list[Attestati
                 raise ConfigError(f"can't read the committed review record {name}")
             out += read_record_file(data, name, root)
     for parent in (Path(config.review_dir), *Path(config.review_dir).parents[:-1]):
-        entry = _git(root, "ls-tree", "HEAD", "--", parent.as_posix(), check=False)
+        entry = _git(root, "ls-tree", "HEAD", "--", parent.as_posix(), check=strict)
         if entry and entry.startswith("120000"):
             raise ConfigError(f"the review folder {config.review_dir}/ is (inside) a symbolic link: "
                               "it must be a folder of the repository")
@@ -723,7 +723,8 @@ def _parse_history(table, name: str, root: Path | None = None) -> HistorySetting
             _check_full_hash(value, f"{where}: '{key}'", root)
     revs = table.get("ignore-revs-file")
     if revs is not None and (not isinstance(revs, str) or not revs or revs.startswith(("/", "\\")) or "\\" in revs
-                             or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)):
+                             or ".." in revs.split("/") or re.match(r"[A-Za-z]:", revs)
+                             or not any(part not in ("", ".") for part in revs.split("/"))):
         # its lines are read and named in messages: only a file of the project, never one elsewhere on the machine
         raise ConfigError(f"{where}: 'ignore-revs-file' must be a relative path inside the project (no '..')")
     whitespace = table.get("ignore-whitespace", True)

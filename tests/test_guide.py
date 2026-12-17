@@ -208,6 +208,7 @@ def test_non_github_gate(repo, capsys, monkeypatch, inherit):
     assert "forge.example isn't github.com" in out
     if inherit == "true":
         assert "no default lookup" in out
+        assert "Optional inheritance uses the repository gate" in out
     else:
         assert "sign gh in to that host" in out and "exit 2" in out
 

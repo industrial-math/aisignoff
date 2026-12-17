@@ -27,6 +27,7 @@ nav = [
   { "Pull requests" = [
     { "The check before the merge" = "pull-requests.md" },
     { "The gate" = "gate.md" },
+    { "Protection" = "protection.md" },
   ] },
   { "Setup" = [
     { "CI and workflows" = "ci.md" },

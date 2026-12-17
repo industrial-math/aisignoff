@@ -23,7 +23,7 @@ def is_record(path: str, folder: str) -> bool:
 def tree_paths(root: Path, rev: str, folder: str) -> set[str]:
     if not folder:
         return set()
-    return set((_git(root, "ls-tree", "-r", "--name-only", "-z", rev, "--", folder, check=False) or "").split("\0")) - {""}
+    return set((_git(root, "ls-tree", "-r", "--name-only", "-z", rev, "--", folder) or "").split("\0")) - {""}
 
 
 def overlapping(old: str, new: str) -> bool:
@@ -53,8 +53,12 @@ def changes_between(root: Path, base: str, tip: str) -> list[Change]:
 
 def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:
     """Read only the historical settings that determine whether and where a record is read."""
-    text = (_git(root, "cat-file", "blob", blob) if blob else
-            _git(root, "show", f"{rev}:./{FILENAME}", check=False))
+    if blob:
+        text = _git(root, "cat-file", "blob", blob)
+    else:
+        # A missing entry is different from failing to read an existing blob.
+        entry = _git(root, "ls-tree", "-z", rev, "--", FILENAME)
+        text = _git(root, "show", f"{rev}:./{FILENAME}") if entry else None
     return _parse_folder(text, rev)
 
 
@@ -147,5 +151,12 @@ def branch_folder_moves(root: Path, base: str, tip: str, old: str, new: str,
     pairs = exact_moves(root, base, old, new, changes)
     if not pairs:
         return {}
-    committed = {pair for step in review_steps(root, tip, base) for pair in step.moves.items()}
-    return {path: target for path, target in pairs.items() if (path, target) in committed}
+    # The folder is one transition. Pairwise matches spread across commits can each look
+    # exact while a revert or modification changes the history between them.
+    endpoint = {c.paths[0]: c.before for c in changes if c.status == "D"}
+    for step in review_steps(root, tip, base):
+        removed = {c.paths[0]: c.before for c in step.changes if c.status == "D"}
+        if all(step.moves.get(path) == target and removed.get(path) == endpoint.get(path)
+               for path, target in pairs.items()):
+            return pairs
+    return {}

@@ -9,6 +9,8 @@ aisignoff --root . lint
 | [`init`](#init) | create `SIGNOFF.toml` |
 | [`annotate`](#annotate) | declare files in `SIGNOFF.toml` |
 | [`lint`](#lint) | check that everything has a valid declaration |
+| [`check-pr`](#check-pr) | evaluate candidate and protected changes as separate results |
+| [`protect`](#protect) | compare protected changes against a trusted target |
 | [`report`](#report) | summaries, the folder tree and the interactive report |
 | [`diff`](#diff) | the levels of the lines changed since a commit |
 | [`attest`](#attest) | raise the reviews of whole files, of the lines of a commit, or of the change on this branch (`[history]`) |
@@ -26,7 +28,7 @@ aisignoff --root . lint
 | Code | Meaning |
 |---|---|
 | `0` | the command did what was asked; for `lint`, everything is declared and valid |
-| `1` | `lint` found a problem, or `attest --self` refused a review-folder reconfiguration |
+| `1` | `lint` or `check-pr` found a candidate problem, `protect` found a protected change, or `attest --self` refused a review-folder reconfiguration |
 | `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
 | `3` | an internal error: a bug in aisignoff, reported with a traceback |
 
@@ -92,6 +94,67 @@ aisignoff lint --landed
 Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only), or alters a protected setting (the gate file among them) without `--allow-protected-change`, or with it leaves a gate file that the next pull requests couldn't use ([The gate](gate.md)). Its report of an A2 or A3 review is a file the change's commits add or modify. A description that gives an AI review (an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by` or `AI-Review-Findings` line) fails: a change's AI review is its `self` records; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
+
+## check-pr
+
+```bash
+aisignoff check-pr --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA" \
+  --declare-from description.md --author jane
+```
+
+Evaluate one committed proposal and print a JSON object with `candidate` and `protection` results.
+Each has an integer `status` and text `output`: `0` is success or not applicable, `1` is a refusal,
+and `2` means required inputs or the comparison could not be used. The command's own exit status
+is Candidate's; a definite protected change can therefore give Candidate `0` and Protection `1`.
+An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
+Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. Protection
+also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
+after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
+when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself
+is a known protected change, but candidate-dependent protected paths cannot all be discovered.
+Protection then returns `1`, and Candidate returns `2`; waiving the known protected change must
+not be treated as validation of the unknown comparison.
+
+`protection.observed` separately lists known raw differences, including static-mode changes outside
+Protection's applicability. Each entry has its path, before and after mode/object ID, operation and
+reason; watched subtrees are expanded to changed paths. `complete: false` means candidate-dependent
+paths or the diagnostic read could not all be determined. Its notes explain recognized reset and
+inheritance effects without printing policy contents. These observations never grant a verdict or
+replace `protection.status`; errors may leave the list partial.
+
+On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
+`landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
+exact description bytes. `protected_paths` lists trusted extra paths, and `inherited_policies`
+identifies fetched organisation policies. `comparison` identifies the repository
+derived from the remote, project root, tree IDs, object format, modes, complete watched paths and tool
+version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
+repository identity with the host. A completed `candidate.report` contains the pull request declaration,
+findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
+never treat an omitted report as success. The target and topic must be independently fetched; `--landing-branch`
+names the independently verified landing branch, and `--topic` its independently fetched topic.
+For a verified two-parent merge preview at `HEAD`, also pass `--preview-topic` with that topic.
+Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
+provide it when human review is declared through template boxes. `--protect-path PATH` can be
+repeated for additional trusted, repository-relative literal paths; the proposal must not choose
+them. These identifiers help a trusted integration compare its inputs; they do not prove
+that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
+
+This separate command uses the candidate's gate. Legacy binding `lint --declare-from --base` retains
+its earlier target-gate and maintenance behavior during migration.
+
+## protect
+
+```bash
+aisignoff protect --base "$BASE_SHA"
+```
+
+Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
+committed base to compare with committed `HEAD`. Unlike `check-pr`, it does not require a clean
+checkout or verify ancestry or target freshness. A designated preview can be checked with
+`--preview-topic`. A protected change exits `1`, an unusable comparison exits `2`, and no protected
+change or a static-to-static comparison exits `0`. The command does not authorize a change or validate its
+reviews. `GIT_HOST` chooses the trusted host's repository-level paths; repeat `--protect-path PATH`
+for additional trusted paths. See [Protection](protection.md).
 
 ## report
 

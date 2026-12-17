@@ -94,9 +94,10 @@ def _join(loc: str, name: str) -> str:
 
 # ---------------------------------------------------------------- the repository's own template
 def git_toplevel(root: Path) -> Path:
+    from .history import git_env
     try:
         r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                           encoding="utf-8", errors="surrogateescape")
+                           encoding="utf-8", errors="surrogateescape", env=git_env())
     except FileNotFoundError:
         return root
     return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else root
@@ -161,10 +162,11 @@ def repository_of(url: str) -> tuple[str, str, str] | None:
 
 
 def remote_url(top: Path, remote: str | None) -> str | None:
+    from .history import git_env
     def run(*args):
         try:
             r = subprocess.run(["git", "-C", str(top), *args], capture_output=True, text=True,
-                               encoding="utf-8", errors="surrogateescape")
+                               encoding="utf-8", errors="surrogateescape", env=git_env())
         except FileNotFoundError:
             return None
         return r.stdout.strip() if r.returncode == 0 else None
@@ -220,9 +222,8 @@ def fetch_github_api(host: str, endpoint: str, accept: str = "application/vnd.gi
     if host != "github.com" and not gh_signed_in(host):
         raise NotSignedIn(f"{host} isn't github.com, and gh isn't signed in to it")
     if shutil.which("gh"):
-        args = ["gh", "api", "-H", f"Accept: {accept}", endpoint]
-        if host != "github.com":
-            args[2:2] = ["--hostname", host]
+        # Pin the intended host even for github.com: GH_HOST may select another one.
+        args = ["gh", "api", "--hostname", host, "-H", f"Accept: {accept}", endpoint]
         try:
             r = subprocess.run(args, capture_output=True, timeout=TIMEOUT * 2)
         except (OSError, subprocess.TimeoutExpired):
