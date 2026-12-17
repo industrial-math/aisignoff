@@ -42,6 +42,11 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   `pr-body --model "Nova 2"` stops with exit code `2` if the template has a box for each. Write `Nova 2 (Hi)`.
 - **A remote URL without a host stops the check.** `https:///github.com/o/r.git` has a slash too many. It was read as
   a local path, and the organisation's default gate was skipped. Correct it with `git remote set-url`.
+- **A landed message that gives the generation twice fails `lint`, whatever else it declares.** Two ticked G boxes
+  passed if an `AI-Generation` line gave the higher of the two. Add a `[[commits]]` entry that gives the generation of
+  the commit that `lint` names, as [for other declaration errors](history.md#correcting-a-commit).
+- **A carriage return too many makes a level invalid before the merge as well.** A line that ends in `\r\r\n` passed
+  the check and failed once landed. Ordinary `\r\n` line ends are fine.
 
 ## To 0.59
 

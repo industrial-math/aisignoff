@@ -80,7 +80,7 @@ Reviewed-by = "Jane Doe"
 - **Generation and human review only,** whole axes: at least one level, and a name only next to its level. It replaces those axes of the commit's message, for every line the commit owns.
 - **Never the AI review.** A commit declares no AI review, so neither does its entry: the AI review of its lines is A0 until a record raises it, and an AI review is [recorded in the review folder](reviews.md).
 - **The owner only:** for a pull request, its merge or squash commit. An entry for a commit inside a pull request is an error, and `correct` refuses one.
-- **Key lines next to ticked boxes.** A message that has both is an error on each axis that both give differently, by level or names (an axis they give alike, or that only one gives, is declared). An entry settles the axes it gives, each on its own: one that gives only the human review leaves a generation the two forms give differently in error.
+- **Key lines next to ticked boxes.** A message that has both is an error on each axis that both give differently, by level or names (an axis they give alike, or that only one gives, is declared). Two ticked generation boxes stay an error when a key line gives the generation too. An entry settles the axes it gives, each on its own: one that gives only the human review leaves a generation the two forms give differently in error.
 - A correction is a person's word. An agent that finds a wrong declaration tells a person.
 
 ## Lines that haven't landed yet

@@ -384,7 +384,6 @@ def _declared(args):
     except (OSError, UnicodeDecodeError) as e:
         raise UsageError(f"cannot read {args.declare_from}: {e}")
     from .pullrequest import reviewer
-    text = text.replace("\r\n", "\n")
     name, problems, notes = reviewer(text, args.author or "")
     # the check before the merge. The description declares generation and human review; its AI review is A0, which
     # the "self" records the change adds raise (0.37.0): what it gives of an AI review is an error

@@ -785,6 +785,10 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
     if both and 0 in from_boxes and 0 in from_trailers \
             and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
         merged[0] = from_boxes[0]  # of two generations the highest: the check of a branch compares it
+    for i in set(from_boxes) & set(from_trailers):
+        # each form's own error (a generation given twice) stays, whichever of the two counts and also where they agree
+        problems = dict.fromkeys(from_trailers[i].problems + from_boxes[i].problems)
+        merged[i] = replace(merged[i], problems=tuple(problems))
     return merged, both
 
 
