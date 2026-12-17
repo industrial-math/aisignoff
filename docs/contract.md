@@ -365,7 +365,7 @@ None of it applies to what has landed: `lint` of history never reads the gate's 
 | A declaration, record or rule fails; the gate file can't be used | `1` | as without it |
 | The topic lacks the target's tip, the target moved on from `--base`, the preview doesn't fit, or tracked files differ from `HEAD` in the index or the working tree | `1` | `2` |
 | A shared input is missing or unusable: a revision, the remote, the description, `--author`, an ambiguous name, a `--base` that is `HEAD` or not of the landing branch, a shallow clone, the run of a merge queue | `2` | `2` |
-| An input only Candidate reads can't be used: a record file, the ignore-revs file, the inherited default gate, a git too old | `2` | as without it |
+| An input only Candidate reads can't be used: a record file, the ignore-revs file where [5.1](#s5-1) gives `2`, the inherited default gate, a git too old | `2` | as without it |
 | The candidate's `SIGNOFF.toml` can't be read, it differs from the target's, and the target uses history mode | `2` | `1` |
 | Any other `SIGNOFF.toml` of the two that can't be read | `2` | `2` |
 | An input only Protection reads is invalid: `GIT_HOST`, `--protect-path` | as without it | `2` |
