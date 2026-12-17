@@ -28,6 +28,10 @@ changes, and check the intended actor's effective host permissions. Preserve a d
 route for an unreadable target configuration: an ordinary Protection bypass does not make an
 unusable Candidate comparison pass. See [Protection](protection.md).
 
+## To 0.57
+
+1. **Name the default branch where `lint --base` can't find it.** The check takes the name from `origin` or GitHub's event, then from `default-branch` in the target's `SIGNOFF.toml`, then guesses `main` or `master`. With a guess, a `--base` outside that branch now stops with exit code `2`; it used to pass as a stacked pull request. Run `git remote set-head origin --auto` after the fetch, or set `[history] default-branch`. If `origin` and the setting name different branches, correct the setting.
+
 ## To 0.55
 
 `[history] review-dir-at` has been removed. Configurations that still contain it are rejected. Before upgrading, inventory every mapping and save reports, badges and `gc --dry-run` using the previous release. Retain that version until migration is complete. A mapping could replace a **readable** historical folder as well as an unreadable one, and that substituted folder could remain active through later commits and moves. While still pinned to the old release, set `ai-reviews-since` to a readable latest default-branch first-parent commit and remove the mapping together in one isolated, trusted maintenance change. Land that change before upgrading: the new release rejects a target configuration that still contains the key. This resets all AI review credit **and findings** recorded through that cutoff; generation and human review history are unchanged. An earlier cutoff requires auditing every affected transition, subsequent folder activation and move: a previously reset review can become active again if the reconstructed chronology differs. Compare reports before and after, and re-record reviews deliberately if needed, preserving groups and order. The reset is protected maintenance.

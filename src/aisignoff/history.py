@@ -155,16 +155,19 @@ def _commit(root: Path, ref: str) -> str | None:
     return (_git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False) or "").strip() or None
 
 
+def known_default_branch(root: Path) -> str | None:
+    """The default branch as origin or GitHub's event names it. None: neither does, so a name is only a guess."""
+    remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
+    # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
+    return next(iter(([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()), None)
+
+
 def default_branch_names(root: Path, setting: str | None) -> list[str]:
     """The names the default branch may have: [history] default-branch, else the one origin or GitHub's event
     names, else the first of main and master that exists (both when neither does)."""
-    if setting:
-        return [setting]
-    remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
-    # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
-    known = ([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()
+    known = setting or known_default_branch(root)
     if known:
-        return known[:1]  # the one the remote names: a local branch named main or master is no other
+        return [known]  # the one the remote names: a local branch named main or master is no other
     # a guess: the first of main and master that exists, so that a checked-out branch with the other name isn't taken
     # for the default branch
     return [n for n in ("main", "master") if _commit(root, f"refs/remotes/origin/{n}")

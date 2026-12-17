@@ -452,7 +452,7 @@ def _load_base_rules(project: Project, args) -> None:
 
 def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import QUEUE_REF, _commit, _git, check_git, default_tip
+    from .history import QUEUE_REF, _commit, _git, check_git, default_branch_names, default_tip, known_default_branch
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -467,26 +467,22 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         raise UsageError(f"can't read HEAD or the target {args.base} as a commit: fetch the target and topic")
     old = committed_config(root, base)
     project = _open(root, snapshot=True)
+    # Who names the default branch: origin or the event, then the committed target's setting, then a guess.
     # A proposal cannot select the authority deciding whether its own adoption is checked.
-    setting = None
-    target = default_tip(root, setting)
-    if target is None and old is not None and old.history.enabled:
-        # A local repository may use a nonstandard default without origin/HEAD.
-        # Only the committed base may supply this fallback, never the proposal.
-        setting = old.history.default_branch
-        target = default_tip(root, setting)
-    elif old is not None and old.history.enabled and old.history.default_branch:
-        # A local main alias can point at the same tip as the base's configured
-        # branch. Accept that name without changing the independently found tip.
-        if any(_commit(root, f"refs/{kind}/{old.history.default_branch}") == target
-               for kind in ("heads", "remotes/origin")):
-            setting = old.history.default_branch
+    known, configured = known_default_branch(root), old.history.default_branch if old is not None else None
+    names = {known or configured} if known or configured else set(default_branch_names(root, None))
+    target = default_tip(root, known or configured)
+    agreed = bool(known or configured)  # False: the target is a guess, or its two names are different commits
+    if known and configured and configured != known:
+        # Two names of one commit are no disagreement: a change may correct the setting.
+        agreed = target is not None and any(_commit(root, f"refs/{kind}/{configured}") == target
+                                            for kind in ("heads", "remotes/origin"))
+        if agreed:
+            names.add(configured)
     if preview is not None and target == head:
         # A preview can be attached to the local default branch. The independently
         # fetched remote tip identifies its target when the selected base reaches it.
-        from .history import default_branch_names
         current = (_git(root, "symbolic-ref", "-q", "HEAD", check=False) or "").strip()
-        names = set(default_branch_names(root, None)) | set(default_branch_names(root, setting))
         if current in {f"refs/heads/{name}" for name in names}:
             branch = current.removeprefix("refs/heads/")
             remote = _commit(root, f"refs/remotes/origin/{branch}")
@@ -498,12 +494,18 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     if target is None:
         raise UsageError("can't find the default branch tip: fetch it before checking the proposal")
     if base == target and project.config.history.enabled and project.config.history.default_branch:
-        from .history import default_branch_names
-        names = set(default_branch_names(root, None)) | set(default_branch_names(root, setting))
         if project.config.history.default_branch not in names:
             return project, ["the candidate's default branch differs from the independently selected landing branch"]
     if _git(root, "merge-base", target, base, check=False) != base + "\n":
-        return None, []  # the declaration exemption for a PR into another branch
+        # A PR into another branch declares nothing. That exemption needs a default branch that is known:
+        # with a wrong one, every check would look like a stacked PR and pass.
+        if agreed:
+            return None, []
+        how = (f"origin or the CI event names {known}, and SIGNOFF.toml of the target names {configured}"
+               if known and configured else f"{' or '.join(sorted(names))} is only a guess")
+        raise UsageError(f"can't tell whether --base {args.base} is the default branch or another one: {how}. Name "
+                         "the default branch with 'git remote set-head origin --auto' or with default-branch in "
+                         "[history] of the target's SIGNOFF.toml; where both name it, they must agree")
     args.base = target
     _pr(args).binding = True
 

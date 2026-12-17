@@ -1,7 +1,7 @@
 """Independent protected-change and candidate checks."""
 import json
 import pytest
-from test_review_018 import Repo, HIST, DECL
+from test_review_018 import Repo, HIST, DECL, no_ci  # noqa: F401
 
 
 def repo_at(tmp_path):

@@ -15,7 +15,7 @@ aisignoff lint --declare-from description.md --author "$AUTHOR" --base origin/ma
 
 - `--declare-from FILE` (`-` for standard input) reads the description.
 - `--author LOGIN` supplies the pull request author for human review declared using template boxes.
-- `--base REV` names the current target tip. A pull request into another branch than the default branch leaves the declaration to the pull request that eventually lands its lines.
+- `--base REV` names the current target tip. A pull request into another branch than the default branch leaves the declaration to the pull request that eventually lands its lines. For that, `origin` or the CI's event must name the default branch, or `default-branch` in the target's `SIGNOFF.toml`. Where both do, they must agree. Otherwise `lint` can't tell the two cases apart and stops with exit code `2`.
 - `--preview-topic REV` identifies the independently fetched topic tip when `HEAD` is a CI merge preview. See [CI](ci.md#pull-requests).
 
 A binding check compares the identified target to the committed candidate tree and requires clean tracked inputs. `lint --declare-from` without `--base` and working reports are estimates. With a hosted merge preview, use the verified preview for landing attribution. A topic may have a different first-parent history from the landing.

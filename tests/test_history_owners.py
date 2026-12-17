@@ -29,6 +29,8 @@ def setting(repo, text):
 # ------------------------------------------------------------------ lines that haven't landed
 def test_a_pull_request_into_another_pull_request_fails_nothing(repo, capsys):
     """The CI run of B, stacked on A: A's agent commits leave the human review to A's pull request."""
+    git(repo, "update-ref", "refs/remotes/origin/main", "main")  # origin names the default branch (0.57.0)
+    git(repo, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     git(repo, "checkout", "-q", "-b", "a")
     edit_lines(repo, [2])
     commit(repo, "A's agent", AGENT)
