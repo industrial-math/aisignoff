@@ -1222,16 +1222,16 @@ def _prepare_proposal(args) -> _Proposal:
         raise UsageError("the split check needs full history: fetch it before checking")
     if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
         raise ProposalRefusal("the split check needs a clean checkout of committed inputs")
-    topic = _commit(root, args.preview_topic) if args.preview_topic is not None else head
+    # HEAD never stands in for the topic: a checkout of something else would be judged as the proposal.
+    topic = _commit(root, args.topic)
     if topic is None:
-        raise UsageError("can't read the independently supplied preview topic")
-    trusted_topic = getattr(args, "topic", None)
-    if trusted_topic is not None and _commit(root, trusted_topic) != topic:
-        raise UsageError("the candidate topic does not match the independently supplied topic")
-    if args.preview_topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
-            and os.environ.get("GITHUB_SHA") == head:
-        raise UsageError("the merge preview needs an independently supplied --preview-topic")
-    problem = proposal_problem(root, base, head, topic if args.preview_topic else None)
+        raise UsageError(f"can't read --topic {args.topic} as a commit: fetch the topic")
+    if args.preview_topic is not None and _commit(root, args.preview_topic) != topic:
+        raise UsageError(f"--preview-topic {args.preview_topic} is not the commit of --topic {args.topic}")
+    if args.preview_topic is None and head != topic:
+        raise UsageError("HEAD is not the commit of --topic: check out the topic, or for a merge preview of it also "
+                         "pass --preview-topic with the same commit")
+    problem = proposal_problem(root, base, head, topic if args.preview_topic is not None else None)
     if problem:
         raise ProposalRefusal(problem)
     names = _git(root, "remote").split()
@@ -1440,6 +1440,9 @@ def cmd_check_pr(args) -> int:
     try:
         if not args.base or args.declare_from is None or args.landed:
             raise UsageError("check-pr needs --base and --declare-from and cannot use --landed")
+        if args.topic is None:
+            raise UsageError("check-pr needs --topic: the tip of the pull request's branch, fetched independently of "
+                             "the checkout (git rev-parse TOPIC for a local branch)")
         if os.environ.get("GITHUB_ACTIONS", "").lower() == "true" and not args.author:
             raise UsageError("a hosted check-pr needs the independently supplied pull request author")
         if args.pr_number is not None and args.pr_number < 1:
@@ -2823,9 +2826,9 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check-pr", help="evaluate candidate and protection against one committed proposal",
                        description="Emit independent candidate and protection results. The exit code is the candidate status: 0 valid, 1 refused, 2 unusable; a protected change can independently return protection status 1.")
     p.add_argument("--pr-number", type=int, help="independently verified host pull request number for the result")
-    p.add_argument("--preview-topic", metavar="REV", help="independently fetched topic for a merge preview")
+    p.add_argument("--preview-topic", metavar="REV", help="required when HEAD is a merge preview: the commit of --topic")
     p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
-    p.add_argument("--topic", metavar="REV", help="independently verified topic commit")
+    p.add_argument("--topic", metavar="REV", help="required: the independently fetched tip of the pull request's branch")
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.add_argument("--strict", action="store_true", help="also fail on warnings")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")

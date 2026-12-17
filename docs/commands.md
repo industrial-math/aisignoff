@@ -130,9 +130,12 @@ derived from the remote, project root, tree IDs, object format, modes, complete 
 version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
 repository identity with the host. A completed `candidate.report` contains the pull request declaration,
 findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
-never treat an omitted report as success. The target and topic must be independently fetched; `--landing-branch`
-names the independently verified landing branch, and `--topic` its independently fetched topic.
-For a verified two-parent merge preview at `HEAD`, also pass `--preview-topic` with that topic.
+never treat an omitted report as success. The target and topic must be independently fetched. `--landing-branch`
+names the independently verified landing branch. `--topic` is required and names the tip of the pull request's
+branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
+another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
+same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
+`--preview-topic`, both results are `2`. For a local branch, pass its name.
 Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
 provide it when human review is declared through template boxes. `--protect-path PATH` can be
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose

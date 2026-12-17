@@ -267,6 +267,10 @@ attestations or corrections, first remove entries eligible for garbage collectio
 history-mode change. Candidate refuses to discard remaining entries on exit because it cannot prove
 their coverage after history is disabled. Protection-only authorization does not waive these checks.
 
+The caller names the topic with `--topic`, independently of the checkout. `HEAD` is that commit, or a
+merge preview of it that `--preview-topic` designates and 4.4.3 verifies. A missing or unreadable topic, and
+a `HEAD` that is neither, give both results `2`.
+
 The host supplies a trusted, current target and a trusted evaluator; a candidate setting, workflow,
 label or description is not authorization. A host may require Protection separately from Candidate
 and may provide an independent override for it. If Protection is optional, it does not prevent

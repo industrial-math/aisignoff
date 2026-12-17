@@ -31,6 +31,7 @@ unusable Candidate comparison pass. See [Protection](protection.md).
 ## To 0.57
 
 1. **Name the default branch where `lint --base` can't find it.** The check takes the name from `origin` or GitHub's event, then from `default-branch` in the target's `SIGNOFF.toml`, then guesses `main` or `master`. With a guess, a `--base` outside that branch now stops with exit code `2`; it used to pass as a stacked pull request. Run `git remote set-head origin --auto` after the fetch, or set `[history] default-branch`. If `origin` and the setting name different branches, correct the setting.
+2. **Pass `--topic` to `check-pr`.** It is required now: give it the tip of the pull request's branch as the host names it, not the checkout's `HEAD`. Where the job checks out a merge preview, also pass `--preview-topic` with the same commit. The example workflow already passes the topic.
 
 ## To 0.55
 
