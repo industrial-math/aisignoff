@@ -1547,13 +1547,15 @@ class History:
                     claim = Declaration.from_mapping(attestation.values, where)
                     self.problems.extend(f"{where}: {e}" for e in judge(claim, None, axes={1}))
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
+        # by identity: entries compare field by field, which for each of them over all the others is quadratic
+        records = {id(a) for a in self.config.review_attestations}
         for seq, (a, _recorded, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
-            if a in self.config.review_attestations and not pending and self.ai_since is not None and at <= self.ai_since:
+            if id(a) in records and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)
                 continue
             got = self._attestation(a, where, seq, self.problems, self._warnings, at)
-            if a in self.config.review_attestations and pending:
+            if id(a) in records and pending:
                 self._review_record(a, where, got if isinstance(got, Checked) else None)
             if got == "gone":
                 self.gone.append(a)
