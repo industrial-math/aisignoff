@@ -1,5 +1,6 @@
-"""A description that is missing, no UTF-8 text or has a NUL byte (0.62.0) is a shared input error of check-pr: 2/2, whatever the state of the
-proposal, with the name the caller gave (0.60.0). protect compares the trees and reads no description."""
+"""A description that is missing, no UTF-8 text or has a NUL byte (0.62.0) is a shared input error of check-pr: 2/2,
+whatever the state of the proposal, with the name the caller gave (0.60.0). protect compares the trees and reads no
+description."""
 import json
 import subprocess
 import sys
