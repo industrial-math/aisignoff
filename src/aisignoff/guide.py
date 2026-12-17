@@ -162,20 +162,24 @@ def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str
         work = parse(data, path) if data is not None else None
     except ConfigError as e:
         unread = e
-    if snapshot is None:  # with --base, the settings are the target's: the working copy only adds a note
-        if unread is not None:
-            return out + ["", f"`SIGNOFF.toml` doesn't load: {unread}"], None
-        if work is None:
-            return out + ["", "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."], None
+    # the settings are the target's, and the working copy only adds a note. Without a target that has any, implicitly
+    # selected, what is wrong with the working copy is what there is to say
+    here = None
+    if rev is None and unread is not None:
+        here = f"`SIGNOFF.toml` doesn't load: {unread}"
+    elif rev is None and work is None:
+        here = "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."
 
     why = ""
     if snapshot is None:
         try:
-            snapshot, why = _implicit_target(root, work.history.default_branch)
+            snapshot, why = _implicit_target(root, work.history.default_branch if work is not None else None)
         except history.HistoryError:
             why = "git can't read this repository"
     base = None
     config = work
+    if snapshot is None and here is not None:
+        return out + ["", here], None
     if snapshot is None:
         out.append(f"- **The target is unknown:** {why}. **Working-tree preview.** The settings and the gate below are "
                    "this checkout's, and the check before the merge can apply others. Fetch the target branch or select "
@@ -187,7 +191,7 @@ def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str
         try:
             config = committed_config(root, base)  # as the check before the merge reads it
             if config is None:
-                return out + ["", "`SIGNOFF.toml` is absent from the target base. "
+                return out + ["", here or "`SIGNOFF.toml` is absent from the target base. "
                               "Check the target before relying on repository policy."], None
         except ConfigError as e:
             return out + ["", f"`SIGNOFF.toml` of the target base doesn't load: {e}. "
