@@ -1,4 +1,6 @@
 """The conformance corpus (tests/conformance): the results the 1.0 contract keeps for all of 1.x."""
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -14,6 +16,17 @@ PARAMS = [(case, land) for case in runner.cases() for land in runner.variants(ca
 def test_conformance(case, land, tmp_path):
     problems = runner.run(case, tmp_path / "repo", land)
     assert not problems, "\n".join(problems)
+
+
+@pytest.mark.parametrize("args", [["--version"], ["--no-such-option"], ["lint"]])
+def test_a_command_of_the_runner_is_a_command_of_its_own(args, tmp_path, monkeypatch):
+    """The exit code, both outputs and the environment are those of python -m aisignoff (the runner forks its commands
+    where the system can)."""
+    monkeypatch.chdir(tmp_path)
+    for extra in ({"COLUMNS": "60"}, {"COLUMNS": "200"}):
+        env = {**os.environ, **extra}
+        r = subprocess.run([sys.executable, "-m", "aisignoff", *args], capture_output=True, text=True, env=env)
+        assert runner.COMMANDS.run(args, env) == (r.returncode, r.stdout + r.stderr)
 
 
 def test_the_corpus_covers_review_rules_and_section_5():
