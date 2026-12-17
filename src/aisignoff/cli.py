@@ -1214,14 +1214,6 @@ def _prepare_proposal(args) -> _Proposal:
             target = remote
     if target is None:
         raise UsageError("cannot determine the independently selected default branch tip")
-    if base != target:
-        if _git(root, "merge-base", target, base, check=False) == base + "\n":
-            raise ProposalRefusal("the target moved: fetch the target and take it into the topic")
-        raise UsageError("--base is not the independently selected default branch tip; fetch the target again")
-    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
-        raise UsageError("the split check needs full history: fetch it before checking")
-    if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
-        raise ProposalRefusal("the split check needs a clean checkout of committed inputs")
     # HEAD never stands in for the topic: a checkout of something else would be judged as the proposal.
     topic = _commit(root, args.topic)
     if topic is None:
@@ -1231,12 +1223,21 @@ def _prepare_proposal(args) -> _Proposal:
     if args.preview_topic is None and head != topic:
         raise UsageError("HEAD is not the commit of --topic: check out the topic, or for a merge preview of it also "
                          "pass --preview-topic with the same commit")
-    problem = proposal_problem(root, base, head, topic if args.preview_topic is not None else None)
-    if problem:
-        raise ProposalRefusal(problem)
+    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise UsageError("the split check needs full history: fetch it before checking")
     names = _git(root, "remote").split()
     selected = "origin" if "origin" in names else names[0] if names else None
     remote_url = _git(root, "remote", "get-url", selected).strip() if selected else None
+    # Refusals of a readable proposal come last: a missing input (2) must not look like a needed sync (1).
+    if base != target:
+        if _git(root, "merge-base", target, base, check=False) == base + "\n":
+            raise ProposalRefusal("the target moved: fetch the target and take it into the topic")
+        raise UsageError("--base is not the independently selected default branch tip; fetch the target again")
+    if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
+        raise ProposalRefusal("the split check needs a clean checkout of committed inputs")
+    problem = proposal_problem(root, base, head, topic if args.preview_topic is not None else None)
+    if problem:
+        raise ProposalRefusal(problem)
     return _Proposal(root, base, head, topic, branch, host, tuple(extra), remote_url)
 
 
@@ -1447,9 +1448,20 @@ def cmd_check_pr(args) -> int:
             raise UsageError("a hosted check-pr needs the independently supplied pull request author")
         if args.pr_number is not None and args.pr_number < 1:
             raise UsageError("--pr-number must be a positive pull request number")
-        proposal = _prepare_proposal(args)
-    except ProposalRefusal as e:
-        return emit({"candidate": verdict(EXIT_PROBLEMS, str(e)), "protection": verdict(EXIT_USAGE, str(e))})
+        # Read the exact bytes once, including stdin. A description that can't be read is reported after the
+        # comparison where there is one, and instead of a refusal of the proposal.
+        description, unread = b"", None
+        try:
+            description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
+            description.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            unread = UsageError(f"cannot read {args.declare_from}: {e}")
+        try:
+            proposal = _prepare_proposal(args)
+        except ProposalRefusal as e:
+            if unread is not None:
+                raise unread from e
+            return emit({"candidate": verdict(EXIT_PROBLEMS, str(e)), "protection": verdict(EXIT_USAGE, str(e))})
     except handled as e:
         bad = verdict(EXIT_USAGE, str(e))
         return emit({"candidate": bad, "protection": bad})
@@ -1480,8 +1492,8 @@ def cmd_check_pr(args) -> int:
             if protection_error is not None:
                 identity["watched_paths"] = []
             identity["pr_number"] = args.pr_number
-            # Freeze the exact bytes once, including stdin, and use only that copy for parsing.
-            description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
+            if unread is not None and not description:
+                raise unread  # no file; one that isn't UTF-8 text fails Candidate alone, below
             digest = hashlib.sha256(description).hexdigest()
             path = Path(temp) / "description"
             path.write_bytes(description)
