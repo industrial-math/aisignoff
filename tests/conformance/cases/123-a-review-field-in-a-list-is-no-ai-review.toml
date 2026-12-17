@@ -1,0 +1,22 @@
+description = "A field of an AI review in a description fails the check in a template's form too, in a list with the key in bold; A0 and an empty field don't."
+contract = "4.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], "f" = ["one"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "review"
+write = { "reviews/report.md" = ["notes"] }
+commit = "report"
+preview = "- **AI-Review:** A2\n- **AI-Reviewed-by:** Nova\n- **AI-Review-Report:** reviews/report.md\n"
+lint = 1
+[[step]]
+preview = "- **AI-Reviewed-by:** Nova\n"
+lint = 1
+[[step]]
+preview = "- **AI-Review-Report:** reviews/report.md\n"
+lint = 1
+[[step]]
+preview = "- **AI-Review:** A0\n- **AI-Reviewed-by:**\n- **AI-Review-Report:**\n"
+lint = 0
+[expect]
+f = ["G0 H1 A0 F-"]

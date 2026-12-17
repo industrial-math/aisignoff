@@ -660,7 +660,17 @@ def _boxes(text: str) -> list[tuple[bool, str, str]]:
     return [(t, x, own) for t, x, own in items]
 
 
-_FINDINGS_LINE = re.compile(rf"^\s*(?:[-*+]\s+)?[*_]*{FINDINGS}[*_]*\s*:[*_]*[ \t]*(.*?)\s*$", re.I)
+def _template_line(*keys: str) -> re.Pattern:
+    """A line of one of KEYS and its value, as a template is often filled in: in a list, or with the key in bold."""
+    return re.compile(rf"^\s*(?:[-*+]\s+)?[*_]*({'|'.join(keys)})[*_]*\s*:[*_]*[ \t]*(.*?)\s*$", re.I)
+
+
+_FINDINGS_LINE = _template_line(FINDINGS)
+_REVIEW_LINE = _template_line(AIR, AI_REVIEWED, REPORT)
+
+
+def _template_value(m: re.Match) -> str:
+    return m.group(2).strip("*_` \t")
 
 
 def findings_line(text: str) -> str | None:
@@ -672,7 +682,7 @@ def findings_line(text: str) -> str | None:
     for line in _prose_lines(text):
         m = _FINDINGS_LINE.match(line)
         if m:
-            values.append(m.group(1).strip().strip("*_`").strip())
+            values.append(_template_value(m))
     if not values:
         return None
     worst = worst_findings(values)
@@ -835,19 +845,22 @@ def message_ai_review(text: str) -> str | None:
 def message_ai_review_problems(text: str) -> list[str]:
     """What a pull request description gives of an AI review, which a description no longer declares (0.37.0): an
     AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by, AI-Review-Report or
-    AI-Review-Findings line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
-    (an older template). In history they are never read."""
+    AI-Review-Findings line, also in the looser form of a template. The check before the merge reports each; an A0 box,
+    ticked or not, and "AI-Review: A0" are left as they are (an older template). In history they are never read."""
     where = ("an AI review is recorded in a record file of the review folder: the reviewer adds it to the pull "
              "request's branch ('aisignoff attest --self'), and the description declares generation and human review "
              "only")
     out = []
     for line in _prose_lines(text):
-        m = _KEY_LINE.match(line)
-        key = canonical_key(m.group(1), (*KEYS, REPORT)) if m and m.group(2) else None
-        if key == AIR and m.group(2) != "A0":
-            out.append(f"its line '{AIR}: {m.group(2)[:20]}': {where}")
-        elif key in (AI_REVIEWED, REPORT):
+        m = _REVIEW_LINE.match(line)
+        value = _template_value(m) if m else ""
+        if not value:
+            continue
+        key = canonical_key(m.group(1), (AIR, AI_REVIEWED, REPORT))
+        if key != AIR:
             out.append(f"its {key} line: {where}")
+        elif value != "A0":
+            out.append(f"its line '{AIR}: {value[:20]}': {where}")
     ticked = sorted({level.group(1) for t, item, _ in _boxes(text) if t and (level := _BOX_LEVEL.match(item))
                      and level.group(1) in ("A1", "A2", "A3")})
     if ticked:
