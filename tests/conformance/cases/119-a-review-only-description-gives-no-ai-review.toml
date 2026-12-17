@@ -1,0 +1,16 @@
+description = "A pull request that only adds files to the review folder needs no declaration, and an AI review in its description is an error."
+contract = "4.3 4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]", "enabled = true"], "f" = ["one"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "review"
+write = { "reviews/report.md" = ["critical: f is wrong"] }
+commit = "report"
+preview = "AI-Review: A3\nAI-Reviewed-by: Reviewer\nAI-Review-Report: reviews/report.md\nAI-Review-Findings: critical\n"
+lint = 1
+[[step]]
+preview = "The report of a review.\n\nAI-Review: A0\n"
+lint = 0
+[expect]
+f = ["G0 H1 A0 F-"]

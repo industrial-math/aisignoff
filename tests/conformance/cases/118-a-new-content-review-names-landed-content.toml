@@ -1,0 +1,27 @@
+description = "A new review of a file's content needs a snapshot of the file that landed: future content is refused, an older version is enough, also where none of its lines is left."
+contract = "4.4 5.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]", "enabled = true"], "f" = ["one"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "old"
+[[step]]
+write = { "f" = ["two"] }
+commit = "edit\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "future"
+write = { "f" = ["three"], "reviews/future.toml" = ["[[attestations]]", "path = \"f\"", "blob = \"{blob:f}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"none\""] }
+[[step]]
+write = { "f" = ["two"] }
+commit = "review of content nobody merged"
+preview = "a review"
+lint = 1
+[[step]]
+switch = "main"
+[[step]]
+branch = "older"
+write = { "reviews/older.toml" = ["[[attestations]]", "path = \"f\"", "blob = \"{blob:old:f}\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"Reviewer\"", "AI-Review-Findings = \"none\""] }
+commit = "review of the first version"
+preview = "a review"
+lint = 0
+[expect]
+f = ["G0 H1 A0 F-"]
