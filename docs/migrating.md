@@ -27,6 +27,9 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
   there, which are inactive in static mode and without a `SIGNOFF.toml`. With `[history]`, nothing changes.
 - **`badge --commits` stops with exit code `2` on an ignore-revs entry that names no commit,** and writes no badge. It
   printed a warning before. `lint` fails on the same entry: remove it, or give the full hash of the commit that landed.
+- **Names on the command line are UTF-8 in every locale.** `--author`, `--assisted-by`, `--reviewed-by`,
+  `--ai-reviewed-by`, `--model` and `--title` no longer need a UTF-8 locale. A name in another encoding, such as Latin-1
+  in a Latin-1 locale, is refused where it is written to a file.
 
 ## To 0.62
 

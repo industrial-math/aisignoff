@@ -50,7 +50,8 @@ aisignoff can't verify who reviewed, or how. `AI-Reviewed-by` and `Reviewed-by` 
 ## Supported environment
 
 - Linux, git 2.34 or later, and the whole history of the default branch (`fetch-depth: 0`). In a shallow clone, the commands that work out lines stop with exit code `2`.
-- UTF-8 file names and commit messages. Other bytes are shown as escapes, and some commands refuse them.
+- UTF-8 file names and commit messages, and UTF-8 text on the command line whatever the locale. Other bytes are shown as escapes, and some commands refuse them. A record can't name a file whose name isn't UTF-8, so `attest` stops with exit code `2` and writes nothing: rename the file to review it.
+- `SIGNOFF.toml`, the record files, the gate file and the ignore-revs file are UTF-8 in the repository and in the checkout. Don't give them a `working-tree-encoding` attribute such as `UTF-16`: the check before the merge reads the committed bytes and passes, and the commands that read the checkout then stop (exit code `2`) or misread the file. Other files may have one.
 - Index flags such as `assume-unchanged` and `skip-worktree` are unsupported. Clear them before checking because Git may report a changed path as clean.
 - A record file that can't be read (invalid TOML, an unknown key, or a hash of the wrong length) stops commands that read today's record files, even when `ai-reviews-since` resets it. The check allows a pull request that deletes it. The historical badge skips unreadable original record files.
 - Historical `SIGNOFF.toml` that cannot be parsed stops review-history reconstruction when its folder is needed. An `ai-reviews-since` cutoff starts reconstruction at that commit, so earlier versions need not be read. To skip an unreadable version after the cutoff, choose a later readable cutoff; this resets earlier AI review credit and findings. The cutoff cannot repair a current configuration, record file or missing Git object.

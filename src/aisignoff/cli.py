@@ -51,17 +51,22 @@ class ProposalRefusal(UsageError):
     """The known proposal is stale or dirty; it is not an input/usage failure."""
 
 
+def _encoded(path: Path, text: str) -> bytes:
+    """TEXT as UTF-8, for the file PATH: a usage error where it can't be, before anything is written."""
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError as e:
+        bad = text[e.start:e.end].encode("utf-8", "surrogateescape")
+        raise UsageError(f"can't write {path.name}: the text isn't valid UTF-8 (the bytes {bad!r}, from a "
+                         "command-line argument or a file name in another encoding)") from None
+
+
 def write_text(path: Path, text: str) -> None:
     """Write TEXT as UTF-8, all or nothing: text that can't be encoded (a surrogate for a byte of a
     command-line argument or file name that isn't UTF-8) leaves the file as it was, and so does a write
     that fails half way (the new content goes to a temporary file that replaces the old one). A path that
     is no regular file (a named pipe) is written to as it is."""
-    try:
-        data = text.encode("utf-8")
-    except UnicodeEncodeError as e:
-        bad = text[e.start:e.end].encode("utf-8", "surrogateescape")
-        raise UsageError(f"can't write {path.name}: the text isn't valid UTF-8 (the bytes {bad!r}, from a "
-                         "command-line argument or a file name in another encoding)") from None
+    data = _encoded(path, text)
     target = path.resolve() if path.is_symlink() else path
     if target.exists() and not os.access(target, os.W_OK):
         raise PermissionError(13, "Permission denied", str(path))  # as writing it in place would fail
@@ -111,10 +116,6 @@ def _values(args) -> dict:
                 if not item.strip() or any(ord(c) < 32 or ord(c) == 127 for c in item):
                     raise UsageError(f"{key} values must be non-empty single-line text: {item!r}")
                 if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
-                    name = git_name(item)
-                    if not any(0xD800 <= ord(c) <= 0xDFFF for c in name):  # it is UTF-8: only the locale isn't
-                        raise UsageError(f"{key}: {name!r} isn't ASCII, and the locale of this shell isn't UTF-8: set a "
-                                         "UTF-8 locale (such as LC_ALL=C.UTF-8) and run the command again")
                     raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
     report = getattr(args, "report", None)
@@ -1655,15 +1656,16 @@ def _new_record_name(project: Project, what: str) -> Path:
 
 def _write_review(root: Path, target: Path, block: list[str]) -> Path:
     """Write a new record file; remove it again if the result isn't a valid one."""
-    target.parent.mkdir(parents=True, exist_ok=True)
     head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is once it",
             "# has landed: a later review goes into a new file.", "version = 1"]
+    data = _encoded(target, "\n".join(head + block) + "\n")  # a file it names may have bytes that TOML can't hold
+    target.parent.mkdir(parents=True, exist_ok=True)
     # created, never replaced: a record of another review written meanwhile under the same name stays (two attest
     # runs at once); the file appears whole or not at all
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as fh:
-            fh.write(("\n".join(head + block) + "\n").encode("utf-8"))
+            fh.write(data)
         os.chmod(tmp, 0o666 & ~_umask())
         try:
             os.link(tmp, target)
@@ -2504,6 +2506,18 @@ def _add_declare_from(p, author: str = "with --declare-from: who the human revie
     p.add_argument("--author", metavar="NAME", help=author)
 
 
+TEXT_OPTIONS = ("author", "assisted_by", "reviewed_by", "ai_reviewed_by", "model", "title")
+
+
+def _read_text_options(args) -> None:
+    """The options that are text, such as names, as UTF-8 whatever the locale (git_name): a name compares and is written
+    alike everywhere. Paths are brought into this form where they are used, since they first name a file."""
+    for name in TEXT_OPTIONS:
+        value = getattr(args, name, None)
+        if value:
+            setattr(args, name, [git_name(v) for v in value] if isinstance(value, list) else git_name(value))
+
+
 def _check_options(args) -> None:
     """Values that would be silently ignored or misread: an empty --root (the current directory, also for the commands
     that write), empty paths and names, a negative --max-files, and options that badge --commits doesn't use."""
@@ -2713,6 +2727,7 @@ def _main(argv: list[str] | None = None) -> int:
             getattr(sys, name).reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         _check_options(args)
+        _read_text_options(args)
         code = args.func(args)
         sys.stdout.flush()  # a write that fails at the end is the environment's (exit 2), not a silent exit 120
         return code
