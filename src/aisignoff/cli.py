@@ -1060,8 +1060,7 @@ def _dead_record_file(project: Project, base: str | None):
     history = project.history
     if history is None or not base:
         return None
-    from .config import read_record_file
-    from .history import _git_bytes
+    from .history import _git_bytes, hash_width, read_stored_record
     from .review_history import folder_at
     folder = folder_at(project.root, base)
 
@@ -1074,7 +1073,7 @@ def _dead_record_file(project: Project, base: str | None):
             return False
         try:
             # read as the loader reads it, from the bytes: what stops every command on the default branch may go
-            attestations = read_record_file(data, path)
+            attestations = read_stored_record(project.root, data, path, hash_width(project.root))
         except ConfigError:
             # a record file the default branch can't read (an invalid file that landed past the check) records
             # nothing, and stops every command there: deleting it is the one way to repair that

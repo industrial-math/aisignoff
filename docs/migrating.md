@@ -41,6 +41,9 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   If a `[[model]]` of your gate has a slash in its name or vendor, rename it there first: no review can name it now.
 - **Raise the pin before the first record with the new key lands.** Earlier releases stop at the unknown key with exit
   code `2`. Set `requires-aisignoff = "0.59"` in `SIGNOFF.toml` so that they say why.
+- **Delete a record that stores a hash of the wrong length in a pull request**, if one has landed. `lint` stops on it since
+  0.58, and the check now lets a pull request delete it. `badge --commits` no longer counts its review, and stops on an
+  ignore-revs file with such a hash, as `lint` does.
 
 ## To 0.58
 

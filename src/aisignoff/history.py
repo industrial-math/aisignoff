@@ -217,19 +217,36 @@ def check_hash_widths(root: Path, config) -> None:
     """Every hash that SIGNOFF.toml and the record files store must be a full object name of this repository, before
     any is resolved: the files can be read without it, so reading them accepts both lengths, and where there is no
     repository this does too (the hashes are then bound to nothing)."""
-    from .config import SELF, wrong_width
     stored = [(f"[history] {key}", value) for key, value in
               (("require-trailers-since", config.history.require_trailers_since),
                ("ai-reviews-since", config.history.ai_reviews_since))]
     stored += [(f"{e.filename} [[commits]] entry {e.index}: 'commit'", e.commit) for e in config.commits]
-    for a in config.attestations + config.review_attestations:
-        where = f"{a.filename} [[attestations]] entry {a.index}"
-        stored += [(f"{where}: 'commit'", None if a.commit == SELF else a.commit), (f"{where}: 'blob'", a.blob)]
-    stored = [(where, value) for where, value in stored if value]
-    width = hash_width(root) if stored else None
-    for where, value in stored:
-        if width is not None and len(value) != width:
-            raise HistoryError(f"{where}: {wrong_width(root, value, width)}")
+    stored += _attestation_hashes(config.attestations + config.review_attestations)
+    if any(value for _where, value in stored) and (problem := _width_problem(root, stored, hash_width(root))):
+        raise HistoryError(problem)
+
+
+def _attestation_hashes(entries: list) -> list[tuple[str, str | None]]:
+    from .config import SELF
+    return [(f"{a.filename} [[attestations]] entry {a.index}: '{key}'", value) for a in entries
+            for key, value in (("commit", None if a.commit == SELF else a.commit), ("blob", a.blob))]
+
+
+def _width_problem(root: Path, stored: list[tuple[str, str | None]], width: int | None) -> str | None:
+    from .config import wrong_width
+    return next((f"{where}: {wrong_width(root, value, width)}" for where, value in stored
+                 if value and width is not None and len(value) != width), None)
+
+
+def read_stored_record(root: Path, data: bytes, name: str, width: int | None) -> list:
+    """A record file of a commit, read on its own (one a change deletes, or one as it landed): a hash that isn't of
+    the repository's WIDTH (hash_width) makes it as invalid as a TOML error does, since every command that loads the
+    file stops on either."""
+    from .config import ConfigError, read_record_file
+    entries = read_record_file(data, name)
+    if problem := _width_problem(root, _attestation_hashes(entries), width):
+        raise ConfigError(problem)
+    return entries
 
 
 def default_tip(root: Path, setting: str | None) -> str | None:
