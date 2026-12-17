@@ -36,7 +36,7 @@ from pathlib import Path, PurePosixPath
 from .gate import judge
 from .globbing import matches
 from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, LEVEL_KEYS, LIST_KEYS, REPORT,
-                    Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
+                    Declaration, Problem, canonical_key, error_axes, findings_value, printable, reviewer_names,
                     valid_findings, validate, worst_findings)
 
 # the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
