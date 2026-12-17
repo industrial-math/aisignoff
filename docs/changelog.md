@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.58.0
+
+Closes older wrong passes and settles what the JSON output promises. See [To 0.58](migrating.md#to-058) before upgrading.
+
+- **Breaking: a gate that asks for a tier without a ranking is refused.** Without a `[[model]]` nothing has a tier, so a `min-tier` or `tier-diff` above `0` let every model pass. The check before the merge stops until the gate has a ranking or asks for no tier. The gate file that `aisignoff init` wrote had such a rule.
+- **Breaking: a stored hash must have the length of the repository's object format.** 40 digits in a SHA-256 repository, or 64 in a SHA-1 repository, are a configuration error (exit code `2`) in `SIGNOFF.toml`, the record files and the ignore-revs file. Before, such a hash ended in an internal error or counted for nothing. Revisions on the command line stay as flexible as git.
+- **Breaking (the check before the merge): a review pull request opened by a bot names its responsible person.** It needs the line `Responsible person: @login`, as every other pull request of a bot does.
+- **Fixed: a symlink or binary file changed only in whitespace is a changed unit.** It kept its old review in the check before the merge, the summary and the commit badge. Landed levels don't change.
+- **Fixed: `pr-body --model` without a version ticks no box with a version.** The name goes into **Other**, with a note. The boxes are matched as the gate matches names.
+- **Fixed: an effort given twice in a `tier` table is refused.** `high` and `High` are one effort, and the last one counted silently.
+- **Changed: `aisignoff init` writes a gate that asks for no tier.** The suggested tiers are in a comment, for use with a ranking.
+- **Changed: `check-pr` is faster with many new reviews.** It reads the changed files and folder moves once, not once per entry.
+- **Changed: the JSON reference is complete.** It describes AI records and human rows in `review_entries` and the missing `parts` under `precedence = "override"`. Of the object that `check-pr` prints, the verdicts, the applicability and the identity of the comparison are stable in 1.x; everything else, also its `comparison` object, may change.
+- **Added: conformance case 114** for units changed only in whitespace.
+
 ## 0.57.0
 
 Closes wrong passes and unclear input errors that were new in 0.56.0. See [To 0.57](migrating.md#to-057) before upgrading.
