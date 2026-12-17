@@ -1,5 +1,5 @@
 description = "A review of a file's content follows the file renamed after the review; a copy of the same bytes under the old name gets none."
-contract = "5.3"
+contract = "5.1 5.3"
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "a.txt" = ["x", "y"] }
 commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\nAI-Review: A0\n"

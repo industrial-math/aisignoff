@@ -2,6 +2,15 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.65.1
+
+Makes the conformance corpus smaller and faster. aisignoff itself doesn't change.
+
+- **Changed: the conformance corpus has 93 cases instead of 112.** Cases 1, 6, 11, 12, 15, 22, 25, 28, 29, 33, 34, 38, 40, 66, 74, 81 and 91 are gone: other cases pin their rules. No expected result of a kept case changed, and neither did its line in the manifest. The numbers of removed cases are never given again.
+- **Changed: case 125 replaces cases 78 and 84** (a reviewed file that the default branch changed too), with one pull request instead of two.
+- **Changed: case 124 replaces cases 52 and 53** (where a comment in a message closes). They could no longer fail: the line they tested was an AI review, which messages have ignored since 0.37.
+- **Changed: the conformance runner forks its commands** from a process that has imported aisignoff, where the system can fork, and no longer repeats two reports at the end of a case. Its line in the manifest changed. The steps and what a case asserts are the same.
+
 ## 0.65.0
 
 Makes `pr-body`, `gc`, the commit badge and the folder tree do what they say, or stop. See [To 0.65](migrating.md#to-065) before upgrading.

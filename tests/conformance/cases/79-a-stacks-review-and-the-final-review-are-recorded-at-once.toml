@@ -1,5 +1,5 @@
 description = "A stacked pull request landed into its base branch before the base's final review brings its record along, and the final review records every file of the change (0.41): the stack's entry stays, since its file is still the content it names, and the commit that lands the change records both at once, so the stack's findings count next to the final review's."
-contract = "4.4 5.5"
+contract = "4.4 5.3 5.5"
 land = ["merge", "squash"]
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }

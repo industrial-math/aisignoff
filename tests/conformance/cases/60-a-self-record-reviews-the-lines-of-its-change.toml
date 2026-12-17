@@ -1,5 +1,5 @@
 description = "A record entry commit = \"self\" that a change adds reviews the lines that change lands in its file (path), as of the content it names (blob): before the merge, and after it as a merge or a squash commit, whose own AI review is A0."
-contract = "4.4 5.3"
+contract = "4.4 5.3 5.8"
 land = ["merge", "squash"]
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }

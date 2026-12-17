@@ -18,7 +18,9 @@ aisignoff declares its own AI use with aisignoff: each pull request fills in the
 
 A case can check the change as a pull request's CI run does: a `merge_preview` step merges the current branch into the default branch's tip and runs the check there with the target and topic supplied independently to `check-pr` (the runner's docstring says how).
 
-A preview step can use `allow_protected_change = true` to exercise a proposal with maintainer permission.
+A new case takes the next number. The number of a removed case is never given again, so the numbers have gaps (`RETIRED` in `tests/test_conformance.py` lists them). From 1.0.0 on, removing a case is a change of the baseline too.
+
+Keep the corpus small and fast: a new case pins a rule that no case pins yet, with as few commits and previews as the rule needs. Almost all of its time is aisignoff's own work in the many commands it runs: after each commit, and four times at the end.
 
 `tests/test_generated_histories.py` runs six histories for each of three fixed seeds. Set `AISIGNOFF_GENERATED` to the number of histories per seed to run a larger sample. A failure includes its seed and actions.
 

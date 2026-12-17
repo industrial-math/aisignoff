@@ -1,5 +1,5 @@
 description = "On a tie of AI review levels, the reviewer shown is the one recorded last, also when the earlier one is the change's own (a \"self\" record)."
-contract = "5.3"
+contract = "5.3 5.5"
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"], "reviews/self.toml" = ["[[attestations]]", "commit = \"self\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/r.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"

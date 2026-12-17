@@ -1,5 +1,5 @@
 description = "Where a \"self\" record is committed doesn't matter (0.41): committed together with the content it names, it passes the check before the merge, and so it does after a merge from the base branch that leaves the reviewed file as it was, on the branch and in the merge preview a pull request's CI run checks."
-contract = "4.4"
+contract = "4.4 5.8"
 land = ["merge", "squash"]
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G0\"", "Human-Review = \"H0\"", "Reviewed-by = \"Jane\"", "[history]", "enabled = true"], "f.py" = ["a"] }

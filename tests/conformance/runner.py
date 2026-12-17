@@ -40,14 +40,20 @@ must give the same result as no cache. aisignoff runs without the environment va
 that can change a result (a merge queue's GITHUB_REF, an event's default branch, a token for the organisation's
 default), so that the results don't depend on the CI run that checks them. A key the runner doesn't know, and an
 expect, lint or protection in a step without preview, are errors of the case: they would otherwise be checked by nothing.
+
+Every command is a process of its own, as a user's is, with its own environment and exit code. Where the system can
+fork, that process is forked from one that has imported aisignoff and done nothing else (Commands), which saves
+starting Python and importing the package for each of them.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -93,6 +99,72 @@ def variants(case: Path) -> list[str]:
     return tomllib.loads(case.read_text(encoding="utf-8")).get("land", ["merge"])
 
 
+# The process that commands are forked from: one request per line, answered with the exit code once the command ended.
+# A child leaves the loop with the exit of "python -m aisignoff", as an interpreter of its own would.
+FORK = """
+import contextlib, io, json, os, runpy, sys
+with contextlib.suppress(SystemExit), contextlib.redirect_stdout(io.StringIO()):
+    sys.argv[1:] = ["--version"]
+    runpy.run_module("aisignoff", run_name="__main__", alter_sys=True)
+answers = os.dup(1)
+for line in sys.stdin:
+    request = json.loads(line)
+    pid = os.fork()
+    if not pid:
+        os.close(answers)
+        for fd, path, flags in ((0, os.devnull, os.O_RDONLY), (1, request["out"], os.O_WRONLY | os.O_CREAT),
+                                (2, request["err"], os.O_WRONLY | os.O_CREAT)):
+            opened = os.open(path, flags | (os.O_TRUNC if fd else 0), 0o600)
+            os.dup2(opened, fd)
+            os.close(opened)
+        os.chdir(request["cwd"])
+        os.environ.clear()
+        os.environ.update(request["env"])
+        sys.argv[1:] = request["args"]
+        runpy.run_module("aisignoff", run_name="__main__", alter_sys=True)
+        sys.exit()
+    os.write(answers, b"%d\\n" % os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
+"""
+
+
+class Commands:
+    """Runs aisignoff commands, each in a process of its own."""
+
+    def __init__(self):
+        self.process = self.files = None
+
+    def start(self) -> None:
+        self.files = tempfile.TemporaryDirectory(prefix="aisignoff-corpus-")
+        self.process = subprocess.Popen([sys.executable, "-c", FORK], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                        text=True)
+        atexit.register(self.stop)
+
+    def stop(self) -> None:
+        self.process.stdin.close()
+        self.process.wait()
+        self.process.stdout.close()
+        self.files.cleanup()
+
+    def run(self, args: list[str], env: dict) -> tuple[int, str]:
+        """The exit code of aisignoff ARGS, and what it wrote to its standard output and then to its standard error."""
+        if not hasattr(os, "fork"):
+            r = subprocess.run([sys.executable, "-m", "aisignoff", *args], capture_output=True, text=True, env=env)
+            return r.returncode, r.stdout + r.stderr
+        if self.process is None:
+            self.start()
+        out, err = (Path(self.files.name) / name for name in ("out", "err"))
+        request = {"args": args, "env": env, "cwd": os.getcwd(), "out": str(out), "err": str(err)}
+        self.process.stdin.write(json.dumps(request) + "\n")
+        self.process.stdin.flush()
+        answer = self.process.stdout.readline()
+        if not answer:
+            raise AssertionError(f"the process that runs aisignoff ended: {self.process.wait()}")
+        return int(answer), out.read_text() + err.read_text()
+
+
+COMMANDS = Commands()
+
+
 class Built:
     """One case built into a repository."""
 
@@ -131,9 +203,7 @@ class Built:
         env = {k: v for k, v in os.environ.items() if k not in CLEARED}
         if not cache:
             env["AISIGNOFF_NO_CACHE"] = "1"
-        r = subprocess.run([sys.executable, "-m", "aisignoff", "--root", str(self.project), *args], capture_output=True,
-                           text=True, env=env)
-        return r.returncode, r.stdout + r.stderr
+        return COMMANDS.run(["--root", str(self.project), *args], env)
 
     def step(self, s: dict, problems: list, where: str) -> None:
         for path, lines in s.get("write", {}).items():
@@ -249,12 +319,19 @@ class Built:
 
     def compare(self, expect: dict, problems: list, where: str) -> None:
         """Every expectation, without the blame cache and with the one carried forward from commit to commit."""
+        levels = []
         for cache in (False, True):
             at = f"{where}{' (cache)' if cache else ''}"
-            self.differ(expect, self.report(cache=cache), problems, at)
+            data = self.report(cache=cache)
+            levels.append(self.lines(data))
+            self.differ(expect, data, problems, at)
             code, out = self.cli("lint", cache=cache)
             if code != expect.get("lint", 0):
                 problems.append(f"{at}: lint exited {code}, expected {expect.get('lint', 0)}:\n{out}")
+        # every file, not only those the case lists: the same with the blame cache as without (contract 2.4 and 7)
+        plain, cached = levels
+        if cached != plain:
+            problems.append(f"{where}: the blame cache changed the result: {plain} vs {cached}")
 
 
 def run(case: Path, root: Path, land: str) -> list[str]:
@@ -267,8 +344,4 @@ def run(case: Path, root: Path, land: str) -> list[str]:
     for n, s in enumerate(spec.get("step", []), 1):
         built.step(s, problems, f"{case.stem} [{land}] step {n}")
     built.compare(spec.get("expect", {}), problems, f"{case.stem} [{land}]")
-    # every file, not only those the case lists: the same with the blame cache as without (contract 2.4 and 7)
-    plain, cached = built.lines(built.report()), built.lines(built.report(cache=True))
-    if cached != plain:
-        problems.append(f"{case.stem} [{land}]: the blame cache changed the result: {plain} vs {cached}")
     return problems
