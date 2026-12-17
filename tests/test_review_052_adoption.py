@@ -31,7 +31,7 @@ def adopt(repo, gate, body="adopt history"):
 
 
 def check(repo, tmp_path, body=D0):
-    return check_pr(repo, desc(tmp_path, body), author=None)
+    return check_pr(repo, desc(tmp_path, body))
 
 
 @pytest.mark.parametrize("static_target", [False, True])
@@ -48,7 +48,7 @@ def test_adoption_repairs_a_gate_already_invalid_on_the_target(repo, tmp_path):
     repo.write(GATE, ["broken = ["])
     repo.commit("invalid target gate")
     adopt(repo, RULES + "min-tier = 0")
-    assert protected(repo, desc(tmp_path), author=None) == (0, 1, [GATE, "SIGNOFF.toml"])
+    assert protected(repo, desc(tmp_path)) == (0, 1, [GATE, "SIGNOFF.toml"])
 
 
 @pytest.mark.parametrize(("http_error", "exit_code", "message"), [

@@ -214,10 +214,12 @@ def test_extra_trusted_protection_path(tmp_path, monkeypatch):
     r.commit('change verifier')
     desc = tmp_path / 'description'
     desc.write_text(DECL)
-    rc, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(desc), '--protect-path', 'ci')
+    rc, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--author', 'Dev',
+                    '--declare-from', str(desc), '--protect-path', 'ci')
     got = json.loads(out)
     assert rc == 0 and got['protection']['status'] == 1 and 'ci' in got['protection']['changes']
-    rc, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(desc), '--protect-path', '../ci')
+    rc, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--author', 'Dev',
+                    '--declare-from', str(desc), '--protect-path', '../ci')
     assert rc == 0 and json.loads(out)['protection']['status'] == 2
 
 
@@ -226,7 +228,8 @@ def test_protected_review_folder_does_not_change_candidate(tmp_path, monkeypatch
     r.commit('ordinary proposal')
     desc = tmp_path / 'description'
     desc.write_text(DECL)
-    rc, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(desc), '--protect-path', 'reviews')
+    rc, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--author', 'Dev',
+                    '--declare-from', str(desc), '--protect-path', 'reviews')
     assert (rc, json.loads(out)['protection']['status']) == (0, 0), out
 
 
@@ -250,7 +253,8 @@ def test_nested_root_symlink_is_not_followed(tmp_path, monkeypatch):
     r.commit('replace project root')
     desc = tmp_path / 'description'
     desc.write_text(DECL)
-    rc, out = r.cli('--root', 'pkg', 'check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(desc))
+    rc, out = r.cli('--root', 'pkg', 'check-pr', '--base', 'main', '--topic', 'topic', '--author', 'Dev',
+                    '--declare-from', str(desc))
     got = json.loads(out)
     assert rc == 2 and got['protection']['status'] == 2 and 'symbolic link' in got['candidate']['output']
 
@@ -327,7 +331,8 @@ def test_known_changes_survive_missing_description(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch)
     r.write('.github/workflows/test.yml', ['name: check'])
     r.commit('workflow')
-    code, output = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(tmp_path / 'missing'))
+    code, output = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--author', 'Dev',
+                    '--declare-from', str(tmp_path / 'missing'))
     result = json.loads(output)
     assert code == result['protection']['status'] == 2
     assert '.github/workflows/test.yml' in {x['path'] for x in result['protection']['observed']['entries']}

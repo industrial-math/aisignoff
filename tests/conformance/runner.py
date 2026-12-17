@@ -193,7 +193,8 @@ class Built:
         description.write_text(self.sub(text), encoding="utf-8")
         topic = ("--topic", preview_of, "--preview-topic", preview_of) if preview_of else \
             ("--topic", self.git("rev-parse", "HEAD"))
-        code, out = self.cli("check-pr", "--base", "main", *topic, "--declare-from", str(description))
+        code, out = self.cli("check-pr", "--base", "main", *topic, "--author", "Jane",
+                             "--declare-from", str(description))
         result = json.loads(out)
         expect = s.get("expect", {})
         candidate = result["candidate"]

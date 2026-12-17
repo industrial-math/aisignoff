@@ -75,8 +75,8 @@ def test_names_the_levels_need(branch, tmp_path, capsys):
     assert code == 1 and "names only models that wrote it" in out
     # the highest ticked human review box counts: H1 alone is H1, as for the other axes
     assert check(branch, FILLED.replace("[x] **H0**", "[ ] **H0**"))[0] == 0
-    code, out = check(branch, FILLED, None)  # no --author: nobody is responsible
-    assert code == 1 and "Human-Review needs Reviewed-by" in out
+    code, out = check(branch, FILLED, None)  # no --author: nobody is responsible (an input error since 0.62.0)
+    assert code == 2 and "check-pr needs --author" in out
 
 
 def test_a_bot_names_the_responsible_person(branch, tmp_path, capsys):

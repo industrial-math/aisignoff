@@ -275,6 +275,9 @@ attestations or corrections, first remove entries eligible for garbage collectio
 history-mode change. Candidate refuses to discard remaining entries on exit because it cannot prove
 their coverage after history is disabled. Protection-only authorization does not waive these checks.
 
+The caller names the pull request's author with `--author`, as the host gives it, on every host and for a local check.
+Without it, or with a blank one, both results are `2`: the rule for a pull request of a bot
+([4.3](#43-commit-messages-and-pull-request-descriptions)) couldn't be applied.
 The caller names the topic with `--topic`, independently of the checkout. `HEAD` is that commit, or a
 merge preview of it that `--preview-topic` designates and 4.4.3 verifies. A missing or unreadable topic, and
 a `HEAD` that is neither, give both results `2`. So does a topic that is the merge preview GitHub made for the
@@ -310,7 +313,6 @@ The cache lives in `.git/aisignoff/`, the path a CI workflow restores and saves;
 | `AISIGNOFF_NO_CACHE` | any value other than empty, `0`, `false` and `no` (case and surrounding spaces ignored) turns the cache off | yes |
 | `GIT_HOST` | trusted selector for the dot-prefixed repository-level protection directory; unset means `github`. It does not relocate `.github/aisignoff-gate.toml` or identify host credentials. The trusted integration must include active host fallback paths | yes |
 | `GITHUB_REF` and `GITHUB_SHA` | a GitHub pull request merge ref whose event SHA is checked out requires `--preview-topic` in `check-pr`, which refuses it as `--topic` | yes |
-| `GITHUB_ACTIONS` | `true` (a run on GitHub) makes `check-pr` require `--author` | yes |
 | `GITHUB_SHA`, `GITHUB_REPOSITORY`, `GITHUB_SERVER_URL` | links in the HTML report | no (the report isn't covered) |
 | `GH_TOKEN`, `GITHUB_TOKEN` | `pr-body`, the check before the merge and `guide`, when they fetch the organisation's default (the template, the gate): the token for GitHub's API, read only when `gh` isn't on `PATH` or fails. `gh` on `PATH` is used first, with its own login | the names; how the default is looked up may adapt ([6.1](#61-commands-and-options)) |
 | `AISIGNOFF_EFFORT`, `CLAUDE_EFFORT` | `pr-body --model`: the effort to fill in, without `--effort` | yes |

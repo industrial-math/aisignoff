@@ -13,6 +13,9 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **`protect` stops with exit code `2` where it can't compare.** That is a `--base` that is both a tag and a branch, and
   one that is the commit of `HEAD`. Both passed with "No protected changes" before. Pass the target's full hash or
   `refs/heads/main`, and skip the command where nothing was committed on the branch.
+- **Pass `--author` to `check-pr` on every host.** Only GitHub Actions required it. Elsewhere, a missing author let a
+  bot's pull request pass without its responsible person. Without the option, both results are now `2`. Take the login
+  from the event or the host's API, and give your own in a local check.
 - **Write the report of a new AI review as git tracks it, or as a complete link.** `AI-Review-Report` (and
   `attest --report`) no longer takes an absolute path, `./reviews/r.md`, `reviews/../reviews/r.md` or
   `reviews/r.md/`, nor a path outside the project folder, nor a link without a host such as `https://?draft`. The
