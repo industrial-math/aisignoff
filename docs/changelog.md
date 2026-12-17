@@ -2,6 +2,23 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.64.0
+
+Fixes readers that took one name, line end or failed command for another. See [To 0.64](migrating.md#to-064) before upgrading.
+
+- **Breaking: a local branch named `origin/main` no longer stands in for the fetched one.** `check-pr` and `lint` took it for the default branch, so a protected change or an undeclared file could go unseen. The same happened to the checked out `main` beside a tag of that name. `--landing-branch origin/main` gives both results `2` where `origin/main` was fetched: give `main`.
+- **Breaking: a carriage return is left out only before a line feed.** Alone at the end of a description, it is part of the last value, which makes a level invalid. At the end of `.git-blame-ignore-revs`, it gives exit code `2`. `\r\n` and a last line without a line end stay valid.
+- **Levels: the same holds for a landed commit message.** A level on its last line, followed by a carriage return without a line feed, is invalid. Git ends a message with a line feed unless told to keep it as it is.
+- **Breaking: `lint` reads `SIGNOFF.toml` from its bytes.** It accepted a lone carriage return as a line end, which is no valid TOML and which the check before the merge refused.
+- **Breaking: an ignore-revs path that is a folder with files, or can't be read, stops `lint` and the reports.** They took it for a missing list. The exit code is `2`.
+- **Breaking (the check before the merge): an AI review in a description is refused in a template's form too.** `- **AI-Review:** A2`, `AI-Reviewed-by` and `AI-Review-Report` in a list or with the key in bold passed, and were lost after the merge. `A0` and empty fields stay legal.
+- **Fixed: the message of a merge preview no longer counts as a commit of the topic.** A generation in it could fail a proposal whose commits and description agree.
+- **Fixed: `attest --self` refuses an edited file in a repository with a file named `HEAD`.** It recorded the committed content. A git command that fails now stops it before it writes. A carriage return in a file's name is kept.
+- **Fixed: `check-pr` works in a linked work tree whose folder's name ends in a line feed.** It ended with an internal error. For a repository in a folder with a line feed in its path, both results are `2`, and the message says why.
+- **Fixed: a NUL in the review folder of a landed `SIGNOFF.toml` gives exit code `2`** and names the commit. It was an internal error.
+- **Changed: the contract says which inputs a stale proposal and `--landed` don't read.** A stale or dirty proposal is refused before its committed settings, records and gate are read, and `--landed` doesn't look up `default-branch`.
+- **Added: conformance cases 121 to 123** for the last line of a description and of the ignore-revs file, and for the fields of an AI review in a list.
+
 ## 0.63.0
 
 Makes review records, descriptions and the history read one way before and after the merge. See [To 0.63](migrating.md#to-063) before upgrading.

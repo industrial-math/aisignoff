@@ -171,11 +171,23 @@ def is_ambiguous(root: Path, rev: str) -> bool:
     return b"is ambiguous" in r.stderr
 
 
+def _symbolic_branch(root: Path, ref: str, prefix: str) -> str | None:
+    """The branch that the symbolic ref REF names below PREFIX. None: it names none there. Read from the full name:
+    git's short one depends on which other refs exist ("remotes/origin/main" beside a local branch origin/main)."""
+    full = (_git(root, "symbolic-ref", "-q", ref, check=False) or "").removesuffix("\n")
+    return full.removeprefix(prefix) if full.startswith(prefix) else None
+
+
+def current_branch(root: Path) -> str | None:
+    """The branch that is checked out. None: HEAD is detached."""
+    return _symbolic_branch(root, "HEAD", "refs/heads/")
+
+
 def known_default_branch(root: Path) -> str | None:
     """The default branch as origin or GitHub's event names it. None: neither does, so a name is only a guess."""
-    remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
     # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
-    return next(iter(([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()), None)
+    return _symbolic_branch(root, "refs/remotes/origin/HEAD", "refs/remotes/origin/") \
+        or next(iter(_event_default_branch()), None)
 
 
 def default_branch_names(root: Path, setting: str | None) -> list[str]:
@@ -304,7 +316,7 @@ def default_tip(root: Path, setting: str | None) -> str | None:
     """The tip of the default branch as lint reads it (HEAD when it is checked out), for the commands that only
     need where it is (badge --commits)."""
     names = default_branch_names(root, setting)
-    current = (_git(root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
+    current = current_branch(root)
     return _commit(root, "HEAD") if current and current in names else branch_tip(root, names)
 
 
@@ -336,7 +348,8 @@ def git_name(name: str) -> str:
 
 def top_folder(root: Path) -> Path:
     """The top of the repository that ROOT is in, as the file system takes it."""
-    return Path(fs_name(_git(root, "rev-parse", "--show-toplevel").rstrip("\n")))
+    # only git's own line end: the folder's name may end in one too
+    return Path(fs_name(_git(root, "rev-parse", "--show-toplevel").removesuffix("\n")))
 
 
 def from_top(root: Path, path: str = ".") -> str:
@@ -496,13 +509,12 @@ _CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
 def _git_lines(text: str) -> list[str]:
-    """The lines of a text as git and GitHub break them: at a newline only (a carriage return before it is left out).
+    """The lines of a text as git and GitHub break them: at a newline only (a carriage return before it is left out; one
+    at the end of a last line without a newline is part of that line).
     Python's splitlines() also breaks at U+2028, form feeds and other separators, which would read a declaration
     hidden in what renders as one sentence."""
-    lines = text.split("\n")
-    if lines and lines[-1] == "":
-        lines.pop()
-    return [line[:-1] if line.endswith("\r") else line for line in lines]
+    *ended, last = text.split("\n")
+    return [line.removesuffix("\r") for line in ended] + ([last] if last else [])
 
 
 def _prose_lines(text: str) -> list[str]:
@@ -648,7 +660,17 @@ def _boxes(text: str) -> list[tuple[bool, str, str]]:
     return [(t, x, own) for t, x, own in items]
 
 
-_FINDINGS_LINE = re.compile(rf"^\s*(?:[-*+]\s+)?[*_]*{FINDINGS}[*_]*\s*:[*_]*[ \t]*(.*?)\s*$", re.I)
+def _template_line(*keys: str) -> re.Pattern:
+    """A line of one of KEYS and its value, as a template is often filled in: in a list, or with the key in bold."""
+    return re.compile(rf"^\s*(?:[-*+]\s+)?[*_]*({'|'.join(keys)})[*_]*\s*:[*_]*[ \t]*(.*?)\s*$", re.I)
+
+
+_FINDINGS_LINE = _template_line(FINDINGS)
+_REVIEW_LINE = _template_line(AIR, AI_REVIEWED, REPORT)
+
+
+def _template_value(m: re.Match) -> str:
+    return m.group(2).strip("*_` \t")
 
 
 def findings_line(text: str) -> str | None:
@@ -660,7 +682,7 @@ def findings_line(text: str) -> str | None:
     for line in _prose_lines(text):
         m = _FINDINGS_LINE.match(line)
         if m:
-            values.append(m.group(1).strip().strip("*_`").strip())
+            values.append(_template_value(m))
     if not values:
         return None
     worst = worst_findings(values)
@@ -823,19 +845,22 @@ def message_ai_review(text: str) -> str | None:
 def message_ai_review_problems(text: str) -> list[str]:
     """What a pull request description gives of an AI review, which a description no longer declares (0.37.0): an
     AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by, AI-Review-Report or
-    AI-Review-Findings line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
-    (an older template). In history they are never read."""
+    AI-Review-Findings line, also in the looser form of a template. The check before the merge reports each; an A0 box,
+    ticked or not, and "AI-Review: A0" are left as they are (an older template). In history they are never read."""
     where = ("an AI review is recorded in a record file of the review folder: the reviewer adds it to the pull "
              "request's branch ('aisignoff attest --self'), and the description declares generation and human review "
              "only")
     out = []
     for line in _prose_lines(text):
-        m = _KEY_LINE.match(line)
-        key = canonical_key(m.group(1), (*KEYS, REPORT)) if m and m.group(2) else None
-        if key == AIR and m.group(2) != "A0":
-            out.append(f"its line '{AIR}: {m.group(2)[:20]}': {where}")
-        elif key in (AI_REVIEWED, REPORT):
+        m = _REVIEW_LINE.match(line)
+        value = _template_value(m) if m else ""
+        if not value:
+            continue
+        key = canonical_key(m.group(1), (AIR, AI_REVIEWED, REPORT))
+        if key != AIR:
             out.append(f"its {key} line: {where}")
+        elif value != "A0":
+            out.append(f"its line '{AIR}: {value[:20]}': {where}")
     ticked = sorted({level.group(1) for t, item, _ in _boxes(text) if t and (level := _BOX_LEVEL.match(item))
                      and level.group(1) in ("A1", "A2", "A3")})
     if ticked:
@@ -1127,15 +1152,19 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
         path = root / fs_name(name)
         if path.is_symlink():
             raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
-        if path.exists() and not _git(root, "ls-files", "--", name, check=False) \
+        if os.path.lexists(path) and not _git(root, "ls-files", "--", name, check=False) \
                 and not _git(root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
             if required:
                 raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
             return []
         try:
             text = path.read_bytes().decode("utf-8", "surrogateescape")  # as _git reads the committed file
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
             text = None
+        except IsADirectoryError as e:
+            raise HistoryError(f"{name}: the blame ignore file must be a regular file of the project") from e
+        except OSError as e:  # no file isn't the same as one that can't be read, whose entries would go missing
+            raise HistoryError(f"{name} can't be read: {e.strerror or e}") from e
     if text is None:
         if required:
             raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")
@@ -1304,7 +1333,7 @@ class History:
         one, when that is ahead of it or the only one)."""
         name = self.config.history.default_branch
         names = default_branch_names(self.root, name)
-        current = (_git(self.root, "symbolic-ref", "--short", "-q", "HEAD", check=False) or "").strip()
+        current = current_branch(self.root)
         if current and current in names:
             return self.head
         # a pull request's run must know what has landed; so must --landed
@@ -1450,7 +1479,10 @@ class History:
         if self.declared is None or 0 not in self.declared:
             return
         top = self.declared[0].level
-        for sha in sorted(self.pending):
+        pending = self.pending
+        if self.proposal_topic not in (None, self.head):
+            pending = pending - {self.head}  # a merge preview of the topic: no commit of its branch, and nobody's words
+        for sha in sorted(pending):
             own = self.commit_pieces(sha).get(0)  # reads the commit, and its parents
             # a merge inside the branch counts like any of its commits: one that landed a pull request into this one
             # with a higher AI-Generation is part of the change

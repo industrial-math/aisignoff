@@ -799,7 +799,10 @@ def _isolated_proposal(proposal: _Proposal):
         def git(*args):
             run = subprocess.run(["git", *git_args(args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if run.returncode:
-                raise UsageError("cannot create an isolated checkout of the pinned proposal")
+                # git lists the folder of shared objects in a file of lines
+                why = (": git can't share the objects of a folder whose path holds a line feed. Check in a clone with "
+                       "another path") if "\n" in str(top) else ""
+                raise UsageError("cannot create an isolated checkout of the pinned proposal" + why)
         git("clone", "--shared", "--no-checkout", "--quiet", os.fsencode(top), os.fsencode(clone))
         git("-C", os.fsencode(clone), "update-ref", f"refs/heads/{proposal.branch}", proposal.base)
         git("-C", os.fsencode(clone), "update-ref", f"refs/remotes/origin/{proposal.branch}", proposal.base)
@@ -859,10 +862,13 @@ def _prepare_proposal(args) -> _Proposal:
     requested_branch = git_name(getattr(args, "landing_branch", None) or "") or None
     if requested_branch and requested_branch.startswith("refs/heads/"):
         requested_branch = requested_branch.removeprefix("refs/heads/")
-    elif requested_branch and _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{requested_branch}",
-                                   check=False):
-        raise UsageError(f"--landing-branch {requested_branch} is ambiguous: a tag has this name too. Give "
-                         f"refs/heads/{requested_branch}")
+    elif requested_branch:
+        # origin/main is a local branch of that name, or main as origin has it: two branches with their own tips
+        for ref, what in (("refs/tags/", "a tag has this name too. Give"),
+                          ("refs/remotes/", "a remote-tracking branch has this name. Leave out the remote, or give")):
+            if _git(root, "rev-parse", "--verify", "--quiet", ref + requested_branch, check=False):
+                raise UsageError(f"--landing-branch {requested_branch} is ambiguous: {what} "
+                                 f"refs/heads/{requested_branch}")
     if requested_branch:
         branch = requested_branch
         if _git(root, "check-ref-format", "--branch", branch, check=False) is None:
@@ -1707,17 +1713,15 @@ def cmd_annotate(args) -> int:
 
 # ---------------------------------------------------------------- attest
 def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
-    import subprocess
-    from .history import GIT, git_args, git_env
-    try:
-        # surrogateescape: a commit message or a file name in another encoding, as the history reads them
-        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, text=True,
-                           encoding="utf-8", errors="surrogateescape")
-    except FileNotFoundError:
-        raise UsageError("git is not installed")
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip() if strip else r.stdout
+    from .history import _git
+    out = _git(root, *args, check=False)
+    return out.strip() if strip and out is not None else out
+
+
+def _git_names(root: Path, *args: str) -> list[str]:
+    """The fields of git's output with -z. A command that fails is an error, never an empty answer."""
+    from .history import _git
+    return _git(root, *args).split("\0")
 
 
 @dataclasses.dataclass
@@ -1743,9 +1747,8 @@ def _self_files(project: Project) -> tuple[str, str, dict[str, str]]:
     start = _git_out(root, "merge-base", head, tip) if head else None
     if not start:
         raise UsageError("--self records the review of the change on this branch: commit the change first")
-    out = _git_out(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--relative", start, head, "--",
-                   strip=False) or ""
-    fields, files = out.split("\0"), {}
+    fields = _git_names(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--relative", start, head, "--")
+    files = {}
     for k in range(0, len(fields) - 1, 2):
         meta, path = fields[k], fields[k + 1]
         if not meta.startswith(":"):
@@ -1769,7 +1772,7 @@ def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
     if not args.paths:
         return sorted(files)
     dirty = set(_uncommitted(project, None))
-    new = set((_git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False) or "").split("\0"))
+    new = set(_git_names(root, "ls-files", "--others", "--exclude-standard", "-z"))
     chosen: list[str] = []
     for arg in args.paths:
         if not os.path.lexists(arg):
@@ -1799,9 +1802,9 @@ def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
     HEAD on its own, since a file staged with other bytes and restored in the work tree differs in the index only."""
     dirty: list[str] = []
     for cached in ((), ("--cached",)):
-        out = _git_out(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD",
-                       strip=False) or ""
-        dirty += [f for f in out.split("\0") if f and f not in dirty]
+        # "--": a file named HEAD makes the name ambiguous, and git compares nothing
+        found = _git_names(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--")
+        dirty += [f for f in found if f and f not in dirty]
     return dirty if paths is None else [p for p in paths if p in set(dirty)]
 
 
@@ -1994,7 +1997,7 @@ def cmd_attest(args) -> int:
     if not project.config.history.enabled:
         raise UsageError(f"attestations need [history] in {FILENAME}: without it, the declarations are static, and a "
                          "file's review is declared by its annotation ('aisignoff annotate')")
-    from .history import check_git
+    from .history import check_git, current_branch
     check_git()  # it reads history: git's version is checked first, as wherever history is read
     values = _values(args)
     if GEN in values or ASSISTED in values:
@@ -2048,7 +2051,7 @@ def cmd_attest(args) -> int:
             raise UsageError('an AI review is recorded in the review folder, and [review] dir is "", so this '
                              "repository has no place for one: set a review folder (a protected setting)")
         what = (_git_out(root, "rev-parse", "--short=7", "--verify", "--quiet", f"{args.commit}^{{commit}}") or args.commit
-                if args.commit else (_git_out(root, "symbolic-ref", "--short", "-q", "HEAD") or "self")
+                if args.commit else (current_branch(root) or "self")
                 if args.self else Path(args.paths[0]).stem if args.paths else "review")
         args.to = str(_new_record_name(project, what))
     if args.to:

@@ -192,7 +192,8 @@ def read_toml(root: Path) -> dict | None:
     if not path.exists():
         return None
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8").removeprefix("\ufeff"))  # a BOM is no content
+        # from the bytes, as committed_config reads it: read_text would turn a lone carriage return into a line end
+        return tomllib.loads(path.read_bytes().decode("utf-8").removeprefix("\ufeff"))  # a BOM is no content
     except tomllib.TOMLDecodeError as e:
         raise ConfigError(f"{path.name}: invalid TOML: {e}") from e
     except UnicodeDecodeError as e:
