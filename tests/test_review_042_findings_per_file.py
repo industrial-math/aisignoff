@@ -8,7 +8,7 @@ import pytest
 
 from pr_check import pr_report
 from test_review_018 import Repo, no_ci  # noqa: F401
-from test_review_041_self_blobs import DECL, branch, check, edit, levels
+from test_review_041_self_blobs import DECL, edit, levels
 
 REVIEWER = "GPT Sol (OpenAI)"
 

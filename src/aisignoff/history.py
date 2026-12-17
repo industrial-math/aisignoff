@@ -35,11 +35,10 @@ from pathlib import Path, PurePosixPath
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
-                    Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, LEVEL_KEYS, LIST_KEYS, REPORT,
+                    Declaration, Problem, canonical_key, error_axes, findings_value, printable, reviewer_names,
                     valid_findings, validate, worst_findings)
 
-UNCOMMITTED = "0" * 40
 # the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
 CHANGE = "the change"
 _REV_LIKE = re.compile(r"[0-9A-Za-z][0-9A-Za-z._/^~@{}-]{0,79}")  # a hash, tag or branch, as an entry names one
@@ -250,8 +249,7 @@ def branch_tip(root: Path, names: list[str]) -> str | None:
     that aren't pushed yet) or the only one."""
     for n in names:
         remote, local = _commit(root, f"refs/remotes/origin/{n}"), _commit(root, f"refs/heads/{n}")
-        if remote and local and subprocess.run([*GIT, "-C", str(root), "merge-base", "--is-ancestor", remote, local],
-                                               env=git_env(), capture_output=True).returncode == 0:
+        if remote and local and is_ancestor(root, remote, local):
             return local
         if remote or local:
             return remote or local
@@ -305,8 +303,8 @@ def read_stored_record(root: Path, data: bytes, name: str, width: int | None) ->
     """A record file of a commit, read on its own (one a change deletes, or one as it landed): a hash that isn't of
     the repository's WIDTH (hash_width) makes it as invalid as a TOML error does, since every command that loads the
     file stops on either."""
-    from .config import ConfigError, read_record_file
-    entries = read_record_file(data, name)
+    from .config import ConfigError, parse_record_file
+    entries = parse_record_file(data, name)
     if problem := _width_problem(root, _attestation_hashes(entries), width):
         raise ConfigError(problem)
     return entries
@@ -344,6 +342,15 @@ def git_name(name: str) -> str:
     """The reverse of fs_name: a name as the file system gave it (a folder walked, a path on the command line), in
     the form git gives it."""
     return os.fsencode(name).decode("utf-8", "surrogateescape")
+
+
+def empty_tree(root: Path) -> str:
+    """The tree without files, in the repository's object format: what a root commit is compared with."""
+    return _git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
+
+
+def is_ancestor(root: Path, a: str, b: str) -> bool:
+    return _git(root, "merge-base", "--is-ancestor", a, b, check=False) is not None
 
 
 def top_folder(root: Path) -> Path:
@@ -786,7 +793,7 @@ def generation_in_both_forms(text: str) -> list[str]:
     return [key for key in MESSAGE_AXES[0] if key in filled]
 
 
-def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
+def parse_landed(body: str, author: str, source: str) -> dict[int, Piece]:
     """parse_message for the message of a commit, whose author is "Name <email>": the human review of
     ticked boxes in a commit authored by a bot (a squashed pull request that a bot opened) is by the
     "Responsible person" the message names, as before the merge. Without one, the author stays the
@@ -798,7 +805,7 @@ def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece],
         who, problems, _ = reviewer(body, name)
         author = author if problems else who  # without a usable Responsible person line, the author as written
     pieces, both = parse_message(body, author, source)
-    return form_conflicts(pieces, both, body, author, source), both
+    return form_conflicts(pieces, both, body, author, source)
 
 
 def _form(piece: Piece) -> tuple:
@@ -810,7 +817,7 @@ def _form_text(piece: Piece) -> str:
     return piece.level + (f" by {'; '.join(piece.names)}" if piece.names else "")
 
 
-def form_conflicts(pieces: dict[int, Piece], both: str | None, body: str, author: str,
+def form_conflicts(pieces: dict[int, Piece], both: bool, body: str, author: str,
                    source: str) -> dict[int, Piece]:
     """PIECES of a message that has key lines and ticked level boxes (BOTH: parse_message says so), with the problem of
     each axis that the two forms both give, but differently: by its level or its names. It is an error of that axis
@@ -880,19 +887,16 @@ def message_ai_review_problems(text: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
+def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece], bool]:
     """The declaration in a commit message body or a pull request description: its "Key: value"
     lines, or the ticked checkboxes of a pull request template. One or the other: with both, both
-    count (the lines where they overlap) and the second value is the problem to report. Generation
+    count (the lines where they overlap) and the second value is true, for form_conflicts. Generation
     and human review only (with_owner_ai adds the A0 of its AI review)."""
     from_trailers = parse_trailers(body, source)
     from_boxes = parse_checkboxes(body, author.strip(), source)
     if from_trailers and not any(ticked and _DECLARING_BOX.match(item) for ticked, item, _ in _boxes(body)):
         from_boxes = {}  # a template left unticked next to "Key: value" lines: the lines declare
-    both = None
-    if from_trailers and from_boxes:
-        both = (f"{source} declares levels both as trailers and as ticked checkboxes; "
-                "use one of them, or settle it with a [[commits]] entry")
+    both = bool(from_trailers and from_boxes)
     merged = {**from_boxes, **from_trailers}
     if both and 0 in from_boxes and 0 in from_trailers \
             and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
@@ -969,6 +973,11 @@ def change_log(out: str) -> list[tuple[str, list[Change]]]:
         records[-1][1].append(Change(status, fields[k + 1:k + 1 + count], before, after))
         k += 1 + count
     return records
+
+
+def raw_changes(out: str) -> list[Change]:
+    """The changes in the output of one git diff --raw -z."""
+    return change_log("\x1e\0" + out)[0][1]
 
 
 class Snapshot(NamedTuple):
@@ -1199,6 +1208,11 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
     return ignored
 
 
+def blame_options(ignore_whitespace: bool, ignored: list[tuple[str, str]]) -> list[str]:
+    """The options of every blame. IGNORED: the commits it looks through (ignored_revs)."""
+    return (["-w"] if ignore_whitespace else []) + ["--root"] + [arg for sha, _name in ignored for arg in ("--ignore-rev", sha)]
+
+
 def blame(root: Path, rev: str | None, path: str, first_parent: bool, stop: str | None,
           options: list[str], prefix: str = "") -> list[tuple[str, int, bool, str]]:
     """(commit, its line number there, whether blame stopped there, the file's path there) of
@@ -1308,7 +1322,8 @@ class History:
         self.corrections = self._load_corrections()
         self._check_branch_generations()
         self.since = self._ordinal_of_setting(config.history.require_trailers_since)
-        self.blame_options = (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + self._ignore_revs()
+        self._ignored = self._ignore_revs()
+        self.blame_options = blame_options(config.history.ignore_whitespace, self._ignored)
         self.cache = cache.open(self) if cache is not None and self.base else None
         self.converted = set() if snapshot else self._converted()  # before the files are resolved, which runs in threads
         self.gone: list = []  # attestations of files deleted since: they cover no line
@@ -1381,9 +1396,10 @@ class History:
             landed = (self._resolve(ahead[-1] + "^") if ahead else tip) or self.head
         if base is None or self.declared is None:
             return landed
+        # only diff comes here: BASE is its argument, and check-pr reads a snapshot
         start = self._resolve(base)
         if start is None or not self.is_ancestor(start, self.head):
-            self.problems.append(f"--declare: {short(base)} is not in the history of HEAD, so it's unclear which "
+            self.problems.append(f"diff: the base {short(base)} is not in the history of HEAD, so it's unclear which "
                                  "lines are new; the declaration was not applied")
             self.declared = None
             return landed
@@ -1391,8 +1407,9 @@ class History:
             # the base is in the default branch, but only through a merge that HEAD doesn't have (a stacked
             # branch whose parent was merged): which lines are new can't be told from here, and dropping the
             # declaration would let the change pass undeclared
-            self.problems.append(f"--declare: {short(base)} is in the default branch only through a merge that HEAD "
-                                 "doesn't have: take the target in (merge or rebase) and check again")
+            self.problems.append(f"diff: the base {short(base)} is in the default branch only through a merge that "
+                                 "HEAD doesn't have, so the declaration was not applied: take the default branch "
+                                 "in (merge or rebase) and run diff again")
             self.declared = None
             return landed
         if start != landed and self.is_ancestor(landed, start):
@@ -1449,8 +1466,8 @@ class History:
         """A commit's own declaration (its message, the subject line aside) and what else is needed of it."""
         self.subjects[sha] = subject.strip()
         self.parents[sha] = parents.split()
-        body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, _ = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
+        body = message.partition("\n")[2]
+        pieces = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
         self._trailers[sha] = pieces
         if sha in self.order and message_ai_review(body):
             # an AI review in the way messages gave one before 0.37.0: not read, only counted for a note
@@ -1554,21 +1571,21 @@ class History:
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({short(entry.commit)}): {error}")
 
-    def _ignore_revs(self) -> list[str]:
-        self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
-                                     tip=self.head if self.snapshot else None)
+    def _ignore_revs(self) -> list[tuple[str, str]]:
+        ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
+                               tip=self.head if self.snapshot else None)
         if self.snapshot and self.base:
-            self._check_new_ignored()
-        return [arg for sha, _name in self._ignored for arg in ("--ignore-rev", sha)]
+            self._check_new_ignored(ignored)
+        return ignored
 
-    def _check_new_ignored(self) -> None:
+    def _check_new_ignored(self, ignored: list[tuple[str, str]]) -> None:
         """An entry that takes effect with this change names a commit that has landed. A commit of the change itself
         is gone after a squash merge, and one inside a merged branch owns no line. The entries the target already
         reads stay as they are, whatever they name."""
         from .pullrequest import ignore_entries
         before = self.base_config()
         old = ignore_entries(self.root, self.base, before)
-        for sha, name in self._ignored:
+        for sha, name in ignored:
             if sha not in old and sha not in self.order:
                 self.problems.append(f"{name} lists {sha[:12]}, which isn't a commit of the default branch's first-parent "
                                      "history: a squash merge or a fresh clone doesn't have it. Land the reformatting "
@@ -1599,12 +1616,7 @@ class History:
 
     def is_ancestor(self, a: str, b: str) -> bool:
         if (a, b) not in self._ancestor:
-            try:
-                r = subprocess.run([*GIT, "-C", str(self.root), "merge-base", "--is-ancestor", a, b], env=git_env(),
-                                   capture_output=True)
-                self._ancestor[(a, b)] = r.returncode == 0
-            except FileNotFoundError:
-                raise HistoryError("git is not installed")
+            self._ancestor[(a, b)] = is_ancestor(self.root, a, b)
         return self._ancestor[(a, b)]
 
     def _note_owner(self, sha: str, declares: bool, required: bool) -> None:
@@ -1675,7 +1687,6 @@ class History:
     def _load_attestations(self) -> dict[str | None, list[Checked]]:
         """Reviews indexed by their current target paths, in recording order."""
         out: dict[str | None, list[Checked]] = {}
-        from .gate import judge
         base = self.base_config() if self.declared is not None else None
         if self.declared is not None:
             flags, _ = match_in_order(base.attestations if base else [], self.config.attestations)
@@ -1687,7 +1698,7 @@ class History:
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
         # by identity: entries compare field by field, which for each of them over all the others is quadratic
         records = {id(a) for a in self.config.review_attestations}
-        for seq, (a, _recorded, pending, at) in enumerate(entries):
+        for seq, (a, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
             if id(a) in records and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)
@@ -1723,13 +1734,13 @@ class History:
             for sha, changes in self._file_steps(self.base):
                 index.advance(self.order[sha], changes)
         if self.head and self.head != self.base:
-            parent = self.base or _git(self._top, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
+            parent = self.base or empty_tree(self._top)
             diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head, "--")
-            index.advance(self.newest, change_log("\x1e\0" + diff)[0][1])
+            index.advance(self.newest, raw_changes(diff))
         if self.snapshot:
             return index
         work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head, "--") if self.head else ""
-        changes = change_log("\x1e\0" + work)[0][1]
+        changes = raw_changes(work)
         untracked = _git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
         for path in untracked.split("\0"):
             if path and present(self.root, path) and self.prefix + path not in index.current:
@@ -2029,7 +2040,6 @@ class History:
     def _review_record(self, a, where: str, target: Checked | None) -> None:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
-        from .gate import judge
         from .pullrequest import review_problems
 
         piece = self._attestation_pieces(a).get(2)
@@ -2072,23 +2082,18 @@ class History:
         return self._reports
 
     def _recorded_order(self, own: list, records: list) -> list[tuple]:
-        """(attestation, the commit of the default branch that recorded it or None, whether it hasn't
-        landed yet, the ordinal it is ordered by) of the entries of
+        """(attestation, whether it hasn't landed yet, the ordinal it is ordered by) of the entries of
         SIGNOFF.toml (OWN) and of the record files of the review folder (RECORDS), in the order they
-        were recorded: by that commit, those that haven't landed last. On a tie (the same commit),
+        were recorded: by the commit that recorded each, those that haven't landed last. On a tie (the same commit),
         SIGNOFF.toml first, then the record files by path, each in the order of its entries. The entries of
         SIGNOFF.toml record a person's review only (0.30.0), whose level counts whenever it was recorded: they are
         listed first."""
         late = self.newest
-        by_ordinal = {n: sha for sha, n in self.order.items()}
         rows = [(0, 0, "", a.index, a) for a in own]
         added = self._review_order(records)
         rows += [(added.get(a.filename, late), 1, a.filename, a.index, a) for a in records]
         rows.sort(key=lambda r: r[:4])
-        return [(r[4], by_ordinal.get(r[0]), r[0] == late, r[0]) for r in rows]
-
-    # an array of tables header, with the key bare, "quoted" or 'quoted', and spaces as TOML allows them
-    _HEADER = r"^[ \t]*\[\[[ \t]*(?:{name}|\"{name}\"|'{name}')[ \t]*\]\][ \t]*(?:#.*)?$"
+        return [(r[4], r[0] == late, r[0]) for r in rows]
 
     def _landed_entries(self, late: int) -> list[int]:
         """For the [[commits]] entries of SIGNOFF.toml: 0 for each entry that the default branch's SIGNOFF.toml has
@@ -2145,9 +2150,10 @@ class History:
             return {}
         if self._record_orders is not None:
             return self._record_orders
-        from .review_history import boundary_folder, branch_folder_moves, changes_between, is_record, review_steps, tree_paths
+        from .config import is_record
+        from .review_history import branch_folder_moves, changes_between, folder_at, review_steps, tree_paths
         start = self._by_ordinal.get(self.ai_since)
-        folder = boundary_folder(self.root, start) if start else ""
+        folder = folder_at(self.root, start) if start else ""
         # All files active at the inclusive cutoff are already reset. Seed their dates so an exact move
         # carries the reset forward; a later addition or activation is recorded at its real date.
         at = ({name: self.ai_since for name in tree_paths(self.root, start, folder) if is_record(name, folder)}
@@ -2232,7 +2238,6 @@ class History:
             out.append(before[line - 1])
         return out
 
-
     def _writers(self, path: str, lines: int) -> list[str | None]:
         """For a file with lines that aren't on the default branch yet: the commit of the change
         that wrote each line (None: not committed, or not a line of the change)."""
@@ -2314,8 +2319,8 @@ class History:
                 if fields[k + 2] not in ("unspecified", "unset")}
 
     def line_origins(self, path: str) -> list[tuple]:
-        """Where each line of a file comes from: ("landed", ...) as in _base_origins, or ("pending", the commit of the change that wrote it, or None) for a line
-        that isn't on the default branch."""
+        """Where each line of a file comes from: ("landed", ...) as in _landed_origin, or ("pending", the commit of the
+        change that wrote it, or None) for a line that isn't on the default branch."""
         if self._is_symlink(path):  # one unit, as git sees it (never read what it points to)
             return [self._unit_origin(path)]
         data = self._stored(path)
@@ -2382,8 +2387,7 @@ class History:
         if origins is None:
             origins = self.line_origins(path)
         self.origins[path] = set(origins)  # which records cover a line: see dead_records
-        late = self.newest
-        # the AI reviews that the change under check adds (record files that haven't landed)
+        late = self.newest  # where the records stand that the change under check adds
         for origin in origins:
             covering = [a for a in attestations if self._covers(a, origin)]
             # Origins that differ only by line number or original path have the same declaration

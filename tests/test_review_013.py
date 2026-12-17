@@ -2,7 +2,6 @@
 smaller notes and messages."""
 import json
 
-from aisignoff.project import Project
 
 from pr_check import check_pr
 from test_history import G3, commit, edit_lines, git, repo, result  # noqa: F401

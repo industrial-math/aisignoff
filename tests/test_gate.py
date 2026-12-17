@@ -4,7 +4,7 @@ only."""
 import pytest
 
 from aisignoff import gate
-from aisignoff.gate import GateError, Model, check, environment, find, merge, parse, parse_name
+from aisignoff.gate import GateError, check, environment, find, merge, parse, parse_name
 from aisignoff.history import parse_checkboxes
 from aisignoff.model import Declaration
 from pr_check import check_pr, protected
@@ -82,11 +82,11 @@ tier = 1
 
 def test_efforts_give_tiers_and_an_undeclared_effort_the_smallest():
     g = rules()
-    assert environment(g, "Claude Opus 6 (Anthropic) [effort=max]", "writer")[1] == 3
-    assert environment(g, "Claude Opus 6 (Anthropic)", "writer")[1] == 2
-    _, tier, problems = environment(g, "Claude Opus 6 (Anthropic) [effort=low]", "writer")
+    assert environment(g, "Claude Opus 6 (Anthropic) [effort=max]")[1] == 3
+    assert environment(g, "Claude Opus 6 (Anthropic)")[1] == 2
+    _, tier, problems = environment(g, "Claude Opus 6 (Anthropic) [effort=low]")
     assert tier is None and "may not be used with effort low" in problems[0]
-    assert environment(g, "Claude Sonnet 6 (Anthropic) [effort=low]", "writer")[1] == 1  # one tier: any effort
+    assert environment(g, "Claude Sonnet 6 (Anthropic) [effort=low]")[1] == 1  # one tier: any effort
 
 
 def test_a_version_has_one_tier_and_both_kinds_need_a_rule_for_everything():
@@ -261,7 +261,7 @@ def test_a_default_effort_is_what_a_name_without_one_counts_as():
     text = RANKING.replace('version = "6"\ntier = { medium = 2, high = 3, max = 3 }',
                            'version = "6"\ntier = { medium = 2, high = 3, max = 3 }\ndefault-effort = "high"', 1)
     g = merge(None, parse(text + CATCH_ALL, "t")[0])
-    assert environment(g, "Claude Opus 6 (Anthropic)", "writer")[1] == 3
+    assert environment(g, "Claude Opus 6 (Anthropic)")[1] == 3
     assert "without an effort: high" in gate.summary(g) and "it counts as the default effort" in gate.template(g)
     with pytest.raises(GateError, match="default-effort"):
         parse(text.replace('default-effort = "high"', 'default-effort = "low"') + CATCH_ALL, "t")

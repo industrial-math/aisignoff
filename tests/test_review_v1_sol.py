@@ -1,9 +1,7 @@
 """The findings of the GPT Sol review of the whole code base before 1.0."""
-import gzip
 import json
 import os
 import subprocess
-import sys
 
 import pytest
 

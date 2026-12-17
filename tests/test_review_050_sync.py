@@ -2,7 +2,7 @@
 import pytest
 
 from pr_check import check_pr
-from test_review_041_self_blobs import DECL, branch, check, edit, repo, review  # noqa: F401
+from test_review_041_self_blobs import DECL, branch, edit, repo, review  # noqa: F401
 from test_review_044_override_min_ai import MIN_AI
 
 

@@ -1,6 +1,5 @@
 """An attached preview binds to the independently fetched default tip."""
 
-import pytest
 from pr_check import check_pr
 from test_review_041_self_blobs import DECL, branch, repo  # noqa: F401
 

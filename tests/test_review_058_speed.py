@@ -5,7 +5,7 @@ from collections import Counter
 
 import pytest
 
-from test_review_018 import DECL, no_ci  # noqa: F401
+from test_review_018 import no_ci  # noqa: F401
 from test_split_checks import CONFIG, MOVED, check, proposal
 
 

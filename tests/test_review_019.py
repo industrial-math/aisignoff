@@ -4,7 +4,7 @@ change the order of SIGNOFF.toml entries, and gc must keep a commit's record whi
 covers is excluded, also after a rename and for the root commit."""
 import pytest
 
-from test_review_018 import DECL, HIST, Repo, attest_commit, no_ci  # noqa: F401
+from test_review_018 import DECL, HIST, Repo, no_ci  # noqa: F401
 
 
 @pytest.fixture
@@ -84,15 +84,6 @@ def test_a_review_recorded_after_the_revert_is_the_later_one(repo):
 
 
 # ------------------------------------------------------------------ finding 2: quoted table headers
-LEGACY = '''
-{header}
-path = "a.py"
-blob = "{blob}"
-AI-Review = "A2"
-AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/old.md"]
-'''
-
-
 @pytest.fixture(params=['[[ "attestations" ]]', "[['attestations']]  # quoted", "[[attestations]]"])
 def header(request):
     return request.param

@@ -4,7 +4,7 @@ import pytest
 
 from aisignoff import prbody
 from aisignoff.gate import find, parse, parse_name
-from test_review_018 import Repo, no_ci  # noqa: F401
+from test_review_018 import no_ci  # noqa: F401
 from test_split_checks import GATE, proposal
 
 TEMPLATE = "- [x] **G3**\n- [ ] **Nova**\n- [ ] **Nova 2** (Lab)\n- [ ] **Nova 2.3** (Lab)\n- [ ] **Other:**\n- [x] **H1**\n"

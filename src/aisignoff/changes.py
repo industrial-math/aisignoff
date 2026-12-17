@@ -14,17 +14,15 @@ from __future__ import annotations
 
 from collections import Counter
 from dataclasses import dataclass, field
-from functools import cache
 from pathlib import Path
 
 from .config import Config, config_path, parse, read_toml
-from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
-                      check_git, check_hash_widths, fs_name, hash_width, parse_landed, read_stored_record,
+from .history import (History, HistoryError, _git, _git_bytes, blame_options, commit_of_hash, default_tip, combine,
+                      _records, check_git, check_hash_widths, fs_name, hash_width, parse_landed, read_stored_record,
                       pieces_from_values, short, with_owner_ai, ignored_revs)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
-
 
 
 @dataclass
@@ -100,8 +98,8 @@ def _check_settings(root: Path, config) -> None:
 
 def _original_records(root: Path, rev: str, eligible: set[str], after: str | None = None):
     """The original self entries of eligible changes, from the folder active in each commit."""
-    from .config import SELF, ConfigError
-    from .review_history import is_record, review_steps
+    from .config import SELF, ConfigError, is_record
+    from .review_history import review_steps
     width = hash_width(root)
     for step in review_steps(root, rev, after=after):
         if step.sha not in eligible or not step.folder:
@@ -148,16 +146,12 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     from .landing import historical_landing_files
     from .pullrequest import self_review
 
-    @cache
-    def options():
-        return (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + [
-            arg for sha, _name in ignored for arg in ("--ignore-rev", sha)]
-
+    options = blame_options(config.history.ignore_whitespace, ignored)
     declared = {}
     for sha, parents, _subject, author, message in _records(log or ""):
         out.commits += 1
-        body = message.split("\n", 1)[1] if "\n" in message else ""
-        pieces, _ = parse_landed(body, author, f"commit {short(sha)}")
+        body = message.partition("\n")[2]
+        pieces = parse_landed(body, author, f"commit {short(sha)}")
         pieces = with_owner_ai({**pieces, **corrections.get(sha, {})}, f"commit {short(sha)}")
         if pieces.get(0) is not None:
             declared[sha] = (pieces, parents.split()[0] if parents else None)

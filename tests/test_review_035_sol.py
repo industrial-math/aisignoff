@@ -1,6 +1,5 @@
 """The findings of the GPT Sol review of 0.35.0."""
 import json
-import subprocess
 
 import pytest
 
@@ -80,7 +79,7 @@ def test_reordering_annotations_that_uncovers_an_override_is_protected(repo, tmp
 
 def test_a_hash_is_never_a_tag(repo):
     repo.write("f.py", ["x"])
-    f = repo.commit("f\n\n" + D0.replace("G0", "G3\nAssisted-by: Claude Opus 6 (Anthropic) [effort=high]"))
+    repo.commit("f\n\n" + D0.replace("G0", "G3\nAssisted-by: Claude Opus 6 (Anthropic) [effort=high]"))
     repo.write("f.py", ["X"])
     fmt = repo.commit("format")
     repo.g("tag", "abcdef0", fmt)
@@ -152,7 +151,6 @@ def test_a_cache_changed_since_it_was_written_is_no_cache(repo, monkeypatch):
         data = json.loads(gzip.decompress(f.read_bytes()))
         data["shas"] = [s[:-1] + ("0" if s[-1] != "0" else "1") for s in data["shas"]]
         f.write_bytes(gzip.compress(json.dumps(data).encode()))
-    plain = subprocess.run(["true"])
     code, out = repo.cli("lint")
     assert code == 0, out
 

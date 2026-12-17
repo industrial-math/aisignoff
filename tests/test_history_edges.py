@@ -138,7 +138,8 @@ def test_declare_for_a_base_outside_the_history_is_not_applied(repo):
     project = Project(repo)
     declared = pieces_from_values({"AI-Generation": "G3"}, "x", "declared")
     h = History(repo, project.config, declared, side)
-    assert h.declared is None and any("not in the history of HEAD" in p for p in h.problems)
+    assert h.declared is None and any(p.startswith(f"diff: the base {side[:7]} is not in the history of HEAD")
+                                      for p in h.problems)
 
 
 # ------------------------------------------------------------------ project root in a subfolder

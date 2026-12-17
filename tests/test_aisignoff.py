@@ -22,9 +22,8 @@ def write(root: Path, rel: str, text: str = "x\n") -> Path:
 TOML_G0 = 'AI-Generation = "G0"\nHuman-Review = "H2"\nAI-Review = "A0"\nReviewed-by = "Jane"\n'
 TOML_G2 = ('AI-Generation = "G2"\nHuman-Review = "H1"\nAI-Review = "A2"\nAssisted-by = ["Model A"]\n'
            'AI-Reviewed-by = "Model B, fresh session"\nReviewed-by = "Jane"\n')
-HEAD = f"version = 4\n"
+HEAD = "version = 4\n"
 ARGS_G0 = ["-g", "G0", "-H", "H2", "-a", "A0", "--reviewed-by", "Jane"]
-VALS_G0 = {"AI-Generation": "G0", "Human-Review": "H2", "AI-Review": "A0", "Reviewed-by": ["J"]}
 
 
 # ------------------------------------------------------------------ globbing

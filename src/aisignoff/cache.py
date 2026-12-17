@@ -41,7 +41,7 @@ def _folder(root: Path) -> Path | None:
         # the locale (under LC_ALL=C, text=True would fail), and the same git environment as the history readers
         out = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
                              capture_output=True, env=git_env())
-    except (FileNotFoundError, OSError):
+    except OSError:
         return None
     folder = os.fsdecode(out.stdout).rstrip("\n") if out.returncode == 0 else ""
     if not folder:

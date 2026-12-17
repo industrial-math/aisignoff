@@ -2,6 +2,13 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.66.1
+
+Corrects two messages and removes code that nothing used. Levels don't change.
+
+- **Fixed: `check-pr` names a committed file that git can't read.** Where a file's object was missing or damaged after the checkout, it ended with an internal error (exit code `3`). Candidate is `2` now, and the message names the file.
+- **Fixed: `diff` names its base where it can't apply the declaration of the change.** The messages began with `--declare`, an option that doesn't exist. Where the base is in the default branch only through a merge that `HEAD` doesn't have, the message now also says that the declaration was not applied.
+
 ## 0.66.0
 
 Makes the [contract](contract.md) precise enough for 1.0. See [To 0.66](migrating.md#to-066) before upgrading.

@@ -11,7 +11,7 @@ import threading
 
 from aisignoff.model import _same_model
 from pr_check import check_pr
-from test_review_0252 import A2_NONE, levels, repo, run  # noqa: F401
+from test_review_0252 import levels, repo, run  # noqa: F401
 from test_review_018 import DECL, no_ci  # noqa: F401
 
 G1 = DECL.replace("G3", "G1")

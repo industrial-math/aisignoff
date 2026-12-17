@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__
 from .model import (AI, AIR, FINDINGS_AXIS, FINDINGS_LEVELS, GEN, GENERATION, HUM, HUMAN, UNDECLARED, axis_level,
-                    printable, unset)
+                    markdown, printable, unset)
 from .project import line_count, weighted_parts
 
 # The three declared axes, and the findings of the last independent AI review (F0-F3; F- for none),
@@ -32,11 +32,6 @@ MAX_FOLDERS = 200
 def too_deep(results) -> str | None:
     """The first path that lies below more folders than a tree shows, or None."""
     return next((r.path for r in results if r.path.count("/") > MAX_FOLDERS), None)
-
-
-def status_level(result, key: str) -> str:
-    """Level for counting: the declared level if the declaration is valid, else 'undeclared'."""
-    return axis_level(result.declaration, result.errors, key)
 
 
 def _new_dir(name: str, path: str) -> dict:
@@ -63,7 +58,7 @@ def _source(root: Path, path: str) -> tuple[str | None, str | None]:
     """(text, None) of a text file, or (None, why it isn't embedded)."""
     # never what a symlink points to, the file's own or a folder's on the way to it: that may be outside the
     # project, or in .git
-    from .history import fs_name
+    from .history import BINARY_PROBE, fs_name
     full = root / fs_name(path)
     if full.is_symlink() or any(full.parents[k].is_symlink() for k in range(len(Path(path).parts) - 1)):
         return None, "symlink"
@@ -71,7 +66,7 @@ def _source(root: Path, path: str) -> tuple[str | None, str | None]:
         data = full.read_bytes()
     except OSError:
         return None, "unreadable"
-    if b"\x00" in data[:16384]:
+    if b"\x00" in data[:BINARY_PROBE]:
         return None, "binary"
     if len(data) > SOURCE_LIMIT:
         return None, f"larger than {SOURCE_LIMIT // 1024} KB"
@@ -149,7 +144,7 @@ def _build_tree(root: Path, results) -> dict:
                     file_counts[key][w][axis_level(d, errors, key)] += amount
         # the level of most lines (with one part: the file's level)
         levels = {key: max(file_counts[key]["lines"].items(), key=lambda kv: kv[1])[0]
-                  if lines else status_level(r, key) for key, _, _ in AXES}
+                  if lines else axis_level(r.declaration, r.errors, key) for key, _, _ in AXES}
         chain = [top]
         node = top
         for i, part in enumerate(parts[:-1]):
@@ -256,10 +251,6 @@ def render_text(tree: dict, weight: str = "files", max_depth: int | None = None,
     return "\n".join(out)
 
 
-def _md(text: str) -> str:
-    return printable(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def render_markdown(tree: dict, weight: str = "files", max_depth: int | None = None, files: bool = False) -> str:
     """The tree as a Markdown table (for $GITHUB_STEP_SUMMARY), problems listed below it."""
     head = f"| Folder | {weight.capitalize()} | " + " | ".join(t for _, t, _ in AXES) + " |"
@@ -267,18 +258,18 @@ def render_markdown(tree: dict, weight: str = "files", max_depth: int | None = N
     for n in _rows(dict(tree, _label=".", _depth=0), 0, max_depth, files):
         indent = "&nbsp;&nbsp;&nbsp;&nbsp;" * n["_depth"]
         if n["type"] == "file":
-            name = f"{indent}{'✗ ' if n['errors'] else ''}`{_md(n['name'])}`"
+            name = f"{indent}{'✗ ' if n['errors'] else ''}`{markdown(n['name'])}`"
             cells = [file_cell(n, key, weight).replace(UNDECLARED, "✗") for key, _, _ in AXES]
         else:
             label = "." if n["_depth"] == 0 else n["name"] + "/"
-            name = f"{indent}**{_md(label)}**" + (f" ✗ {n['errors']}" if n["errors"] else "")
+            name = f"{indent}**{markdown(label)}**" + (f" ✗ {n['errors']}" if n["errors"] else "")
             cells = [mix(n["counts"][key][weight]) for key, _, _ in AXES]
         out.append(f"| {name} | {number(n[weight])} | " + " | ".join(cells) + " |")
     problems = []
     _collect_errors(tree, problems)
     if problems:
         out += ["", f"<details><summary>✗ {len(problems)} file(s) without a valid declaration</summary>", ""]
-        out += [f"- `{_md(p)}`: {_md('; '.join(e))}" for p, e in problems]
+        out += [f"- `{markdown(p)}`: {markdown('; '.join(e))}" for p, e in problems]
         out += ["", "</details>"]
     return "\n".join(out)
 
@@ -302,12 +293,13 @@ def _git(root: Path, *args: str) -> str | None:
     return out.stdout.strip() or None if out.returncode == 0 else None
 
 
-def report_meta(root: Path, title: str | None = None, link: str | None = None, since: dict | None = None) -> dict:
+def report_meta(root: Path, title: str | None = None, since: dict | None = None) -> dict:
     """Header facts for the HTML report. On GitHub Actions, files link to the commit's blob view."""
     root = Path(root)
     commit = os.environ.get("GITHUB_SHA") or _git(root, "rev-parse", "HEAD")
     repo = os.environ.get("GITHUB_REPOSITORY")
-    if link is None and repo and commit:
+    link = None
+    if repo and commit:
         server = os.environ.get("GITHUB_SERVER_URL", "https://github.com")
         prefix = _git(root, "rev-parse", "--show-prefix") or ""  # a project root below the top of the repo
         link = f"{server}/{repo}/blob/{commit}/{prefix}"

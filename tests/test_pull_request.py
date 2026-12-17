@@ -1,6 +1,5 @@
 """check-pr as the check of a pull request before the merge: the description must be complete on its own, a bot needs
 a responsible person, changes of protected settings are for Protection to report, and a repository without SIGNOFF.toml has its description checked alone."""
-from pathlib import Path
 
 import pytest
 
@@ -22,7 +21,6 @@ FILLED = """Change things.
 - [ ] **A2** A different, capable model did that check. Model:
 """
 EMPTY = FILLED.replace("[x]", "[ ]")
-REPORT = "# Review\n"
 
 
 @pytest.fixture

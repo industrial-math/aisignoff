@@ -1,6 +1,6 @@
 """The binding check reads records from commits and requires a clean tracked checkout."""
 from pr_check import check_pr
-from test_reviews_0331 import D0, desc, repo  # noqa: F401
+from test_reviews_0331 import desc, repo  # noqa: F401
 
 D2 = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
 ENTRY = ['[[attestations]]', 'commit = "{sha}"', 'AI-Review = "A1"',

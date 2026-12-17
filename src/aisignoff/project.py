@@ -5,13 +5,14 @@ import os
 import stat
 import subprocess
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import FILENAME, Config, load
-from .history import fs_name, git_name
-from .model import Declaration, printable, validate
+from .history import BINARY_PROBE, fs_name, git_name
+from .model import Declaration, axis_level, printable, validate
 
 ALWAYS_SKIPPED = {FILENAME}
 
@@ -99,7 +100,7 @@ def line_count(root: Path, path: str) -> int:
         return 0
     except OSError as e:
         raise ProjectError(f"{path} can't be read: {e.strerror or e}") from e
-    if not data or b"\x00" in data[:16384]:
+    if not data or b"\x00" in data[:BINARY_PROBE]:
         return 1
     return data.count(b"\n") + (not data.endswith(b"\n"))
 
@@ -112,6 +113,15 @@ def weighted_parts(root: Path, result: FileResult, weight: str):
         return [(result.declaration, result.errors, w)]
     total = sum(p.lines for p in result.parts) or 1
     return [(p.declaration, p.errors, p.lines if weight == "lines" else p.lines / total) for p in result.parts]
+
+
+def level_counts(root: Path, results: list[FileResult], weight: str, key: str) -> Counter:
+    """Level -> the weight that has it, on one axis (FINDINGS_AXIS: the findings levels)."""
+    counts = Counter()
+    for r in results:
+        for d, errors, w in weighted_parts(root, r, weight):
+            counts[axis_level(d, errors, key)] += w
+    return counts
 
 
 def _history_result(path: str, parts: list) -> FileResult:
@@ -130,7 +140,7 @@ def _history_result(path: str, parts: list) -> FileResult:
     return FileResult(path, main.declaration, errors, parts, index)
 
 
-def resolve(root: Path, config: Config, path: str) -> Declaration:
+def resolve(config: Config, path: str) -> Declaration:
     """Declaration of one file: its annotation in SIGNOFF.toml. The content of a file is never read
     for a declaration."""
     annotation = config.match(path)
@@ -172,7 +182,7 @@ class Project:
         by line; 'declared' (a Declaration, or one history.Piece per axis) then declares the
         change that isn't on the default branch yet, which starts at 'base' if given."""
         files = self.files()
-        fallback = {f: resolve(self.root, self.config, f) for f in files}
+        fallback = {f: resolve(self.config, f) for f in files}
 
         def one(f: str) -> FileResult:
             annotation = self.config.match(f)

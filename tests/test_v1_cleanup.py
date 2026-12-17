@@ -1,6 +1,5 @@
 """Regression tests for the simpler declaration and axis rules."""
 import json
-from pathlib import Path
 
 import pytest
 

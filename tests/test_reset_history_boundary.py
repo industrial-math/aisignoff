@@ -3,7 +3,7 @@ import pytest
 
 from aisignoff.changes import count
 from pr_check import check_pr
-from test_ai_reviews_since import A1, D0, TOML, f_py, repo, since  # noqa: F401
+from test_ai_reviews_since import A1, D0, TOML, f_py, repo  # noqa: F401
 
 
 def _record(repo, name, finding="minor"):
@@ -88,7 +88,7 @@ def test_badge_other_history_does_not_apply_unrelated_boundary(repo):
 def test_invalid_config_after_cutoff_is_still_an_error(repo):
     cutoff = repo.old
     (repo.d / "SIGNOFF.toml").write_text(TOML + "[broken\n")
-    bad = repo.commit("unreadable after reset\n\n" + D0)
+    repo.commit("unreadable after reset\n\n" + D0)
     (repo.d / "SIGNOFF.toml").write_text(TOML)
     repo.commit("fix config\n\n" + D0)
     _config(repo, cutoff)

@@ -40,7 +40,6 @@ AXES = ((GEN, ASSISTED), (HUM, REVIEWED), (AIR, AI_REVIEWED))
 ORDER = {k: i for i, k in enumerate([*HUMAN, *AI])}  # H0<H1<..., A0<A1<...
 
 
-
 def canonical_key(name: str, keys=KEYS) -> str | None:
     """Return the canonical spelling of a declaration key (case-insensitive), or None."""
     for key in keys:
@@ -53,9 +52,9 @@ def at_least(level: str, minimum: str) -> bool:
     return ORDER[level] >= ORDER[minimum]
 
 
-# How severe a review's finding is, lowest first (docs/levels.md, after IEEE Std 1044-2009). A
-# commit message or pull request description that declares A1, A2 or A3 says the highest severity
-# the review found in the change itself, in a line "AI-Review-Findings: minor" ("none": no finding).
+# How severe a review's finding is, lowest first (docs/levels.md, after IEEE Std 1044-2009). The
+# record of an A1, A2 or A3 review says the highest severity the review found in what it covers,
+# as AI-Review-Findings ("none": no finding).
 # The reviewer only reviews: it records what it found and changes nothing. A finding blocks
 # nothing; it becomes the findings level of the lines that review covered (FINDINGS_LEVELS).
 SEVERITIES = ("trivial", "minor", "major", "critical")
@@ -130,9 +129,6 @@ def worst_findings(values: list[str]) -> str:
         return values[-1] if values else ""
     rank = {NO_FINDINGS: 0, **{s: i + 1 for i, s in enumerate(SEVERITIES)}}
     return max(filled, key=lambda v: rank.get(findings_value(v), len(rank) + 1))
-
-
-UNKNOWN_HINT = "a typo, or a key of a newer aisignoff"  # as config.NEWER, without the version
 
 
 # ------------------------------------------------------------------ declarations
@@ -259,9 +255,9 @@ _NEGATED = re.compile(r"\b(?:not|no|never|without|independent(?:ly)?\s+of|outsid
                       r"(?:\s+(?:the|a|an|any|that|of|to|from|access|its|their|in|with|by))*\s*$", re.I)
 
 
-def mentions_self_check(text: str, pattern: re.Pattern = _SELF_CHECK) -> bool:
-    """Whether TEXT says it is a self-check: the words of PATTERN, not negated."""
-    return any(not _NEGATED.search(text[:m.start()]) for m in pattern.finditer(text))
+def mentions_self_check(text: str) -> bool:
+    """Whether TEXT says it is a self-check, not negated."""
+    return any(not _NEGATED.search(text[:m.start()]) for m in _SELF_CHECK.finditer(text))
 
 
 REPORT_LINK = re.compile(r"https?://[^\s,;()<>]+", re.I)
@@ -350,6 +346,8 @@ def _same_model(reviewer: str, assisted: tuple[str, ...]) -> bool:
 
 
 UNDECLARED = "undeclared"
+
+
 def error_axes(error: str) -> tuple[str, ...]:
     """Axes carried by a problem; unclassified problems affect the whole declaration."""
     return error.axes if isinstance(error, Problem) else LEVEL_KEYS
@@ -388,6 +386,11 @@ def counted_short(d: Declaration, errors: list[str]) -> str:
 
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
+
+
+def markdown(text: str) -> str:
+    """TEXT as it is safe in a Markdown table and in the HTML around it."""
+    return printable(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
 
 
 def printable(text: str) -> str:

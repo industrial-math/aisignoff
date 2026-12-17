@@ -15,9 +15,9 @@ from collections import Counter
 from pathlib import Path
 
 from .model import (AI, AIR, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN, GENERATION, HUM, HUMAN, Declaration,
-                    axis_level, printable, unset, validate)
+                    axis_level, markdown, printable, unset, validate)
 from .history import BINARY_PROBE, GIT, _subcommand, comparable, fs_name, git_args, git_env
-from .project import FileResult, Project, line_count
+from .project import FileResult, Project, level_counts, line_count
 
 AXES = ((GEN, "Generation", GENERATION), (HUM, "Human review", HUMAN), (AIR, "AI review", AI),
         (FINDINGS_AXIS, "Findings", FINDINGS_LEVELS))
@@ -230,10 +230,10 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
 def _suppressed_units(root: Path, endpoints: list[str], shown: dict) -> dict:
     """The changed units that 'git diff -w' leaves out, or shows without a changed line, because their bytes
     differ only in whitespace: read from the raw change, which no whitespace option or attribute touches."""
-    from .history import change_log, hash_file
+    from .history import hash_file, raw_changes
     raw = _git(root, "diff", "-M", "--raw", "-z", "--no-abbrev", "--relative", *endpoints, "--")
     left = []
-    for change in change_log("\x1e\0" + raw)[0][1]:
+    for change in raw_changes(raw):
         old, new = change.paths[0], change.paths[-1]
         if change.status[0] not in "MR" or change.after[0] == "160000" or any(shown.get((old, new), ())):
             continue  # added, deleted or of another type (never left out), a submodule, or shown
@@ -396,7 +396,8 @@ def _line_declarations(r: FileResult, lines: list[int]):
 
 
 def _with_declared(d: Declaration, kinds, declared: Declaration | None, history: bool):
-    """File-level mode: a change declared with --declare takes those levels for its added lines.
+    """File-level mode: a change with a declaration of its own (--declare-from, or the level options) takes
+    those levels for its added lines.
     (In history mode, History applies it line by line; files with precedence = "override" stay
     at their file-level declaration.)"""
     if declared is None or kinds is not None or history:
@@ -411,13 +412,9 @@ def _with_declared(d: Declaration, kinds, declared: Declaration | None, history:
 
 def _shares(root: Path, results) -> dict:
     """Per axis: level -> share of all lines (0-100)."""
-    from .project import weighted_parts
     out = {}
     for key, _, _ in AXES:
-        counts = Counter()
-        for r in results:
-            for d, errors, w in weighted_parts(root, r, "lines"):
-                counts[axis_level(d, errors, key)] += w
+        counts = level_counts(root, results, "lines", key)
         total = sum(counts.values()) or 1
         out[key] = {lv: 100 * c / total for lv, c in counts.items()}
     return out
@@ -545,7 +542,7 @@ def _counts(c: dict) -> str:
     return " · ".join(f"{lv} +{n}" for lv, n in c.items()) or "-"
 
 
-def _moves(data: dict, threshold: float = 0.05) -> list[str]:
+def _moves(data: dict, threshold: float = 0.05) -> list[tuple[str, str]]:
     out = []
     for key, title, levels in AXES:
         before, after = data["before"].get(key, {}), data["after"].get(key, {})
@@ -580,19 +577,15 @@ def render_text(data: dict) -> str:
     return "\n".join(lines)
 
 
-def _md(text: str) -> str:
-    return printable(text).replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(">", "&gt;")
-
-
 def render_markdown(data: dict) -> str:
     t = data["total"]
-    out = [f"**+{t['added']} −{t['removed']} lines** in {data['files']} file(s) since `{_md(data['base_name'])}` "
+    out = [f"**+{t['added']} −{t['removed']} lines** in {data['files']} file(s) since `{markdown(data['base_name'])}` "
            f"(`{data['base'][:7]}`" + ("" if data["base"] == data.get("base_tip", data["base"]) else ", merge base")
            + ")", "",
            "| Changed | +lines | −lines | " + " | ".join(f"{title} (added)" for _, title, _ in AXES) + " |",
            "| --- | ---: | ---: |" + " --- |" * len(AXES)]
     for r in data["rows"]:
-        out.append(f"| `{_md(r['name'])}` | +{r['added']} | −{r['removed']} | "
+        out.append(f"| `{markdown(r['name'])}` | +{r['added']} | −{r['removed']} | "
                    + " | ".join(_counts(r["levels_added"][k]) for k, _, _ in AXES) + " |")
     out += _extras(data, md=True)
     return "\n".join(out)
@@ -607,7 +600,7 @@ def _extras(data: dict, md: bool) -> list[str]:
             levels = " ".join(a["levels"].values()) + (f", findings: {a['findings']}" if a.get("findings") else "")
             what = a["path"] if not a.get("commit") else \
                 f"lines of {a['commit'][:7]}" + (f" in {a['path']}" if a.get("path") else "")
-            out.append(f"- `{_md(what)}` at {levels}" if md else f"  {printable(what)}  {levels}")
+            out.append(f"- `{markdown(what)}` at {levels}" if md else f"  {printable(what)}  {levels}")
     moves = _moves(data)
     if moves:
         out.append("")
@@ -623,5 +616,5 @@ def _extras(data: dict, md: bool) -> list[str]:
     notes += [f"✗ {p}" for p in data["problems"]]
     if notes:
         out.append("")
-        out += [f"- {_md(n)}" if md else f"note: {printable(n)}" for n in notes]
+        out += [f"- {markdown(n)}" if md else f"note: {printable(n)}" for n in notes]
     return out

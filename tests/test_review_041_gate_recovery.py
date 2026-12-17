@@ -8,7 +8,7 @@ from aisignoff import gate, prbody
 from pr_check import check_pr, protected
 from test_gate import CATCH_ALL
 from test_review_038_gate_file import change_gate, gh_stub
-from test_reviews_0331 import D0, GATE, desc, repo  # noqa: F401
+from test_reviews_0331 import D0, desc, repo  # noqa: F401
 
 REQUIRED = 'version = 1\ninherit = "required"\n' + CATCH_ALL
 

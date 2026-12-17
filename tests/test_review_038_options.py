@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from test_reviews_0331 import D0, desc, repo  # noqa: F401
+from test_reviews_0331 import repo  # noqa: F401
 
 STATIC = ('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\nHuman-Review = "H1"\n'
           'Reviewed-by = "Jane"\nAI-Review = "A2"\nAI-Reviewed-by = "GPT Sol 6 (OpenAI), reviews/r.md"\n'
