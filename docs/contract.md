@@ -284,7 +284,9 @@ run (`HEAD` is `GITHUB_SHA` and `GITHUB_REF` is `refs/pull/N/merge`): it contain
 branch does. Other hosts have no such check, and their trusted runner supplies the topic.
 A name in `--base`, `--topic`, `--preview-topic` or `--landing-branch` that git finds more than once, such as a tag
 and a branch, gives both results `2`. A full hash or a qualified name (`refs/heads/topic`) is never ambiguous. Other
-commands take what git resolves.
+commands take what git resolves. `--landing-branch` names the default branch. Without it, it is selected as 4.4.3
+selects it, from the committed configuration at `--base`; where `origin` or the CI's event and that configuration name
+branches with different tips, both results are `2`.
 An input that is missing or can't be read takes precedence over a refusal: the revisions, the remote and the
 description are resolved first, also on a stale or dirty proposal. Such a refusal is made before the
 committed configuration, records and gate are read. Inputs of Protection alone never change Candidate.

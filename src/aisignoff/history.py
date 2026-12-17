@@ -190,6 +190,41 @@ def default_branch_names(root: Path, setting: str | None) -> list[str]:
             or _commit(root, f"refs/heads/{n}")][:1] or ["main", "master"]
 
 
+class Landing(NamedTuple):
+    """The default branch as the checks before the merge select it (landing_branch)."""
+    names: tuple[str, ...]  # the names it may have; the first is the authority's
+    tip: str | None
+    known: str | None  # what origin or the CI event names
+    configured: str | None  # what the committed target's SIGNOFF.toml names
+    agreed: bool  # false for a guess, and where KNOWN and CONFIGURED are branches with different tips
+
+    def why(self) -> str:
+        """Why it isn't AGREED, for a message."""
+        from .config import FILENAME
+        if self.known and self.configured:
+            return (f"origin or the CI event names {self.known}, and {FILENAME} of the target names "
+                    f"{self.configured}")
+        return f"{' or '.join(sorted(self.names))} is only a guess"
+
+
+def landing_branch(root: Path, configured: str | None) -> Landing:
+    """The branch a proposal lands on: the one origin or the CI event names, else CONFIGURED, the setting of the
+    committed target, else a guess. The proposal's own setting has no say: it can't select the authority that decides
+    how the proposal itself is checked."""
+    known = known_default_branch(root)
+    name = known or configured
+    names = [name] if name else default_branch_names(root, None)
+    tip = default_tip(root, name)
+    agreed = name is not None
+    if known and configured and configured != known:
+        # two names of one commit are no disagreement: a change may correct the setting
+        agreed = tip is not None and any(_commit(root, f"refs/{kind}/{configured}") == tip
+                                         for kind in ("heads", "remotes/origin"))
+        if agreed:
+            names.append(configured)
+    return Landing(tuple(names), tip, known, configured, agreed)
+
+
 def branch_tip(root: Path, names: list[str]) -> str | None:
     """The tip of the first of NAMES that exists: origin's, or the local branch when it is ahead of origin's (commits
     that aren't pushed yet) or the only one."""

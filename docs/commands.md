@@ -135,7 +135,9 @@ root, tree IDs, object format, modes, complete watched paths and tool version. A
 repository identity with the host. A completed `candidate.report` contains the pull request declaration,
 findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
 never treat an omitted report as success. The target and topic must be independently fetched. `--landing-branch`
-names the independently verified landing branch. `--topic` is required and names the tip of the pull request's
+names the independently verified landing branch. Without it, the branch is the one that `origin` or the CI event
+names, else the `default-branch` in the `SIGNOFF.toml` of `--base`, else `main` or `master`; if the first two name
+branches with different tips, both results are `2`. `--topic` is required and names the tip of the pull request's
 branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
 another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
 same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
@@ -274,7 +276,7 @@ aisignoff guide --skills        # write both guides into the repository's .claud
 
 Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
 
-The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, the briefing labels the working-tree settings and gate as a preview. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
+The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
 
 - **dev** covers generation, model and effort, and where the declaration goes. It leaves human signoff to the person and AI review to an independent reviewer. When the change is ready, use [`pr-body`](#pr-body) to get the description to fill in.
 - **review** covers independent review, severity and how to report findings. When authorised to record, use the example for the applicable review type. The live guide uses the target's configured review folder in its example.

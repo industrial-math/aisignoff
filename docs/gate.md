@@ -174,7 +174,7 @@ The gate judges declarations that are about to land:
 
 It also applies the checks that judge words: a self-check is no AI review, and without a ranking, model names are compared by their words. Everything else is the record's: once a change has landed, `lint` checks it by the hard rules only, and never with the gate's rules.
 
-The agents' guides (`aisignoff guide --role dev` and `--role review`) list the gate's models, tiers and rules with their sources. They read the repository gate at the same local default-branch tip that the pull request check selects, or at the local commit named by `--base REV`. The organisation default comes from the owner named by the Git remote and is looked up when the guide runs. The briefing names the target commit and labels working-tree rules as a preview when no local default branch resolves.
+The agents' guides (`aisignoff guide --role dev` and `--role review`) list the gate's models, tiers and rules with their sources. They read the repository gate at the same local default-branch tip that the pull request check selects, or at the local commit named by `--base REV`. The organisation default comes from the owner named by the Git remote and is looked up when the guide runs. The briefing names the target commit and labels working-tree rules as a preview when no local default branch resolves or the target is ambiguous.
 
 With `inherit = false` the guide skips the organisation gate lookup. A 404 for an optional default allows the available rules to apply. GitHub can also return 404 for a private file the token cannot read. A missing required default, or an unreachable or invalid default, leaves the guide's gate unresolved. Hosts other than GitHub.com need a signed-in `gh` to read an inherited default.
 

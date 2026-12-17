@@ -47,6 +47,11 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   the commit that `lint` names, as [for other declaration errors](history.md#correcting-a-commit).
 - **A carriage return too many makes a level invalid before the merge as well.** A line that ends in `\r\r\n` passed
   the check and failed once landed. Ordinary `\r\n` line ends are fine.
+- **`check-pr` without `--landing-branch` reads the target's `default-branch`.** If `origin` or GitHub's event names
+  another branch with another tip, both results are `2`. Pass `--landing-branch`, or correct the setting.
+- **`aisignoff guide` no longer takes the target from the checkout's `default-branch`.** It briefs the branch that
+  `origin` or the CI event names. If it says that the target is unknown, run `git remote set-head origin --auto` or
+  pass `--base`.
 
 ## To 0.59
 

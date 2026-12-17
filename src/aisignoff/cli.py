@@ -463,8 +463,7 @@ def _load_base_rules(project: Project, args) -> None:
 
 def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import (QUEUE_REF, _commit, _git, check_git, default_branch_names, default_tip, is_merge_preview,
-                          known_default_branch)
+    from .history import QUEUE_REF, _commit, _git, check_git, is_merge_preview, landing_branch
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -479,18 +478,8 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         raise UsageError(f"can't read HEAD or the target {args.base} as a commit: fetch the target and topic")
     old = committed_config(root, base)
     project = _open(root, snapshot=True)
-    # Who names the default branch: origin or the event, then the committed target's setting, then a guess.
-    # A proposal cannot select the authority deciding whether its own adoption is checked.
-    known, configured = known_default_branch(root), old.history.default_branch if old is not None else None
-    names = {known or configured} if known or configured else set(default_branch_names(root, None))
-    target = default_tip(root, known or configured)
-    agreed = bool(known or configured)  # False: the target is a guess, or its two names are different commits
-    if known and configured and configured != known:
-        # Two names of one commit are no disagreement: a change may correct the setting.
-        agreed = target is not None and any(_commit(root, f"refs/{kind}/{configured}") == target
-                                            for kind in ("heads", "remotes/origin"))
-        if agreed:
-            names.add(configured)
+    landing = landing_branch(root, old.history.default_branch if old is not None else None)
+    names, target = landing.names, landing.tip
     if preview is not None and target == head:
         # A preview can be attached to the local default branch. The independently
         # fetched remote tip identifies its target when the selected base reaches it.
@@ -511,13 +500,11 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     if _git(root, "merge-base", target, base, check=False) != base + "\n":
         # A PR into another branch declares nothing. That exemption needs a default branch that is known:
         # with a wrong one, every check would look like a stacked PR and pass.
-        if agreed:
+        if landing.agreed:
             return None, []
-        how = (f"origin or the CI event names {known}, and SIGNOFF.toml of the target names {configured}"
-               if known and configured else f"{' or '.join(sorted(names))} is only a guess")
-        raise UsageError(f"can't tell whether --base {args.base} is the default branch or another one: {how}. Name "
-                         "the default branch with 'git remote set-head origin --auto' or with default-branch in "
-                         "[history] of the target's SIGNOFF.toml; where both name it, they must agree")
+        raise UsageError(f"can't tell whether --base {args.base} is the default branch or another one: "
+                         f"{landing.why()}. Name the default branch with 'git remote set-head origin --auto' or with "
+                         "default-branch in [history] of the target's SIGNOFF.toml; where both name it, they must agree")
     args.base = target
     _pr(args).binding = True
 
@@ -1200,7 +1187,8 @@ def _protection_inputs(args, *, validate: bool = True):
 def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
-    from .history import _commit, _git, default_branch_names, default_tip, is_ambiguous, is_merge_preview
+    from .config import committed_config
+    from .history import _commit, _git, is_ambiguous, is_merge_preview, landing_branch
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
@@ -1219,15 +1207,22 @@ def _prepare_proposal(args) -> _Proposal:
                                    check=False):
         raise UsageError(f"--landing-branch {requested_branch} is ambiguous: a tag has this name too. Give "
                          f"refs/heads/{requested_branch}")
-    names = default_branch_names(root, None)
-    branch = requested_branch or (names[0] if names else "")
     if requested_branch:
-        if _git(root, "check-ref-format", "--branch", requested_branch, check=False) is None:
+        branch = requested_branch
+        if _git(root, "check-ref-format", "--branch", branch, check=False) is None:
             raise UsageError("--landing-branch must name a valid branch")
         target = (_commit(root, f"refs/remotes/origin/{branch}") or
                   _commit(root, f"refs/heads/{branch}"))
     else:
-        target = default_tip(root, None)
+        try:
+            old = committed_config(root, base)
+        except ConfigError:
+            old = None  # the evaluation reports it, with what it can still compare
+        landing = landing_branch(root, old.history.default_branch if old is not None else None)
+        if landing.known and not landing.agreed:
+            raise UsageError(f"can't tell which branch the proposal lands on: {landing.why()}. Give it with "
+                             "--landing-branch, or make the two agree")
+        branch, target = landing.names[0], landing.tip
     named_base = (_git(root, "rev-parse", "--symbolic-full-name", args.base, check=False) or "").strip()
     for prefix in ("refs/heads/", "refs/remotes/origin/"):
         if named_base.startswith(prefix) and named_base[len(prefix):] != branch:
