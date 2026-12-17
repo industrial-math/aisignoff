@@ -223,7 +223,7 @@ def _report_problem(root: Path, report: str, changed: set[str] | None) -> str | 
         return None if _is_link(report) else (f"the review report {report} isn't a link: give an http or https URL "
                                               "with a host and without spaces")
     shown = _git(root, "rev-parse", "--show-toplevel", check=False)
-    top = (Path(fs_name(shown.rstrip("\n"))) if shown else root).resolve()
+    top = (Path(fs_name(shown.removesuffix("\n"))) if shown else root).resolve()
     folder = Path(os.path.abspath(root))
     named = folder / fs_name(report)  # the record gives the name as git does
     full, spelling = named.resolve(), Path(os.path.abspath(named))

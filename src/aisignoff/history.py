@@ -348,7 +348,8 @@ def git_name(name: str) -> str:
 
 def top_folder(root: Path) -> Path:
     """The top of the repository that ROOT is in, as the file system takes it."""
-    return Path(fs_name(_git(root, "rev-parse", "--show-toplevel").rstrip("\n")))
+    # only git's own line end: the folder's name may end in one too
+    return Path(fs_name(_git(root, "rev-parse", "--show-toplevel").removesuffix("\n")))
 
 
 def from_top(root: Path, path: str = ".") -> str:

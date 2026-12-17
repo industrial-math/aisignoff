@@ -799,7 +799,10 @@ def _isolated_proposal(proposal: _Proposal):
         def git(*args):
             run = subprocess.run(["git", *git_args(args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if run.returncode:
-                raise UsageError("cannot create an isolated checkout of the pinned proposal")
+                # git lists the folder of shared objects in a file of lines
+                why = (": git can't share the objects of a folder whose path holds a line feed. Check in a clone with "
+                       "another path") if "\n" in str(top) else ""
+                raise UsageError("cannot create an isolated checkout of the pinned proposal" + why)
         git("clone", "--shared", "--no-checkout", "--quiet", os.fsencode(top), os.fsencode(clone))
         git("-C", os.fsencode(clone), "update-ref", f"refs/heads/{proposal.branch}", proposal.base)
         git("-C", os.fsencode(clone), "update-ref", f"refs/remotes/origin/{proposal.branch}", proposal.base)
