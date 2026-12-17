@@ -1396,9 +1396,10 @@ class History:
             landed = (self._resolve(ahead[-1] + "^") if ahead else tip) or self.head
         if base is None or self.declared is None:
             return landed
+        # only diff comes here: BASE is its argument, and check-pr reads a snapshot
         start = self._resolve(base)
         if start is None or not self.is_ancestor(start, self.head):
-            self.problems.append(f"--declare: {short(base)} is not in the history of HEAD, so it's unclear which "
+            self.problems.append(f"diff: the base {short(base)} is not in the history of HEAD, so it's unclear which "
                                  "lines are new; the declaration was not applied")
             self.declared = None
             return landed
@@ -1406,8 +1407,9 @@ class History:
             # the base is in the default branch, but only through a merge that HEAD doesn't have (a stacked
             # branch whose parent was merged): which lines are new can't be told from here, and dropping the
             # declaration would let the change pass undeclared
-            self.problems.append(f"--declare: {short(base)} is in the default branch only through a merge that HEAD "
-                                 "doesn't have: take the target in (merge or rebase) and check again")
+            self.problems.append(f"diff: the base {short(base)} is in the default branch only through a merge that "
+                                 "HEAD doesn't have, so the declaration was not applied: take the default branch "
+                                 "in (merge or rebase) and run diff again")
             self.declared = None
             return landed
         if start != landed and self.is_ancestor(landed, start):
