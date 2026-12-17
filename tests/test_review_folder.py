@@ -194,5 +194,5 @@ def test_attest_commit_to_a_review_file(landed, capsys):
                  "--to", str(repo / "reviews/p.toml")]) == 2
     assert "goes into SIGNOFF.toml" in capsys.readouterr().err
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A1", "--findings", "none",
-                 "--ai-reviewed-by", "Model", "--to", str(repo / "notes.toml")]) == 2
+                 "--ai-reviewed-by", "Model B", "--to", str(repo / "notes.toml")]) == 2
     assert "a .toml file directly in the review folder" in capsys.readouterr().err

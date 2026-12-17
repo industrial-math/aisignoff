@@ -35,6 +35,8 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   Change `--ai-reviewed-by "GPT Sol 6.2 (OpenAI), reviews/pull14.md"` in scripts and prompts to
   `--ai-reviewed-by "GPT Sol 6.2 (OpenAI)" --report reviews/pull14.md`. In the open pull requests, move the report of
   each record entry into the key. Landed records need nothing and keep their levels.
+- **Name the reviewing model of every new A1 too.** A vendor alone (`Anthropic`), a self-check or a report's path names
+  no reviewer, and the check fails. An A1 without a reviewer passed before, also a gate with a `min-tier`.
 - **Name a reviewing model without a slash**, as `Claude Opus 5.5 (Anthropic)` instead of `anthropic/claude-opus-5.5`.
   If a `[[model]]` of your gate has a slash in its name or vendor, rename it there first: no review can name it now.
 - **Raise the pin before the first record with the new key lands.** Earlier releases stop at the unknown key with exit
