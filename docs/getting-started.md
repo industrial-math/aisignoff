@@ -66,7 +66,7 @@ An independent AI review goes into the review folder. The reviewer of a pull req
 
 ```bash
 aisignoff attest --self -a A2 --findings minor --to reviews/pull14.toml \
-    --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+    --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high]" --report reviews/pull14.md
 ```
 
 The record has one entry per file of the change, with the file's content as it was reviewed. A later change of a reviewed file fails the check until the file is reviewed again and recorded with `attest --self`, which replaces the old entries ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). `attest --self` lists the files it recorded; a reviewer who read only part of the change names its files, and the others have no AI review.

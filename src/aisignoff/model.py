@@ -61,6 +61,9 @@ def at_least(level: str, minimum: str) -> bool:
 SEVERITIES = ("trivial", "minor", "major", "critical")
 FINDINGS = "AI-Review-Findings"
 NO_FINDINGS = "none"
+# The report of an AI review, a key of its own in a record file's entry (0.59.0): a path of the repository or a URL.
+# AI-Reviewed-by of a new entry names reviewing models only, so nothing has to tell a report from a model by its form.
+REPORT = "AI-Review-Report"
 # The AI reviews that give findings: every independent review, A1 included, so that a context-free
 # check by the same model is a reference for what a different model (A2, A3) finds.
 FINDINGS_REVIEWS = ("A1", "A2", "A3")
@@ -200,9 +203,9 @@ def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str
 
     gate: the declaration is new, one that is about to be made (a pull request description before the
     merge, the lines of a change that hasn't landed, a command that writes it). Only then are the checks
-    that judge words applied: that a self-check isn't an AI review, and that A2 and A3 name a model that
-    didn't write the content. They recognise common ways of naming models and sessions, not all of them,
-    so a declaration that has landed is never judged by them again: a release that recognises more never
+    that judge words applied: that an AI review names a model that reviewed and isn't a self-check, and that
+    A2 and A3 name one that didn't write the content. They recognise common ways of naming models and sessions,
+    not all of them, so a declaration that has landed is never judged by them again: a release that recognises more never
     makes lint fail on history it accepted. words=False leaves out the comparison of model names by their
     words, where the gate's ranking names the models (gate.check).
     """
@@ -224,22 +227,24 @@ def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str
         errors.append(Problem(f"G0 means no AI was used, but {ASSISTED} is set", GEN))
     if h in HUMAN and not [n for n in d.reviewed_by if any(c.isalnum() for c in n)]:
         errors.append(Problem(f"{HUM} needs {REVIEWED} (the responsible human)", HUM))
-    if a in ("A1", "A2", "A3") and not [n for n in d.ai_reviewed_by if any(c.isalnum() for c in n)]:
-        errors.append(Problem(f"{a} needs {AI_REVIEWED} (reviewing model and session)", AIR))
     if a == "A0" and d.ai_reviewed_by:
         errors.append(Problem(f"A0 means no AI review, but {AI_REVIEWED} is set", AIR))
-    reviewers = [n for n in d.ai_reviewed_by if not names_report(n)] if gate else []
-    if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
-        errors.append(Problem(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
-                              "is no AI review (A0, the scale before version 4 called it A1)", AIR))
-    elif a in ("A2", "A3") and gate and d.ai_reviewed_by and (
-            not reviewers or words and not any(_model_words(n) for n in reviewers)):
-        errors.append(Problem(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
-                              "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"", AIR))
-    elif a in ("A2", "A3") and reviewers and words and all(not _model_words(n) or _same_model(n, d.assisted_by)
-                                                           for n in reviewers):
-        errors.append(Problem(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
-                              "a new session of a model that wrote it is A1", AIR))
+    if a in ("A1", "A2", "A3") and not [n for n in d.ai_reviewed_by if any(c.isalnum() for c in n)]:
+        errors.append(Problem(f"{a} needs {AI_REVIEWED} (reviewing model and session)", AIR))
+    elif a in ("A1", "A2", "A3") and gate:
+        # a new claim needs one name that is a reviewer: a model, and no self-check
+        named = [n for n in d.ai_reviewed_by if not names_report(n)]
+        reviewers = [n for n in named if not mentions_self_check(n) and (not words or _model_words(n))]
+        if named and all(mentions_self_check(n) for n in named):
+            errors.append(Problem(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
+                                  "is no AI review (A0, the scale before version 4 called it A1)", AIR))
+        elif not reviewers:
+            what = "an AI review in a new session" if a == "A1" else "a review by a different model"
+            errors.append(Problem(f"{a} is {what}, but {AI_REVIEWED} names no model that reviewed: name the reviewing "
+                                  "model, e.g. \"GPT Sol 6.2 (OpenAI)\"", AIR))
+        elif a != "A1" and words and all(_same_model(n, d.assisted_by) for n in reviewers):
+            errors.append(Problem(f"{a} is a review by a different model, but {AI_REVIEWED} names only models that wrote it: "
+                                  "a new session of a model that wrote it is A1", AIR))
 
     return errors
 
@@ -266,10 +271,35 @@ _REPORT_PATH = re.compile(r".*/.*\.[A-Za-z]\w*")
 
 
 def names_report(name: str) -> bool:
-    """Whether a name of AI-Reviewed-by starts with a link or a path instead of a model: it says where a report is,
-    and is no reviewer. ["Claude Opus 6", "reviews/pull12.md"] names one model."""
+    """Whether a name of AI-Reviewed-by starts with a link or a path instead of a model, in an annotation of static
+    mode, which has no key for the report: it says where a report is, and is no reviewer. A new record entry never
+    gets here with one (path_items)."""
     head = next((part.strip() for part in name.split(",") if part.strip()), "")
     return bool(REPORT_LINK.fullmatch(head) or _REPORT_PATH.fullmatch(head) or head.lower().endswith(REPORT_SUFFIXES))
+
+
+def _items(name: str) -> list[str]:
+    return [item.strip() for item in name.split(",") if item.strip()]
+
+
+def _is_path(item: str, report: str | None) -> bool:
+    """One rule, stricter than names need: a slash or a file's suffix is never part of a model's name, and neither is
+    the report that the entry gives in its own key."""
+    return "/" in item or "\\" in item or item.lower().endswith(REPORT_SUFFIXES) or item == report
+
+
+def path_items(names, report: str | None = None) -> list[str]:
+    """The comma-separated items of AI-Reviewed-by that are a path or a URL. A new record entry may have none: its
+    report goes into AI-Review-Report."""
+    return [item for name in names for item in _items(name) if _is_path(item, report)]
+
+
+def reviewer_names(names, report: str | None = None) -> tuple[str, ...]:
+    """The names of AI-Reviewed-by without their path_items: who reviewed, for every check that compares reviewers."""
+    if not path_items(names, report):
+        return tuple(names)
+    kept = (", ".join(item for item in _items(name) if not _is_path(item, report)) for name in names)
+    return tuple(name for name in kept if name)
 
 
 _VERSION = re.compile(r"^v?\d[\w.]*$", re.I)

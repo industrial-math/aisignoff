@@ -23,8 +23,8 @@ from .config import FILENAME, VERSION, ConfigError, config_path, load, load_text
 from .globbing import escape
 from .history import fs_name, git_name
 from .model import (AI, AI_REVIEWED, AIR, ASSISTED, FINDINGS, FINDINGS_AXIS, FINDINGS_LEVELS, FINDINGS_REVIEWS, GEN,
-                    GENERATION, HUM, HUMAN, NO_FINDINGS, REVIEWED, SEVERITIES, UNREVIEWED, Declaration, counted_findings, counted_level,
-                    LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
+                    GENERATION, HUM, HUMAN, NO_FINDINGS, REPORT, REVIEWED, SEVERITIES, UNREVIEWED, Declaration,
+                    counted_findings, counted_level, LEVEL_KEYS, counted_short, error_axes, findings_value, printable, validate)
 from .project import Project, ProjectError, weighted_parts
 
 SPEC_URL = "https://www.industrial-mathematics.org/aisignoff/levels/"  # what each level means and requires
@@ -113,6 +113,13 @@ def _values(args) -> dict:
                 if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
                     raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
+    report = getattr(args, "report", None)
+    if report is not None:
+        if values[AIR] not in FINDINGS_REVIEWS:
+            raise UsageError("--report belongs to an independent AI review: give it with -a A1, A2 or A3")
+        if not report.strip() or any(ord(c) < 32 or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in report):
+            raise UsageError(f"--report must be a path or a URL, one line of UTF-8 text: {report!r}")
+        values[REPORT] = report
     findings = getattr(args, "findings", None)
     if findings:
         if values[AIR] not in FINDINGS_REVIEWS:
@@ -1053,8 +1060,7 @@ def _dead_record_file(project: Project, base: str | None):
     history = project.history
     if history is None or not base:
         return None
-    from .config import read_record_file
-    from .history import _git_bytes
+    from .history import _git_bytes, hash_width, read_stored_record
     from .review_history import folder_at
     folder = folder_at(project.root, base)
 
@@ -1067,7 +1073,7 @@ def _dead_record_file(project: Project, base: str | None):
             return False
         try:
             # read as the loader reads it, from the bytes: what stops every command on the default branch may go
-            attestations = read_record_file(data, path)
+            attestations = read_stored_record(project.root, data, path, hash_width(project.root))
         except ConfigError:
             # a record file the default branch can't read (an invalid file that landed past the check) records
             # nothing, and stops every command there: deleting it is the one way to repair that
@@ -2192,7 +2198,8 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     """attest --self: the AI review of the change on this branch, one entry per file it reviewed, each with the file's
     content at HEAD (blob), which the check before the merge compares with what the change lands. Entries of the
     branch's record files that name another content of a file it records now are removed: a state that is gone."""
-    from .config import SELF
+    from .config import SELF, parse_record_file
+    from .history import entry_identity
     root = project.root
     if not files:
         raise UsageError("the change on this branch changes no file outside the review folder since it left the "
@@ -2225,16 +2232,22 @@ def _attest_self(project: Project, args, values: dict, target_file: Path, per: d
     stale = _stale_entries(project, start, blobs, files)
     rewrites: dict[str, str | None] = {}  # record file -> its text without the stale entries; None: delete it
     for name, entries in stale.items():
-        count = sum(1 for a in project.config.review_attestations if a.filename == name)
-        if len(entries) == count:
+        before = [a for a in project.config.review_attestations if a.filename == name]
+        if len(entries) == len(before):
             rewrites[name] = None
             continue
         try:
-            text = (root / fs_name(name)).read_text(encoding="utf-8")
-            rewrites[name] = remove_tables(text, "attestations", {a.index for a in entries}, count)
+            text = remove_tables(_read_as_is(root / fs_name(name)), "attestations", {a.index for a in entries},
+                                 len(before))
+            # the tables are told apart by their lines, which a string over several lines can look like: exactly the
+            # stale entries are gone, and the others read as they did, or nothing is written
+            if [entry_identity(a) for a in parse_record_file(text, name)] != \
+                    [entry_identity(a) for a in before if not any(a is e for e in entries)]:
+                raise ConfigError("the entries left over aren't the ones expected")
+            rewrites[name] = text
         except (OSError, ConfigError) as e:
             raise UsageError(f"{name} has entries that review nothing of this change any more ({entries[0].path}) "
-                             f"and can't be removed ({e}): remove them by hand, then record again")
+                             f"and can't be removed ({e}); nothing was written: remove them by hand, then record again")
     block = []
     for rel in chosen:
         block += ["", "[[attestations]]", f'commit = "{SELF}"', f"path = {_toml_str(rel)}", f'blob = "{blobs[rel]}"']
@@ -2288,22 +2301,19 @@ def cmd_attest(args) -> int:
         raise UsageError(f"an AI review of {values[AIR]} records what it found: give --findings ({NO_FINDINGS}, "
                          f"{', '.join(SEVERITIES)}); it sets the findings level of the attested lines")
     per = _finding_map(args, values)
+    if AIR in values:
+        # the checks of the entry that the check before the merge makes: the review folder is add-only, so a record
+        # lint fails on would have to be deleted by hand
+        from .history import pieces_from_values
+        from .pullrequest import review_problems
+        piece = pieces_from_values(values, "command line", "attestation").get(2)
+        found = review_problems(root, piece, values[FINDINGS])
+        if found:
+            raise UsageError("; ".join(found))
     problems = [e for e in validate(Declaration.from_mapping(values, "command line"), gate=True)
                 if not any(e == f"missing {k}" for k in (GEN, HUM, AIR))]
     if problems:
         raise UsageError("incomplete declaration: " + "; ".join(problems))
-    if values.get(AIR) in ("A2", "A3"):
-        # its report, as the check before the merge wants it: a link, or a file of the repository (the review
-        # folder is add-only, so a record lint fails on would have to be deleted by hand)
-        from .history import pieces_from_values
-        from .pullrequest import review_problems
-        piece = pieces_from_values({k: values[k] for k in (AIR, AI_REVIEWED) if k in values}, "command line",
-                                   "attestation").get(2)
-        # a report it names may be written after the record (it is committed with it): only one that names none is wrong
-        found = [x for x in review_problems(root, piece, values.get(FINDINGS), None)
-                 if "AI-Review-Findings" not in x and "doesn't exist" not in x]
-        if found:
-            raise UsageError("; ".join(found))
     if args.at and args.commit:
         raise UsageError("give --at (whole files, as of a commit) or --commit (the lines a commit landed), not both")
     if args.self and (args.at or args.commit or HUM in values):
@@ -2889,6 +2899,8 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("attest", help="re-declare whole files as checked now, or the lines of a commit ([history])")
     p.add_argument("paths", nargs="*", help="files or directories (with --commit: optional, default all its files)")
     _add_values(p, required=False, axes="HA")
+    p.add_argument("--report", metavar="PATH|URL", help=f"the report of the AI review ({REPORT}): the path of a file "
+                   "you commit with the record, from the project root, or a link (required for A2 and A3)")
     p.add_argument("--finding", action="append", metavar="SEVERITY=PATH", help="with -a A1, A2 or A3, repeatable: the "
                    "findings of one file (none, trivial, minor, major, critical); --findings is that of every file "
                    "no --finding names")

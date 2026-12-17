@@ -9,7 +9,7 @@ import pytest
 from test_review_018 import Repo, no_ci  # noqa: F401
 from test_review_041_self_blobs import DECL, branch, check, edit, levels
 
-REVIEWER = "GPT Sol (OpenAI), reviews/pr.md"
+REVIEWER = "GPT Sol (OpenAI)"
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def repo(tmp_path, monkeypatch):
 def attest(r, *args, findings="none", name="pr", mode=("--self",)):
     r.write(f"reviews/{name}.md", ["report"])
     return r.cli("attest", *mode, "-a", "A2", "--findings", findings, "--ai-reviewed-by",
-                 f"GPT Sol (OpenAI), reviews/{name}.md", "--to", f"reviews/{name}.toml", *args)
+                 "GPT Sol (OpenAI)", "--report", f"reviews/{name}.md", "--to", f"reviews/{name}.toml", *args)
 
 
 def two_files(r):

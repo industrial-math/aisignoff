@@ -9,13 +9,13 @@ branch = "pr"
 write = { "f.py" = ["a", "b"] }
 commit = "change"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 expect = { "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"], "g.py" = ["G3 H1 A0 F-"] }
 [[step]]
-write = { "reviews/g.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/g.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"none\""] }
 commit = "and a review of a file it doesn't change"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"

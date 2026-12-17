@@ -61,7 +61,8 @@ unknown, `REVIEW_DIR` stands for the configured path.
 review_dir={{review_dir}}
 aisignoff attest --self -a A2 --findings none \
     --finding minor=src/solver.py --finding major=src/input.py \
-    --ai-reviewed-by "<model name and version> (<vendor>) [effort=<effort>], independent review, ${review_dir}/pull12.md" \
+    --ai-reviewed-by "<model name and version> (<vendor>) [effort=<effort>], independent review" \
+    --report "${review_dir}/pull12.md" \
     --to "${review_dir}/pull12.toml"
 git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
 ```
@@ -90,8 +91,8 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
 - A review-only pull request adds only files in the review folder and needs no declaration. When
   a bot opens it, its description names the human who answers for it: `Responsible person: @login`. Put
   new A3 tests or scripts in a subfolder. Only the TOML files directly in the review folder are
-  read as records. At A2 and A3, end `--ai-reviewed-by` with the report your change adds, or a
-  link to it, as the last comma-separated item and nothing after it. Keep AI review fields out of descriptions and commit messages.
+  read as records. At A2 and A3, give the report your change adds, or a link to it, with
+  `--report`. `--ai-reviewed-by` names the reviewing models only, without a path or a slash. Keep AI review fields out of descriptions and commit messages.
 
 `attest --self` may refuse a branch that reconfigures or moves the review folder. If it does,
 land the folder change before recording the review; an exact move must not make an old review

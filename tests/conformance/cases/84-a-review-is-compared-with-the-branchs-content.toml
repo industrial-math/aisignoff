@@ -9,7 +9,7 @@ branch = "pr1"
 write = { "f.py" = ["a", "b", "c", "D"] }
 commit = "change f.py"
 [[step]]
-write = { "reviews/pr1.md" = ["report"], "reviews/pr1.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr1.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr1.md" = ["report"], "reviews/pr1.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr1.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
 [[step]]
 switch = "main"
@@ -18,7 +18,7 @@ branch = "pr2"
 write = { "g.py" = ["p", "q", "r", "S"] }
 commit = "change g.py"
 [[step]]
-write = { "reviews/pr2.md" = ["report"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr2.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/pr2.md" = ["report"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr2.md\"", "AI-Review-Findings = \"none\""] }
 commit = "its review"
 [[step]]
 switch = "main"
@@ -40,7 +40,7 @@ sync = "main"
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
 lint = 1
 [[step]]
-write = { "reviews/pr1-2.md" = ["fresh report"], "reviews/pr1.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr1-2.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr1-2.md" = ["fresh report"], "reviews/pr1.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr1-2.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "record the reviewed synchronized file"
 [[step]]
 merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
@@ -61,7 +61,7 @@ merge_preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuma
 lint = 1
 expect = { "g.py" = ["G1 H2 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A2 F0"] }
 [[step]]
-write = { "reviews/pr2-2.md" = ["report of round 2"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr2-2.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/pr2-2.md" = ["report of round 2"], "reviews/pr2.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr2-2.md\"", "AI-Review-Findings = \"none\""] }
 commit = "the review recorded again"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"

@@ -9,7 +9,7 @@ branch = "pr"
 write = { "f.py" = ["a", "B", "c"] }
 commit = "change"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
 [[step]]
 switch = "main"

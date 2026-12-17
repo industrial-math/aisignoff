@@ -10,7 +10,7 @@ branch = "pr"
 write = { "f.py" = ["a", "b"] }
 commit = "change"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"
@@ -21,4 +21,4 @@ land_pr = { branch = "pr", message = "Change (#2)\n\nAI-Generation: G2\nAssisted
 [expect]
 "f.py" = ["G3 H1 A0 F-", "G2 H2 A2 F1"]
 [expect.reviewers]
-"f.py" = ["", "GPT Sol 6.2 (OpenAI), reviews/pr.md"]
+"f.py" = ["", "GPT Sol 6.2 (OpenAI)"]

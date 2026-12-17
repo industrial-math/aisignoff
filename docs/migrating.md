@@ -28,6 +28,23 @@ changes, and check the intended actor's effective host permissions. Preserve a d
 route for an unreadable target configuration: an ordinary Protection bypass does not make an
 unusable Candidate comparison pass. See [Protection](protection.md).
 
+## To 0.59
+
+- **Give the report of a new AI review in `AI-Review-Report`.** `AI-Reviewed-by` of a new record entry names the
+  reviewing models only. A path or a link there now fails the check, and so does an A2 or A3 entry without the new key.
+  Change `--ai-reviewed-by "GPT Sol 6.2 (OpenAI), reviews/pull14.md"` in scripts and prompts to
+  `--ai-reviewed-by "GPT Sol 6.2 (OpenAI)" --report reviews/pull14.md`. In the open pull requests, move the report of
+  each record entry into the key. Landed records need nothing and keep their levels.
+- **Name the reviewing model of every new A1 too.** A vendor alone (`Anthropic`), a self-check or a report's path names
+  no reviewer, and the check fails. An A1 without a reviewer passed before, also a gate with a `min-tier`.
+- **Name a reviewing model without a slash**, as `Claude Opus 5.5 (Anthropic)` instead of `anthropic/claude-opus-5.5`.
+  If a `[[model]]` of your gate has a slash in its name or vendor, rename it there first: no review can name it now.
+- **Raise the pin before the first record with the new key lands.** Earlier releases stop at the unknown key with exit
+  code `2`. Set `requires-aisignoff = "0.59"` in `SIGNOFF.toml` so that they say why.
+- **Delete a record that stores a hash of the wrong length in a pull request**, if one has landed. `lint` stops on it since
+  0.58, and the check now lets a pull request delete it. `badge --commits` no longer counts its review, and stops on an
+  ignore-revs file with such a hash, as `lint` does.
+
 ## To 0.58
 
 - **A symlink or binary file changed in whitespace only is a changed unit.** Its old review no longer counts for the

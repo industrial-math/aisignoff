@@ -13,7 +13,7 @@ DECL = "AI-Generation: G3\nHuman-Review: H1\nAssisted-by: Claude Opus 5.5 (Anthr
 def test_a_record_files_unknown_key_names_the_keys_it_may_have():
     with pytest.raises(ConfigError) as e:
         parse_record_file('[[attestations]]\ncommit = "self"\nAI-Reveiw = "A1"\n', "r.toml")
-    assert "allowed: path, blob, commit, AI-Review, AI-Reviewed-by, AI-Review-Findings" in str(e.value)
+    assert "allowed: path, blob, commit, AI-Review, AI-Reviewed-by, AI-Review-Report, AI-Review-Findings" in str(e.value)
     assert "Assisted-by" not in str(e.value)
 
 

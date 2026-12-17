@@ -109,7 +109,7 @@ def test_a_review_of_the_file_at_a_reused_path_survives_its_next_edit(repo):
     repo.write("entry.txt", ["shim one", "shim two"])
     repo.commit("a shim\n\n" + G0)
     repo.write("reviews/r.md", ["report"])
-    code, out = repo.cli("attest", "entry.txt", "-a", "A1", "--ai-reviewed-by", "Reviewer, new session, reviews/r.md",
+    code, out = repo.cli("attest", "entry.txt", "-a", "A1", "--ai-reviewed-by", "Reviewer, new session", "--report", "reviews/r.md",
                          "--findings", "critical", "--to", "reviews/shim.toml")
     assert code == 0, out
     repo.commit("review the shim")
@@ -150,11 +150,11 @@ def test_attest_judges_the_reviewer_by_the_rule_of_the_attested_files(repo):
     repo.write("src/code.txt", ["code"])
     repo.commit("files\n\n" + G0)
     repo.write("reviews/report.md", ["report"])
-    who = f"{SONNET}, new session, reviews/report.md"
-    code, out = repo.cli("attest", "docs/guide.txt", "-a", "A2", "--ai-reviewed-by", who, "--findings", "none",
+    who = f"{SONNET}, new session"
+    code, out = repo.cli("attest", "docs/guide.txt", "-a", "A2", "--ai-reviewed-by", who, "--report", "reviews/report.md", "--findings", "none",
                          "--to", "reviews/docs.toml")
     assert code == 0, out
-    code, out = repo.cli("attest", "src/code.txt", "-a", "A2", "--ai-reviewed-by", who, "--findings", "none",
+    code, out = repo.cli("attest", "src/code.txt", "-a", "A2", "--ai-reviewed-by", who, "--report", "reviews/report.md", "--findings", "none",
                          "--to", "reviews/src.toml")
     assert code == 2 and "needs tier 2" in out
 

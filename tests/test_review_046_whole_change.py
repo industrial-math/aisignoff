@@ -12,7 +12,7 @@ from test_review_042_findings_per_file import repo  # noqa: F401
 def attest(r, path, level, findings, who, name):
     r.write(f"reviews/{name}.md", ["report"])
     code, out = r.cli("attest", "--self", "-a", level, "--findings", findings, "--ai-reviewed-by",
-                      f"{who}, reviews/{name}.md", "--to", f"reviews/{name}.toml", path)
+                      who, "--report", f"reviews/{name}.md", "--to", f"reviews/{name}.toml", path)
     assert code == 0, out
 
 
@@ -67,7 +67,7 @@ def test_the_lowest_file_gives_the_level_and_its_reviewers(repo, tmp_path):
     attest(repo, "a.py", "A2", "none", "GPT Sol (OpenAI)", "deep")
     attest(repo, "b.py", "A1", "minor", "GPT Terra (OpenAI)", "shallow")
     repo.commit("reviews")
-    assert whole(repo) == ("A1", ["GPT Terra (OpenAI), reviews/shallow.md"], "minor")
+    assert whole(repo) == ("A1", ["GPT Terra (OpenAI)"], "minor")
     assert badge(repo, tmp_path)[1:] == ["A1 33%"]
 
 
@@ -78,7 +78,7 @@ def test_a_file_reviewed_twice_counts_with_its_highest(repo, tmp_path):
     attest(repo, "b.py", "A1", "major", "GPT Terra (OpenAI)", "three")
     repo.commit("reviews")
     # every file at A2 at least: the reviewers of the A2 entries, the most severe findings of all
-    assert whole(repo) == ("A2", ["GPT Sol (OpenAI), reviews/one.md", "Gemini Pro 3 (Google), reviews/two.md"],
+    assert whole(repo) == ("A2", ["GPT Sol (OpenAI)", "Gemini Pro 3 (Google)"],
                            "major")
     assert badge(repo, tmp_path)[1:] == ["A2 33%"]
 

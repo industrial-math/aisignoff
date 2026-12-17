@@ -46,7 +46,7 @@ def test_an_attestation_of_a_deleted_file_is_no_error(repo, capsys):
     commit(repo, "other")
     write(repo, "reviews/r.md", "# review\n")
     assert main(["--root", str(repo), "attest", str(repo / "other.py"), "-a", "A2", "--findings", "none",
-                 "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/r.md", "--to", str(repo / "reviews/r.toml")]) == 0
+                 "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/r.md", "--to", str(repo / "reviews/r.toml")]) == 0
     commit(repo, "review")
     code, out = lint(repo, capsys)
     assert code == 0 and "cover no line" not in out
@@ -57,7 +57,7 @@ def test_an_attestation_of_a_deleted_file_is_no_error(repo, capsys):
     assert "1 record(s) cover no line any more: reviews/r.toml" in out
     # a path that never existed is still a mistake
     write(repo, "reviews/s.toml", f'[[attestations]]\npath = "nothere.py"\nblob = "{"a" * 40}"\nAI-Review = "A2"\n'
-          'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/r.md"\nAI-Review-Findings = "none"\n')
+          'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/r.md"\nAI-Review-Findings = "none"\n')
     code, out = lint(repo, capsys)
     assert code == 1 and "nothere.py does not exist" in out
 
@@ -125,14 +125,14 @@ def test_attest_writes_an_ai_review_into_the_review_folder(repo, capsys):
     write(repo, "reviews/r.md", "# review\n")
     commit(repo, "report")
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A2", "--findings", "none",
-                 "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/r.md"]) == 0
+                 "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/r.md"]) == 0
     files = sorted(p.name for p in (repo / "reviews").glob("*.toml"))
     assert len(files) == 1 and files[0].endswith("-solver.toml")
     assert "AI-Reviewed-by" not in (repo / "SIGNOFF.toml").read_text()
     # the same review again: a second record (several reviews of one target may be recorded, 0.41.0)
     commit(repo, "the first review")
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-a", "A2", "--findings", "none",
-                 "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/r.md"]) == 0
+                 "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/r.md"]) == 0
     assert len(list((repo / "reviews").glob("*-solver-2.toml"))) == 1  # a new file, never an existing one
     # a person's review goes into SIGNOFF.toml; an AI review never does (0.27.0)
     assert main(["--root", str(repo), "attest", str(repo / "solver.py"), "-H", "H3", "--reviewed-by", "Jane"]) == 0

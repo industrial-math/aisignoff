@@ -19,8 +19,8 @@ from pathlib import Path
 
 from .config import FILENAME, Config, config_path, parse, read_toml
 from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
-                      check_git, check_hash_widths, log_changes, parse_landed, Piece, pieces_from_values, short, with_owner_ai,
-                      ignored_revs)
+                      check_git, check_hash_widths, hash_width, log_changes, parse_landed, Piece, read_stored_record,
+                      pieces_from_values, short, with_owner_ai, ignored_revs)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
 UNKNOWN = "unknown"
@@ -117,7 +117,7 @@ def _static_landed_files(root: Path, sha: str, config) -> set[str]:
 
 def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
     """Keep the commit counter's existing semantics for repositories without [history]."""
-    from .config import SELF, ConfigError, read_record_file
+    from .config import SELF, ConfigError
     from .pullrequest import self_review
     folder = config.review_dir
     if not folder:
@@ -125,6 +125,7 @@ def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
     out = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD", "--no-renames", "--raw",
                "--no-abbrev", "-z", "--relative", "--format=%x1e%H", rev, check=False) or ""
     every: dict[str, list] = {}
+    width = hash_width(root)
     for sha, changes in log_changes(out):
         gone = {old for status, old, _new, _paths in changes if status == "D"}
         for status, _old, new, paths in changes:
@@ -133,7 +134,7 @@ def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
                     or "/" in name[len(folder) + 1:]:
                 continue
             try:
-                entries = read_record_file(_git_bytes(root, "cat-file", "blob", new) or b"", name)
+                entries = read_stored_record(root, _git_bytes(root, "cat-file", "blob", new) or b"", name, width)
             except ConfigError:
                 continue
             every.setdefault(sha, []).extend(a for a in entries if a.commit == SELF)
@@ -147,8 +148,9 @@ def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
 
 def _original_records(root: Path, rev: str, eligible: set[str], after: str | None = None):
     """The original self entries of eligible changes, from the folder active in each commit."""
-    from .config import SELF, ConfigError, read_record_file
+    from .config import SELF, ConfigError
     from .review_history import is_record, review_steps
+    width = hash_width(root)
     for step in review_steps(root, rev, after=after):
         if step.sha not in eligible or not step.folder:
             continue
@@ -160,7 +162,7 @@ def _original_records(root: Path, rev: str, eligible: set[str], after: str | Non
                     or not change.after[0].startswith("100")):
                 continue
             try:
-                entries = read_record_file(_git_bytes(root, "cat-file", "blob", change.after[1]) or b"", name)
+                entries = read_stored_record(root, _git_bytes(root, "cat-file", "blob", change.after[1]) or b"", name, width)
             except ConfigError:
                 continue  # lint diagnoses the current records independently
             records.extend(a for a in entries if a.commit == SELF)
@@ -186,14 +188,15 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     since = config.history.ai_reviews_since if config.history.enabled else None
     since = commit_of_hash(root, since) if since else None
     reset = set((_git(root, "rev-list", "--first-parent", since, "--", check=False) or "").split()) if since else set()
+    # read whether or not a count needs it: lint stops on an ignore file that can't be used
+    ignored = ignored_revs(root, config.history.ignore_revs_file, out.problems) if config.history.enabled else []
     from .landing import historical_landing_files
     from .pullrequest import self_review
 
     @cache
     def options():
         return (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + [
-            arg for sha, _name in ignored_revs(root, config.history.ignore_revs_file, out.problems)
-            for arg in ("--ignore-rev", sha)]
+            arg for sha, _name in ignored for arg in ("--ignore-rev", sha)]
 
     declared = {}
     for sha, parents, _subject, author, message in _records(log or ""):

@@ -286,11 +286,11 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
                            f"{review.source})", AIR))
     before_review = len(out)
     if qualify_review and ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
-        from .model import _same_model, mentions_self_check, names_report
+        from .model import _same_model, mentions_self_check
         reviewers: list[tuple[Model, int, str]] = []
         for name in d.ai_reviewed_by:
-            if mentions_self_check(name) or names_report(name):
-                continue  # a self-check is no independent review, and a report no reviewer: neither gives a tier
+            if mentions_self_check(name):
+                continue  # no independent review: it gives no tier
             model, tier, problems = environment(gate, name, "reviewer")
             out += [f"{AI_REVIEWED}: {p}" for p in problems]
             if model is not None and tier is not None:

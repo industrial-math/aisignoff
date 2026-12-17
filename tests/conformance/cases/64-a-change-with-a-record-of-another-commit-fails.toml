@@ -6,7 +6,7 @@ commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHum
 label = "c1"
 [[step]]
 branch = "pr"
-write = { "f.py" = ["a", "b"], "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "f.py" = ["a", "b"], "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"{c1}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "change, and a review of an earlier commit"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"

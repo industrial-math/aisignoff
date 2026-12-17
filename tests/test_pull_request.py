@@ -67,7 +67,7 @@ def test_names_the_levels_need(branch, tmp_path, capsys):
     # the reviewer of the change's "self" record is judged with the description's Assisted-by
     write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\npath = "solver.py"\n'
           f'blob = "{git(branch, "rev-parse", "HEAD:solver.py")}"\nAI-Review = "A2"\nAI-Reviewed-by = '
-          '"Claude Opus (Anthropic), https://example.org/r"\nAI-Review-Findings = "none"\n')
+          '"Claude Opus (Anthropic)"\nAI-Review-Report = "https://example.org/r"\nAI-Review-Findings = "none"\n')
     # 0.39.0: the record in a commit of its own (add -A would commit the description file of lint() with it)
     git(branch, "add", "reviews/self.toml")
     git(branch, "commit", "-q", "-m", "a review by the model that wrote it")
@@ -223,7 +223,7 @@ def test_a_commits_entry_is_checked_also_without_lines(repo, tmp_path, capsys):
 
 
 def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch, tmp_path, capsys):
-    """Before the merge, A2 and A3 need their findings and the review's report, named in AI-Reviewed-by: a file of
+    """Before the merge, A2 and A3 need their findings and the review's report, in AI-Review-Report: a file of
     the change or a link. What the report says is never read. 0.37.0: the change's review is a "self" record its
     branch adds, never its description."""
     write(branch, "solver.py", "changed\n")
@@ -232,33 +232,34 @@ def test_a_review_by_a_different_model_gives_its_findings_and_its_report(branch,
           .replace("[ ] **Claude Opus**", "[x] **Claude Opus**"))
     n = [0]
 
-    def check(reviewer, findings=None):
+    def check(report, findings=None):
         n[0] += 1
         git(branch, "rm", "-q", "-r", "--ignore-unmatch", "reviews/self.toml")
         write(branch, "reviews/self.toml", f'[[attestations]]\ncommit = "self"\npath = "solver.py"\n'
               f'blob = "{git(branch, "rev-parse", "HEAD:solver.py")}"\nAI-Review = "A2"\n'
-              f'AI-Reviewed-by = "{reviewer}"\n' + (f'AI-Review-Findings = "{findings}"\n' if findings else ""))
+              'AI-Reviewed-by = "GPT Sol (OpenAI)"\n' + (f'AI-Review-Report = "{report}"\n' if report else "") + (
+              f'AI-Review-Findings = "{findings}"\n' if findings else ""))
         commit(branch, f"review {n[0]}")
         out = lint(branch, tmp_path, g3, "--author", "jane", capsys=capsys)
         git(branch, "reset", "-q", "--hard", "HEAD^")
         return out
 
-    code, out = check("GPT Sol (OpenAI)")
+    code, out = check(None)
     assert code == 1 and "A2 needs a line 'AI-Review-Findings:'" in out and "A2 needs its review report" in out, out
-    code, out = check("GPT Sol (OpenAI), reviews/pull7.md", "minor")
+    code, out = check("reviews/pull7.md", "minor")
     assert code == 1 and "the review report reviews/pull7.md isn't in this change" in out
     # a link names the report as well
-    assert check("GPT Sol (OpenAI), https://example.org/pull/7#comment-1", "minor")[0] == 0
+    assert check("https://example.org/pull/7#comment-1", "minor")[0] == 0
     # the file only has to be there: a report of any form, even one that says something else
     write(branch, "reviews/pull7.md", "# Review\n\nHighest finding in this change: critical\n")
     commit(branch, "a report")
     for value in ("minor", "none", "major"):
         # a finding of any severity is recorded, not a threshold: the pull request passes, and its lines
         # show the finding (F2) until a later review finds it fixed
-        assert check("GPT Sol (OpenAI), reviews/pull7.md", value)[0] == 0
+        assert check("reviews/pull7.md", value)[0] == 0
     # the JSON's pull_request gives the change's review from its record
     write(branch, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A3"\n'
-          'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/pull7.md"\nAI-Review-Findings = "major"\n')
+          'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/pull7.md"\nAI-Review-Findings = "major"\n')
     commit(branch, "the review")
     desc = tmp_path / "d.md"
     desc.write_text(g3)

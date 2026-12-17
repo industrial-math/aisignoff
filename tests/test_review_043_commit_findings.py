@@ -26,7 +26,7 @@ def landed(r):
 def attest(r, rev, *finding, to="reviews/r.toml"):
     r.write("reviews/r.md", ["report"])
     return r.cli("attest", "--commit", rev, "-a", "A2", "--findings", "none", "--ai-reviewed-by",
-                 "GPT Sol (OpenAI), reviews/r.md", "--to", to, *[f"--finding={f}" for f in finding])
+                 "GPT Sol (OpenAI)", "--report", "reviews/r.md", "--to", to, *[f"--finding={f}" for f in finding])
 
 
 def entries(r, to="reviews/r.toml"):

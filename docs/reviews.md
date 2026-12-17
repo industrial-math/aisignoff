@@ -23,7 +23,8 @@ A review names the checked content or the change that it checked:
 [[attestations]]
 commit = "6686c01e2f4b..."
 AI-Review = "A2"
-AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high]"
+AI-Review-Report = "reviews/pull14.md"
 AI-Review-Findings = "minor"
 ```
 
@@ -36,14 +37,16 @@ A commit together with a file is the finest unit of a review: an entry may give 
 commit = "6686c01e2f4b..."
 path = "src/solver.py"
 AI-Review = "A2"
-AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high]"
+AI-Review-Report = "reviews/pull14.md"
 AI-Review-Findings = "major"
 
 [[attestations]]
 commit = "6686c01e2f4b..."
 path = "tests/test_solver.py"
 AI-Review = "A2"
-AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], reviews/pull14.md"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high]"
+AI-Review-Report = "reviews/pull14.md"
 AI-Review-Findings = "none"
 ```
 
@@ -61,28 +64,28 @@ appends an `[[attestations]]` entry to `SIGNOFF.toml`. The line's human review i
 
 Independent AI reviews go into the review folder, `reviews/` (or `[review] dir`): the review of a change on its branch, a later review in a pull request of its own.
 
-- **Record files** are the `.toml` files directly in the folder: an optional `version = 1` and `[[attestations]]` tables with a target (`path` and `blob`, or `commit` with an optional `path`), `AI-Review` (A1–A3), `AI-Reviewed-by` and `AI-Review-Findings`. A new `self` entry gives all three target keys. `aisignoff attest -a` writes a new one (`--to` names it). Other files are evidence: the reports, and in subfolders the new tests and scripts of an A3 review, which are never read as records.
+- **Record files** are the `.toml` files directly in the folder: an optional `version = 1` and `[[attestations]]` tables with a target (`path` and `blob`, or `commit` with an optional `path`), `AI-Review` (A1–A3), `AI-Reviewed-by`, `AI-Review-Report` and `AI-Review-Findings`. A new `self` entry gives all three target keys. `aisignoff attest -a` writes a new one (`--to` names it). Other files are evidence: the reports, and in subfolders the new tests and scripts of an A3 review, which are never read as records.
 - **Add-only.** The folder keeps every review as it was recorded: a change may add files, never modify, delete or rename one the default branch has. A later review, such as the one of a fix after it landed, goes into a new file. Two exceptions: deleting a record file that covers no line any more, and moving the whole folder with `[review] dir`. Before the merge, the record files a change adds are its own: a further round of review on its branch replaces their entries of a state of a file that is gone ([A further round](#a-further-round)).
 - **Moving the folder.** In one maintenance commit, change `[review] dir` and move every file, including evidence, to the same relative path in the new folder. Use a separate destination with no tracked files there at the start. Each pair must have the same git type, mode and bytes. Exact moves keep the recording date. In landed history, an addition with a different relative name, type, mode or bytes is recorded anew. Such a change fails the exact-move check before landing. Keep other changes out of the maintenance pull request.
 - **Disabling and re-enabling.** Set `[review] dir = ""` in a maintenance change to disable the folder. Leave the old files in place. They become ordinary project files. Use an empty folder to enable it again or to switch from static mode to history. An existing subfolder of evidence cannot become the new review folder through a move.
 - **Several reviews.** A pull request may record the reviews of several reviewers, also of the same files or the same content: each records its own entries, and they combine as [How reviews combine](#how-reviews-combine) says. A later pull request may review the same target again: that is the review after a fix that landed.
 - **Its files need no declaration,** and a pull request that only adds files to it declares nothing (opened by a bot, it still names its [responsible person](pull-requests.md#kinds-of-pull-requests)): it is a review, and its records name what they reviewed by a commit's hash or a file's content, never `self` (its landing commit lands no line). A proposal confined to that folder can also delete eligible record files without declaring the change. A proposal that also changes a path outside the folder may add only records of its own review, every entry `commit = "self"`. Its description declares generation and human review only.
-- **The check before the merge** judges every record a pull request adds: its findings, for A2 and A3 its [report](#the-report-of-an-a2-or-a3-review), and the gate's rules for the reviewer. A record file that still covers a line can't be deleted: the check decides that with the coverage `gc` uses. For a change, a line's AI review is that of the `self` records that cover it, judged with the rules of the line's path: their level for `min-ai` (a file without an entry is A0; a change that lands no line, such as a deletion, meets `min-ai` without one; a file under `precedence = "override"` is exempt), and their reviewer against the description's `Assisted-by`.
+- **The check before the merge** judges every record a pull request adds: its findings, for A2 and A3 its [report](#the-report-of-a-review), and the gate's rules for the reviewer. A record file that still covers a line can't be deleted: the check decides that with the coverage `gc` uses. For a change, a line's AI review is that of the `self` records that cover it, judged with the rules of the line's path: their level for `min-ai` (a file without an entry is A0; a change that lands no line, such as a deletion, meets `min-ai` without one; a file under `precedence = "override"` is exempt), and their reviewer against the description's `Assisted-by`.
 
-### The report of an A2 or A3 review
+### The report of a review
 
-A new A2 or A3 entry cites its report as the **last** comma-separated item of `AI-Reviewed-by`, after the reviewing model: a link, or the path of a regular file that the change adds or modifies. Both forms are read alike:
+A new A2 or A3 entry gives its report in `AI-Review-Report`: the path of a regular file that the change adds or modifies, or a link. `attest --report` writes it. An A1 entry may give one too, which is checked the same way.
 
 ```toml
-AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], new session, reviews/pull14.md"
-AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session", "reviews/pull14.md"]
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], new session"
+AI-Review-Report = "reviews/pull14.md"
 ```
 
-- The item is the path or link alone. `see reviews/pull14.md`, or a note after the path, is no citation. A path or link with a comma in it can't be cited.
-- Paths earlier in the field are prose: `independent review of src/solver.py` names no report.
-- A path or link never counts as a reviewer. A list may name several reviewing models, and one of them must differ from the models that wrote the change. Put notes after the model's name, not in an item of their own: without a [ranking](gate.md#the-ranking), such an item reads as a model's name.
+- The value is one string, the path or link alone. A path starts at the project root and may hold spaces and commas. A link starts with `http://` or `https://` and has no spaces.
+- `AI-Reviewed-by` names the reviewing models only. An item there with a slash or the suffix of a document (`.md`, `.pdf`, …) fails the check, which says to use `AI-Review-Report`. So a model is named without a slash: `Claude Opus 5.5 (Anthropic)`, not `anthropic/claude-opus-5.5`.
+- `AI-Reviewed-by` may list several reviewing models, and at A2 and A3 one of them must differ from the models that wrote the change. Put notes after the model's name and a comma, not in an item of their own: without a [ranking](gate.md#the-ranking), such an item reads as a model's name.
 
-Records that have landed are read as before.
+Records that landed before 0.59 may give the report as the last item of `AI-Reviewed-by`. They are read as before, and reports show the names as they were written.
 
 ## A `self` record and the branch
 

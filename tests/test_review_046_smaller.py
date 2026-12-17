@@ -54,7 +54,7 @@ def test_an_old_review_by_the_writer_doesnt_veto_restored_content(repo, tmp_path
     repo.write("f", ["original"])
     repo.commit("f\n\n" + D0)
     repo.write("reviews/report.md", ["report"])
-    code, out = repo.cli("attest", "f", "-a", "A2", "--ai-reviewed-by", "GPT Sol 6 (OpenAI), reviews/report.md",
+    code, out = repo.cli("attest", "f", "-a", "A2", "--ai-reviewed-by", "GPT Sol 6 (OpenAI)", "--report", "reviews/report.md",
                          "--findings", "none", "--to", "reviews/r.toml")
     assert code == 0, out
     repo.commit("the review\n\n" + D0)
@@ -72,7 +72,7 @@ def test_the_changes_own_review_by_its_writer_still_fails(repo, tmp_path):
     repo.write("f", ["new"])
     repo.commit("f")
     repo.write("reviews/report.md", ["report"])
-    code, out = repo.cli("attest", "--self", "-a", "A2", "--ai-reviewed-by", "GPT Sol 6 (OpenAI), reviews/report.md",
+    code, out = repo.cli("attest", "--self", "-a", "A2", "--ai-reviewed-by", "GPT Sol 6 (OpenAI)", "--report", "reviews/report.md",
                          "--findings", "none", "--to", "reviews/r.toml")
     assert code == 0, out
     repo.commit("its review")

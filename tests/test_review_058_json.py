@@ -10,7 +10,7 @@ from test_reviews_0331 import D0, repo  # noqa: F401
 from test_split_checks import CONFIG, DECL, HIST, STATIC, check, proposal
 
 AI = 'AI-Review = "A1"\nAI-Reviewed-by = "Reviewer"\nAI-Review-Findings = "none"'
-ENTRY = {"file", "entry", "path", "commit", "blob", "covers_lines"}
+ENTRY = {"file", "entry", "path", "commit", "blob", "report", "covers_lines"}
 
 
 def report(repo, *options):

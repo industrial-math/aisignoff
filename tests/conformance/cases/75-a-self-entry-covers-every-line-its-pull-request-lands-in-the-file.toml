@@ -13,7 +13,7 @@ branch = "stacked"
 write = { "small.py" = ["from the base, never reviewed", "reviewed"] }
 commit = "the stacked pull request"
 [[step]]
-write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"small.py\"", "blob = \"{blob:HEAD:small.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/stacked.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/stacked.md" = ["report"], "reviews/stacked.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"small.py\"", "blob = \"{blob:HEAD:small.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/stacked.md\"", "AI-Review-Findings = \"none\""] }
 commit = "its review"
 [[step]]
 switch = "base"

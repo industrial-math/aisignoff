@@ -35,8 +35,9 @@ from pathlib import Path
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, LEVEL_KEYS, LIST_KEYS, Declaration, Problem,
-                    canonical_key, error_axes, findings_value, valid_findings, validate, worst_findings)
+from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
+                    Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
+                    valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
 # the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
@@ -216,19 +217,36 @@ def check_hash_widths(root: Path, config) -> None:
     """Every hash that SIGNOFF.toml and the record files store must be a full object name of this repository, before
     any is resolved: the files can be read without it, so reading them accepts both lengths, and where there is no
     repository this does too (the hashes are then bound to nothing)."""
-    from .config import SELF, wrong_width
     stored = [(f"[history] {key}", value) for key, value in
               (("require-trailers-since", config.history.require_trailers_since),
                ("ai-reviews-since", config.history.ai_reviews_since))]
     stored += [(f"{e.filename} [[commits]] entry {e.index}: 'commit'", e.commit) for e in config.commits]
-    for a in config.attestations + config.review_attestations:
-        where = f"{a.filename} [[attestations]] entry {a.index}"
-        stored += [(f"{where}: 'commit'", None if a.commit == SELF else a.commit), (f"{where}: 'blob'", a.blob)]
-    stored = [(where, value) for where, value in stored if value]
-    width = hash_width(root) if stored else None
-    for where, value in stored:
-        if width is not None and len(value) != width:
-            raise HistoryError(f"{where}: {wrong_width(root, value, width)}")
+    stored += _attestation_hashes(config.attestations + config.review_attestations)
+    if any(value for _where, value in stored) and (problem := _width_problem(root, stored, hash_width(root))):
+        raise HistoryError(problem)
+
+
+def _attestation_hashes(entries: list) -> list[tuple[str, str | None]]:
+    from .config import SELF
+    return [(f"{a.filename} [[attestations]] entry {a.index}: '{key}'", value) for a in entries
+            for key, value in (("commit", None if a.commit == SELF else a.commit), ("blob", a.blob))]
+
+
+def _width_problem(root: Path, stored: list[tuple[str, str | None]], width: int | None) -> str | None:
+    from .config import wrong_width
+    return next((f"{where}: {wrong_width(root, value, width)}" for where, value in stored
+                 if value and width is not None and len(value) != width), None)
+
+
+def read_stored_record(root: Path, data: bytes, name: str, width: int | None) -> list:
+    """A record file of a commit, read on its own (one a change deletes, or one as it landed): a hash that isn't of
+    the repository's WIDTH (hash_width) makes it as invalid as a TOML error does, since every command that loads the
+    file stops on either."""
+    from .config import ConfigError, read_record_file
+    entries = read_record_file(data, name)
+    if problem := _width_problem(root, _attestation_hashes(entries), width):
+        raise ConfigError(problem)
+    return entries
 
 
 def default_tip(root: Path, setting: str | None) -> str | None:
@@ -360,6 +378,12 @@ class Piece:
     problems: tuple[str, ...] = ()
     # the AI review axis only: its AI-Review-Findings value ("none", "minor", ...), None: none given
     findings: str | None = None
+    report: str | None = None  # the same axis: its AI-Review-Report
+
+    def reviewing(self) -> "Piece":
+        """This AI review with the names that can be a reviewer: what each check of who reviewed reads. NAMES stay as
+        written, for display."""
+        return replace(self, names=reviewer_names(self.names, self.report))
 
 
 @dataclass
@@ -390,6 +414,8 @@ def pieces_from_values(values: dict, source: str, kind: str) -> dict[int, Piece]
     findings = values.get(FINDINGS)
     if 2 in out and isinstance(findings, str) and valid_findings(findings):
         out[2] = replace(out[2], findings=findings_value(findings))
+    if 2 in out and values.get(REPORT) is not None:
+        out[2] = replace(out[2], report=values[REPORT])
     return out
 
 
@@ -703,8 +729,8 @@ def message_ai_review(text: str) -> str | None:
 
 def message_ai_review_problems(text: str) -> list[str]:
     """What a pull request description gives of an AI review, which a description no longer declares (0.37.0): an
-    AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by or AI-Review-Findings
-    line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
+    AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by, AI-Review-Report or
+    AI-Review-Findings line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
     (an older template). In history they are never read."""
     where = ("an AI review is recorded in a record file of the review folder: the reviewer adds it to the pull "
              "request's branch ('aisignoff attest --self'), and the description declares generation and human review "
@@ -712,11 +738,11 @@ def message_ai_review_problems(text: str) -> list[str]:
     out = []
     for line in _prose_lines(text):
         m = _KEY_LINE.match(line)
-        key = canonical_key(m.group(1)) if m and m.group(2) else None
+        key = canonical_key(m.group(1), (*KEYS, REPORT)) if m and m.group(2) else None
         if key == AIR and m.group(2) != "A0":
             out.append(f"its line '{AIR}: {m.group(2)[:20]}': {where}")
-        elif key == AI_REVIEWED:
-            out.append(f"its {AI_REVIEWED} line: {where}")
+        elif key in (AI_REVIEWED, REPORT):
+            out.append(f"its {key} line: {where}")
     ticked = sorted({level.group(1) for t, item, _ in _boxes(text) if t and (level := _BOX_LEVEL.match(item))
                      and level.group(1) in ("A1", "A2", "A3")})
     if ticked:
@@ -1521,13 +1547,15 @@ class History:
                     claim = Declaration.from_mapping(attestation.values, where)
                     self.problems.extend(f"{where}: {e}" for e in judge(claim, None, axes={1}))
         entries = self._recorded_order(list(self.config.attestations), self.config.review_attestations)
+        # by identity: entries compare field by field, which for each of them over all the others is quadratic
+        records = {id(a) for a in self.config.review_attestations}
         for seq, (a, _recorded, pending, at) in enumerate(entries):
             where = f"{a.filename} [[attestations]] entry {a.index}"
-            if a in self.config.review_attestations and not pending and self.ai_since is not None and at <= self.ai_since:
+            if id(a) in records and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)
                 continue
             got = self._attestation(a, where, seq, self.problems, self._warnings, at)
-            if a in self.config.review_attestations and pending:
+            if id(a) in records and pending:
                 self._review_record(a, where, got if isinstance(got, Checked) else None)
             if got == "gone":
                 self.gone.append(a)
@@ -1801,7 +1829,7 @@ class History:
         """Whether each attestation reaches a reported line, even when another review wins."""
         targets = {id(a): target for a, target in self.attestation_keys}
         return [dict(file=a.filename, entry=a.index, path=a.path, commit=a.commit, blob=a.blob,
-                     covers_lines=id(a) in targets and self._covers_any(targets[id(a)]))
+                     report=a.values.get(REPORT), covers_lines=id(a) in targets and self._covers_any(targets[id(a)]))
                 for a in self.config.attestations + self.config.review_attestations]
 
     def dead_records(self) -> list:
@@ -1857,20 +1885,15 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .pullrequest import cited_report, review_problems
+        from .pullrequest import review_problems
 
         piece = self._attestation_pieces(a).get(2)
-        # only an A2 or A3 names a report
-        changed = self._new_reports() if piece is not None and piece.level in ("A2", "A3") else set()
-        errors = review_problems(self.root, piece, a.values.get(FINDINGS), changed)
+        errors = review_problems(self.root, piece, a.values.get(FINDINGS),
+                                 self._new_reports() if piece is not None and piece.report is not None else set())
         self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
             return
-        if piece.level in ("A2", "A3") and not errors:
-            # the cited report is no reviewer, whatever its file is called
-            report = cited_report(piece.names)
-            piece = replace(piece, names=tuple(n for n in piece.names if n.strip() != report))
-
+        piece = piece.reviewing()  # a path among its names is reported already
         owner = (self.declared or {}) if a.commit == SELF else {}
         claim = combine([owner.get(0), None, piece])
         if a.commit == SELF or target is None:
@@ -2262,7 +2285,7 @@ class History:
                 if gate == "review":
                     for review in reviews:
                         # Give each later entry the writers of the particular lines it covers.
-                        new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings,
+                        new = replace(d, ai=review.level, ai_reviewed_by=review.reviewing().names, findings=review.findings,
                                       problems=review.problems)
                         errors += [e for e in judge(new, rules, path, "review", axes={2}) if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}

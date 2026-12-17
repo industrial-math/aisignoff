@@ -94,7 +94,7 @@ def repo(tmp_path):
 
 def attest_commit(r, sha, findings, report, to=None):
     args = ["attest", "--commit", sha, "-a", "A2", "--findings", findings, "--ai-reviewed-by",
-            f"GPT Sol (OpenAI), {report}"]
+            "GPT Sol (OpenAI)", "--report", report]
     code, out = r.cli(*args, *(["--to", to] if to else []))
     assert code == 0, out
 
@@ -110,7 +110,7 @@ def test_a_commit_review_doesnt_outrank_a_later_whole_file_review(repo):
     repo.commit("review 1")
     repo.write("reviews/two.md", ["report 2"])
     code, out = repo.cli("attest", "a.py", "-a", "A2", "--findings", "critical", "--ai-reviewed-by",
-                         "GPT Sol (OpenAI), reviews/two.md", "--to", "reviews/2-file.toml")
+                         "GPT Sol (OpenAI)", "--report", "reviews/two.md", "--to", "reviews/2-file.toml")
     assert code == 0, out
     repo.commit("review 2")
     assert set(repo.findings("a.py").values()) == {"critical"}
@@ -128,7 +128,7 @@ def test_a_commit_review_recorded_later_replaces_a_whole_file_review(repo):
     x = repo.commit("add a.py\n\n" + DECL)
     repo.write("reviews/one.md", ["report 1"])
     code, out = repo.cli("attest", "a.py", "-a", "A2", "--findings", "major", "--ai-reviewed-by",
-                         "GPT Sol (OpenAI), reviews/one.md", "--to", "reviews/1-file.toml")
+                         "GPT Sol (OpenAI)", "--report", "reviews/one.md", "--to", "reviews/1-file.toml")
     assert code == 0, out
     repo.commit("review 1")
     repo.write("reviews/two.md", ["report 2"])
@@ -204,7 +204,7 @@ def test_a_record_file_names_a_report_of_its_own_change(repo, tmp_path):
     repo.write("reviews/2026-01-old.md", ["an earlier review"])
     x = repo.commit("add solver\n\n" + DECL)
     record = (f'[[attestations]]\ncommit = "{x}"\nAI-Review = "A3"\n'
-              'AI-Reviewed-by = ["GPT Sol (OpenAI), {report}"]\nAI-Review-Findings = "none"\n')
+              'AI-Reviewed-by = ["GPT Sol (OpenAI)"]\nAI-Review-Report = "{report}"\nAI-Review-Findings = "none"\n')
     for n, report in enumerate(("reviews/2026-01-old.md", "README.md")):
         if report == "README.md":
             repo.write("README.md", ["readme"])
@@ -240,7 +240,7 @@ def test_a_code_change_cant_add_a_review_record(repo, tmp_path):
     repo.write("reviews/self.md", ["looks fine"])
     (repo.d / "reviews/self.toml").write_text(
         f'[[attestations]]\npath = "solver.py"\nblob = "{repo.g("hash-object", "solver.py")}"\nAI-Review = "A3"\n'
-        'AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/self.md"]\nAI-Review-Findings = "none"\n')
+        'AI-Reviewed-by = ["GPT Sol (OpenAI)"]\nAI-Review-Report = "reviews/self.md"\nAI-Review-Findings = "none"\n')
     repo.commit("change and self-attest")
     repo.g("checkout", "-q", "main")
     code, out = repo.pr_check("self", DECL, tmp_path)

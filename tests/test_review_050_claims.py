@@ -12,11 +12,12 @@ def check(repo, tmp_path, *args, body=D0):
     return repo.cli("lint", "--declare-from", desc(tmp_path, body), "--base", "main", *args)
 
 
-def self_entry(repo, level, reviewer):
+def self_entry(repo, level, reviewer, report=None):
     blob = repo.g("rev-parse", "HEAD:a.py")
     return ("[[attestations]]\n"
             f'commit = "self"\npath = "a.py"\nblob = "{blob}"\nAI-Review = "{level}"\n'
-            f'AI-Reviewed-by = "{reviewer}"\nAI-Review-Findings = "none"\n')
+            f'AI-Reviewed-by = "{reviewer}"\nAI-Review-Findings = "none"\n'
+            + (f'AI-Review-Report = "{report}"\n' if report else ""))
 
 
 def test_a_whitespace_only_self_entry_still_names_an_independent_reviewer(repo, tmp_path):
@@ -25,7 +26,7 @@ def test_a_whitespace_only_self_entry_still_names_an_independent_reviewer(repo, 
     repo.g("switch", "-qc", "topic")
     repo.write("a.py", ["one  word"])
     repo.commit("whitespace only")
-    repo.write("reviews/r.toml", [self_entry(repo, "A2", "Claude Opus 6 (Anthropic), https://example.com/report")])
+    repo.write("reviews/r.toml", [self_entry(repo, "A2", "Claude Opus 6 (Anthropic)", "https://example.com/report")])
     repo.commit("new entry even though blame preserves the line")
     code, out = check(repo, tmp_path, body=BODY)
     assert code == 1 and "names only models that wrote it" in out, out
@@ -37,7 +38,7 @@ def test_a_review_that_loses_the_level_comparison_still_needs_a_ranked_model(rep
     repo.g("switch", "-qc", "topic")
     repo.write("a.py", ["edited"])
     repo.commit("edit")
-    strong = self_entry(repo, "A2", "GPT Sol 6.2 (OpenAI) [effort=high], https://example.com/report")
+    strong = self_entry(repo, "A2", "GPT Sol 6.2 (OpenAI) [effort=high]", "https://example.com/report")
     weak = self_entry(repo, "A1", "Unranked Model")
     repo.write("reviews/r.toml", [strong + weak])
     repo.commit("two entries")
@@ -103,7 +104,7 @@ def test_untracked_alias_is_no_committed_report(repo, tmp_path):
     repo.commit("edit")
     repo.write("reviews/real.md", ["review"])
     (repo.d / "reviews" / "alias.md").symlink_to("real.md")
-    repo.write("reviews/r.toml", [self_entry(repo, "A2", "Reviewer, reviews/alias.md")])
+    repo.write("reviews/r.toml", [self_entry(repo, "A2", "Reviewer", "reviews/alias.md")])
     repo.g("add", "reviews/real.md", "reviews/r.toml")
     repo.g("commit", "-qm", "add evidence and record")
     code, out = check(repo, tmp_path)
