@@ -1,0 +1,45 @@
+# Glossary
+
+The words that these pages use in a fixed sense. Each entry says what the word means here and links to the page that explains it.
+
+- **A0–A3**: The levels of AI review. A0 is no independent AI review; A1 to A3 add independence step by step ([Levels and findings](levels.md#ai-review-a0-to-a3)).
+- **Advisory line**: A line of a branch that hasn't landed and has no declaration yet. It shows what its commits say, and fails nothing ([How a line gets its levels](history.md#lines-that-havent-landed-yet)).
+- **Anchor**: For the findings of a line: the last commit that recorded one of the deepest AI reviews of the line that gave findings. Reviews recorded before it no longer count for the findings ([How reviews combine](reviews.md#how-reviews-combine)).
+- **Annotation**: An `[[annotations]]` entry in `SIGNOFF.toml`: a declaration of files by path glob. In history mode it declares the lines that no commit declares; in static mode it declares its files outright ([Annotations](files.md#annotations)).
+- **Attestation**: An `[[attestations]]` entry: a recorded review. In `SIGNOFF.toml` it is a person's review; in a record file of the review folder it is an AI review ([Reviews](reviews.md)).
+- **Axis**: One of the three things a declaration states: generation, human review, AI review. Each axis has its own level and names ([Levels and findings](levels.md#the-three-axes)).
+- **Blob**: git's name for the content of a file, given by its hash (`git rev-parse HEAD:src/solver.py`). A review of a file's content names its blob.
+- **Candidate**: The proposal a pull request check judges: the committed tree at `HEAD`. Also the name of the first of the two results of `check-pr`, which judges that proposal by its own configuration and gate ([Declare a pull request](pull-requests.md)).
+- **Catch-all rule**: A rule of the gate whose path is exactly `**`. Each kind of rule needs one ([The gate](gate.md)).
+- **Change**: A pull request that changes anything outside the review folder. It declares its generation and human review in its description, and may add only its own `self` records to the review folder. Compare *review*.
+- **Correction**: A `[[commits]]` entry in `SIGNOFF.toml`: a person replaces the generation or human review that a landed commit declared ([Correcting a commit](history.md#correcting-a-commit)).
+- **Default branch**: The branch whose history is the record, usually `main`. aisignoff finds it from `origin`, else from the CI's event, else guesses `main` or `master`; `[history] default-branch` names it.
+- **Description**: The text of a pull request. It lands as the message of the merge or squash commit and declares the change there ([Pull request descriptions](history.md#pull-request-descriptions)).
+- **F-, F0–F3**: The findings level of a line: what the AI reviews of the line left open, from F0 (nothing) to F3 (critical), or F- where no review with findings covers it ([Findings](levels.md#findings-f0-to-f3)). It is shown, never declared.
+- **Findings**: The most severe problem an AI review found in what it covers: `none`, `trivial`, `minor`, `major` or `critical`, in `AI-Review-Findings` ([Severity](levels.md#severity)).
+- **First parent**: The first parent of a merge commit is the commit of the branch the merge was made on. The *first-parent history* of the default branch follows only these, so it holds the commits made on the branch directly and the merge or squash commits of pull requests, not the commits inside them.
+- **G0–G3**: The levels of AI generation, from G0 (written by a person) to G3 (an agent produced it largely end to end) ([Levels and findings](levels.md#generation-g0-to-g3)).
+- **Gate**: The rules a pull request must meet before it lands: which models may write a path, which reviews it needs, minimum levels. They live in `.github/aisignoff-gate.toml` and the organisation's default. The gate never judges what has landed ([The gate](gate.md)).
+- **H0–H3**: The levels of human review, from H0 (plausibility check) to H3 (independently validated) ([Levels and findings](levels.md#human-review-h0-to-h3)).
+- **History mode**: The mode that `[history]` in `SIGNOFF.toml` turns on: each line takes the levels of the commit that landed it. Compare *static mode* ([Annotations and static mode](files.md)).
+- **Ignore-revs file**: `.git-blame-ignore-revs`, or the file `[history] ignore-revs-file` names: commits, such as a reformatting, whose lines git gives back to the commits before them where it can ([How a line gets its levels](history.md#details)).
+- **Landing commit**: The commit that puts a pull request on the default branch: its merge commit or its squash commit. It owns the lines the pull request lands.
+- **Owner**: The commit of the default branch's first-parent history that `git blame --first-parent` gives a line. Its message declares the line's generation and human review ([One owner per line](history.md#one-owner-per-line)).
+- **Override**: An annotation with `precedence = "override"`. It declares its files as a whole, without their history and reviews ([Annotations and static mode](files.md#precedence-override)).
+- **Preview**: A merge commit of the topic onto the target that a CI system makes to test a pull request (on GitHub, `refs/pull/N/merge`). `check-pr` verifies it against the target and the topic.
+- **Protection**: The second result of `check-pr`: whether a pull request changes protected inputs, such as `SIGNOFF.toml`, the gate file or the CI workflows. The host decides who may land such a change ([Protection](protection.md)).
+- **Ranking**: The list of models in the gate, each with a tier, by effort where it has one. Rules that ask for a tier compare models by it ([The gate](gate.md)).
+- **Record file**: A `.toml` file directly in the review folder. It holds AI reviews as `[[attestations]]` entries ([The review folder](reviews.md#the-review-folder)).
+- **Recording commit**: The commit of the default branch that added a record file: for a pull request its landing commit. It fixes when the reviews in the file were recorded, and it is the commit that `self` names.
+- **Responsible person**: The person who answers for a pull request that a bot opened, named on a line `Responsible person: @login` in its description ([Pull request descriptions](history.md#pull-request-descriptions)).
+- **Review**: As a kind of pull request: one that only adds files to the review folder (and may delete record files that cover no line). It records reviews of what has landed and declares nothing. Compare *change*.
+- **Review folder**: `reviews/`, or the folder `[review] dir` names. It holds the record files and the reports. It needs no declaration, and is add-only ([The review folder](reviews.md#the-review-folder)).
+- **`self` record**: A record entry with `commit = "self"`: the AI review of a change, added to its branch before the merge. It covers the lines that the change's landing commit lands in the file it names ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
+- **Self-check**: A check of its own work by the session or model that wrote it, such as running its tests. It is part of generation and counts as A0.
+- **Starting fresh**: Setting `[history] ai-reviews-since` to a commit: every AI review recorded up to it counts for nothing ([Starting fresh](reviews.md#starting-fresh)).
+- **Static mode**: The mode without `[history]`: each file's annotation declares all three levels, and nothing checks them against history. Results are marked *self-declared* ([Annotations and static mode](files.md)).
+- **Target**: The tip of the branch a pull request lands on, given to `check-pr` as `--base`. The topic must contain it.
+- **Tier**: A model's rank in the gate's ranking, a number from 0 up; higher is more capable. Rules ask for a minimum tier (`min-tier`) or a reviewer's distance to the writer's tier (`tier-diff`) ([The gate](gate.md)).
+- **Topic**: The tip of a pull request's branch, given to `check-pr` as `--topic`.
+- **Unit**: A binary file, an empty file or a symbolic link. It counts as one line, owned by the commit that last changed its bytes ([Details](history.md#details)).
+- **Working estimate**: What `lint`, `report` and `diff` show for content that hasn't landed or isn't committed. The landed result can differ ([Lines that haven't landed yet](history.md#lines-that-havent-landed-yet)).
