@@ -1,32 +1,49 @@
 # The gate
 
-This page describes the gate: what it decides, and the format of its rules.
+This page is for maintainers who decide which models may write a repository's code and which reviews it needs. At the end you have a gate file with a ranking of models and rules by path, and you know which of its rules the check before the merge applies.
 
-aisignoff has two layers, and keeping them apart is what keeps it stable:
+## What the gate decides
 
-- **The record**, `aisignoff lint` of the default branch. It trusts what has landed, and checks only the hard rules: valid levels, and the names each level needs. Its keys and rules are fixed, and the [1.0 contract](contract.md) freezes them. Nothing a repository configures can make it fail on history it accepted.
-- **The gate**, the check before the merge: [`aisignoff check-pr`](pull-requests.md) on a pull request, with the lines and record files it adds. It decides what may land: which models may write a path, which reviews a path needs, at which levels. Its rules are a repository's and an organisation's to change at any time, and they change nothing that has landed.
+aisignoff checks in two places, and keeps them apart:
 
-So a stricter or looser rule, a new model or a model that slips a tier applies to the next pull request, never to history. A line keeps the levels it was accepted with.
+- **The record** is `aisignoff lint` of what has landed. It checks only the hard rules: valid levels, and the names each level needs. The [contract](contract.md) fixes them, and nothing a repository configures can make `lint` fail on history it accepted.
+- **The gate** is the check before the merge, [`aisignoff check-pr`](pull-requests.md). It decides what may land: which models may write a path, which reviews a path needs, and at which levels.
 
-The gate applies to history-mode declarations and reads the rules of the **proposal**, so a pull request that changes them is judged by the rules it would leave. A [static](files.md) proposal has no gate: the check uses the built-in rules.
+A stricter or looser rule, a new model or a model that drops a tier applies to the next pull request, never to history. A line keeps the levels it was accepted with.
 
-**Who may change the rules** is for the repository to decide. A change of `.github/aisignoff-gate.toml` gives [Protection](protection.md) `1`, next to a Candidate result of its own. Require Protection on the host if only maintainers may change the gate. Without that, a pull request can lower its own requirements. Give the file a code owner, as `SIGNOFF.toml`.
+The gate applies to repositories with `[history]`. It reads the rules of the **proposal**, so a pull request that changes them is judged by the rules it would leave. A proposal without `[history]` (a [static](files.md) one) has no gate: the check applies the built-in rules only.
 
-**The rules must be usable:** valid TOML, only keys and kinds of rule this release knows, `version = 1`, a catch-all rule of each kind together with the organisation's default, and a ranking if a rule asks for a tier. Otherwise Candidate is `1` for every proposal that has the file, also for one that only adds a report. The message says whether the change leaves the broken rules or the target branch already has them. Those are for the maintainers of the gate to correct, and a pull request can do it.
+## Set it up
 
-**A default that can't be read stops the check** (exit code `2`): one that can't be reached (no network, an answer other than 404), and one that is read but not understood (a key or kind of rule this release doesn't know, a higher `version`). The way out is a newer aisignoff, a host and a token that can read the default, or `inherit = false` in the repository's file. One that isn't found while the file says `inherit = "required"` fails Candidate (`1`). An organisation therefore raises its default's format, or uses a new kind of rule, only once its repositories run a release that reads it; a repository that must not depend on that carries its own rules with `inherit = false` before it happens.
+1. **Decide where the rules live.** An organisation keeps its default in its `.github` repository, as `aisignoff/gate.toml`. A repository adds or replaces rules in `.github/aisignoff-gate.toml`. `aisignoff init` writes the repository's file.
+2. **Rank the models** you allow, by version and effort ([The ranking](#the-ranking)). The [tiers below](#model-tiers-as-a-guideline) are a starting point.
+3. **Write the rules by path:** who may write (`[[develop]]`) and what a review needs (`[[review]]`), with a catch-all rule for `**` of each kind ([The rules](#the-rules)).
+4. **Protect the file.** Require [Protection](protection.md) on the host, or give the file a code owner, if only maintainers may change the gate. Otherwise a pull request can lower its own requirements.
+5. **Check it.** `aisignoff guide --role dev` lists the effective models and rules with the file each comes from.
+6. **Give the models a box** in the pull request template: `aisignoff template` writes one from the ranking ([Work with AI agents](agents.md)).
 
 ## The rules file
 
 The gate reads two files:
 
-- **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository: the place where GitHub keeps defaults, like the pull request template. It's read through GitHub's API (with `gh` where it's on `PATH` and signed in, else, when `gh` is missing or fails, with `GH_TOKEN` or `GITHUB_TOKEN`) when the gate has something to judge; in a workflow, pass the job's token as `GH_TOKEN`, as the examples do, since GitHub limits unauthenticated reads sharply. A change there applies to every repository at its next pull request.
-- **The repository's own**, `.github/aisignoff-gate.toml`. `check-pr` reads the one the proposal has. `aisignoff init` writes one: with the catch-all rules for `**` only when the organisation has no default, and else with them as comments, since a rule for `**` here comes after all of the default's rules and replaces them for every path. Its models replace the organisation's of the same name and version, if their vendors are equal or one gives none, and its rules come after the organisation's (the last matching rule counts). With `inherit = false`, the organisation's default isn't read. With `inherit = "required"`, it must be readable. With `true`, an answer of 404 counts as no default. A default that can't be reached for another reason (no network, an answer other than 404) stops the check; set `inherit = false` to check without it.
+- **The organisation's default**, `aisignoff/gate.toml` in the organisation's `.github` repository, where GitHub keeps defaults such as the pull request template. A change there applies to every repository at its next pull request.
+- **The repository's own**, `.github/aisignoff-gate.toml`. The check reads the one committed in the proposal. Its `[[model]]` entries replace the organisation's of the same name and version, if their vendors are equal or one of them gives none. Its rules come after the organisation's, and the last rule that matches a file counts.
 
-The organisation is the owner that the git remote names (`origin`, else the first remote). A remote URL that isn't valid, or an `http`, `https` or `ssh` URL without a host (`https:///o/r.git`), stops the check (exit code `2`), since it can't say whose default applies. A local path or a `file` URL names no organisation. On a host other than github.com, its default is read only through `gh` signed in to that host. An unsigned-in host is treated as having no default, as is a repository without a remote. A candidate that does not want inheritance may set `inherit = false`.
+`inherit` in the repository's file says whether the organisation's default is read:
 
-A gate file in the repository is the robust choice: `inherit = false`, or `true` with the organisation's rules as a base. It is read from the repository itself, wherever the check runs. The organisation's default depends on the hosting service: it is fetched from GitHub, with `gh` or a token. On another host its lookup needs a signed-in `gh` with `gh auth token --hostname`. A repository that must be checked the same way everywhere carries its rules and opts out of inheritance.
+| `inherit` | The organisation's default |
+|---|---|
+| `true` (the default) | read if there is one. GitHub's answer 404 counts as none |
+| `"required"` | must be read: without it, Candidate fails (`1`) |
+| `false` | not read: the repository's rules alone apply |
+
+**Where the default comes from.** The organisation is the owner that the git remote names (`origin`, else the first remote). A remote without an owner, such as a local path or a `file` URL, and a repository without a remote, have no default. A remote URL that isn't valid, or an `http`, `https` or `ssh` URL without a host, stops the check (exit code `2`): it can't say whose default applies. The default is read through GitHub's API: with `gh` where it is on `PATH` and signed in, else with `GH_TOKEN` or `GITHUB_TOKEN`. In a workflow, pass the job's token as `GH_TOKEN`, since GitHub limits unauthenticated reads sharply. On a host other than github.com, the default is read only through `gh` signed in to that host; without it, the host counts as having no default.
+
+**When `init` writes the file,** it writes the catch-all rules for `**` only when the organisation has no default, and as comments otherwise: a rule for `**` in the repository's file comes after all the default's rules and replaces them for every path.
+
+A file of the repository with `inherit = false` is checked the same way wherever the check runs. A repository that must not depend on the host or the network carries its own rules that way.
+
+### Keys
 
 | Key | In | Value | Without it |
 |---|---|---|---|
@@ -36,18 +53,20 @@ A gate file in the repository is the robust choice: `inherit = false`, or `true`
 | `vendor` | `[[model]]` | a string | the entry matches a name of any vendor; a name may leave out its vendor where only one entry matches |
 | `version` | `[[model]]` | a string of numbers and dots: `"6"`, `"6.2"` | the entry matches any version |
 | `tier` | `[[model]]` | an integer of `0` or more for every effort, or a table of efforts and such integers | required |
-| `default-effort` | `[[model]]` | one of the efforts of `tier` | the smallest tier counts for a name without an effort |
+| `default-effort` | `[[model]]` | one of the efforts of `tier` | the lowest tier counts for a name without an effort |
 | `path` | `[[develop]]`, `[[review]]` | a glob, or a list of globs | required |
-| `min-tier` | `[[develop]]` | an integer; above `0` only with a ranking | `0` |
-| `min-tier`, `tier-diff` | `[[review]]` | an integer, or a table of `A1`, `A2` and `A3` and integers (a level not given needs `0`); above `0` only with a ranking; `min-tier` `0` or more, `tier-diff` may be negative | `0` |
+| `min-tier` | `[[develop]]` | an integer of `0` or more; above `0` only with a ranking | `0` |
+| `min-tier`, `tier-diff` | `[[review]]` | an integer, or a table of `A1`, `A2` and `A3` and integers (a level not given needs `0`); above `0` only with a ranking. `min-tier` is `0` or more, `tier-diff` may be negative | `0` |
 | `min-human` | `[[review]]` | `H0`–`H3` | no minimum |
 | `min-ai` | `[[review]]` | `A0`–`A3` | no minimum |
 
-Integers are TOML integers: `2.0` is refused. Keys are matched exactly, unlike the declaration keys of `SIGNOFF.toml`.
-
-A file may have any number of `[[model]]`, `[[develop]]` and `[[review]]` tables, and no other key. So a rule with only a `path` asks for tier `0`, which every model of the ranking has, and lets each of them write (`[[develop]]`), or asks of an AI review only what `tier-diff = 0` asks: a reviewer of at least the writer's highest tier, and for A2 and A3 another model than the writers (`[[review]]`). With a ranking, a model that it doesn't have fails whatever the rule.
-
-Together they must have a `[[develop]]` and a `[[review]]` rule for `path = "**"` (the glob written exactly so, alone or in a list of globs; `./**` or `**/*` don't count), so that every file has a rule. A file names a model once: two `[[model]]` entries of one file with the same name and version, and equal vendors or one without a vendor, are a configuration error (exit code `2`). `version` is the integer `1`; a higher number says that the file needs a newer aisignoff, and a key this release doesn't know is refused as a typo or a key of a newer one. Without any `[[model]]` in either file (a repository whose organisation has no default yet), nothing has a tier: the gate checks only the minimum levels of its rules, and compares model names by their words. A rule that asks for a tier then (`min-tier` or `tier-diff` above `0`, for any path or review level) would let every model pass while it reads as a minimum, so it is refused like any gate that can't be used: add the ranking, or leave the key out. Without either file, the gate checks what aisignoff always checked, and compares model names by their words.
+- **Numbers** are TOML integers: `2.0` and `"2"` are refused.
+- **Keys** are matched exactly, unlike the declaration keys of `SIGNOFF.toml`. A key this release doesn't know is refused, as a typo or a key of a newer release.
+- **Tables:** any number of `[[model]]`, `[[develop]]` and `[[review]]` tables, and no other key.
+- **The catch-all.** Together, the two files need a `[[develop]]` and a `[[review]]` rule whose `path` is exactly `**`, alone or in a list (`./**` or `**/*` don't count), so that every file has a rule.
+- **One entry per model.** Two `[[model]]` entries of one file with the same name and version, and equal vendors or one without a vendor, are a configuration error (exit code `2`).
+- **A tier needs a ranking.** Without any `[[model]]` in either file, nothing has a tier. A rule that asks for one (`min-tier` or `tier-diff` above `0`, for any path or review level) would let every model pass while it reads as a minimum, so the file is refused as unusable. Without a ranking, the gate checks only the minimum levels, and compares model names by their words.
+- **Without either file,** the gate applies the built-in rules only.
 
 ```toml
 version = 1
@@ -63,7 +82,7 @@ tier = { medium = 2, high = 3, max = 3 }   # by effort; efforts not listed may n
 [[model]]
 name = "Claude Opus"
 vendor = "Anthropic"
-version = "5"                              # degraded when 6 came out
+version = "5"                              # one tier lower now that 6 is out
 tier = { high = 1, max = 2 }
 
 [[model]]
@@ -84,7 +103,7 @@ min-tier = 2
 # What a review of a path needs
 [[review]]
 path = "**"
-min-tier = { A1 = 0, A2 = 2, A3 = 2 }   # as init suggests with a ranking: a capable model (A2, A3) is tier 2 or above
+min-tier = { A1 = 0, A2 = 2, A3 = 2 }   # a capable reviewer for A2 and A3: tier 2 or above
 tier-diff = 0
 
 [[review]]
@@ -97,44 +116,57 @@ min-ai = "A1"
 
 ## The ranking
 
-One tier number describes a **model environment**: a model, its version and its tuning. Policies only compare tiers, so they don't need to know vendors' effort scales, which differ and aren't comparable.
+A tier number describes a **model environment**: a model, its version and its effort. Rules only compare tiers, so they don't depend on vendors' effort scales, which differ and can't be compared.
 
 - **`name`, `vendor`**: as the model is named in `Assisted-by` and `AI-Reviewed-by`.
-- **`version`**: the digits given are fixed, the ones left out are open. `"6"` is every 6.x, `"6.2"` is 6.2 and 6.2.x only. The most specific entry that matches counts, and each version has one entry, so a newer model can push an older one down a tier: `Claude Opus` `"6"` at tier 2 and `"5"` at tier 1. An entry without `version` matches any version. Entries of the same version can differ in their vendor. A name without a vendor is then an error, since nothing says which entry it means.
-- **`tier`**: an integer of `0` or more for every effort, or a table by effort in the vendor's words, in any case (`high` and `High` are one effort, so a table with both is refused). An effort that isn't listed may not be used at all.
-- **`default-effort`** (optional): what a name without an effort counts as, one of the efforts of `tier`, for example the effort the tool uses unless told otherwise. Without it, the model's smallest tier counts.
+- **`version`**: the digits given are fixed, the ones left out are open. `"6"` is every 6.x, `"6.2"` is 6.2 and 6.2.x only. The most specific entry that matches counts, and each version has one entry, so a newer model can push an older one down a tier: `Claude Opus` `"6"` at tier 2 and `"5"` at tier 1. An entry without `version` matches any version.
+- **Vendors.** Entries of the same name and version can differ in their vendor. A name without a vendor that matches several equally specific entries of different vendors is an error, since nothing says which one it means.
+- **`tier`**: an integer of `0` or more for every effort, or a table by effort in the vendor's words. Efforts are compared without regard to case, so a table with both `high` and `High` is refused. An effort that isn't listed may not be used.
+- **`default-effort`** (optional): what a name without an effort counts as, one of the efforts of `tier`, such as the effort the tool uses unless told otherwise. Without it, the model's lowest tier counts.
 
-The tiers are the organisation's to define: three, four or five levels, whatever separates the models it uses.
+With a ranking, a writer or reviewer that it doesn't have fails, whatever the rule. The tiers are the organisation's to define: three, four or five levels, whatever separates the models it uses.
 
 ## Naming a model
 
-`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed comes after a comma in `AI-Reviewed-by`, and the report has [its own key](reviews.md#the-report-of-a-review); in `Assisted-by`, commas separate models, and the gate judges each of them as a writer:
+`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does: the name with its version, the vendor in parentheses and the effort in square brackets. In `AI-Reviewed-by`, how it reviewed may follow after a comma; the report has its own key, `AI-Review-Report` ([Declaration keys](signoff-toml.md#declaration-keys)). In `Assisted-by`, commas separate models, and the gate judges each of them as a writer.
 
-```
+```text
 Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
 AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation
 ```
 
-A writer that the ranking doesn't know (`claude-opus-6`) is compared with the reviewer by its words, as without a ranking, so that a review by the same model isn't taken for one by another model. So is a landed writer whose name leaves open which vendor's entry it is. In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.
+In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its lowest tier. A model the ranking doesn't have, or an effort it doesn't list, fails the gate. [Work with AI agents](agents.md#name-the-model) says where an agent finds its effort.
 
-The effort is a setting of the tool that runs the model, which an agent can read but not see in its context: Claude Code sets the environment variable `CLAUDE_EFFORT` for the commands it runs; Codex has it as `model_reasoning_effort` in its `config.toml` (in `$CODEX_HOME`, by default `~/.codex/`) or in the `-c model_reasoning_effort=...` it was started with; `AISIGNOFF_EFFORT` is the variable a workflow or a person sets for any tool. `aisignoff pr-body --model "Claude Opus 6"` prints the template with that model's box ticked and its effort filled in, from `--effort`, `AISIGNOFF_EFFORT` or `CLAUDE_EFFORT`, so an agent edits no Markdown by hand. The guides tell agents where to look. A model the ranking doesn't have, or an effort it doesn't allow, fails the gate.
-
-`aisignoff template` writes aisignoff's pull request template with one box per model of the ranking, for the organisation's `.github` repository: `aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md`.
+A writer that the ranking doesn't know (such as `claude-opus-6`) is compared with the reviewer by its words, as without a ranking, so that a review by the same model isn't taken for a review by another model. So is a landed writer whose name leaves open which vendor's entry it is.
 
 ## The rules
 
-Rules have a `path`, a glob or a list of globs as in `SIGNOFF.toml`'s annotations, and the last rule that matches a file counts.
+A rule has a `path`: a glob or a list of globs, matched as the globs of `SIGNOFF.toml` ([Annotations](signoff-toml.md#annotations)). The last rule of a kind that matches a file counts for it.
 
-- **`[[develop]]`**: every model of `Assisted-by` of the lines of the path (G1–G3) must reach `min-tier`.
-- **`[[review]]`**: an AI review of A1–A3 names at least one reviewer of the ranking, and one of them has at least `min-tier`, and of at least the highest tier among the models that wrote the content plus `tier-diff`; for A2 and A3, one and the same reviewer must be both of that tier and another model than the writers. Both are an integer, or a table by review level (`{ A1 = 0, A2 = 2, A3 = 2 }`, a level not given needs 0). This is what "a capable model" of A2 and A3 means for the path: aisignoff has no tiers of its own built in. An A2 or A3 also needs a reviewer that is another model of the ranking than the writers (another version of the same model doesn't count). `min-human` and `min-ai` are the minimum levels of the path.
-- **What a change lands** is judged where it lands: each line (or unit) with the rules of its own path, so the last rule that matches a file counts for it, against what the change itself declares of it. Its human review is the description's, and its AI review is that of the change's own `self` entries that cover it (none: A0, [Reviews](reviews.md)); On each landing path, use the highest of the applicable `self` levels for `min-ai`. The description supplies the claims for `min-human` and the writers’ `min-tier`. Every new `self` entry also gets its own reviewer check against the description’s writers. Reviews that the record combines on the line from elsewhere (a whole-file review of the same content recorded earlier, a person's attestation in `SIGNOFF.toml`) don't count for the gate; they count in the record after the merge, which `report` shows. So a change that restores earlier content with H0 and no review fails `min-human` and `min-ai` like any other. Each `self` record's reviewer is judged on its own too, with the rules of the file it names. A file under `precedence = "override"`, which isn't resolved line by line, is checked with its path's rules against the description for generation and human review only: no reviewer tiers and no `min-ai`, whatever other files' `self` entries say. The override declares it A0 as a whole, so no review can meet a minimum on it.
-- **The pull request's description** as a whole is held to the built-in rules (each level with the names it needs) whatever the change lands. For a change that needs a declaration, use the `**` rule on the description only when there are no landing lines or edited overrides. In that case there is no `min-ai` check. A change lands no line when it only deletes files or lines, or only changes files that need no declaration, or only changes whitespace in text under `ignore-whitespace` (the default): `min-ai` judges the lines a change adds.
-- **SIGNOFF.toml.** An annotation that a pull request adds, edits, deletes or reorders is checked by the files it hands a new declaration (deleting one hands its files to another), on generation and human review: its AI review is A0, which `min-ai` doesn't ask of an annotation. A `[[commits]]` entry that a pull request adds is checked on the axes it sets, with the rules of every file whose lines its commit landed: correcting a commit's human review doesn't judge its writers, which are history.
-- **A review pull request** records reviews of lines that have landed: the gate judges only the review (the reviewer's name and tier), for every entry it adds, also one that covers no line yet. The writers and the human review of those lines are history; a writer that the ranking knows still sets the tier the reviewer needs. The gate and `attest --commit` use each target file's current name for the path rule, with `**` when no target file remains.
+- **`[[develop]]`**: every model of `Assisted-by` (G1–G3) must reach `min-tier`.
+- **`[[review]]`**: each new AI review of A1–A3 names at least one reviewer that the ranking has, with a tier of at least `min-tier` and at least the highest tier among the models that wrote the content plus `tier-diff`. For A2 and A3, that same reviewer must also be another model than the writers: another version of the same model doesn't count. This is what "a capable model" means for a path: aisignoff has no tiers of its own. `min-human` and `min-ai` are the minimum levels of the path ([Minimum levels](#minimum-levels)).
+
+**What a change lands** is judged where it lands: each line, or unit of a file that has no lines, by the rules of its own path.
+
+- **Writers and human review** come from the description: its `Assisted-by` against `[[develop]]`, its human review against `min-human`.
+- **The AI review** of a path, for `min-ai`, is the highest level among the change's own `self` entries for it, or A0 without one ([Record a review](record-a-review.md)). Reviews that the record combines on a line from elsewhere, such as a review of the same content recorded earlier or a person's attestation in `SIGNOFF.toml`, don't count for the gate. They count in the record after the merge, which `report` shows. So a change that restores earlier content with H0 and no review fails `min-human` and `min-ai` like any other.
+- **Each new `self` entry** is judged on its own against the description's writers, with the rules of the file it names.
+- **A file under `precedence = "override"`** isn't resolved line by line. It is checked against the description for generation and human review only: no reviewer tiers and no `min-ai`. The override holds it at A0 as a whole, so no review could meet a minimum on it.
+- **A change that lands no line** only deletes files or lines, only changes files that need no declaration, or only changes whitespace in text under `ignore-whitespace` (the default). If it edits no override either, its description is judged by the rules for `**`, on generation and human review, without `min-ai`.
+
+**The description as a whole** is always held to the built-in rules: each level with the names it needs.
+
+**`SIGNOFF.toml`.** An annotation that a pull request adds, edits, deletes or reorders is checked by the files it declares differently afterwards (deleting one hands its files to another), on generation and human review: an annotation's AI review is A0, which `min-ai` doesn't ask of it. A new `[[commits]]` entry is checked on the axes it sets, with the rules of every file whose lines its commit landed: correcting a commit's human review doesn't judge its writers, which are history. A person's new `[[attestations]]` entry follows the hard rules of human review; it isn't held to a path's minimum and doesn't count towards the description's human review.
+
+**A review pull request** records reviews of lines that have landed. The gate judges only the reviews: the reviewer's name and tier, for every entry it adds, also one that covers no line yet. The writers and human review of those lines are history, but a landed writer that the ranking knows still sets the tier its reviewer needs. The path rule is that of each reviewed file's current name, or of `**` when no file remains.
+
+**Words.** The gate also applies the checks that judge words, with or without a ranking: a reviewer named only as a self-check is no AI review, and A2 and A3 need another model than the writers. They are best effort ([contract 4.1](contract.md#41-levels-and-names)).
+
+`annotate`, `attest` and `correct` apply the same rules as a preview, from the working tree's gate file. `check-pr` applies them to the committed proposal.
 
 ## Minimum levels
 
-A repository requires levels with the `[[review]]` rules, by path: `min-human` and `min-ai`.
+A repository requires levels by path, with `min-human` and `min-ai` in `[[review]]` rules:
 
 ```toml
 # .github/aisignoff-gate.toml
@@ -144,10 +176,11 @@ min-human = "H1"   # a person ran the tests or reproduced the key results
 min-ai = "A1"      # and a new AI session checked the change
 ```
 
-- `min-human` takes H0–H3, `min-ai` takes A0–A3, for the files of the path.
-- The rule of each file's path applies to the lines a change lands in it ([below](#what-the-gate-checks-and-when)); the rule for `**` applies to the description as a whole when there are no landing lines or edited overrides. `min-ai` asks a review of the lines a change adds: a change that lands none (it only deletes files or lines, or only changes whitespace in text under `ignore-whitespace`) meets it without a review. A file under `precedence = "override"` is exempt from `min-ai` and from the reviewer's tiers.
+- `min-human` takes H0–H3 and `min-ai` A0–A3, for the files of the path.
+- A change below them fails the check before the merge. `lint` of what has landed doesn't apply them, and `SIGNOFF.toml` has no minimum levels.
+- `min-ai` asks a review of the lines a change lands. A change that lands none meets it without a review, and a file under an override is exempt ([The rules](#the-rules)).
 
-A later rule for a path can relax what `**` asks for that path, also for a change that only touches it:
+A later rule for a path can relax what `**` asks, also for a change that only touches that path:
 
 ```toml
 [[develop]]
@@ -159,28 +192,29 @@ path = "docs/**"
 min-tier = 0       # documentation: any model of the ranking
 ```
 
-A change that only edits `docs/` passes with a tier-1 model; one that also edits `src/x.py` fails on the lines of `src/x.py`. Before 0.44, the description was held to the `**` rule as well, so a `docs/**` rule could only add to it.
+A change that only edits `docs/` passes with a tier-1 model; one that also edits `src/x.py` fails on the lines of `src/x.py`.
 
-The check before the merge fails a change below them; `lint` of what has landed doesn't. `SIGNOFF.toml` has no minimum levels.
+## Who may change the rules
 
-## What the gate checks, and when
+The rules a proposal brings are the ones it is judged by, so a pull request that loosens them is judged by the looser rules. A change of `.github/aisignoff-gate.toml` gives [Protection](protection.md) `1`, next to Candidate's own result. Require Protection on the host if only maintainers may change the gate, and give the file a code owner, as `SIGNOFF.toml`.
 
-The gate judges declarations that are about to land:
+## When the rules can't be used
 
-- The description supplies generation and human review on each landing path and on edited overrides. The highest applicable `self` level for a path supplies its minimum AI review.
-- Each new AI entry must meet the hard rules and qualify on its own. A `self` entry uses the description's writers. A later review uses each covered set of writers and the current path.
-- Each new correction is judged on the axes it supplies and the paths it affects. Changed annotations are checked on their new G/H claims. New human attestations in `SIGNOFF.toml` follow the H hard rules. They neither face a path minimum nor supply the description's H.
-- `annotate`, `attest` and `correct` give working preflights. They read the work tree's rules and give a note if the organisation's default can't be read. `check-pr` checks the committed proposal against the current target.
+Whose file it is decides the result:
 
-It also applies the checks that judge words: a self-check is no AI review, and without a ranking, model names are compared by their words. Everything else is the record's: once a change has landed, `lint` checks it by the hard rules only, and never with the gate's rules.
+- **The repository's file: Candidate `1`.** The file isn't valid TOML, has a key or kind of rule this release doesn't know, has a `version` other than `1`, leaves no catch-all rules together with the default, asks for a tier without a ranking, or says `inherit = "required"` and the default isn't found. Every proposal that has the file fails, also one that only adds a review. The message says whether the change brings the broken file or the target already has it. A pull request can repair it.
+- **The inherited default: exit code `2`.** It can't be reached (no network, an answer other than 404), or it is read and can't be used: a key or kind of rule this release doesn't know, a higher `version`. This stops the check of every proposal that inherits it. The way out is a newer aisignoff, a host and token that can read the default, or `inherit = false` in the repository's file.
+- **No default: no failure.** GitHub answers 404 and the file doesn't say `inherit = "required"`. GitHub gives the same answer to a token that may not read the default.
 
-The agents' guides (`aisignoff guide --role dev` and `--role review`) list the gate's models, tiers and rules with their sources. They read the repository gate at the local tip of the default branch, or at the local commit named by `--base REV` (`--base HEAD` for the rules of a committed proposal). The organisation default comes from the owner named by the Git remote and is looked up when the guide runs. The briefing names the target commit and labels working-tree rules as a preview when no local default branch resolves or the target is ambiguous.
+So an organisation raises its default's `version`, or uses a new kind of rule, only once its repositories run a release that reads it. A repository that must not depend on that carries its own rules with `inherit = false` before it happens.
 
-With `inherit = false` the guide skips the organisation gate lookup. A 404 for an optional default allows the available rules to apply. GitHub can also return 404 for a private file the token cannot read. A missing required default, or an unreachable or invalid default, leaves the guide's gate unresolved. Hosts other than GitHub.com need a signed-in `gh` to read an inherited default.
+## What the guide shows
+
+`aisignoff guide --role dev` and `--role review` list the effective models, tiers and rules with their sources. They read the repository's gate file at the target branch's local tip, or at the commit given with `--base` (`--base HEAD` for the rules of a committed proposal), and look up the organisation's default when they run. Where no local default branch resolves, or the target is ambiguous, the guide shows the working tree's rules and labels them as a preview. With `inherit = false` it doesn't look up the default. A required default that is missing, or a default that can't be reached or used, leaves the guide's gate unresolved.
 
 ## Model tiers as a guideline
 
-A guideline as of November 2026, with names only. A higher tier is a more capable model, as in the ranking; the gate's [ranking](#the-ranking) replaces it, by version and effort: a newer version of a name stays in its tier until the table changes. Each team decides what it counts as capable, places the models that aren't listed, and says so in its own rules.
+A guideline as of November 2026, by model family. A higher tier is a more capable model, as in the ranking. A gate's [ranking](#the-ranking) replaces it, by version and effort. Each team decides what it counts as capable, places the models not listed, and writes that into its own rules.
 
 | Tier | Claude (Anthropic) | ChatGPT (OpenAI) | Capable reviewer for |
 |---|---|---|---|
@@ -189,4 +223,4 @@ A guideline as of November 2026, with names only. A higher tier is a more capabl
 | 2 | Sonnet | Terra | content written by tier 1 or 2 |
 | 1 | Haiku | Luna | content written by tier 1 |
 
-The rows pair each vendor's lineup by position, its most capable model first, not by a benchmark. With several models in `Assisted-by`, the highest one counts.
+The rows pair each vendor's models by their position in its lineup, the most capable first, not by a benchmark. With several models in `Assisted-by`, the highest one counts.
