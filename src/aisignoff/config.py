@@ -625,7 +625,8 @@ def _attestations(data: dict, name: str, signoff: bool = False, root: Path | Non
 
 
 def is_full_hash(s) -> bool:
-    """Whether S is a full object name: 40 hex digits, or 64 in a SHA-256 repository."""
+    """Whether S is a full object name: 40 hex digits, or 64 in a SHA-256 repository. Which of the two the repository
+    has is checked where the hash is bound to it (history.check_hash_widths)."""
     return isinstance(s, str) and len(s) in (40, 64) and set(s.lower()) <= _HEX
 
 
@@ -640,6 +641,15 @@ def _check_full_hash(value, what: str, root: Path | None) -> None:
     raise ConfigError(f"{what} = \"{value}\" is abbreviated: a full commit hash is required (40 hex digits, or 64 in "
                       f"a SHA-256 repository); 'git rev-parse {value}' prints it"
                       + (f": here that is {found}" if found else ""))
+
+
+def wrong_width(root: Path, value: str, width: int) -> str:
+    """What is wrong with a stored hash whose length isn't the WIDTH of the full object names of the repository."""
+    if len(value) > width:
+        return f"{value} has {len(value)} hex digits, but a full hash of this repository has {width}"
+    found = full_name_of(root, value)
+    return (f"{value} is abbreviated: a full hash is required ({width} hex digits in this repository); "
+            f"'git rev-parse {value}' prints it" + (f": here that is {found}" if found else ""))
 
 
 def full_name_of(root: Path, abbreviation: str) -> str | None:

@@ -692,6 +692,8 @@ def _committed_records(project: Project) -> None:
     except ConfigError as e:
         raise UsageError(str(e))
     project.config.review_attestations = records
+    from .history import check_hash_widths
+    check_hash_widths(project.root, project.config)  # an unusable input stops the check before it refuses anything
     committed = {a.filename for a in records}
     for name in differ:
         what = ("has changes that aren't committed: the check before the merge reads it as committed"
@@ -2343,7 +2345,7 @@ def cmd_attest(args) -> int:
     history = project._history(None, None, quiet=True)
     sha = None
     if args.commit:
-        sha = history._resolve(args.commit)
+        sha = history._resolve(f"{args.commit}^{{commit}}")  # whatever git resolves, not a stored hash
         if not sha:
             raise UsageError(f"{args.commit} is not a commit")
         if sha not in history.order:

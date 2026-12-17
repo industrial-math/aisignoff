@@ -36,6 +36,10 @@ unusable Candidate comparison pass. See [Protection](protection.md).
 - **`pr-body --model` needs the version.** A name without a version no longer ticks a box that has one. It goes into
   the box **Other**, which a gate with versions in its ranking refuses. Pass the version that wrote the change, such as
   `--model "Claude Opus 5.5"`.
+- **Stored hashes must have the length of the repository's object format.** In a SHA-256 repository, replace a
+  40-digit hash in `SIGNOFF.toml`, a record file or the ignore-revs file by the full one, which the message prints. It
+  stopped with an internal error before, or counted for nothing. It is a configuration error (exit code `2`) now, and so
+  is a 64-digit hash in a SHA-1 repository.
 
 ## To 0.57
 
