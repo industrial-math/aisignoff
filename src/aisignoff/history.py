@@ -1068,6 +1068,15 @@ def format_runs(runs: list[list[int]], limit: int = 3) -> str:
     return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text + more
 
 
+def ignore_lines(text: str) -> list[tuple[int, str]]:
+    """(line number, entry) of an ignore-revs file, without comments and blank lines: one reading for the target, the
+    candidate and a checkout. Lines end as _git_lines ends them. One with another carriage return is an entry as a
+    whole, its comment too: it names no commit, and ignored_revs refuses the file."""
+    lines = enumerate(_git_lines(text), 1)
+    entries = [(number, line if "\r" in line else line.split("#", 1)[0].strip()) for number, line in lines]
+    return [(number, entry) for number, entry in entries if entry]
+
+
 def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | None = None) -> list[tuple[str, str]]:
     """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
 
@@ -1090,7 +1099,7 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
                 raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
             return []
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = path.read_bytes().decode("utf-8", "surrogateescape")  # as _git reads the committed file
         except OSError:
             text = None
     if text is None:
@@ -1099,10 +1108,10 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
         return []
     ignored = []
     width = hash_width(root)
-    for number, line in enumerate(text.split("\n"), 1):
-        rev = line.split("#", 1)[0].strip()
-        if not rev:
-            continue
+    for number, rev in ignore_lines(text):
+        if "\r" in rev:
+            raise HistoryError(f"{name} line {number}: a carriage return inside the line, which git reads as text and an "
+                               "editor may show as a line end: end each line with a line feed")
         if re.fullmatch(r"[0-9a-fA-F]{4,64}", rev) and len(rev) != width:
             # git blame itself takes only full hashes from the file: an abbreviation would stop it
             from .config import wrong_width

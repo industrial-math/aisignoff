@@ -56,17 +56,14 @@ def _show(root: Path, rev: str, name: str) -> str | None:
     return _git(root, "show", f"{rev}:./{name}", check=False)
 
 
-def _revs(text: str | None) -> set[str]:
-    """The entries of a .git-blame-ignore-revs file, without comments and blank lines."""
-    return {line.split("#", 1)[0].strip() for line in (text or "").split("\n")} - {""}
-
-
 def ignore_entries(root: Path, rev: str, config: Config | None) -> set[str]:
     """The entries in effect at commit REV, whose SIGNOFF.toml is CONFIG: those of the file it selects, and none
     without [history]."""
     if config is None or not config.history.enabled:
         return set()
-    return {e.lower() for e in _revs(_show(root, rev, config.history.ignore_revs_file or ".git-blame-ignore-revs"))}
+    from .history import ignore_lines
+    text = _show(root, rev, config.history.ignore_revs_file or ".git-blame-ignore-revs")
+    return {entry.lower() for _number, entry in ignore_lines(text or "")}
 
 
 def committed_change_files(root: Path, base: str | None) -> set[str]:

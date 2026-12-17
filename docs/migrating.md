@@ -4,6 +4,12 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.63
+
+- **End the lines of `.git-blame-ignore-revs` with a line feed.** A carriage return inside a line now stops every command
+  with exit code `2`. The check before the merge read such a line as one entry, and a checkout as two. `\r\n` line ends
+  are fine. A pull request that corrects the file passes.
+
 ## To 0.62
 
 - **Pass the fetched target to `check-pr`, not a local branch that is ahead of it.** If `origin/main` exists, `--base`
