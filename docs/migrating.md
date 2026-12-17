@@ -20,6 +20,9 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
   declaration, and what it said of an AI review was dropped without a word. An `AI-Review` line above `A0`, a filled-in
   `AI-Reviewed-by`, `AI-Review-Report` or `AI-Review-Findings` line, or a ticked A1-A3 box now fails the check, as in
   every other pull request. Record the review with `aisignoff attest`.
+- **An A2 or A3 review by the model that wrote the change is refused at every effort.** `GPT-5.5 (OpenAI)
+  [effort=xhigh]` passed as another model than `GPT-5.5 (OpenAI)`. Record it as A1, or have another model review the
+  change. Landed records are read as before.
 
 ## To 0.62
 
