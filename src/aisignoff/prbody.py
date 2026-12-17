@@ -19,7 +19,7 @@ import subprocess
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 
@@ -426,9 +426,10 @@ _MODEL_BOX = re.compile(r"^(?P<lead>\s*[-*]\s+)\[ \](?P<sp>\s+)\*\*(?P<name>[^*:
 def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, list[str]]:
     """TEXT with the model boxes of MODELS ticked and their effort filled in: "Claude Opus 5" ticks
     "- [ ] **Claude Opus 5** (Anthropic) [effort=]" (a box of version 5 takes 5.5 too), with EFFORT unless the
-    name gives one ("Claude Opus 5 [effort=max]"). A model without a box goes into the box "**Other:**", or
+    name gives one ("Claude Opus 5 [effort=max]"). A box takes the models that the gate's ranking would take for it
+    (gate.names_entry), so that the declaration never names another version than MODELS does. A model without a box goes into the box "**Other:**", or
     without any boxes (the "Key: value" fallback) into the Assisted-by line. Also notes for stderr."""
-    from .gate import parse_name
+    from .gate import names_entry, parse_name
     lines = text.split("\n")
     notes: list[str] = []
     extra: list[str] = []
@@ -436,23 +437,22 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     for wanted in models:
         named = parse_name(wanted)
         level = named.tunings.get("effort") or effort
-        found, specific = None, -1
+        found, specific, unversioned = None, -1, False
         for i, line in enumerate(lines):
             m = _MODEL_BOX.match(line)
             if not m:
                 continue
             box = parse_name(m.group("name") + (f" ({m.group('vendor')})" if m.group("vendor") else ""))
-            if box.name.casefold().split() != named.name.casefold().split():
-                continue
-            if box.version and named.version and named.version[:len(box.version)] != box.version:
-                continue
-            if named.vendor and box.vendor and named.vendor.casefold() != box.vendor.casefold():
+            if not names_entry(named, box):
+                if named.version is None and box.version and names_entry(replace(named, version=box.version), box):
+                    unversioned = True
                 continue
             if len(box.version or ()) > specific:  # the most specific box, as the ranking matches versions
                 found, specific = i, len(box.version or ())
         if found is not None:
             m = _MODEL_BOX.match(lines[found])
-            vendor = f" ({m.group('vendor')})" if m.group("vendor") else ""
+            vendor = m.group("vendor") or named.vendor  # the name's own where the box gives none
+            vendor = f" ({vendor})" if vendor else ""
             tuning = f" [effort={level}]" if level else (f" [{m.group('tuning')}]" if m.group("tuning") is not None else "")
             name = m.group('name').strip()
             box = parse_name(name)
@@ -462,6 +462,9 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
                 name = f"{box.name} {'.'.join(map(str, named.version))}"
             lines[found] = f"{m.group('lead')}[x]{m.group('sp')}**{name}**{vendor}{tuning}"
             continue
+        if unversioned:
+            notes.append(f"{wanted}: it gives no version, which the template's boxes of that model do: name the version "
+                         "that wrote the change")
         full = re.sub(r"\s*\[[^\[\]]*\]\s*$", "", wanted.strip()) + (f" [effort={level}]" if level else "")
         other = next((i for i, line in enumerate(lines) if re.match(r"^\s*[-*]\s+\[ \]\s+\*\*Other:\*\*", line)), None)
         if other is not None:

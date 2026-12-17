@@ -206,14 +206,21 @@ def same_entry(a: Model, b: Model) -> bool:
             and (not a.vendor or not b.vendor or _same(a.vendor, b.vendor)))
 
 
+def names_entry(named: Named, entry: Model | Named) -> bool:
+    """Whether a named model is one of ENTRY, an entry of the ranking or a template's box: the same name (and vendor,
+    where both give one), and a version that starts with the entry's. An entry without a version takes any; a name
+    without one is no model of an entry that has one, since it doesn't say which version wrote."""
+    return (_same(entry.name, named.name)
+            and not (entry.vendor and named.vendor and not _same(entry.vendor, named.vendor))
+            and (entry.version is None
+                 or (named.version is not None and named.version[:len(entry.version)] == entry.version)))
+
+
 def find(gate: Gate, named: Named) -> Model | None:
-    """The ranking's entry for a named model: the same name (and vendor, where both give one), and the most
-    specific version that the named version starts with."""
+    """The ranking's entry for a named model (names_entry), the one with the most specific version."""
     best = None
     for m in gate.models:
-        if not _same(m.name, named.name) or (m.vendor and named.vendor and not _same(m.vendor, named.vendor)):
-            continue
-        if m.version is not None and (named.version is None or named.version[:len(m.version)] != m.version):
+        if not names_entry(named, m):
             continue
         if best is None or len(m.version or ()) > len(best.version or ()):
             best = m

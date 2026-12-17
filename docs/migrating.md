@@ -33,6 +33,9 @@ unusable Candidate comparison pass. See [Protection](protection.md).
 - **A symlink or binary file changed in whitespace only is a changed unit.** Its old review no longer counts for the
   proposal. A gate that needs an AI review of the path now asks for one of the new content. Landed levels do not change:
   the report already gave such a unit to the commit that changed it.
+- **`pr-body --model` needs the version.** A name without a version no longer ticks a box that has one. It goes into
+  the box **Other**, which a gate with versions in its ranking refuses. Pass the version that wrote the change, such as
+  `--model "Claude Opus 5.5"`.
 
 ## To 0.57
 
