@@ -44,7 +44,7 @@ aisignoff --root . lint
 | `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
 | `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
 | `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
-| `--report PATH` or `--report URL` | the report of an AI review (required for A2 and A3) | `attest` |
+| `--report PATH` or `--report URL` | the report of an AI review (required for A2 and A3): its path from the project root, as git tracks it, or an `http` or `https` link with a host | `attest` |
 | `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `init` and `annotate` without `[history]` |
 
 `diff` takes generation and human review only: a change's AI review is recorded in a record file, and without `[history]` the level options leave a changed line's AI review to its annotation. With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and write A0 without them; `attest` and `correct` are refused.

@@ -50,7 +50,6 @@ def judge(r, reviewer, report=None, level="A2"):
 
 @pytest.mark.parametrize("reviewer,report", [
     (OTHER, "reviews/new.md"),
-    (OTHER, "./reviews/new.md"),
     ([OTHER], "https://example.org/review/12"),
     (f"{OTHER}, new session", "https://example.org/a,b(c)?x=1"),
     ([WRITER, OTHER], "reviews/new.md"),  # two reviewers, one of them another model than the writer
@@ -93,9 +92,9 @@ def test_the_report_itself_is_no_reviewer_whatever_its_name(r):
     ("see reviews/new.md", "see reviews/new.md isn't in this change"),
     ("reviews", "the review report reviews isn't in this change"),
     ("f.py", "f.py isn't part of this change"),
-    ("../../out.md", "is outside the repository"),
-    ("https://", "isn't in this change"),
-    ("https://example.org/a b", "isn't in this change"),
+    ("../../out.md", "is outside the project"),
+    ("https://", "isn't a link"),
+    ("https://example.org/a b", "isn't a link"),
 ])
 def test_the_report_is_exactly_one_file_of_the_change_or_a_link(r, report, message):
     code, out = judge(r, OTHER, report)
@@ -205,7 +204,7 @@ def test_attest_writes_the_report_into_its_key(r):
             (f"{OTHER}, reviews/new.md", ("--report", "reviews/new.md"), MOVE_IT),
             ("reviews/new.md", ("--report", "reviews/new.md"), MOVE_IT),
             (OTHER, ("--report", "reviews"), "isn't a regular file"),
-            (OTHER, ("--report", "../../x.md"), "outside the repository"),
+            (OTHER, ("--report", "../../x.md"), "outside the project"),
             (OTHER, ("--report", " "), "--report must be a path or a URL"),
             (OTHER, ("--report", "a\nb"), "--report must be a path or a URL")):
         code, out = r.cli(*args, who, *more)

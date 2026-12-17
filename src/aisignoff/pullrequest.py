@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .config import Config
 from .model import AI_REVIEWED
@@ -205,22 +206,38 @@ def review_problems(root: Path, piece, findings: str | None, changed: set[str] |
     return problems
 
 
-_URL = re.compile(r"https?://[^\s/]\S*", re.I)
+def _is_link(text: str) -> bool:
+    """Whether TEXT is an http or https URL with a host and a possible port. Only its syntax: nothing is fetched, so a
+    link to a private or an offline report is one too."""
+    if not re.fullmatch(r"https?://\S+", text, re.I):
+        return False
+    try:
+        url = urlsplit(text)
+        url.port  # raises for one that is no number, or too large
+        return re.fullmatch(r"[\w.:-]*\w[\w.:-]*", url.hostname or "") is not None
+    except ValueError:
+        return False
 
 
 def _report_problem(root: Path, report: str, changed: set[str] | None) -> str | None:
     import os
-    from .history import _git, fs_name, git_name
-    if _URL.fullmatch(report):
-        return None
+    from .history import _git, from_top, fs_name, git_name
+    if "://" in report:  # never a path as git writes one, which has no empty part
+        return None if _is_link(report) else (f"the review report {report} isn't a link: give an http or https URL "
+                                              "with a host and without spaces")
     shown = _git(root, "rev-parse", "--show-toplevel", check=False)
     top = (Path(fs_name(shown.rstrip("\n"))) if shown else root).resolve()
-    named = root / fs_name(report)  # the record gives the name as git does
+    folder = Path(os.path.abspath(root))
+    named = folder / fs_name(report)  # the record gives the name as git does
     full, spelling = named.resolve(), Path(os.path.abspath(named))
-    if not full.is_relative_to(top) or not spelling.is_relative_to(top):
-        return (f"the review report {report} is outside the repository: commit this review's report with the pull "
-                "request, or link it")
-    rel = git_name(spelling.relative_to(top).as_posix())
+    if not full.is_relative_to(top) or not spelling.is_relative_to(folder):
+        return (f"the review report {report} is outside the project: commit this review's report with the pull "
+                "request and give its path from the project root, or link it")
+    # One spelling, the one git tracks: no absolute path, '.' or '..', and no slash at the end
+    tracked = git_name(spelling.relative_to(folder).as_posix())
+    if report != tracked:
+        return f"the review report {report} isn't the path that git tracks: give it as {tracked}"
+    rel = from_top(root, report)
     irregular = f"the review report {report} isn't a regular file: commit the report itself, or link it"
     if changed is None:
         return irregular if os.path.lexists(spelling) and (spelling.is_symlink() or not spelling.is_file()) else None
