@@ -80,6 +80,14 @@ def _revs(text: str | None) -> set[str]:
     return {line.split("#", 1)[0].strip() for line in (text or "").split("\n")} - {""}
 
 
+def ignore_entries(root: Path, rev: str, config: Config | None) -> set[str]:
+    """The entries in effect at commit REV, whose SIGNOFF.toml is CONFIG: those of the file it selects, and none
+    without [history]."""
+    if config is None or not config.history.enabled:
+        return set()
+    return {e.lower() for e in _revs(_show(root, rev, config.history.ignore_revs_file or ".git-blame-ignore-revs"))}
+
+
 def base_rules(root: Path, base: str, head: Config, start: str, committed: bool = False) -> BaseRules:
     """The target's policy and protected settings changed by the proposal."""
     from .history import _git

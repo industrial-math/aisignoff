@@ -4,7 +4,9 @@
   a separate protection check covers the whole file, including comments, human attestations and
   corrections. A repository that requires this check needs a maintainer override to land changes.
 - The gate file (`.github/aisignoff-gate.toml`), the applicable ignore-revs files and trusted host
-  workflow inputs are also protected. Static-to-static changes are outside the protection check.
+  workflow inputs are also protected. A new ignore-revs entry names the commit that landed the
+  reformatting, so it goes into a follow-up: a commit of this branch is refused. Static-to-static
+  changes are outside the protection check.
 - Review files are add-only for ordinary changes. An authorised branch re-review can replace stale
   entries through `attest --self`. A record that covers no lines can be removed under the review
   rules.

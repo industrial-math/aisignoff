@@ -146,7 +146,7 @@ ai-reviews-since = "3f9c2a1e0b7d4c6a8e9f1b2c3d4e5f6a7b8c9d0e"   # a commit of th
 
 Lines go away: a file is deleted, an attested file is rewritten, a commit's lines are all replaced. A record of them changes no level any more. That is no error: `lint` notes how many records cover no line, and [`aisignoff gc`](commands.md#gc) deletes them, the entries of `SIGNOFF.toml` and the record files whose entries all cover none. git keeps every record, so a report of an older commit still sees them. An entry that names a file or commit that was never in the history is an error.
 
-A reformatting commit owns the lines it touched until it is listed in the ignore-revs file, which can only be done after it has landed; in between, the records of those lines cover none. List a reformatting commit in the ignore-revs file before you run `gc`.
+A reformatting commit owns the lines it touched until it is listed in the ignore-revs file, which can only be done after it has landed: add the hash of the commit that landed the reformatting (its merge or squash commit) in a follow-up pull request or commit. The check before the merge refuses a new entry that names a commit of the branch, since a squash merge leaves that commit behind. In between, the records of those lines cover none. List a reformatting commit in the ignore-revs file before you run `gc`.
 
 ## Reverting a reviewed change
 

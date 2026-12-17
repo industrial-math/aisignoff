@@ -1367,7 +1367,22 @@ class History:
     def _ignore_revs(self) -> list[str]:
         self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
                                      tip=self.head if self.snapshot else None)
+        if self.snapshot and self.base:
+            self._check_new_ignored()
         return [arg for sha, _name in self._ignored for arg in ("--ignore-rev", sha)]
+
+    def _check_new_ignored(self) -> None:
+        """An entry that takes effect with this change names a commit that has landed. A commit of the change itself
+        is gone after a squash merge, and one inside a merged branch owns no line. The entries the target already
+        reads stay as they are, whatever they name."""
+        from .pullrequest import ignore_entries
+        before = self.base_config()
+        old = ignore_entries(self.root, self.base, before)
+        for sha, name in self._ignored:
+            if sha not in old and sha not in self.order:
+                self.problems.append(f"{name} lists {sha[:12]}, which isn't a commit of the default branch's first-parent "
+                                     "history: a squash merge or a fresh clone doesn't have it. Land the reformatting "
+                                     "first, then list the commit that landed it in a follow-up pull request")
 
     def _ordinal_of_setting(self, rev: str | None, key: str = "require-trailers-since") -> int | None:
         if rev is None:

@@ -1,0 +1,34 @@
+description = "An entry that a change adds to the ignore-revs file names a commit of the target's first-parent history. The reformatting commit inside the merged branch is refused, and the commit that landed it is accepted."
+contract = "4.4.3 5.1"
+land = ["merge", "squash"]
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]", "default-branch = \"main\""], "f.py" = ["a", "b"] }
+commit = "init\n\nAI-Generation: G3\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "format"
+write = { "f.py" = ["A", "B"] }
+commit = "format"
+label = "inner"
+[[step]]
+switch = "main"
+land_pr = { branch = "format", message = "format (#1)" }
+label = "landed"
+[[step]]
+branch = "ignore"
+write = { ".git-blame-ignore-revs" = ["{inner}"] }
+commit = "ignore the commit of the branch"
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+allow_protected_change = true
+lint = 1
+[[step]]
+write = { ".git-blame-ignore-revs" = ["{landed}"] }
+commit = "ignore the commit that landed it"
+merge_preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+allow_protected_change = true
+expect = { "f.py" = ["G3 H1 A0 F-", "G3 H1 A0 F-"], ".git-blame-ignore-revs" = ["G0 H1 A0 F-"] }
+[[step]]
+switch = "main"
+land_pr = { branch = "ignore", message = "ignore the formatting (#2)\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" }
+[expect]
+"f.py" = ["G3 H1 A0 F-", "G3 H1 A0 F-"]
+".git-blame-ignore-revs" = ["G0 H1 A0 F-"]
