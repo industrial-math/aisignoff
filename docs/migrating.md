@@ -37,6 +37,9 @@ unusable Candidate comparison pass. See [Protection](protection.md).
 - **`check-pr` refuses a name that is both a tag and a branch.** Git takes the tag, so the check could judge an old
   commit. Pass full hashes in automation, or qualified names such as `refs/heads/main`. `--landing-branch` takes
   `refs/heads/NAME` too.
+- **Name the vendor where a ranking has the same model and version of two.** `Assisted-by: Nova 2` fails when the
+  ranking has `Nova 2 (Hi)` and `Nova 2 (Lo)`, and so does a reviewer's name. The first entry counted before.
+  `pr-body --model "Nova 2"` stops with exit code `2` if the template has a box for each. Write `Nova 2 (Hi)`.
 
 ## To 0.59
 

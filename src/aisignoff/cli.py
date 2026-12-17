@@ -315,8 +315,11 @@ def cmd_pr_body(args) -> int:
         text = template.text if template.text.endswith("\n") else template.text + "\n"
     if args.model:
         # the agent's own model boxes, ticked and with the effort it runs with: nothing to edit by hand
-        text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
-                                         prbody.effort_from_environment())
+        try:
+            text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
+                                             prbody.effort_from_environment())
+        except prbody.PrBodyError as e:
+            raise UsageError(str(e))
         for note in notes:
             print(f"aisignoff pr-body: {note}", file=sys.stderr)
     bot = args.bot or login is not None

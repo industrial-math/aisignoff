@@ -35,7 +35,7 @@ A gate file in the repository is the robust choice: `inherit = false`, or `true`
 | `version` | the file | the integer `1` | required |
 | `inherit` | the file | `true`, `false` or `"required"` | `true` |
 | `name` | `[[model]]` | the model's name, as `Assisted-by` and `AI-Reviewed-by` give it | required |
-| `vendor` | `[[model]]` | a string | the entry matches a name of any vendor |
+| `vendor` | `[[model]]` | a string | the entry matches a name of any vendor; a name may leave out its vendor where only one entry matches |
 | `version` | `[[model]]` | a string of numbers and dots: `"6"`, `"6.2"` | the entry matches any version |
 | `tier` | `[[model]]` | a number for every effort, or a table of efforts and numbers | required |
 | `default-effort` | `[[model]]` | one of the efforts of `tier` | the smallest tier counts for a name without an effort |
@@ -100,7 +100,7 @@ min-ai = "A1"
 One tier number describes a **model environment**: a model, its version and its tuning. Policies only compare tiers, so they don't need to know vendors' effort scales, which differ and aren't comparable.
 
 - **`name`, `vendor`**: as the model is named in `Assisted-by` and `AI-Reviewed-by`.
-- **`version`**: the digits given are fixed, the ones left out are open. `"6"` is every 6.x, `"6.2"` is 6.2 and 6.2.x only. The most specific entry that matches counts, and each version has one entry, so a newer model can push an older one down a tier: `Claude Opus` `"6"` at tier 2 and `"5"` at tier 1. An entry without `version` matches any version.
+- **`version`**: the digits given are fixed, the ones left out are open. `"6"` is every 6.x, `"6.2"` is 6.2 and 6.2.x only. The most specific entry that matches counts, and each version has one entry, so a newer model can push an older one down a tier: `Claude Opus` `"6"` at tier 2 and `"5"` at tier 1. An entry without `version` matches any version. Entries of the same version can differ in their vendor. A name without a vendor is then an error, since nothing says which entry it means.
 - **`tier`**: a number for every effort, or a table by effort in the vendor's words, in any case (`high` and `High` are one effort, so a table with both is refused). An effort that isn't listed may not be used at all.
 - **`default-effort`** (optional): what a name without an effort counts as, one of the efforts of `tier`, for example the effort the tool uses unless told otherwise. Without it, the model's smallest tier counts.
 
@@ -115,7 +115,7 @@ Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
 AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation
 ```
 
-A writer that the ranking doesn't know (`claude-opus-6`) is compared with the reviewer by its words, as without a ranking, so that a review by the same model isn't taken for one by another model. In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.
+A writer that the ranking doesn't know (`claude-opus-6`) is compared with the reviewer by its words, as without a ranking, so that a review by the same model isn't taken for one by another model. So is a landed writer whose name leaves open which vendor's entry it is. In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.
 
 The effort is a setting of the tool that runs the model, which an agent can read but not see in its context: Claude Code sets the environment variable `CLAUDE_EFFORT` for the commands it runs; Codex has it as `model_reasoning_effort` in its `config.toml` (in `$CODEX_HOME`, by default `~/.codex/`) or in the `-c model_reasoning_effort=...` it was started with; `AISIGNOFF_EFFORT` is the variable a workflow or a person sets for any tool. `aisignoff pr-body --model "Claude Opus 6"` prints the template with that model's box ticked and its effort filled in, from `--effort`, `AISIGNOFF_EFFORT` or `CLAUDE_EFFORT`, so an agent edits no Markdown by hand. The guides tell agents where to look. A model the ranking doesn't have, or an effort it doesn't allow, fails the gate.
 
