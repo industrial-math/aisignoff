@@ -2,31 +2,36 @@
 
 Check the [changelog](changelog.md) for **Breaking** changes before raising the version your workflows pin. Every line is worked out from the whole history on each run, so a release that changes how a line is read can change the levels of existing lines; the changelog says when.
 
-For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the binding check. The sections below are newest first. Historical commands apply only to the release named by their section.
+For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
-## Migrating to separate proposal checks
+## To 0.61
 
-The separate Candidate and Protection results are opt-in. The earlier binding `lint` workflow,
-including `--allow-protected-change` and its target-gate and isolated-maintenance rules, remains
-available during migration. Configure the new Candidate and Protection jobs on your host before
-retiring the old check, and choose which ones the repository requires. The [proposal workflow](ci.md#example-workflows)
-is one example. A failed or missing evaluation must not create passing results.
+**The pull request mode of `lint` is gone.** [`check-pr`](commands.md#check-pr) is the one check of a pull request, and [`protect`](commands.md#protect) shows its protected changes alone. `lint` with one of the old options stops with exit code `2` and names this section. Plain `lint`, `--strict`, `--max-files` and `--landed` stay as they are, and so do the levels of everything that has landed.
 
-The new Candidate result judges the proposal under its **candidate** gate, including a lower or
-higher minimum introduced by that proposal. Its independent Protection result covers the whole
-`SIGNOFF.toml` when history is active on either side, the gate, ignore inputs and host paths. A
-static-to-static change is not applicable to Protection. If Protection is optional, a policy
-change needs no special authorization. If it is required, set up and verify a separately scoped
-maintainer bypass before first history adoption or a protected edit. A maintainer's Protection
-bypass must not waive Candidate or unrelated required checks. A host whose bypass is broader needs
-the repository should decide how to review the change before using that bypass.
+| Before | Now |
+|---|---|
+| `lint --declare-from FILE --base REV` | `check-pr --declare-from FILE --base REV --topic TOPIC` |
+| `--topic` (not needed) | the tip of the pull request's branch, always: `github.event.pull_request.head.sha` on GitHub, `HEAD` in a local checkout of the branch |
+| `--preview-topic REV` | `--topic REV --preview-topic REV`, when the merge preview is checked out |
+| `--author NAME` | the same; required on GitHub Actions |
+| `lint --declare-from FILE` without `--base` | pass `--base origin/main` (your default branch) |
+| `--allow-protected-change` | no counterpart: see below |
+| `report --declare-from FILE --json` | `candidate.report` in the output of `check-pr` |
+| `report --declare-from FILE`, as text, Markdown or HTML | `report` without it, or `diff BASE --declare-from FILE`, which stays |
+| the exit code `0`, `1` or `2` | the same, for Candidate |
+| the text output | JSON: add `\| jq -r .candidate.output` |
 
-Set `GIT_HOST` in trusted runner configuration (`github` is the unset default) and cover any
-host-specific workflow fallback or custom paths. Do not let the proposal select the host or the
-trusted path list. Repeat checks when a description, target, topic, inherited gate or verifier
-changes, and check the intended actor's effective host permissions. Preserve a documented recovery
-route for an unreadable target configuration: an ordinary Protection bypass does not make an
-unusable Candidate comparison pass. See [Protection](protection.md).
+What the check decides changed too:
+
+- **Nothing allows a protected change in aisignoff any more.** `check-pr` reports it as Protection `1` and judges the rest. The host's ruleset decides who may merge it: require the Protection check, and give the maintainers a bypass for it. Without that rule, anyone who can merge can change the policy. Check that the bypass doesn't cover Candidate or other checks ([Requiring and overriding results](protection.md#requiring-and-overriding-results)).
+- **Maintenance pull requests of their own aren't required any more.** A change of the gate, the review folder or the mode may come with code.
+- **The proposal's own gate and configuration count.** `lint --base` used those of the target. A pull request that lowers a minimum passes Candidate with the lower one, and one that corrects a broken gate file passes too. Before, only a commit to the default branch could correct it.
+
+**In the workflow,** replace the step with the one of the [example](ci.md#github), or copy [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml), which shows both results as separate checks. Change the required checks on the host when the new ones have run once. Keep the old pin until then: an old workflow with the new release fails with exit code `2`.
+
+**A pull request into another branch** passed `lint` with a note that it declares nothing. `check-pr` judges it against the branch you name. Run it only for pull requests into the default branch (`branches: [main]` under `pull_request`), and it runs when a stacked one is retargeted.
+
+Set `GIT_HOST` in the trusted runner configuration (`github` if unset), and don't let the proposal choose it or the `--protect-path` list.
 
 ## To 0.60
 

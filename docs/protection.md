@@ -1,6 +1,6 @@
 # Protection of policy and check inputs
 
-The separate pull request validation and protection results answer different questions. Candidate validation
+The two results of `aisignoff check-pr` answer different questions. Candidate validation
 checks the proposed files, declarations, reviews and evidence under the proposed configuration.
 Protection identifies changes that the repository may reserve to maintainers. A repository can
 require both results or use the protection result as an advisory. If it is advisory, a contributor
@@ -8,9 +8,8 @@ who can otherwise merge a pull request can change the policy in that pull reques
 requirements take effect for the same pull request. Protect the workflow that runs the checks as
 well as the repository settings if maintainers are to control policy changes.
 
-This separate-check model differs from the earlier combined binding `lint` workflow. Migrate the
-required host checks deliberately; installing a newer executable alone does not configure the host's
-required statuses, bypass permissions or trusted workflow.
+Installing aisignoff does not configure the host's required statuses, bypass permissions or trusted
+workflow. Set them up on the host.
 
 ## Evaluating a proposal
 
@@ -51,9 +50,8 @@ to the host. Required inheritance needs a readable organisation default; optiona
 use only repository rules when no default is available, as described in [The gate](gate.md).
 
 For labels and summaries use `candidate.report` from this same result only when `candidate.status` is
-`0`: a rejected claim can still appear in the report. A separate legacy
-`report --base` uses the target gate and may disagree with the candidate gate. `guide --base HEAD` can
-show an estimate of the committed proposed gate, but does not perform the binding proposal check.
+`0`: a rejected claim can still appear in the report. `guide --base HEAD` shows the rules of the
+committed proposal, but does not check it.
 
 The [example workflow](ci.md#example-workflows) reports Candidate and Protection as separate jobs.
 Other hosts can use the same commands in their own CI. A stacked target and a merge-queue group
@@ -132,7 +130,7 @@ compatible trusted reader and the documented migration under the old pin where p
 an independently authorized recovery process must inspect the exact replacement and any loss of
 evidence; do not make a candidate-controlled flag into recovery authority.
 
-The PR binding check and a merge queue's landed-tree check are different. Do not rely on a green
+The check of a pull request and a merge queue's landed-tree check are different. Do not rely on a green
 landed result as proof that the protected comparison was run for the pull request. Verify the host's
 queue behavior separately before making this integration a required check. `check-pr` refuses GitHub
 merge-queue context; run it for the pull request and use a separate landed-tree check for the queue.

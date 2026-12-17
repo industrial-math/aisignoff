@@ -1,8 +1,8 @@
 # aisignoff guide for the developing agent (aisignoff {{version}})
 
 Use the CI-pinned release and check the applicable gate before writing. The guide reports the
-target's gate; the separate candidate check uses the proposal's gate. Legacy binding lint uses
-the target's gate. Declare how the work was made. Leave human signoff to the person and AI review
+target's gate; the check before the merge uses the proposal's gate, so `aisignoff guide --base HEAD`
+shows the rules of a committed proposal that changes it. Declare how the work was made. Leave human signoff to the person and AI review
 to an independent reviewer.
 
 ## What you declare
@@ -96,18 +96,17 @@ signed in as a bot or GitHub App. For a pull request opened by a person, the aut
 ```bash
 aisignoff lint
 aisignoff pr-body --model "<model name and version>" --effort "<effort>" > description.md
-# Fill in the description and have the person complete human signoff before linting it.
-aisignoff lint --declare-from description.md --base BASE  # clean checkout of the synced topic
+# Fill in the description and have the person complete human signoff before checking it.
+aisignoff check-pr --base BASE --landing-branch BRANCH --topic HEAD \
+    --declare-from description.md --author AUTHOR   # clean checkout of the synced topic
 gh pr create --title "TITLE" --body-file description.md
 ```
 
-Fetch the actual pull request target and use its tip for `BASE`. Only a clean, synchronized proposal can pass the binding check. Only open the pull request when authorised.
+Fetch the actual pull request target and use its tip for `BASE` and its name for `BRANCH`. Only a
+clean, synchronized proposal can pass. Only open the pull request when authorised.
 
-If the repository uses the separate candidate and protection checks, inspect both results with
-`aisignoff check-pr --base BASE --landing-branch BRANCH --topic TOPIC --declare-from description.md
---author AUTHOR`. `--topic` is required (your branch's tip; add `--preview-topic` with the same commit when a merge
-preview is checked out). Candidate uses the proposed gate; legacy `lint --base` uses the target gate and
-can disagree. `aisignoff guide --base HEAD` can estimate the committed proposed gate, but is not
-the binding proposal check. Follow the repository's trusted CI result for merging.
+The command prints two results. `candidate` is the check of your declaration and the proposed files,
+and the exit code. `protection` is `1` when the proposal changes protected settings, which is for the
+maintainers to decide and never fails Candidate. Report it to the person.
 
 Full rules: https://www.industrial-mathematics.org/aisignoff/levels/

@@ -2,6 +2,7 @@
 # Copy it to .github/workflows/ in your repository. Works in any repository with a SIGNOFF.toml.
 #
 #   - fails the check when a file has no valid declaration (aisignoff lint)
+#   - fails the check of a pull request whose proposal or description isn't valid (aisignoff check-pr)
 #   - writes the level mix of each folder to the job summary of each run
 #   - uploads an interactive folder report (aisignoff-report.html) as an artifact of the run
 #
@@ -87,8 +88,17 @@ jobs:
             git fetch origin "refs/pull/$PR/merge"
             git checkout --detach FETCH_HEAD
           fi
-          aisignoff lint --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" \
-            --base "origin/$BASE" --preview-topic refs/aisignoff/topic
+          TOPIC=$(git rev-parse refs/aisignoff/topic)
+          result=0
+          aisignoff check-pr --base "$(git rev-parse "refs/remotes/origin/$BASE")" --landing-branch "$BASE" \
+            --topic "$TOPIC" --preview-topic "$TOPIC" --declare-from "$RUNNER_TEMP/description.md" \
+            --author "$AUTHOR" > "$RUNNER_TEMP/aisignoff-proposal.json" || result=$?
+          jq -r .candidate.output "$RUNNER_TEMP/aisignoff-proposal.json"
+          # Protected changes are shown, not refused. To require that check, add signoff-proposal.yml.
+          jq -r 'select(.protection.status != 0)
+            | "::notice title=aisignoff protection::" + (.protection.output | gsub("\n"; ", "))' \
+            "$RUNNER_TEMP/aisignoff-proposal.json"
+          exit "$result"
       - if: ${{ !cancelled() && github.event_name == 'push' }}
         uses: actions/cache/save@v6   # only the default branch's runs write it: a pull request never changes the cache
         with:

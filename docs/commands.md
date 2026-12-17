@@ -51,18 +51,13 @@ aisignoff --root . lint
 
 ## Options for pull requests and branches
 
-`lint` and `report` take these (`diff` takes the first two, `badge` only `--landed`). Binding `lint` also uses the target and preview options in static mode. See [Lines that haven't landed yet](history.md#lines-that-havent-landed-yet).
+[`check-pr`](#check-pr) checks a pull request, and has its options in its own section. These are for the other commands. See [Lines that haven't landed yet](history.md#lines-that-havent-landed-yet).
 
-| Option | Effect |
-|---|---|
-| `--declare-from FILE` | declare the change that hasn't landed from its pull request description (`-`: standard input), read as its merge or squash commit's message will be. `lint` then requires it to be complete |
-| `--author NAME` | with `--declare-from`: who the human review of a ticked template is by |
-| `--base REV` | with `--declare-from`: the current target tip. Binding lint requires an explicit base and a clean checkout. Without an explicit base, lint gives a working estimate. A non-default target leaves the declaration for the eventual default-branch pull request |
-| `--landed` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch. Not with `--declare-from` |
-| `--preview-topic REV` | `lint` only. Verify a CI preview at `HEAD` with the independently fetched topic revision and explicit `--base` |
-| `--allow-protected-change` | `lint` only, with `--declare-from` (pass the current target as `--base`): authorize isolated maintenance that alters the protected settings of `SIGNOFF.toml` (`exclude`, `[history]`, `[review] dir`, which annotations have `precedence = "override"`), or remove it, change the entries of the blame ignore file, or add, change or delete the gate file (`.github/aisignoff-gate.toml`, whose new rules must then be usable); `lint` notes what it alters |
-
-The check also validates the description on its own when a declaration is required. The current target’s gate applies. See see [Checking the pull request description](pull-requests.md).
+| Option | Taken by | Effect |
+|---|---|---|
+| `--declare-from FILE` | `diff` | declare the change that hasn't landed from its pull request description (`-`: standard input), read as its merge or squash commit's message will be |
+| `--author NAME` | `diff` | with `--declare-from`: who the human review of a ticked template is by |
+| `--landed` | `lint`, `report`, `badge` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch |
 
 ## init
 
@@ -88,11 +83,10 @@ Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` an
 
 ```bash
 aisignoff lint --strict --max-files 20
-aisignoff lint --declare-from description.md --author jane --base origin/main
 aisignoff lint --landed
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found; with `--declare-from`, also if the description breaks the built-in rules or, with `[history]`, the change falls below the gate's rules (minimum levels are checked before the merge only), or alters a protected setting (the gate file among them) without `--allow-protected-change`, or with it leaves a gate file that the next pull requests couldn't use ([The gate](gate.md)). The report of a new A2 or A3 review is in `AI-Review-Report`: a link, or a file the change's commits add or modify. A description that gives an AI review (an `AI-Review` line other than A0, a ticked A1–A3 box, a filled-in `AI-Reviewed-by`, `AI-Review-Report` or `AI-Review-Findings` line) fails: a change's AI review is its `self` records; a finding of any severity passes ([Findings](levels.md#findings-f0-to-f3)). Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
+Fails if any file lacks a valid declaration, or if no files were found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request. Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
 
@@ -169,9 +163,6 @@ In 1.x, only these keys of the object keep their name and meaning ([contract 6.3
 The last three rows are always there when `candidate.status` is `0`. A refusal or an error can omit them. Every other key
 is a diagnostic and may change in any release, also `comparison` and the shape of `candidate.report`.
 
-This separate command uses the candidate's gate. Legacy binding `lint --declare-from --base` retains
-its earlier target-gate and maintenance behavior during migration.
-
 ## protect
 
 ```bash
@@ -194,7 +185,7 @@ aisignoff report --tree --depth 2 --weight lines --files --markdown
 aisignoff report --html report.html --title "Source review" --with-source --since origin/main
 ```
 
-All forms take the [pull request options](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), `--files` with `--json` needs `--tree` (`report --json` lists every file), `--weight` needs `--tree`, and `--title` needs `--html`; otherwise they are usage errors. See [Reports](report.md).
+All forms take [`--landed`](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), `--files` with `--json` needs `--tree` (`report --json` lists every file), `--weight` needs `--tree`, and `--title` needs `--html`; otherwise they are usage errors. See [Reports](report.md).
 
 | Option | Effect |
 |---|---|
@@ -217,7 +208,7 @@ aisignoff diff origin/main --files --declare-from description.md --author jane
 aisignoff diff origin/main -g G0 -H H1 --reviewed-by "Jane Doe"
 ```
 
-The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file; the two together are a usage error. The level options declare generation and human review only: with `[history]`, the change's AI review is that of its record files; without it, they leave a changed line's AI review to its annotation. `diff --declare-from` estimates from the working tree: it reads record files and reports that aren't committed yet, and doesn't run the checks of a pull request (the committed records, the content a `self` entry names, the gate); binding `lint --declare-from FILE --base REV` performs those checks on committed inputs. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
+The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file; the two together are a usage error. The level options declare generation and human review only: with `[history]`, the change's AI review is that of its record files; without it, they leave a changed line's AI review to its annotation. `diff --declare-from` estimates from the working tree: it reads record files and reports that aren't committed yet, and doesn't run the checks of a pull request (the committed records, the content a `self` entry names, the gate): [`check-pr`](#check-pr) does that on committed inputs. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
 
 ## attest
 
@@ -278,7 +269,7 @@ aisignoff guide --skills        # write both guides into the repository's .claud
 
 Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
 
-The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
+The briefing names the local target ref and commit. It uses the same default-branch selection as `check-pr`: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
 
 - **dev** covers generation, model and effort, and where the declaration goes. It leaves human signoff to the person and AI review to an independent reviewer. When the change is ready, use [`pr-body`](#pr-body) to get the description to fill in.
 - **review** covers independent review, severity and how to report findings. When authorised to record, use the example for the applicable review type. The live guide uses the target's configured review folder in its example.

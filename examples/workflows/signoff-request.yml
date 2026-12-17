@@ -10,7 +10,7 @@
 #     "Responsible person: @<requester>", for the requester to review, tick and merge
 #   - runs again when the issue is edited and updates the pull request
 #
-# The description declares the change to SIGNOFF.toml: "aisignoff lint --declare-from" fails until the
+# The description declares the change to SIGNOFF.toml: "aisignoff check-pr" fails until the
 # requester has ticked their review, which is the human signoff.
 #
 # It runs as github-actions[bot]. Pull requests opened with GITHUB_TOKEN start no workflows, so

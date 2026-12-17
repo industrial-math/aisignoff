@@ -10,9 +10,7 @@
 - Review files are add-only for ordinary changes. An authorised branch re-review can replace stale
   entries through `attest --self`. A record that covers no lines can be removed under the review
   rules.
-- Sync the topic with the current default branch before a binding check. The author can merge or
+- Sync the topic with the current default branch before the check. The author can merge or
   rebase the target into the topic. Fetch the actual target tip and run the check in a clean checkout.
-- In the separate-check workflow protected changes can accompany ordinary code. Candidate
-  validation still checks the proposed rules, and review-folder moves and new reviews must
-  preserve their evidence and freshness. A legacy binding-lint workflow still requires isolated
-  maintenance and its trusted `--allow-protected-change` flag for protected changes.
+- Protected changes can accompany ordinary code. Candidate validation still checks the proposed
+  rules, and review-folder moves and new reviews must preserve their evidence and freshness.

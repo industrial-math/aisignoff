@@ -29,7 +29,6 @@ Requires Linux, Python 3.11 or newer and git 2.34 or newer; no other dependencie
 aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 
 aisignoff lint                                     # every line declared correctly?
-aisignoff lint --declare-from description.md       # working estimate for a pull request
 ```
 
 Then add [`signoff-lint.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-lint.yml) to `.github/workflows/`, require its check on the default branch, and set GitHub's merge commit message to the pull request's title and description: see the [quick start](https://www.industrial-mathematics.org/aisignoff/getting-started/).
