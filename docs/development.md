@@ -1,5 +1,7 @@
 # Development
 
+This page is for anyone who changes aisignoff itself: its code, its tests or these pages. It says how to run the tests, how the conformance corpus and the documentation are checked, and how a release is made.
+
 ```bash
 git clone https://github.com/industrial-math/aisignoff
 cd aisignoff
@@ -8,21 +10,26 @@ pytest
 aisignoff lint      # the tool declares its own files, too (see SIGNOFF.toml)
 ```
 
-With [uv](https://docs.astral.sh/uv/), `uv run pytest` installs the package and pytest (the `dev` dependency group) into `.venv` first.
+With [uv](https://docs.astral.sh/uv/), `uv run pytest` installs the package and pytest (the `dev` dependency group) into `.venv` first. `python scripts/run_tests.py` runs the suite in several pytest processes at once (`--jobs N`, at most 4 by default), which takes a fraction of the time.
 
 aisignoff declares its own AI use with aisignoff: each pull request fills in the AI declaration of its template (`aisignoff pr-body`), and `aisignoff lint` checks the repository. Update `SIGNOFF.toml` in the same pull request when a change needs a correction or a person's review there.
 
+## Tests
+
+CI runs the whole suite on every supported CPython version, and once with the lowest supported git (2.34, in an Ubuntu 22.04 container). The other jobs use the git of GitHub's current Ubuntu runner image.
+
+`tests/test_generated_histories.py` runs six histories for each of three fixed seeds. Set `AISIGNOFF_GENERATED` to the number of histories per seed to run a larger sample. A failure prints its seed and actions.
+
 ## The conformance corpus
 
-`tests/conformance/cases/` holds the worked examples of the 1.0 contract (section 3): each `.toml` file builds a small history step by step (the format is at the top of `tests/conformance/runner.py`) and says which levels and findings each line must get, and `lint`'s exit code. `tests/test_conformance.py` runs every case, landed as a merge and as a squash commit where the case says so, and once more from a warm blame cache. A case pins a result for all of 1.x: add one for every rule a change settles; change an expected result only for a fix under the contract's section 3, with the changelog's **Levels** entry. `tests/conformance/cases.sha256` lists the SHA-256 of every case file (without its `description` and `contract`, which are prose and a reference) and of `tests/conformance/runner.py`, and `tests/test_conformance.py` fails while a case or the runner and its line differ: after adding a case, or a change that section 3 allows, write it with `python scripts/corpus_manifest.py` (`--check` only compares). A new line is free; a changed line is a change of the baseline, which the pull request and the changelog name. The runner refuses a key it doesn't know, and runs aisignoff without the CI variables that change a result (`GITHUB_REF`, `GITHUB_EVENT_PATH`, the tokens).
+`tests/conformance/cases/` holds the worked examples of the [1.0 contract](contract.md#3-fixes-that-change-levels). Each `.toml` file builds a small history step by step and says which levels and findings each line must get, and `lint`'s exit code. The format is at the top of `tests/conformance/runner.py`. A `merge_preview` step merges the current branch into the default branch's tip and runs `check-pr` there, as a pull request's CI run does. `tests/test_conformance.py` runs every case, landed as a merge and as a squash commit where the case says so, and once more from a warm blame cache.
 
-A case can check the change as a pull request's CI run does: a `merge_preview` step merges the current branch into the default branch's tip and runs the check there with the target and topic supplied independently to `check-pr` (the runner's docstring says how).
+- **A case pins a result for all of 1.x.** Add one for every rule a change settles. Change an expected result only for a fix under section 3 of the contract, with an entry under **Levels** in the changelog.
+- **The manifest.** `tests/conformance/cases.sha256` lists the SHA-256 of what each case asserts and builds, and of the runner. The test fails while a case or the runner and its line differ. After adding a case, or a change that section 3 allows, write it with `python scripts/corpus_manifest.py` (`--check` only compares). A new line is free; a changed line is a change of the baseline, which the pull request and the changelog name.
+- **Numbers.** A new case takes the next number. The number of a removed case is never given again (`RETIRED` in `tests/test_conformance.py` lists them).
+- **Keep it small.** A new case pins a rule that no case pins yet, with as few commits and previews as the rule needs.
 
-A new case takes the next number. The number of a removed case is never given again, so the numbers have gaps (`RETIRED` in `tests/test_conformance.py` lists them). From 1.0.0 on, removing a case is a change of the baseline too.
-
-Keep the corpus small and fast: a new case pins a rule that no case pins yet, with as few commits and previews as the rule needs. Almost all of its time is aisignoff's own work in the many commands it runs: after each commit, and four times at the end.
-
-`tests/test_generated_histories.py` runs six histories for each of three fixed seeds. Set `AISIGNOFF_GENERATED` to the number of histories per seed to run a larger sample. A failure includes its seed and actions.
+The runner refuses a key it doesn't know, and runs aisignoff without the variables of [contract 8](contract.md#8-environment).
 
 ## Review evidence
 
@@ -35,11 +42,9 @@ scratch=/tmp/my-review                          # the copy's scratch folder
 
 The committed evidence folders stay as the review left them.
 
-CI runs the whole test suite on every supported CPython version, and once with the lowest supported git (2.34, in an Ubuntu 22.04 container). The other jobs use the git of GitHub's current Ubuntu runner image.
-
 ## Documentation
 
-The documentation is built with [Zensical](https://zensical.org), from the Markdown files in `docs/`. The page order, theme and Markdown extensions are set in `zensical.toml`.
+The documentation is built with [Zensical](https://zensical.org) from the Markdown files in `docs/`. `zensical.toml` sets the order of the pages, the theme and the Markdown extensions.
 
 ```bash
 pip install -r docs/requirements.txt
@@ -47,15 +52,17 @@ zensical serve            # preview at http://localhost:8000, reloads on every c
 zensical build --strict   # what CI runs: fails on broken links and anchors
 ```
 
-`python scripts/check_docs.py` checks fenced command examples against argparse, and checks relative links, heading anchors and migration entries. Pytest runs the same check.
+The pages come in four kinds: concepts explain, guides give steps, reference pages list exact syntax, and the project pages hold the contract, compatibility, the upgrade notes and the changelog. A fact lives in one place, and other pages link to it. A rule that 1.x keeps is stated in `contract.md`; the other pages link to its section.
+
+`python scripts/check_docs.py` checks the fenced command examples of `docs/` and of the guides against aisignoff's argument parser, the relative links and heading anchors, and that every **Breaking** release of the changelog has its "To" section in the upgrade notes (also in the archive pages of 0.x). `tests/test_docs.py` runs it, and also checks that every link into the site from the package, its metadata and the examples names a page and heading that exist: the code prints some of them, such as the page of the levels.
 
 The *Docs* workflow builds the site on every pull request and publishes it to GitHub Pages on every push to `main`.
 
 ## Releasing
 
-1. Set the version with `python scripts/set_version.py X.Y.Z`. It writes it into `pyproject.toml` (the source, which the package reads its version from), `uv.lock`, `CITATION.cff`, the pins of the example workflows and the pre-commit example, and the pages of the docs that show them to copy (`ci.md`, `cache.md`, and the line "aisignoff is at" of `compatibility.md`).
-2. Write the changelog's entry: a section `## X.Y.Z` at the top of `docs/changelog.md`, with every entry marked by a bold lead-in that starts with **Breaking**, **Levels**, **Deprecated**, **Added**, **Fixed** or **Changed** (contract 1.4; `tests/test_review_038_changelog.py` checks it). `python scripts/set_version.py --check` says what is still missing; `tests/test_versions.py` runs the same check, so CI fails while a place disagrees with `pyproject.toml`.
+1. Write the changelog's entry while the release is prepared: a section `## X.Y.Z (unreleased)` at the top of `docs/changelog.md`. Every entry starts with a bold word: **Breaking**, **Levels**, **Deprecated**, **Added**, **Fixed** or **Changed** ([contract 1.4](contract.md#s1-4)). `tests/test_review_038_changelog.py` checks it. A **Breaking** release (2.0) also gets its section `## To X.Y` in `docs/migrating.md`.
+2. Set the version with `python scripts/set_version.py X.Y.Z`. It writes it into `pyproject.toml` (the source, from which the package reads its version), `uv.lock`, `CITATION.cff`, the pins of the example workflows and of the pre-commit example, and the pages that show them to copy (`ci.md`, `cache.md`, and the line "aisignoff is at" of `compatibility.md`). Remove "(unreleased)" from the changelog's heading. `python scripts/set_version.py --check` says what is still missing; `tests/test_versions.py` runs the same check, so CI fails while a place disagrees with `pyproject.toml`.
 3. Merge that to `main`.
-4. Publish a GitHub release with the tag `vX.Y.Z`, e.g. `gh release create v0.4.3 --generate-notes`.
+4. Publish a GitHub release with the tag `vX.Y.Z`, for example `gh release create v1.0.1 --generate-notes`.
 
 The *Publish to PyPI* workflow checks that the tag matches the version, runs the tests, builds the package and uploads it through PyPI's trusted publishing. No token is stored in the repository.
