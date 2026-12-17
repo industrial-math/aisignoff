@@ -834,7 +834,7 @@ def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
     from .config import committed_config
-    from .history import _commit, _git, is_ambiguous, is_merge_preview, landing_branch
+    from .history import _commit, _git, is_ambiguous, is_merge_preview, landing_branch, target_snapshot
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
@@ -857,8 +857,6 @@ def _prepare_proposal(args) -> _Proposal:
         branch = requested_branch
         if _git(root, "check-ref-format", "--branch", branch, check=False) is None:
             raise UsageError("--landing-branch must name a valid branch")
-        target = (_commit(root, f"refs/remotes/origin/{branch}") or
-                  _commit(root, f"refs/heads/{branch}"))
     else:
         try:
             old = committed_config(root, base)
@@ -868,17 +866,15 @@ def _prepare_proposal(args) -> _Proposal:
         if landing.known and not landing.agreed:
             raise UsageError(f"can't tell which branch the proposal lands on: {landing.why()}. Give it with "
                              "--landing-branch, or make the two agree")
-        branch, target = landing.names[0], landing.tip
+        branch = landing.names[0]
     named_base = (_git(root, "rev-parse", "--symbolic-full-name", args.base, check=False) or "").strip()
     for prefix in ("refs/heads/", "refs/remotes/origin/"):
         if named_base.startswith(prefix) and named_base[len(prefix):] != branch:
             raise UsageError("--base names a different branch than the independently selected landing branch")
-    if args.preview_topic and target == head:
-        remote = _commit(root, f"refs/remotes/origin/{branch}")
-        if remote and remote == base:
-            target = remote
-    if target is None:
+    snapshot = target_snapshot(root, branch)  # one rule, whoever names the branch
+    if snapshot is None:
         raise UsageError("cannot determine the independently selected default branch tip")
+    target_ref, target = snapshot
     # HEAD never stands in for the topic: a checkout of something else would be judged as the proposal.
     topic = _commit(root, args.topic)
     if topic is None:
@@ -906,7 +902,8 @@ def _prepare_proposal(args) -> _Proposal:
     if base != target:
         if _git(root, "merge-base", target, base, check=False) == base + "\n":
             raise ProposalRefusal("the target moved: fetch the target and take it into the topic")
-        raise UsageError("--base is not the independently selected default branch tip; fetch the target again")
+        raise UsageError(f"--base is not the tip of {target_ref}, the independently selected default branch; fetch the "
+                         "target again")
     if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
         raise ProposalRefusal("the split check needs a clean checkout of committed inputs")
     problem = proposal_problem(root, base, head, topic if args.preview_topic is not None else None)

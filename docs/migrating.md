@@ -4,6 +4,13 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.62
+
+- **Pass the fetched target to `check-pr`, not a local branch that is ahead of it.** If `origin/main` exists, `--base`
+  must be its tip, with and without `--landing-branch`. Without the option, commits of your local `main` that you
+  haven't pushed counted as the target, and a change of the settings among them went unseen. Use
+  `--base origin/main` after `git fetch`. `aisignoff guide` briefs the same commit.
+
 ## To 0.61
 
 **The pull request mode of `lint` is gone.** [`check-pr`](commands.md#check-pr) is the one check of a pull request, and [`protect`](commands.md#protect) shows its protected changes alone. `lint` with one of the old options stops with exit code `2` and names this section. Plain `lint`, `--strict`, `--max-files` and `--landed` stay as they are, and so do the levels of everything that has landed.
