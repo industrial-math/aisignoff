@@ -6,7 +6,7 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
-from .config import FILENAME, REVIEW_DIR
+from .config import FILENAME, REVIEW_DIR, ROOT_FOLDER, folder_name
 from .history import Change, HistoryError, _git, _git_bytes, change_log
 
 _RAW = ("--raw", "--no-renames", "--no-abbrev", "-z", "--relative")
@@ -82,7 +82,14 @@ def _parse_folder(text: str | None, rev: str) -> str:
         return ""
     review = data.get("review", {})
     folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
-    return "/".join(p for p in folder.split("/") if p not in ("", ".")) if isinstance(folder, str) else ""
+    if not isinstance(folder, str):
+        return ""
+    if folder and not folder_name(folder):
+        # an earlier release read "./././" as no folder: guessing that again would drop reviews without a word
+        raise HistoryError(f"{FILENAME} of commit {rev}: [review] 'dir' = {folder!r} {ROOT_FOLDER}. What has landed "
+                           "stays: choose a later readable ai-reviews-since cutoff (which resets earlier AI reviews) "
+                           "(contract 4.4.1)")
+    return folder_name(folder)
 
 
 def _config_texts(root: Path, blobs: list[str]) -> dict[str, str]:

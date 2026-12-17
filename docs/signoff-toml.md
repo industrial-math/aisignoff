@@ -94,7 +94,7 @@ What a complete declaration needs is on [Levels and findings](levels.md#what-a-v
 
 | Key | Value |
 |---|---|
-| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. This protected setting changes in a maintenance pull request of its own. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
+| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root, in any spelling (`./././`), and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. This protected setting changes in a maintenance pull request of its own. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
 
 ## `[[annotations]]`
 
