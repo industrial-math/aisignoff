@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .config import FILENAME, Config, load
-from .history import fs_name, git_name
+from .history import BINARY_PROBE, fs_name, git_name
 from .model import Declaration, printable, validate
 
 ALWAYS_SKIPPED = {FILENAME}
@@ -99,7 +99,7 @@ def line_count(root: Path, path: str) -> int:
         return 0
     except OSError as e:
         raise ProjectError(f"{path} can't be read: {e.strerror or e}") from e
-    if not data or b"\x00" in data[:16384]:
+    if not data or b"\x00" in data[:BINARY_PROBE]:
         return 1
     return data.count(b"\n") + (not data.endswith(b"\n"))
 

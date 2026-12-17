@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .config import FILENAME, REVIEW_DIR, ROOT_FOLDER, folder_name
-from .history import Change, HistoryError, _git, _git_bytes, change_log
+from .history import Change, HistoryError, _git, _git_bytes, change_log, raw_changes
 
 _RAW = ("--raw", "--no-renames", "--no-abbrev", "-z", "--relative")
 
@@ -47,8 +47,7 @@ def exact_moves(root: Path, parent: str, old: str, new: str, changes: list[Chang
 
 
 def changes_between(root: Path, base: str, tip: str) -> list[Change]:
-    raw = _git(root, "diff", *_RAW, base, tip, "--") or ""
-    return change_log("\x1e\0" + raw)[0][1]
+    return raw_changes(_git(root, "diff", *_RAW, base, tip, "--"))
 
 
 def folder_at(root: Path, rev: str, *, blob: str | None = None) -> str:

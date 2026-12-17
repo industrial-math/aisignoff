@@ -4,7 +4,7 @@ from __future__ import annotations
 from .config import FILENAME
 from .diff import EMPTY_BLOBS, SYMLINK_MODE, _blob_units, changed_lines
 from .globbing import matches
-from .history import _git, blame
+from .history import _git, blame, empty_tree
 from .review_history import in_folder
 
 
@@ -28,7 +28,7 @@ def landing_files(config, folder: str, changes: dict, *, paths=None, owns_line=N
 def historical_landing_files(root, config, folder, sha, parent, options):
     """The same population at a first-parent commit, with today's attribution and scope rules."""
     if parent is None:
-        parent = (_git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"") or "").strip()
+        parent = empty_tree(root)
     diff = changed_lines(root, parent, config.history.ignore_whitespace, tip=sha)
     changes = {new: (old, removed, added) for (old, new), (removed, added) in diff.items() if new}
 
@@ -39,6 +39,6 @@ def historical_landing_files(root, config, folder, sha, parent, options):
             return False  # a submodule isn't a file of the project
         if mode == SYMLINK_MODE or blob in EMPTY_BLOBS or _blob_units(root, [blob])[blob][1]:
             return True
-        return any(owner == sha for owner, _, _, _ in blame(root, sha, path, True, None, options()))
+        return any(owner == sha for owner, _, _, _ in blame(root, sha, path, True, None, options))
 
     return landing_files(config, folder, changes, owns_line=owns_line)

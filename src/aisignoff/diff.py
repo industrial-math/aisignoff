@@ -230,10 +230,10 @@ def changed_lines(root: Path, base: str, ignore_whitespace: bool = False,
 def _suppressed_units(root: Path, endpoints: list[str], shown: dict) -> dict:
     """The changed units that 'git diff -w' leaves out, or shows without a changed line, because their bytes
     differ only in whitespace: read from the raw change, which no whitespace option or attribute touches."""
-    from .history import change_log, hash_file
+    from .history import hash_file, raw_changes
     raw = _git(root, "diff", "-M", "--raw", "-z", "--no-abbrev", "--relative", *endpoints, "--")
     left = []
-    for change in change_log("\x1e\0" + raw)[0][1]:
+    for change in raw_changes(raw):
         old, new = change.paths[0], change.paths[-1]
         if change.status[0] not in "MR" or change.after[0] == "160000" or any(shown.get((old, new), ())):
             continue  # added, deleted or of another type (never left out), a submodule, or shown

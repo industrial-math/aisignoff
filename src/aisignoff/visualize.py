@@ -58,7 +58,7 @@ def _source(root: Path, path: str) -> tuple[str | None, str | None]:
     """(text, None) of a text file, or (None, why it isn't embedded)."""
     # never what a symlink points to, the file's own or a folder's on the way to it: that may be outside the
     # project, or in .git
-    from .history import fs_name
+    from .history import BINARY_PROBE, fs_name
     full = root / fs_name(path)
     if full.is_symlink() or any(full.parents[k].is_symlink() for k in range(len(Path(path).parts) - 1)):
         return None, "symlink"
@@ -66,7 +66,7 @@ def _source(root: Path, path: str) -> tuple[str | None, str | None]:
         data = full.read_bytes()
     except OSError:
         return None, "unreadable"
-    if b"\x00" in data[:16384]:
+    if b"\x00" in data[:BINARY_PROBE]:
         return None, "binary"
     if len(data) > SOURCE_LIMIT:
         return None, f"larger than {SOURCE_LIMIT // 1024} KB"

@@ -39,7 +39,7 @@ def test_duplicate_git_origins_share_commit_credit_and_gc(repo, named):
     repo.commit("review the commit\n\n" + D0)
     assert set(levels(repo, "b").values()) == set(levels(repo, "c").values()) == {("H1", "A1", "F2")}
     assert list(historical_landing_files(repo.d, load(repo.d), "reviews", copied, source,
-                                         lambda: ["--root", "-w"])) == []
+                                         ["--root", "-w"])) == []
     repo.g("rm", "b")
     repo.commit("remove paired file\n\n" + D0)
     code, out = repo.cli("gc", "--dry-run")

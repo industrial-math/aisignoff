@@ -249,8 +249,7 @@ def branch_tip(root: Path, names: list[str]) -> str | None:
     that aren't pushed yet) or the only one."""
     for n in names:
         remote, local = _commit(root, f"refs/remotes/origin/{n}"), _commit(root, f"refs/heads/{n}")
-        if remote and local and subprocess.run([*GIT, "-C", str(root), "merge-base", "--is-ancestor", remote, local],
-                                               env=git_env(), capture_output=True).returncode == 0:
+        if remote and local and is_ancestor(root, remote, local):
             return local
         if remote or local:
             return remote or local
@@ -343,6 +342,15 @@ def git_name(name: str) -> str:
     """The reverse of fs_name: a name as the file system gave it (a folder walked, a path on the command line), in
     the form git gives it."""
     return os.fsencode(name).decode("utf-8", "surrogateescape")
+
+
+def empty_tree(root: Path) -> str:
+    """The tree without files, in the repository's object format: what a root commit is compared with."""
+    return _git(root, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
+
+
+def is_ancestor(root: Path, a: str, b: str) -> bool:
+    return _git(root, "merge-base", "--is-ancestor", a, b, check=False) is not None
 
 
 def top_folder(root: Path) -> Path:
@@ -967,6 +975,11 @@ def change_log(out: str) -> list[tuple[str, list[Change]]]:
     return records
 
 
+def raw_changes(out: str) -> list[Change]:
+    """The changes in the output of one git diff --raw -z."""
+    return change_log("\x1e\0" + out)[0][1]
+
+
 class Snapshot(NamedTuple):
     at: int
     path: str  # relative to the repository, including any project prefix
@@ -1195,6 +1208,11 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
     return ignored
 
 
+def blame_options(ignore_whitespace: bool, ignored: list[tuple[str, str]]) -> list[str]:
+    """The options of every blame. IGNORED: the commits it looks through (ignored_revs)."""
+    return (["-w"] if ignore_whitespace else []) + ["--root"] + [arg for sha, _name in ignored for arg in ("--ignore-rev", sha)]
+
+
 def blame(root: Path, rev: str | None, path: str, first_parent: bool, stop: str | None,
           options: list[str], prefix: str = "") -> list[tuple[str, int, bool, str]]:
     """(commit, its line number there, whether blame stopped there, the file's path there) of
@@ -1304,7 +1322,8 @@ class History:
         self.corrections = self._load_corrections()
         self._check_branch_generations()
         self.since = self._ordinal_of_setting(config.history.require_trailers_since)
-        self.blame_options = (["-w"] if config.history.ignore_whitespace else []) + ["--root"] + self._ignore_revs()
+        self._ignored = self._ignore_revs()
+        self.blame_options = blame_options(config.history.ignore_whitespace, self._ignored)
         self.cache = cache.open(self) if cache is not None and self.base else None
         self.converted = set() if snapshot else self._converted()  # before the files are resolved, which runs in threads
         self.gone: list = []  # attestations of files deleted since: they cover no line
@@ -1445,7 +1464,7 @@ class History:
         """A commit's own declaration (its message, the subject line aside) and what else is needed of it."""
         self.subjects[sha] = subject.strip()
         self.parents[sha] = parents.split()
-        body = message.split("\n", 1)[1] if "\n" in message else ""
+        body = message.partition("\n")[2]
         pieces = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
         self._trailers[sha] = pieces
         if sha in self.order and message_ai_review(body):
@@ -1550,21 +1569,21 @@ class History:
             for error in errors:
                 self.problems.append(f"{entry.filename} [[commits]] entry {entry.index} ({short(entry.commit)}): {error}")
 
-    def _ignore_revs(self) -> list[str]:
-        self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
-                                     tip=self.head if self.snapshot else None)
+    def _ignore_revs(self) -> list[tuple[str, str]]:
+        ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
+                               tip=self.head if self.snapshot else None)
         if self.snapshot and self.base:
-            self._check_new_ignored()
-        return [arg for sha, _name in self._ignored for arg in ("--ignore-rev", sha)]
+            self._check_new_ignored(ignored)
+        return ignored
 
-    def _check_new_ignored(self) -> None:
+    def _check_new_ignored(self, ignored: list[tuple[str, str]]) -> None:
         """An entry that takes effect with this change names a commit that has landed. A commit of the change itself
         is gone after a squash merge, and one inside a merged branch owns no line. The entries the target already
         reads stay as they are, whatever they name."""
         from .pullrequest import ignore_entries
         before = self.base_config()
         old = ignore_entries(self.root, self.base, before)
-        for sha, name in self._ignored:
+        for sha, name in ignored:
             if sha not in old and sha not in self.order:
                 self.problems.append(f"{name} lists {sha[:12]}, which isn't a commit of the default branch's first-parent "
                                      "history: a squash merge or a fresh clone doesn't have it. Land the reformatting "
@@ -1595,12 +1614,7 @@ class History:
 
     def is_ancestor(self, a: str, b: str) -> bool:
         if (a, b) not in self._ancestor:
-            try:
-                r = subprocess.run([*GIT, "-C", str(self.root), "merge-base", "--is-ancestor", a, b], env=git_env(),
-                                   capture_output=True)
-                self._ancestor[(a, b)] = r.returncode == 0
-            except FileNotFoundError:
-                raise HistoryError("git is not installed")
+            self._ancestor[(a, b)] = is_ancestor(self.root, a, b)
         return self._ancestor[(a, b)]
 
     def _note_owner(self, sha: str, declares: bool, required: bool) -> None:
@@ -1718,13 +1732,13 @@ class History:
             for sha, changes in self._file_steps(self.base):
                 index.advance(self.order[sha], changes)
         if self.head and self.head != self.base:
-            parent = self.base or _git(self._top, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
+            parent = self.base or empty_tree(self._top)
             diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head, "--")
-            index.advance(self.newest, change_log("\x1e\0" + diff)[0][1])
+            index.advance(self.newest, raw_changes(diff))
         if self.snapshot:
             return index
         work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head, "--") if self.head else ""
-        changes = change_log("\x1e\0" + work)[0][1]
+        changes = raw_changes(work)
         untracked = _git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
         for path in untracked.split("\0"):
             if path and present(self.root, path) and self.prefix + path not in index.current:

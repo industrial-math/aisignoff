@@ -2196,7 +2196,7 @@ def cmd_correct(args) -> int:
     from .history import combine, commit_of_hash, parse_landed, pieces_from_values
     log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, "--", strip=False) or "\0"
     author, message = log.split("\0", 1)
-    body = message.split("\n", 1)[1] if "\n" in message else ""
+    body = message.partition("\n")[2]
     pieces = parse_landed(body, author, "the commit")
     for entry in project.config.commits:  # the corrections it has already, in their order, then this one
         if commit_of_hash(root, entry.commit) == sha:
