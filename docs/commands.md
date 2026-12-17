@@ -145,6 +145,21 @@ repeated for additional trusted, repository-relative literal paths; the proposal
 them. These identifiers help a trusted integration compare its inputs; they do not prove
 that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
 
+### Stable keys
+
+In 1.x, only these keys of the object keep their name and meaning ([contract 6.3](contract.md#63-json-output-format-1)):
+
+| Key | Value |
+|---|---|
+| `candidate.status`, `protection.status` | `0`, `1` or `2`, always there |
+| `protection.applicable` | `true` or `false`, there unless `protection.status` is `2` |
+| `base`, `candidate_commit`, `topic` | the full hashes of the compared commits |
+| `landing_branch` | the branch given with `--landing-branch` |
+| `description_sha256` | the digest of the description's bytes |
+
+The last three rows are always there when `candidate.status` is `0`. A refusal or an error can omit them. Every other key
+is a diagnostic and may change in any release, also `comparison` and the shape of `candidate.report`.
+
 This separate command uses the candidate's gate. Legacy binding `lint --declare-from --base` retains
 its earlier target-gate and maintenance behavior during migration.
 

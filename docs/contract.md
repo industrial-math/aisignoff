@@ -203,7 +203,7 @@ The commands `init`, `annotate`, `lint`, `check-pr`, `protect`, `report`, `diff`
 
 ### 6.3 `--json` output, format 1
 
-`report --json`, `report --tree --json` and `diff --json` write an object that contains `"format": 1` and `"aisignoff"` (the version that wrote it). Format 1 is the keys listed under [JSON output](report.md#json-output) in 1.0.0, with the meaning given there; a key the reference gives with a condition ("only with `[history]`", "with `--declare-from`", "only where a review gave one") is there only then, every other key always, and a value the reference allows to be `null` may be.
+`report --json`, `report --tree --json` and `diff --json` write an object that contains `"format": 1` and `"aisignoff"` (the version that wrote it). Format 1 is the keys listed under [JSON output](report.md#json-output) in 1.0.0, with the meaning given there; a key the reference gives with a condition ("only with `[history]`", "not for a file under `precedence = "override"`", "with `--declare-from`", "only where a review gave one") is there only then, every other key always, and a value the reference allows to be `null` may be.
 
 - New keys may appear in any 1.x release. A reader must ignore keys it doesn't know and should check `format`.
 - Removing or renaming a key, or changing its meaning, type or scale, raises `format`, and happens only in 2.0.
@@ -212,6 +212,14 @@ The commands `init`, `annotate`, `lint`, `check-pr`, `protect`, `report`, `diff`
 - Counts are JSON numbers, which may have a fraction. Line numbers start at 1, and `runs` are ascending `[first, last]` pairs. The `files` of `report --json` are sorted by path. The root node of `report --tree --json` has the `name` `"."`. A level that is missing is `null` in a file or part, and counted as `undeclared` in `counts` and `diff`'s totals; an invalid value is given as written.
 
 When `pull_request.applies` is true in history mode, the AI summary uses paths where the change lands at least one line or unit. See [What it covers](levels.md#ai-review-a0-to-a3). It shows the minimum of the path maxima from `self` entries. An unreviewed or overridden landing path contributes `A0`, and an empty population yields `A0`. At `A0` the reviewer list is empty. At A1–A3 it lists distinct names from the change's `self` entries at the summary level in record-path and entry order. `pull_request.AI-Review-Findings` is the worst severity reported by its A1–A3 `self` entries, including entries that cover no line. With no such severity it is `null`. This field never declares a line or enters declaration validation.
+
+**`check-pr`** prints one JSON object, which isn't format 1 and has no `format`. Only these keys are stable in 1.x:
+
+- **The verdicts:** `candidate.status` and `protection.status`, each `0`, `1` or `2` with the meaning of [6.8](#68-separate-candidate-and-protection-results). Both are always there. The exit status is `candidate.status` ([6.2](#62-exit-codes)); an internal error (`3`) prints no object.
+- **The applicability:** `protection.applicable`, a boolean, there whenever `protection.status` is `0` or `1` after a comparison. It is absent at `2`.
+- **The identity of the comparison:** `base`, `candidate_commit` and `topic` (full commit hashes), `landing_branch` and `description_sha256` (the SHA-256 digest of the description's bytes). They are there whenever `candidate.status` is `0`. At `1` or `2` they may be absent, and `description_sha256` may be `null`.
+
+Everything else in it may change in any release: `output`, `changes`, `entries`, `observed` and other diagnostics, the `comparison` object, and `candidate.report`, whose shape is not that of `report --json`. A reader ignores keys it doesn't know, takes an absent verdict as a failure, and reads both statuses where it enforces both.
 
 ### 6.4 Badges
 
