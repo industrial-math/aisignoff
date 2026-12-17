@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__, gate, history, prbody
-from .config import FILENAME, Config, ConfigError, load_text, parse, read_toml
+from .config import FILENAME, Config, ConfigError, committed_config, parse, read_toml
 
 ROLES = ("dev", "review")
 SKILL_DESCRIPTIONS = {
@@ -111,6 +111,38 @@ def _differences(target: Config, work: Config) -> list[str]:
     return changed
 
 
+def _implicit_target(root: Path, proposed: str | None) -> tuple[tuple[str, str] | None, str]:
+    """(the ref and commit of the branch that the binding check would select, "") without --base, or (None, why no
+    branch can be selected). The branch is the one that origin or the CI event names, else the one that the committed
+    settings of main or master name, else that branch itself. PROPOSED, the checkout's own setting, is the topic's
+    word: it counts only where there is no main or master, and against a guess it leaves the target open."""
+    known = history.known_default_branch(root)
+    guesses = history.default_branch_names(root, None)
+    name = guesses[0] if len(guesses) == 1 else proposed  # two guesses: neither branch exists
+    if name is None:
+        return None, "no local default branch could be resolved"
+    for follow in (True, False):
+        snapshot = history.default_snapshot(root, name)
+        if snapshot is None:
+            return None, f"there is no local copy of the default branch {name}"
+        try:
+            target = committed_config(root, snapshot[1])
+        except ConfigError:
+            return snapshot, ""  # the caller reports it
+        configured = target.history.default_branch if target is not None else None
+        landing = history.landing_branch(root, configured)
+        if known:
+            return (snapshot, "") if landing.agreed else (None, landing.why())
+        if configured in (None, name):
+            break
+        if not follow:
+            return None, f"SIGNOFF.toml of {name} names {configured} as the default branch"
+        name = configured
+    if configured is None and proposed not in (None, name):
+        return None, f"{name} is only a guess, and the checkout's SIGNOFF.toml names {proposed}"
+    return snapshot, ""
+
+
 def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str | None]:
     """Briefing on the applicable configuration and gate, with its active review folder."""
     snapshot = (rev, resolve_base(root, rev)) if rev is not None else None
@@ -135,26 +167,27 @@ def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str
         if work is None:
             return out + ["", "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."], None
 
+    why = ""
     if snapshot is None:
         try:
-            snapshot = history.default_snapshot(root, work.history.default_branch)
+            snapshot, why = _implicit_target(root, work.history.default_branch)
         except history.HistoryError:
-            pass  # git is unavailable, so only a working-tree preview is possible
+            why = "git can't read this repository"
     base = None
     config = work
     if snapshot is None:
-        out.append("- No local default branch could be resolved. **Working-tree preview.** "
-                   "Fetch the target branch or select an existing local commit with `--base REV`.")
+        out.append(f"- **The target is unknown:** {why}. **Working-tree preview.** The settings and the gate below are "
+                   "this checkout's, and the check before the merge can apply others. Fetch the target branch or select "
+                   "an existing local commit with `--base REV`.")
     else:
         ref, base = snapshot
         out.append(f"- Target base: `{ref}` at `{base}`. Local refs can be behind CI. "
                    "Verify the target and use `--base REV` to select a different local snapshot.")
-        raw = history._git(root, "show", f"{base}:./{FILENAME}", check=False)
-        if raw is None:
-            return out + ["", "`SIGNOFF.toml` is absent from the target base. "
-                          "Check the target before relying on repository policy."], None
         try:
-            config = load_text(raw, path)
+            config = committed_config(root, base)  # as the check before the merge reads it
+            if config is None:
+                return out + ["", "`SIGNOFF.toml` is absent from the target base. "
+                              "Check the target before relying on repository policy."], None
         except ConfigError as e:
             return out + ["", f"`SIGNOFF.toml` of the target base doesn't load: {e}. "
                           "The check before the merge stops (exit 2)."], None

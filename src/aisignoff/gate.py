@@ -88,8 +88,7 @@ class Model:
     default_effort: str | None = None  # what a name without an effort counts as (else the smallest tier)
 
     def label(self) -> str:
-        version = ".".join(map(str, self.version)) if self.version else ""
-        return " ".join(x for x in (self.name, version, f"({self.vendor})" if self.vendor else "") if x)
+        return label_of(self)
 
     def tier(self, effort: str | None) -> int | None:
         """The tier with this effort (None: the effort isn't declared, the smallest tier counts); None when
@@ -142,6 +141,12 @@ class Named:
     vendor: str | None
     version: tuple[int, ...] | None
     tunings: dict[str, str]
+
+
+def label_of(entry: "Model | Named") -> str:
+    """A model as a declaration names it, without its effort: "Claude Opus 6 (Anthropic)"."""
+    version = ".".join(map(str, entry.version)) if entry.version else ""
+    return " ".join(x for x in (entry.name, version, f"({entry.vendor})" if entry.vendor else "") if x)
 
 
 def _head(text: str) -> str:
@@ -217,20 +222,37 @@ def names_entry(named: Named, entry: Model | Named) -> bool:
                  or (named.version is not None and named.version[:len(entry.version)] == entry.version)))
 
 
+def closest(named: Named, entries: list) -> list:
+    """The entries (of the ranking, or a template's boxes) that a named model is (names_entry) with the most specific
+    version. They are of the same name and version, so several differ in their vendor only. A template can also give
+    one box twice."""
+    found = [e for e in entries if names_entry(named, e)]
+    most = max((len(e.version or ()) for e in found), default=0)
+    return [e for e in found if len(e.version or ()) == most]
+
+
+def open_vendors(named: Named, found: list) -> list[str]:
+    """The vendors to choose from (as the entries' labels) where a name without one is several of FOUND: nothing says
+    which is meant, and their order in a file is no answer. Empty where there is nothing to choose."""
+    if named.vendor or len({" ".join((e.vendor or "").casefold().split()) for e in found}) < 2:
+        return []
+    return sorted({label_of(e) for e in found})
+
+
 def find(gate: Gate, named: Named) -> Model | None:
-    """The ranking's entry for a named model (names_entry), the one with the most specific version."""
-    best = None
-    for m in gate.models:
-        if not names_entry(named, m):
-            continue
-        if best is None or len(m.version or ()) > len(best.version or ()):
-            best = m
-    return best
+    """The ranking's entry for a named model: the one with the most specific version. None: there is none, or the name
+    leaves open which vendor's it is (open_vendors)."""
+    found = closest(named, gate.models)
+    return found[0] if found and not open_vendors(named, found) else None
 
 
 def environment(gate: Gate, text: str, role: str) -> tuple[Model | None, int | None, list[str]]:
     """(the entry, its tier, problems) of one name of Assisted-by (role "writer") or AI-Reviewed-by."""
     named = parse_name(text)
+    choices = open_vendors(named, closest(named, gate.models))
+    if choices:
+        return None, None, [f"{text!r} names no vendor, and the gate's ranking has {' and '.join(choices)}: give the "
+                            "vendor in brackets"]
     model = find(gate, named)
     if model is None:
         known = ", ".join(sorted({m.label() for m in gate.models})) or "none"

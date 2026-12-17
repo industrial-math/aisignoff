@@ -71,10 +71,10 @@ def test_standard_input_is_read_once(tmp_path, monkeypatch):
     assert done.returncode == 0, done.stdout
 
 
-def test_text_that_is_no_utf8_fails_the_candidate_alone(tmp_path, monkeypatch):
+def test_text_that_is_no_utf8_fails_both(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch)
     r.write("f.py", ["two"])
     r.commit("edit")
     r.desc = tmp_path / "description"
     r.desc.write_bytes(b"\xff")
-    assert check(r)[0] == (2, 0)
+    assert check(r)[0] == (2, 2)  # (2, 0) before 0.60.0: a stale proposal gave (2, 2) for the same body

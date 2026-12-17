@@ -22,6 +22,7 @@ b399bcdc4cae5022f79aeb7a4f569bba83feebb5585b9639c19b57ed431aa5aa  112-a-split-fo
 fd12b4cf92e803b82e8103fa3aa4ba47b3e30ea46d4acafc334fca587b38a329  114-a-unit-changed-in-whitespace-only-is-changed.toml
 51f3f69df2dd6b385975148e134e04cd0432d0d5e2fb05578279b96f31eb36a6  115-a-new-ignore-entry-names-a-landed-commit.toml
 0893d6e69987b4c545a1d62de727ae647c7c21f2698dad6cb35601f841c3ae9d  116-a-new-record-gives-its-report-in-its-own-key.toml
+3f7c362cd4a4b2f27baea546e38b8de708ce573d74ef2337bc351e0c791e1929  117-a-duplicate-generation-stays-an-error-next-to-the-other-form.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
 bdea12edb84ceee801a43ee8e2346e52efbee6c4068d708501ad5dfb20f3fc30  14-a-record-of-older-content-covers-what-it-had.toml

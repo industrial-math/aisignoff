@@ -2,6 +2,22 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.60.0
+
+Closes wrong passes that came from unclear inputs: which commits are compared, which model is meant and which branch is the target. See [To 0.60](migrating.md#to-060) before upgrading.
+
+- **Breaking: `check-pr` refuses GitHub's merge preview as `--topic`.** With `$GITHUB_SHA` of a `pull_request` run, the preview was compared with itself, and a branch that lacked the target passed. Both results are `2` now. Pass the tip of the branch, and `--preview-topic` where the preview is checked out.
+- **Breaking: `check-pr` refuses ambiguous names.** Where a tag and a branch have the same name, git takes the tag, so `--base`, `--topic`, `--preview-topic` or `--landing-branch` could name an old commit. Both results are `2` now. Full hashes and qualified names such as `refs/heads/topic` always work, for `--landing-branch` too.
+- **Breaking (the check before the merge): a model name must say its vendor where the ranking has several.** With the same name and version from two vendors, the first entry of the file counted. The name is an error now that lists the choices. `pr-body --model` stops with exit code `2` in the same case and no longer picks a vendor's box.
+- **Breaking (the check before the merge): an `http`, `https` or `ssh` remote without a host is refused.** `https:///github.com/o/r.git` was read as a local path, and the organisation's default gate was skipped. The check stops with exit code `2`.
+- **Breaking: `check-pr` without `--landing-branch` uses the target's `default-branch` setting.** The name from `origin` or the CI event comes first, then that setting, then `main` or `master`, as for `lint --base`. If the first two disagree, both results are `2`.
+- **Breaking: `check-pr` gives both results `2` for a description that isn't UTF-8 text.** A missing file already did, and so did this one on a stale proposal. The message names the given file or standard input.
+- **Levels: two ticked generation boxes stay an error next to a key line.** A landed message with an `AI-Generation` line of the higher level passed. `lint` reports it now, and a `[[commits]]` entry that gives the generation settles it.
+- **Fixed: a line that ends in two carriage returns reads the same before and after the merge.** The check before the merge removed both, and the landed level was invalid.
+- **Fixed: `check-pr` works in every locale.** A record, report or folder whose name isn't ASCII ended it with an internal error where Python can't encode the name (`LC_ALL=C` without UTF-8 mode).
+- **Fixed: `guide` briefs the target's rules, not the ones a topic proposes.** It took the target from the checkout's `default-branch`. It now selects the branch as `lint --base` does. If the target is unclear, it says so and labels the briefing a preview.
+- **Added: conformance case 117** for a generation given twice next to the other form.
+
 ## 0.59.0
 
 Gives the report of an AI review its own key and closes wrong passes of new review records. See [To 0.59](migrating.md#to-059) before upgrading.

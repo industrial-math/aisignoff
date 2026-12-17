@@ -96,11 +96,12 @@ def _join(loc: str, name: str) -> str:
 def git_toplevel(root: Path) -> Path:
     from .history import git_env
     try:
-        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, text=True,
-                           encoding="utf-8", errors="surrogateescape", env=git_env())
+        # bytes, decoded as the file system names the folder in this locale
+        r = subprocess.run(["git", "-C", str(root), "rev-parse", "--show-toplevel"], capture_output=True, env=git_env())
     except FileNotFoundError:
         return root
-    return Path(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else root
+    top = os.fsdecode(r.stdout).rstrip("\n")
+    return Path(top) if r.returncode == 0 and top else root
 
 
 def local(top: Path, name: str | None) -> Template | None:
@@ -143,7 +144,8 @@ def owner_of(url: str) -> tuple[str, str] | None:
 
 
 def _remote_parts(url: str) -> tuple[str, list[str]] | None:
-    """(host, the parts of the path) of a git remote URL, None for a local path or a path of fewer than two parts."""
+    """(host, the parts of the path) of a git remote URL, None for a local path or a path of fewer than two parts.
+    BadRemote: it can't be parsed, or is a network URL without a host."""
     url = url.strip()
     m = re.match(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)/?(.+)$", url)  # scp-like: git@host:owner/repo
     if m and "://" not in url:
@@ -154,6 +156,9 @@ def _remote_parts(url: str) -> tuple[str, list[str]] | None:
         except ValueError as e:
             # not the parser's own text: it can quote the user and password
             raise BadRemote(f"the git remote's URL {shown_url(url)} isn't valid") from e
+        if not parsed.hostname and parsed.scheme in ("http", "https", "ssh"):
+            # a slash too many, say: no local path, so it must not read as a repository without an owner
+            raise BadRemote(f"the git remote's URL {shown_url(url)} names no host")
         if not parsed.hostname or parsed.scheme == "file":
             return None
         host, path = parsed.hostname, parsed.path
@@ -216,7 +221,7 @@ class Unreachable(Exception):
 
 
 class BadRemote(Unreachable):
-    """The git remote's URL can't be parsed, so it names no host to ask."""
+    """The git remote's URL is none, or a network URL without a host, so it names no host to ask."""
 
 
 class Forbidden(Unreachable):
@@ -427,28 +432,29 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     """TEXT with the model boxes of MODELS ticked and their effort filled in: "Claude Opus 5" ticks
     "- [ ] **Claude Opus 5** (Anthropic) [effort=]" (a box of version 5 takes 5.5 too), with EFFORT unless the
     name gives one ("Claude Opus 5 [effort=max]"). A box takes the models that the gate's ranking would take for it
-    (gate.names_entry), so that the declaration never names another version than MODELS does. A model without a box goes into the box "**Other:**", or
+    (gate.closest), so that the declaration never names another version than MODELS does, and boxes of several vendors
+    for a name without one are an error (PrBodyError). A model without a box goes into the box "**Other:**", or
     without any boxes (the "Key: value" fallback) into the Assisted-by line. Also notes for stderr."""
-    from .gate import names_entry, parse_name
+    from .gate import closest, names_entry, open_vendors, parse_name
     lines = text.split("\n")
     notes: list[str] = []
     extra: list[str] = []
     filled_other: int | None = None  # the box Other, once a model went into it
+    boxes = {i: parse_name(m.group("name") + (f" ({m.group('vendor')})" if m.group("vendor") else ""))
+             for i, line in enumerate(lines) if (m := _MODEL_BOX.match(line))}
+    offered = list(boxes.values())
     for wanted in models:
         named = parse_name(wanted)
         level = named.tunings.get("effort") or effort
-        found, specific, unversioned = None, -1, False
-        for i, line in enumerate(lines):
-            m = _MODEL_BOX.match(line)
-            if not m:
-                continue
-            box = parse_name(m.group("name") + (f" ({m.group('vendor')})" if m.group("vendor") else ""))
-            if not names_entry(named, box):
-                if named.version is None and box.version and names_entry(replace(named, version=box.version), box):
-                    unversioned = True
-                continue
-            if len(box.version or ()) > specific:  # the most specific box, as the ranking matches versions
-                found, specific = i, len(box.version or ())
+        # among all boxes of the template, also those an earlier name ticked: what is left is no answer
+        choices = open_vendors(named, closest(named, offered))
+        if choices:
+            raise PrBodyError(f"--model {wanted!r} names no vendor, and the template has boxes for "
+                              f"{' and '.join(choices)}: give the vendor in brackets")
+        best = closest(named, list(boxes.values()))
+        found = next((i for i, box in boxes.items() if any(box is b for b in best)), None)
+        unversioned = found is None and named.version is None and any(
+            box.version and names_entry(replace(named, version=box.version), box) for box in boxes.values())
         if found is not None:
             m = _MODEL_BOX.match(lines[found])
             vendor = m.group("vendor") or named.vendor  # the name's own where the box gives none
@@ -460,6 +466,7 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
                 # the box names a version family (Opus 5), the model is a version of it (Opus 5.5): the declaration
                 # names the version that wrote, which the gate ranks on its own
                 name = f"{box.name} {'.'.join(map(str, named.version))}"
+            del boxes[found]
             lines[found] = f"{m.group('lead')}[x]{m.group('sp')}**{name}**{vendor}{tuning}"
             continue
         if unversioned:

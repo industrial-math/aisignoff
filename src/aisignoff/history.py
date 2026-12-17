@@ -31,7 +31,7 @@ import threading
 from bisect import bisect_right
 from dataclasses import dataclass, replace
 from typing import NamedTuple
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from .gate import judge
 from .globbing import matches
@@ -51,6 +51,7 @@ REVERT_SUBJECT = re.compile(r'^Revert "')
 # the subject GitHub gives a pull request's merge commit, and (by default) its squash commit
 PULL_REQUEST = re.compile(r"^Merge pull request #\d+ |\(#\d+\)$")
 QUEUE_REF = "refs/heads/gh-readonly-queue/"  # GITHUB_REF of a merge queue's run: HEAD is what will land
+_MERGE_REF = re.compile(r"refs/pull/[0-9]+/merge")  # GITHUB_REF of a pull request's run: GITHUB_SHA is a merge preview
 BINARY_PROBE = 16384
 
 
@@ -156,6 +157,20 @@ def _commit(root: Path, ref: str) -> str | None:
     return (_git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False) or "").strip() or None
 
 
+def is_merge_preview(head: str) -> bool:
+    """Whether the commit HEAD is the merge preview that GitHub made for the pull request of this run. A job of the
+    same run that checks out the topic itself has another HEAD, also where the topic contains merge commits."""
+    return bool(_MERGE_REF.fullmatch(os.environ.get("GITHUB_REF", ""))) and os.environ.get("GITHUB_SHA") == head
+
+
+def is_ambiguous(root: Path, rev: str) -> bool:
+    """Whether git finds more than one object for the name in REV and picks one by its own order (a tag before a
+    branch). Git says so in a warning, whatever follows the name (~1, ^0)."""
+    r = subprocess.run([*GIT, "-c", "core.warnAmbiguousRefs=true", "-C", str(root), "rev-parse", "--verify",
+                        *git_args([f"{rev}^{{commit}}"])], env=git_env(), capture_output=True)
+    return b"is ambiguous" in r.stderr
+
+
 def known_default_branch(root: Path) -> str | None:
     """The default branch as origin or GitHub's event names it. None: neither does, so a name is only a guess."""
     remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
@@ -173,6 +188,41 @@ def default_branch_names(root: Path, setting: str | None) -> list[str]:
     # for the default branch
     return [n for n in ("main", "master") if _commit(root, f"refs/remotes/origin/{n}")
             or _commit(root, f"refs/heads/{n}")][:1] or ["main", "master"]
+
+
+class Landing(NamedTuple):
+    """The default branch as the checks before the merge select it (landing_branch)."""
+    names: tuple[str, ...]  # the names it may have; the first is the authority's
+    tip: str | None
+    known: str | None  # what origin or the CI event names
+    configured: str | None  # what the committed target's SIGNOFF.toml names
+    agreed: bool  # false for a guess, and where KNOWN and CONFIGURED are branches with different tips
+
+    def why(self) -> str:
+        """Why it isn't AGREED, for a message."""
+        from .config import FILENAME
+        if self.known and self.configured:
+            return (f"origin or the CI event names {self.known}, and {FILENAME} of the target names "
+                    f"{self.configured}")
+        return f"{' or '.join(sorted(self.names))} is only a guess"
+
+
+def landing_branch(root: Path, configured: str | None) -> Landing:
+    """The branch a proposal lands on: the one origin or the CI event names, else CONFIGURED, the setting of the
+    committed target, else a guess. The proposal's own setting has no say: it can't select the authority that decides
+    how the proposal itself is checked."""
+    known = known_default_branch(root)
+    name = known or configured
+    names = [name] if name else default_branch_names(root, None)
+    tip = default_tip(root, name)
+    agreed = name is not None
+    if known and configured and configured != known:
+        # two names of one commit are no disagreement: a change may correct the setting
+        agreed = tip is not None and any(_commit(root, f"refs/{kind}/{configured}") == tip
+                                         for kind in ("heads", "remotes/origin"))
+        if agreed:
+            names.append(configured)
+    return Landing(tuple(names), tip, known, configured, agreed)
 
 
 def branch_tip(root: Path, names: list[str]) -> str | None:
@@ -290,6 +340,17 @@ def git_name(name: str) -> str:
     """The reverse of fs_name: a name as the file system gave it (a folder walked, a path on the command line), in
     the form git gives it."""
     return os.fsencode(name).decode("utf-8", "surrogateescape")
+
+
+def top_folder(root: Path) -> Path:
+    """The top of the repository that ROOT is in, as the file system takes it."""
+    return Path(fs_name(_git(root, "rev-parse", "--show-toplevel").rstrip("\n")))
+
+
+def from_top(root: Path, path: str = ".") -> str:
+    """The name from the top of the repository of PATH, a name relative to ROOT: both as git gives them, so no step
+    goes through the file system's encoding."""
+    return (PurePosixPath(_git(root, "rev-parse", "--show-prefix").rstrip("\n")) / path).as_posix()
 
 
 def git_args(args) -> list:
@@ -770,6 +831,10 @@ def parse_message(body: str, author: str, source: str) -> tuple[dict[int, Piece]
     if both and 0 in from_boxes and 0 in from_trailers \
             and _level_value(from_boxes[0].level) > _level_value(from_trailers[0].level):
         merged[0] = from_boxes[0]  # of two generations the highest: the check of a branch compares it
+    for i in set(from_boxes) & set(from_trailers):
+        # each form's own error (a generation given twice) stays, whichever of the two counts and also where they agree
+        problems = dict.fromkeys(from_trailers[i].problems + from_boxes[i].problems)
+        merged[i] = replace(merged[i], problems=tuple(problems))
     return merged, both
 
 
@@ -1195,7 +1260,7 @@ class History:
         self._target_paths: dict[str, dict[str, set[str]]] = {}
         self._owned_paths: dict[str, dict[str, set[str]]] | None = None
         self._target_origins: dict[str, list[tuple]] = {}
-        self._top = Path(fs_name(_git(self.root, "rev-parse", "--show-toplevel").rstrip("\n")))
+        self._top = top_folder(self.root)
         self._check_entries()
         self.attestations = self._load_attestations()
         evidence = dict.fromkeys(t.evidence for _, t in self.attestation_keys if t.evidence is not None)

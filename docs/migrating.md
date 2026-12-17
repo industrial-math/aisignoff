@@ -28,6 +28,33 @@ changes, and check the intended actor's effective host permissions. Preserve a d
 route for an unreadable target configuration: an ordinary Protection bypass does not make an
 unusable Candidate comparison pass. See [Protection](protection.md).
 
+## To 0.60
+
+- **`check-pr --topic "$GITHUB_SHA"` is refused in a `pull_request` run.** That commit is GitHub's merge preview. It
+  contains the target even when the branch doesn't, so the check passed without a sync. Pass
+  `github.event.pull_request.head.sha` as `--topic`, and as `--preview-topic` too if the job checks out the preview.
+  The example workflow does.
+- **`check-pr` refuses a name that is both a tag and a branch.** Git takes the tag, so the check could judge an old
+  commit. Pass full hashes in automation, or qualified names such as `refs/heads/main`. `--landing-branch` takes
+  `refs/heads/NAME` too.
+- **Name the vendor where a ranking has the same model and version of two.** `Assisted-by: Nova 2` fails when the
+  ranking has `Nova 2 (Hi)` and `Nova 2 (Lo)`, and so does a reviewer's name. The first entry counted before.
+  `pr-body --model "Nova 2"` stops with exit code `2` if the template has a box for each. Write `Nova 2 (Hi)`.
+- **A remote URL without a host stops the check.** `https:///github.com/o/r.git` has a slash too many. It was read as
+  a local path, and the organisation's default gate was skipped. Correct it with `git remote set-url`.
+- **A landed message that gives the generation twice fails `lint`, whatever else it declares.** Two ticked G boxes
+  passed if an `AI-Generation` line gave the higher of the two. Add a `[[commits]]` entry that gives the generation of
+  the commit that `lint` names, as [for other declaration errors](history.md#correcting-a-commit).
+- **A carriage return too many makes a level invalid before the merge as well.** A line that ends in `\r\r\n` passed
+  the check and failed once landed. Ordinary `\r\n` line ends are fine.
+- **`check-pr` without `--landing-branch` reads the target's `default-branch`.** If `origin` or GitHub's event names
+  another branch with another tip, both results are `2`. Pass `--landing-branch`, or correct the setting.
+- **A description that isn't UTF-8 text gives both results of `check-pr` `2`.** Protection was judged on its own
+  before. Run `aisignoff protect` where you need its result without a description.
+- **`aisignoff guide` no longer takes the target from the checkout's `default-branch`.** It briefs the branch that
+  `origin` or the CI event names. If it says that the target is unknown, run `git remote set-head origin --auto` or
+  pass `--base`.
+
 ## To 0.59
 
 - **Give the report of a new AI review in `AI-Review-Report`.** `AI-Reviewed-by` of a new record entry names the

@@ -315,8 +315,11 @@ def cmd_pr_body(args) -> int:
         text = template.text if template.text.endswith("\n") else template.text + "\n"
     if args.model:
         # the agent's own model boxes, ticked and with the effort it runs with: nothing to edit by hand
-        text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
-                                         prbody.effort_from_environment())
+        try:
+            text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
+                                             prbody.effort_from_environment())
+        except prbody.PrBodyError as e:
+            raise UsageError(str(e))
         for note in notes:
             print(f"aisignoff pr-body: {note}", file=sys.stderr)
     bot = args.bot or login is not None
@@ -381,7 +384,6 @@ def _declared(args):
     except (OSError, UnicodeDecodeError) as e:
         raise UsageError(f"cannot read {args.declare_from}: {e}")
     from .pullrequest import reviewer
-    text = text.replace("\r\n", "\n")
     name, problems, notes = reviewer(text, args.author or "")
     # the check before the merge. The description declares generation and human review; its AI review is A0, which
     # the "self" records the change adds raise (0.37.0): what it gives of an AI review is an error
@@ -461,7 +463,7 @@ def _load_base_rules(project: Project, args) -> None:
 
 def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import QUEUE_REF, _commit, _git, check_git, default_branch_names, default_tip, known_default_branch
+    from .history import QUEUE_REF, _commit, _git, check_git, is_merge_preview, landing_branch
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -476,18 +478,8 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         raise UsageError(f"can't read HEAD or the target {args.base} as a commit: fetch the target and topic")
     old = committed_config(root, base)
     project = _open(root, snapshot=True)
-    # Who names the default branch: origin or the event, then the committed target's setting, then a guess.
-    # A proposal cannot select the authority deciding whether its own adoption is checked.
-    known, configured = known_default_branch(root), old.history.default_branch if old is not None else None
-    names = {known or configured} if known or configured else set(default_branch_names(root, None))
-    target = default_tip(root, known or configured)
-    agreed = bool(known or configured)  # False: the target is a guess, or its two names are different commits
-    if known and configured and configured != known:
-        # Two names of one commit are no disagreement: a change may correct the setting.
-        agreed = target is not None and any(_commit(root, f"refs/{kind}/{configured}") == target
-                                            for kind in ("heads", "remotes/origin"))
-        if agreed:
-            names.add(configured)
+    landing = landing_branch(root, old.history.default_branch if old is not None else None)
+    names, target = landing.names, landing.tip
     if preview is not None and target == head:
         # A preview can be attached to the local default branch. The independently
         # fetched remote tip identifies its target when the selected base reaches it.
@@ -508,13 +500,11 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     if _git(root, "merge-base", target, base, check=False) != base + "\n":
         # A PR into another branch declares nothing. That exemption needs a default branch that is known:
         # with a wrong one, every check would look like a stacked PR and pass.
-        if agreed:
+        if landing.agreed:
             return None, []
-        how = (f"origin or the CI event names {known}, and SIGNOFF.toml of the target names {configured}"
-               if known and configured else f"{' or '.join(sorted(names))} is only a guess")
-        raise UsageError(f"can't tell whether --base {args.base} is the default branch or another one: {how}. Name "
-                         "the default branch with 'git remote set-head origin --auto' or with default-branch in "
-                         "[history] of the target's SIGNOFF.toml; where both name it, they must agree")
+        raise UsageError(f"can't tell whether --base {args.base} is the default branch or another one: "
+                         f"{landing.why()}. Name the default branch with 'git remote set-head origin --auto' or with "
+                         "default-branch in [history] of the target's SIGNOFF.toml; where both name it, they must agree")
     args.base = target
     _pr(args).binding = True
 
@@ -541,8 +531,7 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         return project, ["the target moved: --base does not name its current tip. Fetch the target, take it in "
                          "(merge or rebase) and check again. For a merge preview, make it on a detached checkout "
                          "of the freshly fetched target"]
-    if topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
-            and os.environ.get("GITHUB_SHA") == head:
+    if topic is None and is_merge_preview(head):
         return project, ["the preview is ambiguous without an independently fetched topic. Pass --preview-topic and "
                          "refresh the preview from the current target and topic"]
     problem = proposal_problem(root, target, head, topic)
@@ -571,7 +560,7 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     if not getattr(args, "split", False):
         return _prepare_binding_legacy(args)
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import QUEUE_REF, _commit, _git, check_git, default_tip
+    from .history import QUEUE_REF, _commit, _git, check_git, default_tip, from_top
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -587,8 +576,7 @@ def _prepare_binding(args) -> tuple[Project | None, list[str]]:
     project.candidate_policy = True
     project.use_cache = False  # A binding verdict must not trust a cache supplied with the change.
     if project.config.history.enabled and project.config.review_dir:
-        top = Path(_git(root, "rev-parse", "--show-toplevel").rstrip("\n"))
-        folder = (root / project.config.review_dir).relative_to(top).as_posix()
+        folder = from_top(root, project.config.review_dir)
         # A review folder is excluded from declarations. Keep common host workflow
         # and action directories outside it even if protection is not required.
         for path in (f".{host}/{kind}" for host in ("github", "gitlab", "forgejo", "gitea")
@@ -1148,23 +1136,23 @@ class _Proposal:
 @contextlib.contextmanager
 def _isolated_proposal(proposal: _Proposal):
     """Evaluate pinned objects in a private checkout, never a concurrently changing HEAD."""
-    from .history import _git, git_env
-    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
+    from .history import git_args, git_env, top_folder
+    top = top_folder(proposal.root)
     relative_root = proposal.root.relative_to(top)
     with tempfile.TemporaryDirectory(prefix="aisignoff-proposal-") as temp:
         clone = Path(temp) / "repo"
         env = git_env()
         def git(*args):
-            run = subprocess.run(["git", *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            run = subprocess.run(["git", *git_args(args)], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             if run.returncode:
                 raise UsageError("cannot create an isolated checkout of the pinned proposal")
-        git("clone", "--shared", "--no-checkout", "--quiet", str(top), str(clone))
-        git("-C", str(clone), "update-ref", f"refs/heads/{proposal.branch}", proposal.base)
-        git("-C", str(clone), "update-ref", f"refs/remotes/origin/{proposal.branch}", proposal.base)
-        git("-C", str(clone), "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{proposal.branch}")
+        git("clone", "--shared", "--no-checkout", "--quiet", os.fsencode(top), os.fsencode(clone))
+        git("-C", os.fsencode(clone), "update-ref", f"refs/heads/{proposal.branch}", proposal.base)
+        git("-C", os.fsencode(clone), "update-ref", f"refs/remotes/origin/{proposal.branch}", proposal.base)
+        git("-C", os.fsencode(clone), "symbolic-ref", "refs/remotes/origin/HEAD", f"refs/remotes/origin/{proposal.branch}")
         if proposal.remote_url:
-            git("-C", str(clone), "remote", "set-url", "origin", proposal.remote_url)
-        git("-C", str(clone), "checkout", "--quiet", "--detach", proposal.head)
+            git("-C", os.fsencode(clone), "remote", "set-url", "origin", proposal.remote_url)
+        git("-C", os.fsencode(clone), "checkout", "--quiet", "--detach", proposal.head)
         yield dataclasses.replace(proposal, root=clone / relative_root)
 
 
@@ -1188,7 +1176,7 @@ def _protection_inputs(args, *, validate: bool = True):
     if any(path.is_symlink() for path in (root, *root.parents)):
         raise UsageError("the project root must not be a symbolic link or inside one")
     host = os.environ.get("GIT_HOST", "github")
-    paths = getattr(args, "protect_path", None) or ()
+    paths = [git_name(path) for path in getattr(args, "protect_path", None) or ()]
     extra = _validate_protection_inputs(host, paths) if validate else tuple(paths)
     base, head = _commit(root, args.base), _commit(root, "HEAD")
     if not base or not head:
@@ -1199,23 +1187,42 @@ def _protection_inputs(args, *, validate: bool = True):
 def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
-    from .history import _commit, _git, default_branch_names, default_tip
+    from .config import committed_config
+    from .history import _commit, _git, is_ambiguous, is_merge_preview, landing_branch
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
         raise UsageError("check-pr does not support merge queue context; check the pull request instead")
     if base == head:
         raise UsageError("the target and candidate are the same commit: provide an independently fetched target")
-    requested_branch = getattr(args, "landing_branch", None)
-    names = default_branch_names(root, None)
-    branch = requested_branch or (names[0] if names else "")
+    # A result names one comparison, so git's preference (a tag before a branch) never decides which.
+    for option, rev in (("--base", args.base), ("--topic", args.topic), ("--preview-topic", args.preview_topic)):
+        if rev is not None and is_ambiguous(root, rev):
+            raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
+                             f"or a qualified name (refs/heads/{rev} for the branch)")
+    requested_branch = git_name(getattr(args, "landing_branch", None) or "") or None
+    if requested_branch and requested_branch.startswith("refs/heads/"):
+        requested_branch = requested_branch.removeprefix("refs/heads/")
+    elif requested_branch and _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{requested_branch}",
+                                   check=False):
+        raise UsageError(f"--landing-branch {requested_branch} is ambiguous: a tag has this name too. Give "
+                         f"refs/heads/{requested_branch}")
     if requested_branch:
-        if _git(root, "check-ref-format", "--branch", requested_branch, check=False) is None:
+        branch = requested_branch
+        if _git(root, "check-ref-format", "--branch", branch, check=False) is None:
             raise UsageError("--landing-branch must name a valid branch")
         target = (_commit(root, f"refs/remotes/origin/{branch}") or
                   _commit(root, f"refs/heads/{branch}"))
     else:
-        target = default_tip(root, None)
+        try:
+            old = committed_config(root, base)
+        except ConfigError:
+            old = None  # the evaluation reports it, with what it can still compare
+        landing = landing_branch(root, old.history.default_branch if old is not None else None)
+        if landing.known and not landing.agreed:
+            raise UsageError(f"can't tell which branch the proposal lands on: {landing.why()}. Give it with "
+                             "--landing-branch, or make the two agree")
+        branch, target = landing.names[0], landing.tip
     named_base = (_git(root, "rev-parse", "--symbolic-full-name", args.base, check=False) or "").strip()
     for prefix in ("refs/heads/", "refs/remotes/origin/"):
         if named_base.startswith(prefix) and named_base[len(prefix):] != branch:
@@ -1230,6 +1237,11 @@ def _prepare_proposal(args) -> _Proposal:
     topic = _commit(root, args.topic)
     if topic is None:
         raise UsageError(f"can't read --topic {args.topic} as a commit: fetch the topic")
+    if topic == head and is_merge_preview(head):
+        # the preview contains the target whether or not the topic does, so it can't show that the topic is synced
+        raise UsageError("--topic is the merge preview that GitHub made for this pull request, not the tip of its "
+                         "branch: fetch the tip (github.event.pull_request.head.sha) and pass it as --topic and as "
+                         "--preview-topic")
     if args.preview_topic is not None and _commit(root, args.preview_topic) != topic:
         raise UsageError(f"--preview-topic {args.preview_topic} is not the commit of --topic {args.topic}")
     if args.preview_topic is None and head != topic:
@@ -1294,9 +1306,8 @@ def _comparison_identity(proposal: _Proposal) -> dict:
     """Public identifiers for the committed inputs; never include credentials or policy bytes."""
     from . import prbody
     from .config import committed_config
-    from .history import _git
-    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
-    relative = proposal.root.relative_to(top).as_posix()
+    from .history import _git, from_top, top_folder
+    top = top_folder(proposal.root)
     project_paths = {FILENAME, ".github/aisignoff-gate.toml", ".git-blame-ignore-revs"}
     modes = []
     for rev in (proposal.base, proposal.head):
@@ -1308,10 +1319,10 @@ def _comparison_identity(proposal: _Proposal) -> dict:
         modes.append("absent" if config is None else "history" if config.history.enabled else "static")
         if config and config.history.ignore_revs_file:
             project_paths.add("/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", ".")))
-    watched = {str((proposal.root / path).relative_to(top)) for path in project_paths}
+    watched = {from_top(proposal.root, path) for path in project_paths}
     watched.update(_host_protection_paths(proposal.host, proposal.extra_paths))
     remote = prbody.identity_of(proposal.remote_url) if proposal.remote_url else None
-    return {"repository": list(remote) if remote else None, "project_root": relative,
+    return {"repository": list(remote) if remote else None, "project_root": from_top(proposal.root),
             "object_format": _git(top, "rev-parse", "--show-object-format").strip(),
             "base_tree": _git(top, "rev-parse", proposal.base + "^{tree}").strip(),
             "candidate_tree": _git(top, "rev-parse", proposal.head + "^{tree}").strip(),
@@ -1324,12 +1335,11 @@ def _raw_protection_details(proposal: _Proposal) -> dict:
     """Explain known committed differences independently of protection applicability."""
     from .config import committed_config
     from .gate import FILE as GATE_FILE, GateError, committed_file, parse
-    from .history import _git, HistoryError
+    from .history import _git, HistoryError, from_top, top_folder
     from .pullrequest import _entry_at
-    top = Path(_git(proposal.root, "rev-parse", "--show-toplevel").rstrip("\n"))
-    prefix = proposal.root.relative_to(top)
+    top = top_folder(proposal.root)
     def relative(path):
-        return (prefix / path).as_posix()
+        return from_top(proposal.root, path)
     watched = {relative(FILENAME): "configuration", relative(GATE_FILE): "gate",
                relative(".git-blame-ignore-revs"): "ignore revisions"}
     watched.update({path: "host protection" for path in _host_protection_paths(proposal.host, ())})
@@ -1392,10 +1402,10 @@ def _protected_changes(root: Path, base: str, head: str, *, host: str,
     """Compare literal committed protected inputs, independently of the candidate's filters."""
     from .config import committed_config
     from .gate import FILE as GATE_FILE
-    from .history import _git
+    from .history import from_top, top_folder
     from .pullrequest import _entry_at
 
-    top = Path(_git(root, "rev-parse", "--show-toplevel").rstrip("\n"))
+    top = top_folder(root)
     before_entry, after_entry = _entry_at(root, base, FILENAME), _entry_at(root, head, FILENAME)
     try:
         before = committed_config(root, base)
@@ -1429,12 +1439,12 @@ def _protected_changes(root: Path, base: str, head: str, *, host: str,
     changes = set()
     for where, path in watched:
         if _entry_at(where, base, path) != _entry_at(where, head, path):
-            changes.add(str((where / path).relative_to(top)))
+            changes.add(from_top(where, path))
         prior, current = obstruction(where, base, path), obstruction(where, head, path)
         if prior != current:
             for entry in (prior, current):
                 if entry is not None:
-                    changes.add(str((where / entry[0]).relative_to(top)))
+                    changes.add(from_top(where, entry[0]))
     changes = sorted(changes)
     return (1 if changes else 0), changes, True, incomplete
 
@@ -1471,7 +1481,8 @@ def cmd_check_pr(args) -> int:
             description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
             description.decode("utf-8")
         except (OSError, UnicodeDecodeError) as e:
-            unread = UsageError(f"cannot read {args.declare_from}: {e}")
+            source = "standard input" if args.declare_from == "-" else args.declare_from
+            unread = UsageError(f"cannot read {source}: {e}")
         try:
             proposal = _prepare_proposal(args)
         except ProposalRefusal as e:
@@ -1508,8 +1519,8 @@ def cmd_check_pr(args) -> int:
             if protection_error is not None:
                 identity["watched_paths"] = []
             identity["pr_number"] = args.pr_number
-            if unread is not None and not description:
-                raise unread  # no file; one that isn't UTF-8 text fails Candidate alone, below
+            if unread is not None:
+                raise unread  # an input of the whole comparison, as on a stale proposal: both results are 2
             digest = hashlib.sha256(description).hexdigest()
             path = Path(temp) / "description"
             path.write_bytes(description)
@@ -1534,8 +1545,8 @@ def cmd_check_pr(args) -> int:
                 protection_result = verdict(status, "\n".join(changes))
                 protection_result.update({"applicable": applicable, "changes": changes, "incomplete": incomplete})
                 from .pullrequest import _entry_at
-                from .history import _git
-                top = Path(_git(snapshot.root, "rev-parse", "--show-toplevel").rstrip("\n"))
+                from .history import top_folder
+                top = top_folder(snapshot.root)
                 details = []
                 for name in changes:
                     before, after = _entry_at(top, snapshot.base, name), _entry_at(top, snapshot.head, name)
@@ -2859,7 +2870,7 @@ def _parser() -> argparse.ArgumentParser:
                        description="Emit independent candidate and protection results. The exit code is the candidate status: 0 valid, 1 refused, 2 unusable; a protected change can independently return protection status 1.")
     p.add_argument("--pr-number", type=int, help="independently verified host pull request number for the result")
     p.add_argument("--preview-topic", metavar="REV", help="required when HEAD is a merge preview: the commit of --topic")
-    p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
+    p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch (refs/heads/NAME where a tag has the same name)")
     p.add_argument("--topic", metavar="REV", help="required: the independently fetched tip of the pull request's branch")
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.add_argument("--strict", action="store_true", help="also fail on warnings")

@@ -110,7 +110,9 @@ is Candidate's; a definite protected change can therefore give Candidate `0` and
 An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
 Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. The revisions, the
 remote and the description are read before a stale or dirty proposal is refused, so a missing one gives `2`
-there too. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
+there too. A description that is missing or isn't UTF-8 text is such an input on every comparison; the message names
+the file given, or standard input. One that can be read and declares too little fails Candidate alone (`1`).
+[`protect`](#protect) reads no description. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
 also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
 after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
 when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself
@@ -135,11 +137,17 @@ root, tree IDs, object format, modes, complete watched paths and tool version. A
 repository identity with the host. A completed `candidate.report` contains the pull request declaration,
 findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
 never treat an omitted report as success. The target and topic must be independently fetched. `--landing-branch`
-names the independently verified landing branch. `--topic` is required and names the tip of the pull request's
+names the independently verified landing branch. Without it, the branch is the one that `origin` or the CI event
+names, else the `default-branch` in the `SIGNOFF.toml` of `--base`, else `main` or `master`; if the first two name
+branches with different tips, both results are `2`. `--topic` is required and names the tip of the pull request's
 branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
 another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
 same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
-`--preview-topic`, both results are `2`. For a local branch, pass its name.
+`--preview-topic`, both results are `2`. On GitHub Actions, a `--topic` that is the checked-out merge preview
+(`$GITHUB_SHA` of a `pull_request` run) gives `2` too: pass `github.event.pull_request.head.sha`.
+In automation, pass full hashes or qualified names. For a local branch its name is enough, unless a tag has the same
+name: a name that git finds more than once in `--base`, `--topic`, `--preview-topic` or `--landing-branch` gives both
+results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`.
 Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
 provide it when human review is declared through template boxes. `--protect-path PATH` can be
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose
@@ -155,7 +163,7 @@ In 1.x, only these keys of the object keep their name and meaning ([contract 6.3
 | `candidate.status`, `protection.status` | `0`, `1` or `2`, always there |
 | `protection.applicable` | `true` or `false`, there unless `protection.status` is `2` |
 | `base`, `candidate_commit`, `topic` | the full hashes of the compared commits |
-| `landing_branch` | the branch given with `--landing-branch` |
+| `landing_branch` | the name of the branch given with `--landing-branch`, without `refs/heads/` |
 | `description_sha256` | the digest of the description's bytes |
 
 The last three rows are always there when `candidate.status` is `0`. A refusal or an error can omit them. Every other key
@@ -270,7 +278,7 @@ aisignoff guide --skills        # write both guides into the repository's .claud
 
 Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
 
-The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, the briefing labels the working-tree settings and gate as a preview. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
+The briefing names the local target ref and commit. It uses the same default-branch selection as `lint --declare-from`: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. With `--base`, the settings come from that commit even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
 
 - **dev** covers generation, model and effort, and where the declaration goes. It leaves human signoff to the person and AI review to an independent reviewer. When the change is ready, use [`pr-body`](#pr-body) to get the description to fill in.
 - **review** covers independent review, severity and how to report findings. When authorised to record, use the example for the applicable review type. The live guide uses the target's configured review folder in its example.
@@ -307,7 +315,7 @@ A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub A
 
 When the change is ready, the [developer's guide](#guide) uses this command to prepare the pull request description.
 
-With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too, and the declaration keeps `5.5`) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A box takes the names that its entry of the ranking would take, so a name without a version ticks only a box without one. Give the version that wrote the change. A model without a box goes into the box **Other:** (several of them separated by commas, as an `Assisted-by` value lists them), and in the "Key: value" fallback into the `Assisted-by` line.
+With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too, and the declaration keeps `5.5`) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A box takes the names that its entry of the ranking would take, so a name without a version ticks only a box without one. Give the version that wrote the change. If the template has boxes for the same model of several vendors, a name without its vendor is a usage error. A model without a box goes into the box **Other:** (several of them separated by commas, as an `Assisted-by` value lists them), and in the "Key: value" fallback into the `Assisted-by` line.
 
 ## template
 
