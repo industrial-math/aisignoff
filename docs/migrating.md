@@ -16,6 +16,10 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
   content on the default branch. The record counted for no line, with a warning, and could cover the change that brought
   the content later. Review a change before it lands with `attest --self`, and a landed file as the default branch has
   it. Landed records are read as before.
+- **Leave the AI review out of the description of a review-only pull request too.** Such a description needs no
+  declaration, and what it said of an AI review was dropped without a word. An `AI-Review` line above `A0`, a filled-in
+  `AI-Reviewed-by`, `AI-Review-Report` or `AI-Review-Findings` line, or a ticked A1-A3 box now fails the check, as in
+  every other pull request. Record the review with `aisignoff attest`.
 
 ## To 0.62
 

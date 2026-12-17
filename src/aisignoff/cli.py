@@ -378,6 +378,7 @@ class _Description:
     problems: list
     notes: list
     unnamed: list  # of the problems: a bot's that names no responsible human
+    misplaced: list  # of the problems: an AI review it gives, which only a record file can
 
 
 def _described(text: str, author: str) -> _Description:
@@ -391,7 +392,8 @@ def _described(text: str, author: str) -> _Description:
     pieces, both = parse_message(text, name, "the pull request description")
     problems = unnamed + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
                           "the boxes, or declare with key lines only" for key in unread_names(text)]
-    problems += message_ai_review_problems(text)
+    misplaced = message_ai_review_problems(text)
+    problems += misplaced
     # one form per axis: the two can agree here and differ once landed, where the boxes name the commit's author
     problems += [f"it gives {key} both as a key line and as a ticked box: use one form"
                  for key in doubled_forms(text, name)]
@@ -409,7 +411,7 @@ def _described(text: str, author: str) -> _Description:
                         f"person, @{name} (found: {', '.join(human.names)})")
     pieces = with_owner_ai({i: dataclasses.replace(p, kind="declared") for i, p in pieces.items()},
                            "the pull request description", "declared")
-    return _Description(pieces, problems, notes, unnamed)
+    return _Description(pieces, problems, notes, unnamed, misplaced)
 
 
 def _read_description(source: str) -> bytes:
@@ -666,8 +668,9 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
         notes.append(display + (f" (findings: {findings})" if findings is not None else ""))
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
-        # attests is in its attestation files, which lint checks with the others
-        problems += [f"the pull request description: {p}" for p in description.unnamed]
+        # attests is in its attestation files, which lint checks with the others: levels or findings in the
+        # description instead would be lost
+        problems += [f"the pull request description: {p}" for p in description.unnamed + description.misplaced]
         if folder.added:
             notes.append(f"this change only adds files to the review folder ({project.config.review_dir}/)"
                          + (" and deletes record files there that cover no line" if folder.deleted else "")
