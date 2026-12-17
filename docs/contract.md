@@ -288,7 +288,8 @@ commands take what git resolves. `--landing-branch` names the default branch. Wi
 selects it, from the committed configuration at `--base`; where `origin` or the CI's event and that configuration name
 branches with different tips, both results are `2`.
 An input that is missing or can't be read takes precedence over a refusal: the revisions, the remote and the
-description are resolved first, also on a stale or dirty proposal. Such a refusal is made before the
+description are resolved first, also on a stale or dirty proposal. A description that is missing or isn't UTF-8 text
+gives both results `2` on every comparison. A stale or dirty proposal is refused before its
 committed configuration, records and gate are read. Inputs of Protection alone never change Candidate.
 
 The host supplies a trusted, current target and a trusted evaluator; a candidate setting, workflow,

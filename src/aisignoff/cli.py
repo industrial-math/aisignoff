@@ -1481,7 +1481,8 @@ def cmd_check_pr(args) -> int:
             description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
             description.decode("utf-8")
         except (OSError, UnicodeDecodeError) as e:
-            unread = UsageError(f"cannot read {args.declare_from}: {e}")
+            source = "standard input" if args.declare_from == "-" else args.declare_from
+            unread = UsageError(f"cannot read {source}: {e}")
         try:
             proposal = _prepare_proposal(args)
         except ProposalRefusal as e:
@@ -1518,8 +1519,8 @@ def cmd_check_pr(args) -> int:
             if protection_error is not None:
                 identity["watched_paths"] = []
             identity["pr_number"] = args.pr_number
-            if unread is not None and not description:
-                raise unread  # no file; one that isn't UTF-8 text fails Candidate alone, below
+            if unread is not None:
+                raise unread  # an input of the whole comparison, as on a stale proposal: both results are 2
             digest = hashlib.sha256(description).hexdigest()
             path = Path(temp) / "description"
             path.write_bytes(description)

@@ -110,7 +110,9 @@ is Candidate's; a definite protected change can therefore give Candidate `0` and
 An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
 Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. The revisions, the
 remote and the description are read before a stale or dirty proposal is refused, so a missing one gives `2`
-there too. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
+there too. A description that is missing or isn't UTF-8 text is such an input on every comparison; the message names
+the file given, or standard input. One that can be read and declares too little fails Candidate alone (`1`).
+[`protect`](#protect) reads no description. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
 also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
 after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
 when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself

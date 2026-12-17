@@ -49,6 +49,8 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   the check and failed once landed. Ordinary `\r\n` line ends are fine.
 - **`check-pr` without `--landing-branch` reads the target's `default-branch`.** If `origin` or GitHub's event names
   another branch with another tip, both results are `2`. Pass `--landing-branch`, or correct the setting.
+- **A description that isn't UTF-8 text gives both results of `check-pr` `2`.** Protection was judged on its own
+  before. Run `aisignoff protect` where you need its result without a description.
 - **`aisignoff guide` no longer takes the target from the checkout's `default-branch`.** It briefs the branch that
   `origin` or the CI event names. If it says that the target is unknown, run `git remote set-head origin --auto` or
   pass `--base`.
