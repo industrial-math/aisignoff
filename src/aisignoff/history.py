@@ -35,8 +35,8 @@ from pathlib import Path
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, LEVEL_KEYS, LIST_KEYS, Declaration, Problem,
-                    canonical_key, error_axes, findings_value, valid_findings, validate, worst_findings)
+from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
+                    Declaration, Problem, canonical_key, error_axes, findings_value, valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
 # the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
@@ -703,8 +703,8 @@ def message_ai_review(text: str) -> str | None:
 
 def message_ai_review_problems(text: str) -> list[str]:
     """What a pull request description gives of an AI review, which a description no longer declares (0.37.0): an
-    AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by or AI-Review-Findings
-    line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
+    AI-Review line with a level other than A0, a ticked A1-A3 box, a filled-in AI-Reviewed-by, AI-Review-Report or
+    AI-Review-Findings line. The check before the merge reports each; an A0 box, ticked or not, and "AI-Review: A0" are left as they are
     (an older template). In history they are never read."""
     where = ("an AI review is recorded in a record file of the review folder: the reviewer adds it to the pull "
              "request's branch ('aisignoff attest --self'), and the description declares generation and human review "
@@ -712,11 +712,11 @@ def message_ai_review_problems(text: str) -> list[str]:
     out = []
     for line in _prose_lines(text):
         m = _KEY_LINE.match(line)
-        key = canonical_key(m.group(1)) if m and m.group(2) else None
+        key = canonical_key(m.group(1), (*KEYS, REPORT)) if m and m.group(2) else None
         if key == AIR and m.group(2) != "A0":
             out.append(f"its line '{AIR}: {m.group(2)[:20]}': {where}")
-        elif key == AI_REVIEWED:
-            out.append(f"its {AI_REVIEWED} line: {where}")
+        elif key in (AI_REVIEWED, REPORT):
+            out.append(f"its {key} line: {where}")
     ticked = sorted({level.group(1) for t, item, _ in _boxes(text) if t and (level := _BOX_LEVEL.match(item))
                      and level.group(1) in ("A1", "A2", "A3")})
     if ticked:
@@ -1801,7 +1801,7 @@ class History:
         """Whether each attestation reaches a reported line, even when another review wins."""
         targets = {id(a): target for a, target in self.attestation_keys}
         return [dict(file=a.filename, entry=a.index, path=a.path, commit=a.commit, blob=a.blob,
-                     covers_lines=id(a) in targets and self._covers_any(targets[id(a)]))
+                     report=a.values.get(REPORT), covers_lines=id(a) in targets and self._covers_any(targets[id(a)]))
                 for a in self.config.attestations + self.config.review_attestations]
 
     def dead_records(self) -> list:
@@ -1857,20 +1857,17 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .pullrequest import cited_report, review_problems
+        from .model import reviewer_names
+        from .pullrequest import review_problems
 
         piece = self._attestation_pieces(a).get(2)
-        # only an A2 or A3 names a report
-        changed = self._new_reports() if piece is not None and piece.level in ("A2", "A3") else set()
-        errors = review_problems(self.root, piece, a.values.get(FINDINGS), changed)
+        report = a.values.get(REPORT)
+        errors = review_problems(self.root, piece, a.values.get(FINDINGS), report,
+                                 self._new_reports() if report is not None else set())
         self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
             return
-        if piece.level in ("A2", "A3") and not errors:
-            # the cited report is no reviewer, whatever its file is called
-            report = cited_report(piece.names)
-            piece = replace(piece, names=tuple(n for n in piece.names if n.strip() != report))
-
+        piece = replace(piece, names=reviewer_names(piece.names, report))  # a path there is reported already
         owner = (self.declared or {}) if a.commit == SELF else {}
         claim = combine([owner.get(0), None, piece])
         if a.commit == SELF or target is None:

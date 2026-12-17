@@ -33,7 +33,7 @@ def test_a_new_record_file_by_the_writing_model_isnt_a2(repo, tmp_path):
     repo.g("switch", "-qc", "review")
     repo.write("reviews/r.md", ["report"])
     repo.write("reviews/r.toml", [f'[[attestations]]\ncommit = "{sha}"\nAI-Review = "A2"\n'
-                                  'AI-Reviewed-by = ["Claude Opus 5.5 (Anthropic), reviews/r.md"]\n'
+                                  'AI-Reviewed-by = ["Claude Opus 5.5 (Anthropic)"]\nAI-Review-Report = "reviews/r.md"\n'
                                   'AI-Review-Findings = "none"'])
     repo.commit("review")
     code, out = repo.pr_check("review", "", tmp_path)
@@ -155,7 +155,7 @@ def test_a_landed_record_file_with_a_quote_in_its_name(repo, tmp_path):
     repo.g("switch", "-qc", "review")
     repo.write("reviews/r.md", ["report"])
     repo.write('reviews/a"b.toml', [f'[[attestations]]\ncommit = "{sha}"\nAI-Review = "A2"\n'
-                                    'AI-Reviewed-by = ["GPT Sol (OpenAI), reviews/r.md"]\nAI-Review-Findings = "none"'])
+                                    'AI-Reviewed-by = ["GPT Sol (OpenAI)"]\nAI-Review-Report = "reviews/r.md"\nAI-Review-Findings = "none"'])
     repo.commit("review")
     assert repo.pr_check("review", "", tmp_path)[0] == 0
     repo.g("switch", "-q", "main")

@@ -25,7 +25,7 @@ def test_all_reviewers_of_the_highest_level_in_the_order_of_the_files(repo):
     record(repo, "b", "A1", "none", "Claude Opus 6 (Anthropic)")
     record(repo, "a", "A1", "major", "GPT Sol 6.2 (OpenAI)")
     repo.commit("two reviews")
-    assert whole(repo) == ("A1", ["GPT Sol 6.2 (OpenAI), reviews/a.md", "Claude Opus 6 (Anthropic), reviews/b.md"],
+    assert whole(repo) == ("A1", ["GPT Sol 6.2 (OpenAI)", "Claude Opus 6 (Anthropic)"],
                            "major")
 
 
@@ -34,7 +34,7 @@ def test_a_shallower_entrys_reviewer_isnt_named_but_its_findings_count(repo):
     record(repo, "a", "A2", "none", "GPT Sol 6.2 (OpenAI)")
     record(repo, "b", "A1", "major", "Claude Opus 6 (Anthropic)")
     repo.commit("two reviews")
-    assert whole(repo) == ("A2", ["GPT Sol 6.2 (OpenAI), reviews/a.md"], "major")
+    assert whole(repo) == ("A2", ["GPT Sol 6.2 (OpenAI)"], "major")
 
 
 def test_without_a_self_entry_the_change_is_a0(repo):

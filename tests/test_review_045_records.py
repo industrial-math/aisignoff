@@ -43,7 +43,7 @@ def test_a_report_only_in_the_work_tree_doesnt_count(repo, tmp_path):
     repo.write("a.py", ["blue"])
     repo.commit("change")
     code, out = repo.cli("attest", "--self", "-a", "A2", "--findings", "none", "--ai-reviewed-by",
-                         "GPT Sol 6 (OpenAI), new session, reviews/pr.md", "--to", "reviews/test.toml")
+                         "GPT Sol 6 (OpenAI), new session", "--report", "reviews/pr.md", "--to", "reviews/test.toml")
     assert code == 0, out
     repo.commit("record")
     repo.write("reviews/pr.md", ["prose"])

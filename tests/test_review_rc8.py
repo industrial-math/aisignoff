@@ -38,7 +38,10 @@ def pr(root, tmp_path, text, capsys, *more):
         names = [line.split(":", 1)[1].strip() for line in text.split("\n") if line.startswith("AI-Reviewed-by:")]
         found = [line.split(":", 1)[1].strip() for line in text.split("\n") if line.startswith("AI-Review-Findings:")]
         found = [f for f in found if f]
-        body = (f'AI-Review = "{level}"\nAI-Reviewed-by = {names[0]!r}\n'.replace("'", '"')
+        sol = "GPT Sol (OpenAI)"
+        model, report = (sol, names[0][len(sol) + 2:]) if names[0].startswith(sol) else (names[0], "")
+        body = (f'AI-Review = "{level}"\nAI-Reviewed-by = "{model}"\n'
+                + (f'AI-Review-Report = "{report}"\n' if report else "")
                 + (f'AI-Review-Findings = "{max(found, key=["none", "trivial", "minor", "major", "critical"].index)}"\n'
                    if found else ""))
         # 0.41.0: one entry per file of the change, with its content at HEAD
@@ -104,7 +107,7 @@ def test_a_report_without_a_model_fails(feature, tmp_path, capsys):
     write(feature, "reviews/new.md", "# this review\n")
     text = a2().replace("GPT Sol (OpenAI), reviews/r.md", "reviews/new.md")
     code, out = pr(feature, tmp_path, text, capsys)
-    assert code == 1 and "names no model" in out
+    assert code == 1 and "AI-Reviewed-by names 'reviews/new.md'" in out
 
 
 # ------------------------------------------------------------------ the findings line

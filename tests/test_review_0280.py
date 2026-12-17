@@ -34,7 +34,7 @@ def test_a_review_of_lines_by_an_unranked_writer_is_judged_by_its_reviewer(repo,
     repo.commit("the gate\n\n" + DECL)
     repo.g("switch", "-qc", "review")
     repo.write("reviews/r.md", ["report"])
-    record = ('[[attestations]]\ncommit = "{sha}"\nAI-Review = "A2"\nAI-Reviewed-by = ["{who}, reviews/r.md"]\n'
+    record = ('[[attestations]]\ncommit = "{sha}"\nAI-Review = "A2"\nAI-Reviewed-by = ["{who}"]\nAI-Review-Report = "reviews/r.md"\n'
               'AI-Review-Findings = "none"')
     repo.write("reviews/r.toml", [record.format(sha=sha, who="GPT Sol 6.2 (OpenAI) [effort=high]")])
     repo.commit("review")
@@ -44,7 +44,7 @@ def test_a_review_of_lines_by_an_unranked_writer_is_judged_by_its_reviewer(repo,
     repo.write("reviews/r.toml", [record.format(sha=sha, who="Mystery Reviewer")])
     repo.commit("an unranked reviewer")
     code, out = repo.pr_check("review", "", tmp_path)
-    assert code == 1 and "'Mystery Reviewer, reviews/r.md' isn't a model of the gate's ranking" in out
+    assert code == 1 and "'Mystery Reviewer' isn't a model of the gate's ranking" in out
 
 
 # ---------------------------------------------------------------- 2. one reviewer meets both requirements

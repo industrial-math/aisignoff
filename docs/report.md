@@ -168,12 +168,13 @@ Both kinds have the same keys.
 | `path` | the file it reviews, or `null` for every file of `commit` |
 | `commit` | the commit it reviews as written, `"self"` for a change's own review, or `null` for a review of a file's content |
 | `blob` | the hash of the content it reviews, or `null` |
+| `report` | the report an AI review gives in `AI-Review-Report`, or `null` (a record from before 0.59 names it in `AI-Reviewed-by`) |
 | `covers_lines` | whether it reaches a line of the report, also where another review of that line wins |
 
 ```json
 "review_entries": [
-  {"file": "SIGNOFF.toml", "entry": 1, "path": "solver.py", "commit": null, "blob": "5626abf…", "covers_lines": true},
-  {"file": "reviews/pull12.toml", "entry": 1, "path": "solver.py", "commit": "self", "blob": "814f4a4…", "covers_lines": false}
+  {"file": "SIGNOFF.toml", "entry": 1, "path": "solver.py", "commit": null, "blob": "5626abf…", "report": null, "covers_lines": true},
+  {"file": "reviews/pull12.toml", "entry": 1, "path": "solver.py", "commit": "self", "blob": "814f4a4…", "report": "reviews/pull12.md", "covers_lines": false}
 ]
 ```
 

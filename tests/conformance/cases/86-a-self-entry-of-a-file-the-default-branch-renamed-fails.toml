@@ -9,7 +9,7 @@ branch = "pr"
 write = { "old.txt" = ["a", "b", "c", "D", "e", "f", "g", "h"] }
 commit = "change old.txt"
 [[step]]
-write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"old.txt\"", "blob = \"{blob:HEAD:old.txt}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.md" = ["report"], "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"old.txt\"", "blob = \"{blob:HEAD:old.txt}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "its review"
 [[step]]
 switch = "main"
@@ -28,7 +28,7 @@ expect = { "new.txt" = ["G3 H1 A0 F-", "G3 H1 A0 F-", "G3 H1 A0 F-", "G2 H2 A0 F
 [[step]]
 sync = "main"
 [[step]]
-write = { "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"new.txt\"", "blob = \"{blob:HEAD:new.txt}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/pr.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"new.txt\"", "blob = \"{blob:HEAD:new.txt}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/pr.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "the review recorded again under the new name"
 [[step]]
 preview = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H2\nReviewed-by: Jane\n"

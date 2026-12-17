@@ -157,7 +157,7 @@ def test_moved_report_is_not_fresh_evidence(tmp_path, monkeypatch):
     r.commit("move and edit")
     blob = r.g("rev-parse", "HEAD:f.py")
     r.write("checks/new.toml", ['[[attestations]]', 'commit = "self"', 'path = "f.py"', f'blob = "{blob}"',
-                                'AI-Review = "A2"', 'AI-Reviewed-by = "GPT Sol (OpenAI), checks/report.md"',
+                                'AI-Review = "A2"', 'AI-Reviewed-by = "GPT Sol (OpenAI)"', 'AI-Review-Report = "checks/report.md"',
                                 'AI-Review-Findings = "none"'])
     r.commit("cite an earlier report")
     check(r, (1, 1))

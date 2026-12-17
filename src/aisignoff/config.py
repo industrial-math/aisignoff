@@ -56,8 +56,8 @@ from pathlib import Path
 
 from . import __version__
 from .globbing import compile_glob, matches
-from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, SEVERITIES, Declaration,
-                    canonical_key, findings_value, valid_findings)
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, GEN, KEYS, LEVELS, LIST_KEYS, NO_FINDINGS, REPORT,
+                    SEVERITIES, Declaration, canonical_key, findings_value, valid_findings)
 
 FILENAME = "SIGNOFF.toml"
 VERSION = 4
@@ -394,10 +394,10 @@ def parse_record_file(text: str, name: str, root: Path | None = None) -> list[At
         raise ConfigError(f"{name}: a record file in the review folder needs [[attestations]] tables")
     for a in entries:
         where = f"{name} [[attestations]] entry {a.index}"
-        other = set(a.values) - {AIR, AI_REVIEWED, FINDINGS}
+        other = set(a.values) - {AIR, AI_REVIEWED, REPORT, FINDINGS}
         if other:
             raise ConfigError(f"{where}: a record file in the review folder records an AI review, so it "
-                              f"gives {AIR}, {AI_REVIEWED} and {FINDINGS} only, not {', '.join(sorted(other))} "
+                              f"gives {AIR}, {AI_REVIEWED}, {REPORT} and {FINDINGS} only, not {', '.join(sorted(other))} "
                               f"(a person's review goes into {FILENAME})")
         if a.values.get(AIR) not in ("A1", "A2", "A3"):
             raise ConfigError(f"{where}: {AIR} must be A1, A2 or A3 (an independent AI review)")
@@ -615,7 +615,7 @@ def _attestations(data: dict, name: str, signoff: bool = False, root: Path | Non
             _check_full_hash(commit, f"{where}: 'commit'", root)
         # a record file holds an AI review only: its unknown-key message names the keys it may have
         values = _parse_values(table, ("path", "blob", "commit"), where,
-                               None if signoff else ("path", "blob", "commit", AIR, AI_REVIEWED, FINDINGS))
+                               None if signoff else ("path", "blob", "commit", AIR, AI_REVIEWED, REPORT, FINDINGS))
         if signoff:
             _no_ai_review(values, where, name)
         _check_axes(values, where)
@@ -679,7 +679,10 @@ def _parse_values(table: dict, skip: tuple, where: str, allowed: tuple | None = 
     for k, v in table.items():
         if k in skip:
             continue
-        key = canonical_key(k, (*KEYS, FINDINGS))
+        key = canonical_key(k, (*KEYS, FINDINGS, REPORT))
+        if key == REPORT and (allowed is None or REPORT not in allowed):
+            raise ConfigError(f"{where}: {REPORT} goes into the entry of an AI review in a record file of the review "
+                              "folder, nowhere else")
         if key is None:
             raise ConfigError(f"{where}: unknown key '{k}' ({NEWER}, {__version__}; allowed: "
                               f"{', '.join(allowed or (*skip, *KEYS, FINDINGS))})")
@@ -689,6 +692,11 @@ def _parse_values(table: dict, skip: tuple, where: str, allowed: tuple | None = 
             if not isinstance(v, str) or not valid_findings(v):
                 raise ConfigError(f"{where}: invalid {FINDINGS} {v!r} (use {NO_FINDINGS}, {', '.join(SEVERITIES)})")
             values[key] = findings_value(v)
+        elif key == REPORT:
+            if not isinstance(v, str) or not v.strip():
+                raise ConfigError(f"{where}: '{k}' must be one string: the path of the review's report in the "
+                                  "repository, or its URL")
+            values[key] = v
         elif key in LIST_KEYS:
             values[key] = _str_list(v, f"{where}: '{k}'")
         else:

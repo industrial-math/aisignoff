@@ -9,10 +9,10 @@ branch = "pr"
 write = { "f.py" = ["a", "b"], "g.py" = ["x", "y"] }
 commit = "change"
 [[step]]
-write = { "reviews/f.md" = ["report"], "reviews/f.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/f.md\"", "AI-Review-Findings = \"minor\""] }
+write = { "reviews/f.md" = ["report"], "reviews/f.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"f.py\"", "blob = \"{blob:HEAD:f.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/f.md\"", "AI-Review-Findings = \"minor\""] }
 commit = "the review of f.py"
 [[step]]
-write = { "reviews/g.md" = ["report"], "reviews/g.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), reviews/g.md\"", "AI-Review-Findings = \"none\""] }
+write = { "reviews/g.md" = ["report"], "reviews/g.toml" = ["[[attestations]]", "commit = \"self\"", "path = \"g.py\"", "blob = \"{blob:HEAD:g.py}\"", "AI-Review = \"A2\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI)\"", "AI-Review-Report = \"reviews/g.md\"", "AI-Review-Findings = \"none\""] }
 commit = "a second reviewer's review of g.py"
 [[step]]
 write = { "h.py" = ["never reviewed"] }

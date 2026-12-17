@@ -108,11 +108,11 @@ The tiers are the organisation's to define: three, four or five levels, whatever
 
 ## Naming a model
 
-`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed, and the report as the last item, come after commas in `AI-Reviewed-by`; in `Assisted-by`, commas separate models, and the gate judges each of them as a writer:
+`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed comes after a comma in `AI-Reviewed-by`, and the report has [its own key](reviews.md#the-report-of-a-review); in `Assisted-by`, commas separate models, and the gate judges each of them as a writer:
 
 ```
 Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
-AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation, reviews/pull12.md
+AI-Reviewed-by: GPT Sol 6.2 (OpenAI) [effort=xhigh], new session without the generating conversation
 ```
 
 A writer that the ranking doesn't know (`claude-opus-6`) is compared with the reviewer by its words, as without a ranking, so that a review by the same model isn't taken for one by another model. In a pull request template, a model box carries the same: `- [x] **Claude Opus 6** (Anthropic) [effort=high]`. Without an effort, the model's `default-effort` counts, or else its smallest tier.

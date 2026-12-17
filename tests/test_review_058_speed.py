@@ -9,10 +9,11 @@ from test_review_018 import DECL, no_ci  # noqa: F401
 from test_split_checks import CONFIG, MOVED, check, proposal
 
 
-def entries(r, files, level, reviewer):
+def entries(r, files, level, report=None):
     r.g("add", "-A")
     return [f'[[attestations]]\ncommit = "self"\npath = "{f}"\nblob = "{r.g("rev-parse", ":" + f)}"\n'
-            f'AI-Review = "{level}"\nAI-Reviewed-by = "{reviewer}"\nAI-Review-Findings = "none"\n' for f in files]
+            f'AI-Review = "{level}"\nAI-Reviewed-by = "Nova"\nAI-Review-Findings = "none"\n'
+            + (f'AI-Review-Report = "{report}"\n' if report else "") for f in files]
 
 
 def git_calls(tmp_path, monkeypatch, n, level, move):
@@ -27,7 +28,7 @@ def git_calls(tmp_path, monkeypatch, n, level, move):
     for f in files:
         r.write(f, [f])
     r.write(f"{folder}/new.md", ["report"])
-    r.write(f"{folder}/new.toml", entries(r, files, level, f"Nova, {folder}/new.md"))
+    r.write(f"{folder}/new.toml", entries(r, files, level, f"{folder}/new.md" if level == "A2" else None))
     r.commit("files and their review")
     trace = tmp_path / "trace"
     monkeypatch.setenv("GIT_TRACE", str(trace))
@@ -57,9 +58,9 @@ def test_every_entry_is_judged_on_its_own(tmp_path, monkeypatch):
     for f in "abcd":
         r.write(f, [f])
     r.write("checks/new.md", ["report"])
-    good, = entries(r, ["a"], "A2", "Nova, checks/new.md")
-    moved, = entries(r, ["b"], "A2", "Nova, checks/base.md")  # a report that only moved is no new one
-    stale, gone = entries(r, ["c", "d"], "A1", "Nova")
+    good, = entries(r, ["a"], "A2", "checks/new.md")
+    moved, = entries(r, ["b"], "A2", "checks/base.md")  # a report that only moved is no new one
+    stale, gone = entries(r, ["c", "d"], "A1")
     r.write("checks/new.toml", [good, moved, stale, gone, gone.replace('"d"', '"f.py"')])
     r.write("c", ["edited after its review"])
     r.g("rm", "-qf", "d")
@@ -75,7 +76,7 @@ def test_every_entry_is_judged_on_its_own(tmp_path, monkeypatch):
 def test_an_entry_that_names_a_folder_is_still_told(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch)
     r.write("d/a", ["a"])
-    entry, = entries(r, ["d/a"], "A1", "Nova")
+    entry, = entries(r, ["d/a"], "A1")
     r.write("reviews/new.toml", [entry.replace('"d/a"', '"d"')])
     r.commit("edit")
     assert "names d, which is not a file" in check(r, (1, 0))["candidate"]["output"]

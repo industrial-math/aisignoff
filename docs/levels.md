@@ -36,7 +36,7 @@ From G2 on, the generating AI is expected to check its own work: run the tests, 
 
 ## AI review: A0 to A3
 
-The AI review axis counts only review that is independent of the session that wrote the content. Each level is the one below it plus one more kind of independence. `AI-Reviewed-by` names the reviewing model and how it reviewed; for A2 and A3 its last item is [the report](reviews.md#the-report-of-an-a2-or-a3-review).
+The AI review axis counts only review that is independent of the session that wrote the content. Each level is the one below it plus one more kind of independence. `AI-Reviewed-by` names the reviewing model and how it reviewed; for A2 and A3, `AI-Review-Report` gives [the report](reviews.md#the-report-of-a-review).
 
 | Level | Meaning | Code | Research and writing |
 |---|---|---|---|
@@ -65,7 +65,7 @@ What a report looks like is up to the repository or its organisation, and so is 
 - **Findings in this change:** what the change itself introduces or makes worse, each with its severity ([below](#severity)).
 - **Outside this change:** problems the reviewer met that were there before, of any severity, each with the reason why the change isn't its cause. They don't count towards the highest finding. A maintainer reads this part to see that it really is separate.
 
-The record of the review carries everything aisignoff needs to know about it: an entry of a record file in the [review folder](reviews.md#the-review-folder) (`reviews/`), never the description of the pull request. `AI-Reviewed-by` names the model and the report, such as `GPT Sol (OpenAI), reviews/pull12.md`. `AI-Review-Findings` of an entry gives the most severe finding in what the entry covers, or `none`. A review may give different findings to different files of the change: `aisignoff attest --self -a A2 --findings none --finding major=src/solver.py` records `major` for that file and `none` for the others. The finest unit is a file of a commit; the report names the lines. The reviewer of a pull request adds it to the pull request's branch with the report (`aisignoff attest --self`), one entry per file it reviewed, with that file's content as reviewed, as the review of what the commit that will land it lands in the file:
+The record of the review carries everything aisignoff needs to know about it: an entry of a record file in the [review folder](reviews.md#the-review-folder) (`reviews/`), never the description of the pull request. `AI-Reviewed-by` names the model, such as `GPT Sol 6.2 (OpenAI)`, and `AI-Review-Report` gives the report, such as `reviews/pull12.md`. `AI-Review-Findings` of an entry gives the most severe finding in what the entry covers, or `none`. A review may give different findings to different files of the change: `aisignoff attest --self -a A2 --findings none --finding major=src/solver.py` records `major` for that file and `none` for the others. The finest unit is a file of a commit; the report names the lines. The reviewer of a pull request adds it to the pull request's branch with the report (`aisignoff attest --self`), one entry per file it reviewed, with that file's content as reviewed, as the review of what the commit that will land it lands in the file:
 
 ```toml
 [[attestations]]
@@ -73,11 +73,12 @@ commit = "self"
 path = "src/solver.py"
 blob = "4f1c0e3d9a7b8c6d5e4f3a2b1c0d9e8f7a6b5c4d"
 AI-Review = "A2"
-AI-Reviewed-by = "GPT Sol (OpenAI), reviews/pull12.md"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI)"
+AI-Review-Report = "reviews/pull12.md"
 AI-Review-Findings = "minor"
 ```
 
-A review of A1 gives the same findings, without a report: `AI-Reviewed-by` names the model and how it reviewed, such as `Claude Opus 5.5 (Anthropic), new session`. What a context-free check by the model that wrote the content finds is the reference for the findings of a different model at A2 and A3. The reports themselves are in the review folder too, which needs no declaration.
+A review of A1 gives the same findings and needs no report: `AI-Reviewed-by` names the model and how it reviewed, such as `Claude Opus 5.5 (Anthropic), new session`. What a context-free check by the model that wrote the content finds is the reference for the findings of a different model at A2 and A3. The reports themselves are in the review folder too, which needs no declaration.
 
 A review can also land later, in a pull request of its own that only adds a record file and its report to the review folder, naming the commit or file content it reviewed ([Reviews](reviews.md)).
 
@@ -94,7 +95,7 @@ Reports show findings per line. The pull request summary also shows the most sev
 
 The four levels follow the severity of IEEE Std 1044-2009, the standard classification for software anomalies (critical, major, minor, inconsequential; its "blocking" counts as critical here) and of bug trackers such as Bugzilla. A security finding takes its level from its [CVSS](https://www.first.org/cvss/) rating: critical and high are critical, medium is major, low is minor.
 
-Before the merge, a record entry that a pull request adds needs its findings, and A2 and A3 their report as the last item of `AI-Reviewed-by`: a link, or a file the change adds or modifies ([The check before the merge](pull-requests.md)). Any severity passes. An invalid value (`AI-Review-Findings = "high"`) in a record file is a configuration error.
+Before the merge, a record entry that a pull request adds needs its findings, and A2 and A3 their report in `AI-Review-Report`: a link, or a file the change adds or modifies ([The check before the merge](pull-requests.md)). Any severity passes. An invalid value (`AI-Review-Findings = "high"`) in a record file is a configuration error.
 
 aisignoff doesn't read the findings themselves: whether one was rated correctly, and whether it really lies outside the change, stays with the people who declare it.
 
@@ -127,11 +128,12 @@ F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attent
 | `Reviewed-by` | always (every level of human review has a responsible person) |
 | `Assisted-by` | for G1–G3; not allowed with G0 |
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
+| `AI-Review-Report` | for a new A2 or A3 in a record file; optional for A1 |
 
 Before the merge, the check of a pull request (`lint --declare-from`, and the lines of a change that hasn't landed) also fails on two declarations that contradict the definitions:
 
 - **A self-check is A0.** A1–A3 whose `AI-Reviewed-by` names only a self-check, the same session or the generating session.
-- **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or no model at all (`Anthropic, reviews/pull12.md`). A report's path or link is no model, also as an item of its own in a list. A new session of a model that wrote the content is A1. For a change, `Assisted-by` is its description's and `AI-Reviewed-by` that of its `self` records.
+- **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or no model at all (`Anthropic`). A new session of a model that wrote the content is A1. For a change, `Assisted-by` is its description's and `AI-Reviewed-by` that of its `self` records.
 
 These two checks judge words: they compare model names by their words, without vendors, providers and tools (`Claude Opus 5.5 (Amazon Bedrock)`, `Cursor (Claude Opus)` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, `Claude Fable` doesn't), and look for words that name a self-check. That recognises common ways of naming models and sessions, not all of them, and a release may recognise more. So they are applied only at the gate, before the merge: `lint` never judges the words of a declaration that has landed again, and a release that recognises more never makes it fail on history it accepted (0.27.0). aisignoff can't verify who reviewed: `AI-Reviewed-by` is a declaration. `lint` of what has landed doesn't check tiers either, and whether a review was context-free stays with the people who declare it. The [gate](gate.md) checks the reviewer's tier before the merge, by the ranking of the repository and its organisation.
 

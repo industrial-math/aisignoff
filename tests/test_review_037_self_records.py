@@ -11,7 +11,7 @@ from aisignoff.project import Project
 from test_review_018 import HIST, Repo, no_ci  # noqa: F401
 
 DECL = "AI-Generation: G3\nHuman-Review: H1\nAssisted-by: Claude Opus 5.5 (Anthropic)\nReviewed-by: Dev\n"
-REVIEWER = "GPT Sol (OpenAI), reviews/pr.md"
+REVIEWER = "GPT Sol (OpenAI)"
 
 
 @pytest.fixture
@@ -28,7 +28,8 @@ def repo(tmp_path, monkeypatch):
 def self_record(r, level="A2", findings="minor", path=None, to="reviews/pr.toml"):
     """The reviewer's record of the change on the current branch, with its report."""
     r.write("reviews/pr.md", ["report"])
-    args = ["attest", "--self", "-a", level, "--findings", findings, "--ai-reviewed-by", REVIEWER, "--to", to]
+    args = ["attest", "--self", "-a", level, "--findings", findings, "--ai-reviewed-by", REVIEWER,
+            "--report", "reviews/pr.md", "--to", to]
     code, out = r.cli(*args, *([path] if path else []))
     assert code == 0, out
     return out
@@ -195,7 +196,7 @@ def test_a_change_may_add_only_self_records(repo, tmp_path):
     change(repo)
     repo.write("reviews/old.md", ["report"])
     code, out = repo.cli("attest", "--commit", base, "-a", "A2", "--findings", "none", "--ai-reviewed-by",
-                         "GPT Sol (OpenAI), reviews/old.md", "--to", "reviews/old.toml")
+                         "GPT Sol (OpenAI)", "--report", "reviews/old.md", "--to", "reviews/old.toml")
     assert code == 0, out
     repo.commit("review of another commit, in the change")
     repo.g("checkout", "-q", "main")

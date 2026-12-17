@@ -35,9 +35,9 @@ def lint(root, capsys, *args):
     return code, capsys.readouterr().out
 
 
-def attestation(sha, findings="none", level="A2", path=None, model="GPT Sol (OpenAI), reviews/second.md"):
+def attestation(sha, findings="none", level="A2", path=None, report="reviews/second.md"):
     return ("[[attestations]]\n" + f'commit = "{sha}"\n' + (f'path = "{path}"\n' if path else "")
-            + f'AI-Review = "{level}"\nAI-Reviewed-by = "{model}"\nAI-Review-Findings = "{findings}"\n')
+            + f'AI-Review = "{level}"\nAI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "{report}"\nAI-Review-Findings = "{findings}"\n')
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ def landed(repo):
     edit_lines(repo, [3, 4, 5])
     # its review, recorded with it (0.37.0: a "self" record, never its message)
     write(repo, "reviews/self.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A2"\n'
-          'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/r.md"\nAI-Review-Findings = "major"\n')
+          'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/r.md"\nAI-Review-Findings = "major"\n')
     sha = commit(repo, "AI change, reviewed", UNREVIEWED)
     return repo, sha
 
@@ -90,7 +90,7 @@ def test_the_later_review_counts(landed):
     write(repo, "reviews/second.toml", attestation(sha, "none"))
     commit(repo, "second review")
     write(repo, "reviews/third.md", "# third\n")
-    write(repo, "reviews/a-third.toml", attestation(sha, "minor", model="GPT Sol (OpenAI), reviews/third.md"))
+    write(repo, "reviews/a-third.toml", attestation(sha, "minor", report="reviews/third.md"))
     commit(repo, "third review")  # added later, though its name sorts first
     assert [f for _, f in lines(repo)][2:5] == ["F1", "F1", "F1"]
 
@@ -111,7 +111,7 @@ def test_attestation_files_record_ai_reviews_only(repo):
     sha = git(repo, "rev-parse", "HEAD")
     write(repo, "reviews/x.toml", attestation(sha).replace('AI-Review = "A2"', 'Human-Review = "H3"\nReviewed-by = "P"\n'
                                                                                  'AI-Review = "A2"'))
-    with pytest.raises(ConfigError, match="gives AI-Review, AI-Reviewed-by and AI-Review-Findings only"):
+    with pytest.raises(ConfigError, match="gives AI-Review, AI-Reviewed-by, AI-Review-Report and AI-Review-Findings only"):
         load(repo)
     write(repo, "reviews/x.toml", attestation(sha, level="A0").replace('AI-Reviewed-by = "GPT Sol (OpenAI), '
                                                                        'reviews/second.md"\n', ""))
@@ -181,7 +181,7 @@ def test_attest_commit_to_a_review_file(landed, capsys):
     repo, sha = landed
     write(repo, "reviews/second.md", "# second review\n")
     args = ["--root", str(repo), "attest", "--commit", sha[:7], "-a", "A2", "--findings", "none",
-            "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/second.md", "--to", str(repo / "reviews/second.toml")]
+            "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/second.md", "--to", str(repo / "reviews/second.toml")]
     assert main(args) == 0
     text = (repo / "reviews/second.toml").read_text()
     assert f'commit = "{sha}"' in text and "path" not in text.split("[[attestations]]")[1]

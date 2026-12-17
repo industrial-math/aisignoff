@@ -110,7 +110,7 @@ def test_an_attestation_is_a_review_of_the_whole_file(landed, capsys, monkeypatc
     monkeypatch.chdir(landed)
     # a review of the file as it is: its findings for every line, the newer ones over the commit's
     assert main(["--root", str(landed), "attest", "solver.py", "-a", "A2", "--findings", "minor",
-                 "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/file.md"]) == 0
+                 "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/file.md"]) == 0
     commit(landed, "attest", UNREVIEWED.replace("G3\nAssisted-by: Claude Opus (Anthropic)", "G0"))
     assert findings(landed) == ["F1"] * 10
     # an A1 attestation is a review too, but a shallower one: it can't clear what the A2 found (1.0)
@@ -121,7 +121,7 @@ def test_an_attestation_is_a_review_of_the_whole_file(landed, capsys, monkeypatc
     commit(landed, "attest again", UNREVIEWED.replace("G3\nAssisted-by: Claude Opus (Anthropic)", "G0"))
     # another review at the A2's depth can
     assert main(["--root", str(landed), "attest", "solver.py", "-a", "A2", "--findings", "none",
-                 "--ai-reviewed-by", "GPT Terra (OpenAI), reviews/again.md"]) == 0
+                 "--ai-reviewed-by", "GPT Terra (OpenAI)", "--report", "reviews/again.md"]) == 0
     assert findings(landed) == ["F0"] * 10
     # what changes after it is unreviewed again
     edit_lines(landed, [6], "after")
@@ -148,10 +148,10 @@ def test_a_review_recorded_later_counts_on_the_lines_it_saw(landed, capsys, monk
     edit_lines(landed, [7], "later")
     commit(landed, "later change", UNREVIEWED)
     args = ["--root", str(landed), "attest", "solver.py", "-a", "A2"]
-    assert main([*args, "--findings", "major", "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/new.md"]) == 0
+    assert main([*args, "--findings", "major", "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/new.md"]) == 0
     commit(landed, "attest the current file", UNREVIEWED.replace("G3\nAssisted-by: Claude Opus (Anthropic)", "G0"))
     assert findings(landed) == ["F2"] * 10
-    assert main([*args, "--at", old, "--findings", "none", "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/old.md"]) == 0
+    assert main([*args, "--at", old, "--findings", "none", "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/old.md"]) == 0
     assert findings(landed) == ["F0"] * 6 + ["F2"] + ["F0"] * 3
 
 
@@ -159,7 +159,7 @@ def test_diff_lists_the_findings_of_an_attestation(landed, capsys, monkeypatch):
     monkeypatch.chdir(landed)
     base = git(landed, "rev-parse", "HEAD")
     assert main(["--root", str(landed), "attest", "solver.py", "-a", "A2", "--findings", "major",
-                 "--ai-reviewed-by", "GPT Sol (OpenAI), reviews/file.md"]) == 0
+                 "--ai-reviewed-by", "GPT Sol (OpenAI)", "--report", "reviews/file.md"]) == 0
     capsys.readouterr()
     assert main(["--root", str(landed), "diff", base]) == 0
     assert "solver.py  A2, findings: major" in capsys.readouterr().out

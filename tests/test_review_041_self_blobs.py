@@ -38,8 +38,8 @@ def edit(r, name, n, text):
 def attest(r, *paths, findings="none", name="pr", level="A2", reviewer="GPT Sol (OpenAI)"):
     report = f"reviews/{name}.md"
     r.write(report, ["report", findings])
-    return r.cli("attest", "--self", "-a", level, "--findings", findings, "--ai-reviewed-by", f"{reviewer}, {report}",
-                 "--to", f"reviews/{name}.toml", *paths)
+    return r.cli("attest", "--self", "-a", level, "--findings", findings, "--ai-reviewed-by", reviewer,
+                 "--report", report, "--to", f"reviews/{name}.toml", *paths)
 
 
 def review(r, *paths, **kw):
@@ -137,9 +137,9 @@ def test_an_entry_without_path_or_blob_in_a_change_fails(repo):
     branch(repo)
     repo.write("reviews/r.md", ["report"])
     repo.write("reviews/r.toml", ['[[attestations]]', 'commit = "self"', 'AI-Review = "A2"',
-                                  'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/r.md"', 'AI-Review-Findings = "none"',
+                                  'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/r.md"', 'AI-Review-Findings = "none"',
                                   '[[attestations]]', 'commit = "self"', 'path = "a.py"', 'AI-Review = "A2"',
-                                  'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/r.md"', 'AI-Review-Findings = "none"'])
+                                  'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/r.md"', 'AI-Review-Findings = "none"'])
     repo.commit("a record of 0.40")
     code, out = check(repo)
     assert code == 1, out
@@ -376,8 +376,7 @@ def test_two_reviewers_with_the_same_entries_combine(repo):
     part = [p for f in json.loads(out)["files"] if f["path"] == "a.py" for p in f["parts"] if p["AI-Review"] == "A2"]
     # recorded at once: the most severe findings of both, and both names, in the order of their record files
     assert part and part[0]["Findings"] == "F1", part
-    assert part[0]["AI-Reviewed-by"] == ["GPT Sol (OpenAI), reviews/r1.md",
-                                         "Gemini Pro 3 (Google), reviews/r2.md"], part
+    assert part[0]["AI-Reviewed-by"] == ["GPT Sol (OpenAI)", "Gemini Pro 3 (Google)"], part
     # a deeper review recorded at once with a shallower one: the level is the deeper one's, and the findings of both
     review(repo, name="r3", level="A1", findings="major", reviewer="Claude Opus 5.5 (Anthropic)")
     code, out = repo.cli("report", "--json", "--declare-from", repo.desc, "--base", "main")
@@ -409,7 +408,7 @@ def test_landed_entries_of_0_40_still_count(repo):
     branch(repo)
     repo.write("reviews/r.md", ["report"])
     repo.write("reviews/r.toml", ['[[attestations]]', 'commit = "self"', 'AI-Review = "A2"',
-                                  'AI-Reviewed-by = "GPT Sol (OpenAI), reviews/r.md"', 'AI-Review-Findings = "minor"'])
+                                  'AI-Reviewed-by = "GPT Sol (OpenAI)"\nAI-Review-Report = "reviews/r.md"', 'AI-Review-Findings = "minor"'])
     repo.commit("a record of 0.40")
     repo.g("checkout", "-q", "main")
     repo.g("merge", "-q", "--no-ff", "-m", "Change (#1)\n\n" + DECL, "pr")

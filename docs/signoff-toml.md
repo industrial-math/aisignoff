@@ -52,7 +52,7 @@ In history mode:
 | | `SIGNOFF.toml` | Record files in the review folder (`reviews/*.toml`) |
 |---|---|---|
 | Written by | a person, or a workflow a person approves (`attest -H`, `correct`, `annotate`) | AI reviewers (`attest -a`) |
-| Holds | everything below | `[[attestations]]` with an AI review (A1–A3) and its findings, nothing else |
+| Holds | everything below | `[[attestations]]` with an AI review (A1–A3), its report and its findings, nothing else |
 | Never holds | an AI review (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), not even A0 | a generation, a human review, `Reviewed-by`, a `[[commits]]` entry |
 | Grows | as fast as a person signs off | add-only, one file per review |
 
@@ -78,7 +78,7 @@ In history mode:
 
 ## Declaration keys
 
-Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insensitive), commit messages and pull request descriptions too. With `[history]`, `SIGNOFF.toml` takes the generation and human review keys only, and the AI review keys are for the record files of the review folder (a commit message or pull request description declares generation and human review only); without it, annotations take all of them:
+Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insensitive), commit messages and pull request descriptions too. With `[history]`, `SIGNOFF.toml` takes the generation and human review keys only, and the AI review keys are for the record files of the review folder (a commit message or pull request description declares generation and human review only); without it, annotations take all of them but `AI-Review-Report`:
 
 | Key | Value |
 |---|---|
@@ -86,6 +86,7 @@ Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insens
 | `Human-Review` | `H0`–`H3` |
 | `AI-Review` | `A0`–`A3` |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | a string or a list of strings |
+| `AI-Review-Report` | a string: the path of the review's report from the project root, or its URL. In a record file only |
 | `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: what an AI review of A1, A2 or A3 found, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review`, and only read for A1 to A3 |
 
 What a complete declaration needs is on [Levels and findings](levels.md#what-a-valid-declaration-needs).
@@ -144,8 +145,9 @@ Raises the reviews of one file, as of the content that was checked, or of the li
 | `path` | the path of one file (no glob): required with `blob`; optional with `commit`, where it restricts the target to that origin path at the commit. Without it, every origin path in the project at the commit is eligible |
 | `Human-Review`, `Reviewed-by` | in `SIGNOFF.toml`: a person's review, the only review an entry there gives |
 | `AI-Review`, `AI-Reviewed-by` | in a record file of the review folder: an AI review of A1, A2 or A3 |
+| `AI-Review-Report` | in a record file: the report of that review ([The report of a review](reviews.md#the-report-of-a-review); `aisignoff attest --report`), required of a new A2 or A3 |
 | `AI-Review-Findings` | in a record file, with `AI-Review`: what that review found, for every line the entry covers (`aisignoff attest --findings`) |
 
-The same tables make up the record files of the [review folder](reviews.md#the-review-folder), where they give only `AI-Review` (A1–A3), `AI-Reviewed-by` and `AI-Review-Findings`. An `AI-Generation` or `Assisted-by` in an `[[attestations]]` entry is a configuration error: correct the generation of a commit with a `[[commits]]` entry.
+The same tables make up the record files of the [review folder](reviews.md#the-review-folder), where they give only `AI-Review` (A1–A3), `AI-Reviewed-by`, `AI-Review-Report` and `AI-Review-Findings`. An `AI-Generation` or `Assisted-by` in an `[[attestations]]` entry is a configuration error: correct the generation of a commit with a `[[commits]]` entry.
 
 An entry whose file sequence ended, or whose reviewed lines have all changed since, covers no line. [`aisignoff gc`](commands.md#gc) can remove it. A human entry with the same path and blob in more than one sequence gives no credit and fails `lint`.
