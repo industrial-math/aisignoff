@@ -115,6 +115,7 @@ def _values(args) -> dict:
             values[key] = [i.strip() for i in items]
     report = getattr(args, "report", None)
     if report is not None:
+        report = git_name(report)
         if values[AIR] not in FINDINGS_REVIEWS:
             raise UsageError("--report belongs to an independent AI review: give it with -a A1, A2 or A3")
         if not report.strip() or any(ord(c) < 32 or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in report):
@@ -1587,7 +1588,7 @@ def _read_as_is(path: Path) -> str:
 
 def _shown(root: Path, target: Path) -> str:
     try:
-        return target.resolve().relative_to(root).as_posix()
+        return git_name(target.resolve().relative_to(root).as_posix())
     except ValueError:
         return str(target)
 
@@ -1734,8 +1735,8 @@ def _self_files(project: Project) -> tuple[str, str, dict[str, str]]:
         if not meta.startswith(":"):
             break
         _old_mode, mode, _old, blob, status = meta[1:].split()[:5]
-        if status != "D" and mode != "160000" and not project.config.in_review_dir(git_name(path)):
-            files[git_name(path)] = blob
+        if status != "D" and mode != "160000" and not project.config.in_review_dir(path):
+            files[path] = blob
     return start, head, files
 
 
@@ -1752,8 +1753,7 @@ def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
     if not args.paths:
         return sorted(files)
     dirty = set(_uncommitted(project, None))
-    new = {git_name(f) for f in (_git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False)
-                                 or "").split("\0") if f}
+    new = set((_git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False) or "").split("\0"))
     chosen: list[str] = []
     for arg in args.paths:
         if not os.path.lexists(arg):
@@ -1785,7 +1785,7 @@ def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
     for cached in ((), ("--cached",)):
         out = _git_out(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD",
                        strip=False) or ""
-        dirty += [git_name(f) for f in out.split("\0") if f and git_name(f) not in dirty]
+        dirty += [f for f in out.split("\0") if f and f not in dirty]
     return dirty if paths is None else [p for p in paths if p in set(dirty)]
 
 
@@ -1853,7 +1853,7 @@ def _finding_map(args, values: dict) -> dict[str, str]:
     per: dict[str, str] = {}
     for item in given:
         severity, eq, path = item.partition("=")
-        severity = findings_value(severity)
+        severity, path = findings_value(severity), git_name(path)
         if not eq or not path:
             raise UsageError(f"--finding {item!r}: write SEVERITY=PATH, such as major=src/x.py")
         if severity not in (NO_FINDINGS, *SEVERITIES):
