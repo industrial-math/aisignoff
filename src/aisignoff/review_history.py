@@ -84,6 +84,10 @@ def _parse_folder(text: str | None, rev: str) -> str:
     folder = review.get("dir", REVIEW_DIR) if isinstance(review, dict) else REVIEW_DIR
     if not isinstance(folder, str):
         return ""
+    if "\0" in folder:
+        raise HistoryError(f"{FILENAME} of commit {rev}: [review] 'dir' = {folder!r} holds a NUL character, which no "
+                           "folder's name has. What has landed stays: choose a later readable ai-reviews-since cutoff "
+                           "(which resets earlier AI reviews) (contract 4.2.8)")
     if folder and not folder_name(folder):
         # an earlier release read "./././" as no folder: guessing that again would drop reviews without a word
         raise HistoryError(f"{FILENAME} of commit {rev}: [review] 'dir' = {folder!r} {ROOT_FOLDER}. What has landed "

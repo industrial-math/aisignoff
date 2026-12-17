@@ -1713,17 +1713,15 @@ def cmd_annotate(args) -> int:
 
 # ---------------------------------------------------------------- attest
 def _git_out(root: Path, *args: str, strip: bool = True) -> str | None:
-    import subprocess
-    from .history import GIT, git_args, git_env
-    try:
-        # surrogateescape: a commit message or a file name in another encoding, as the history reads them
-        r = subprocess.run([*GIT, "-C", str(root), *git_args(args)], env=git_env(), capture_output=True, text=True,
-                           encoding="utf-8", errors="surrogateescape")
-    except FileNotFoundError:
-        raise UsageError("git is not installed")
-    if r.returncode != 0:
-        return None
-    return r.stdout.strip() if strip else r.stdout
+    from .history import _git
+    out = _git(root, *args, check=False)
+    return out.strip() if strip and out is not None else out
+
+
+def _git_names(root: Path, *args: str) -> list[str]:
+    """The fields of git's output with -z. A command that fails is an error, never an empty answer."""
+    from .history import _git
+    return _git(root, *args).split("\0")
 
 
 @dataclasses.dataclass
@@ -1749,9 +1747,8 @@ def _self_files(project: Project) -> tuple[str, str, dict[str, str]]:
     start = _git_out(root, "merge-base", head, tip) if head else None
     if not start:
         raise UsageError("--self records the review of the change on this branch: commit the change first")
-    out = _git_out(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--relative", start, head, "--",
-                   strip=False) or ""
-    fields, files = out.split("\0"), {}
+    fields = _git_names(root, "diff", "--raw", "-z", "--no-renames", "--no-abbrev", "--relative", start, head, "--")
+    files = {}
     for k in range(0, len(fields) - 1, 2):
         meta, path = fields[k], fields[k + 1]
         if not meta.startswith(":"):
@@ -1775,7 +1772,7 @@ def _self_paths(project: Project, args, files: dict[str, str]) -> list[str]:
     if not args.paths:
         return sorted(files)
     dirty = set(_uncommitted(project, None))
-    new = set((_git_out(root, "ls-files", "--others", "--exclude-standard", "-z", strip=False) or "").split("\0"))
+    new = set(_git_names(root, "ls-files", "--others", "--exclude-standard", "-z"))
     chosen: list[str] = []
     for arg in args.paths:
         if not os.path.lexists(arg):
@@ -1805,9 +1802,9 @@ def _uncommitted(project: Project, paths: list[str] | None) -> list[str]:
     HEAD on its own, since a file staged with other bytes and restored in the work tree differs in the index only."""
     dirty: list[str] = []
     for cached in ((), ("--cached",)):
-        out = _git_out(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD",
-                       strip=False) or ""
-        dirty += [f for f in out.split("\0") if f and f not in dirty]
+        # "--": a file named HEAD makes the name ambiguous, and git compares nothing
+        found = _git_names(project.root, "diff", *cached, "--name-only", "-z", "--no-renames", "--relative", "HEAD", "--")
+        dirty += [f for f in found if f and f not in dirty]
     return dirty if paths is None else [p for p in paths if p in set(dirty)]
 
 
