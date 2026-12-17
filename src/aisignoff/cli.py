@@ -627,7 +627,7 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
     one that changes only SIGNOFF.toml) and in a repository without SIGNOFF.toml. TARGET is the SIGNOFF.toml of the
     branch it goes into (None: it has none)."""
     from .config import SELF
-    from .history import combine
+    from .history import Piece, combine
     from .pullrequest import (ReviewFolderChange, description_problems, review_folder_changes, review_folder_problems,
                               self_record_problems, self_review)
     root, base = project.root, proposal.base
@@ -669,6 +669,8 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
     if dynamic and summary and not review_only:
         display = f"Pull request AI review: {summary.level}"
         notes.append(display + (f" (findings: {findings})" if findings is not None else ""))
+    if dynamic and summary is None:
+        summary = Piece("A0", (), "pull request", "commit")  # also where the description declares nothing (contract 6.3)
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
         # attests is in its attestation files, which lint checks with the others: levels or findings in the
