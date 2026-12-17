@@ -4,6 +4,12 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.65
+
+- **Use one form for the generation in a pull request template.** `pr-body --model` stops with exit code `2` where the
+  template has G boxes and also fills in an `AI-Generation:` or `Assisted-by:` line. It ticked the model's box before,
+  and the check could read another model from the line. Remove the lines or leave their values empty.
+
 ## To 0.64
 
 - **Give `--landing-branch` the branch's name without its remote.** `--landing-branch origin/main` now gives both results

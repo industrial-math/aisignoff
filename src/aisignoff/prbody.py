@@ -436,9 +436,15 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     for a name without one are an error (PrBodyError). Only boxes that the check reads as models count
     (history.model_box_lines): not one in a comment or an example. A model without a box, or whose box another one of
     MODELS has taken, goes into the box "**Other:**", or without any boxes (the "Key: value" fallback) into the
-    Assisted-by line. Also notes for stderr."""
+    Assisted-by line. Also notes for stderr. A template that fills in generation key lines next to G boxes is an error:
+    the check would read those lines until a G box is ticked, and not the model boxes."""
     from .gate import closest, names_entry, open_vendors, parse_name
-    from .history import model_box_lines
+    from .history import generation_in_both_forms, model_box_lines
+    filled = generation_in_both_forms(text)
+    if filled:
+        raise PrBodyError(f"the template has G boxes and fills in {' and '.join(f'{key}:' for key in filled)} as well, so "
+                          "the check before the merge may not read the model boxes that --model ticks. Leave the value of "
+                          "these lines empty or remove them, or run pr-body without --model and declare in one form")
     lines = text.split("\n")
     read = model_box_lines(text)
     notes: list[str] = []

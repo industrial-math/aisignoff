@@ -777,6 +777,15 @@ def written_by(text: str) -> list[str]:
     return [m.group(2) for m in lines if canonical_key(m.group(1)) == ASSISTED and m.group(2)]
 
 
+def generation_in_both_forms(text: str) -> list[str]:
+    """The generation keys (AI-Generation, Assisted-by) that a description with G boxes, ticked or not, fills in as key
+    lines: parse_message reads those lines until a level box is ticked, and written_by the boxes."""
+    if "G" not in _read_boxes(text)[1]:
+        return []
+    filled = {canonical_key(m.group(1)) for line in _prose_lines(text) if (m := _KEY_LINE.match(line)) and m.group(2)}
+    return [key for key in MESSAGE_AXES[0] if key in filled]
+
+
 def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
     """parse_message for the message of a commit, whose author is "Name <email>": the human review of
     ticked boxes in a commit authored by a bot (a squashed pull request that a bot opened) is by the
