@@ -47,6 +47,9 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   and `tier-diff = 0`.
 - **An effort stands once in a `tier` table.** A table with both `high` and `High` is refused. The last one counted
   before.
+- **A review pull request opened by a bot names its responsible person.** It declares no levels, and the check also
+  skipped the line `Responsible person: @login`. Add it to the description, or write the description with
+  `aisignoff pr-body --responsible LOGIN`.
 
 ## To 0.57
 

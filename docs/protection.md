@@ -77,7 +77,9 @@ merely because they are reviews. Their validity, placement, freshness, reports a
 remain part of candidate validation, including when a folder becomes active or moves. A protected
 change may accompany code, but an override of protection never authorizes invalid review evidence.
 Because review folders are excluded from declarations, candidate validation refuses a review folder
-that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`.
+that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`. It does so
+only when the candidate uses history mode. A static-mode candidate with such a folder passes, and the
+files in it need no declaration: look at `[review] dir` yourself there.
 Custom `GIT_HOST` and `--protect-path` settings do not change this candidate restriction; configure
 protection paths appropriate to other host layouts separately.
 

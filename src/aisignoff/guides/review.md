@@ -87,7 +87,8 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
   For a whole-file review, `--at REV` selects bytes while the record uses the file's current name.
   The blob must match a snapshot in that file's first-parent sequence. Review the landed bytes
   when a topic version never appeared in that sequence.
-- A review-only pull request adds only files in the review folder and needs no declaration. Put
+- A review-only pull request adds only files in the review folder and needs no declaration. When
+  a bot opens it, its description names the human who answers for it: `Responsible person: @login`. Put
   new A3 tests or scripts in a subfolder. Only the TOML files directly in the review folder are
   read as records. At A2 and A3, end `--ai-reviewed-by` with the report your change adds, or a
   link to it, as the last comma-separated item and nothing after it. Keep AI review fields out of descriptions and commit messages.
