@@ -86,7 +86,7 @@ aisignoff lint --strict --max-files 20
 aisignoff lint --landed
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request. Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, record files a change adds without their findings or report (landed ones are read as they are), record files of anything but itself that a change adds, `self` records that a review pull request adds, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own.
+Fails if any file lacks a valid declaration, or if no files were found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request. Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own. In a checkout of a branch, `lint` also judges the record files that the branch adds: their findings, their report and their reviewer. Landed ones are read as they are. Whether a record belongs into the pull request that adds it is for [`check-pr`](#check-pr).
 
 `--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
 
@@ -106,7 +106,9 @@ Candidate `1` and Protection `2`; missing or unusable inputs give both results `
 remote and the description are read before a stale or dirty proposal is refused, so a missing one gives `2`
 there too. A description that is missing, isn't UTF-8 text or has a NUL byte is such an input on every comparison; the message names
 the file given, or standard input. One that can be read and declares too little fails Candidate alone (`1`).
-[`protect`](#protect) reads no description. An error in the command line itself, such as an unknown option or a negative
+Candidate also decides which records the proposal may add: a change adds only `self` records of its own
+review, each of the content it lands, and a pull request that only adds files to the review folder adds none
+([contract 4.4.3](contract.md#44-the-review-folder)). [`protect`](#protect) reads no description. An error in the command line itself, such as an unknown option or a negative
 `--max-files`, comes before the check: exit code `2`, a message on standard error and no JSON. Treat missing or invalid
 JSON as a failure of both results. An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
 also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
