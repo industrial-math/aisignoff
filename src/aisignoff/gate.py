@@ -415,11 +415,16 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
                     unknown = set(value) - set(REVIEW_LEVELS)
                     if unknown or any(isinstance(v, bool) or not isinstance(v, int) for v in value.values()):
                         raise GateError(f"{where}: '{key}' must be an integer, or a table of A1, A2 and A3 with integers")
+                    if key == "min-tier" and min(value.values(), default=0) < 0:
+                        raise GateError(f"{where}: the tiers of 'min-tier' must be 0 or more (tiers start at 0)")
                     rule.by_level[key] = dict(value)
                     continue
                 if isinstance(value, bool) or not isinstance(value, int):
                     raise GateError(f"{where}: '{key}' must be an integer" + (", or a table of A1, A2 and A3 with integers"
                                                                               if kind == "review" else ""))
+                if key == "min-tier" and value < 0:
+                    # a minimum below tier 0 reads as a requirement but asks for nothing; tier-diff may be negative
+                    raise GateError(f"{where}: 'min-tier' must be 0 or more (tiers start at 0)")
                 setattr(rule, attr, value)
             for key, attr, levels in (("min-human", "min_human", HUMAN), ("min-ai", "min_ai", AI)):
                 if key in r:

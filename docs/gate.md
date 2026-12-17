@@ -39,7 +39,7 @@ A gate file in the repository is the robust choice: `inherit = false`, or `true`
 | `default-effort` | `[[model]]` | one of the efforts of `tier` | the smallest tier counts for a name without an effort |
 | `path` | `[[develop]]`, `[[review]]` | a glob, or a list of globs | required |
 | `min-tier` | `[[develop]]` | an integer; above `0` only with a ranking | `0` |
-| `min-tier`, `tier-diff` | `[[review]]` | an integer, or a table of `A1`, `A2` and `A3` and integers (a level not given needs `0`); above `0` only with a ranking | `0` |
+| `min-tier`, `tier-diff` | `[[review]]` | an integer, or a table of `A1`, `A2` and `A3` and integers (a level not given needs `0`); above `0` only with a ranking; `min-tier` `0` or more, `tier-diff` may be negative | `0` |
 | `min-human` | `[[review]]` | `H0`–`H3` | no minimum |
 | `min-ai` | `[[review]]` | `A0`–`A3` | no minimum |
 
