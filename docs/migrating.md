@@ -9,7 +9,8 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **Pass the fetched target to `check-pr`, not a local branch that is ahead of it.** If `origin/main` exists, `--base`
   must be its tip, with and without `--landing-branch`. Without the option, commits of your local `main` that you
   haven't pushed counted as the target, and a change of the settings among them went unseen. Use
-  `--base origin/main` after `git fetch`. `aisignoff guide` briefs the same commit.
+  `--base origin/main` after `git fetch`. Where `origin` is your fork, bring its `main` up to date first. `aisignoff
+  guide` briefs the same commit.
 - **`protect` stops with exit code `2` where it can't compare.** That is a `--base` that is both a tag and a branch, and
   one that is the commit of `HEAD`. Both passed with "No protected changes" before. Pass the target's full hash or
   `refs/heads/main`, and skip the command where nothing was committed on the branch.
