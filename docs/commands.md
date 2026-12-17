@@ -143,8 +143,9 @@ same commit as `--preview-topic`, and the check verifies it. Without `--topic`, 
 In automation, pass full hashes or qualified names. For a local branch its name is enough, unless a tag has the same
 name: a name that git finds more than once in `--base`, `--topic`, `--preview-topic` or `--landing-branch` gives both
 results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`.
-Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
-provide it when human review is declared through template boxes. `--protect-path PATH` can be
+Shared-input errors can omit the identifiers. `--author` is required and names the pull request's author as the host
+gives it: the human review of ticked template boxes is by them, and a bot has to name its
+[responsible person](pull-requests.md#kinds-of-pull-requests). Without it both results are `2`. `--protect-path PATH` can be
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose
 them. These identifiers help a trusted integration compare its inputs; they do not prove
 that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).

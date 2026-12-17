@@ -71,12 +71,12 @@ def test_the_check_reads_the_description_of_a_pull_request_into_the_default_bran
     body.write_text(TEMPLATE.format(a2="x", model="GPT Sol (OpenAI), reviews/pull7.md") + "\nAI-Review-Findings: none\n")
     code, out = check_pr(repo, body, author="jane", preview="pr")
     assert code == 1 and "its ticked A1, A2 box" in out and "its AI-Review-Findings line" in out, out
-    assert check_pr(repo, body, author=None, preview="pr")[0] == 1  # the template names nobody for the review
+    assert check_pr(repo, body, author=None, preview="pr")[0] == 2  # the template names nobody for the review
     body.write_text(TEMPLATE.replace("[x]", "[ ]").format(a2=" ", model=""))  # the template, not filled in
     code, out = check_pr(repo, body, author="jane", preview="pr")
     assert code == 1 and "it declares nothing" in out
     body.write_text("Just a description.\n")  # nothing declared at all
-    code, out = check_pr(repo, body, author=None, preview="pr")
+    code, out = check_pr(repo, body, author="jane", preview="pr")
     assert code == 1 and "declares no Human-Review (required for a pull request into the default branch)" in out
 
 

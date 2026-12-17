@@ -1183,8 +1183,9 @@ def cmd_check_pr(args) -> int:
         if args.topic is None:
             raise UsageError("check-pr needs --topic: the tip of the pull request's branch, fetched independently of "
                              "the checkout (git rev-parse TOPIC for a local branch)")
-        if os.environ.get("GITHUB_ACTIONS", "").lower() == "true" and not args.author:
-            raise UsageError("a hosted check-pr needs the independently supplied pull request author")
+        if not (args.author or "").strip():  # without it, the rule for a bot's pull request is silently skipped
+            raise UsageError("check-pr needs --author: the login of the pull request's author, as the host gives it "
+                             "(your own for a check before you open one)")
         if args.pr_number is not None and args.pr_number < 1:
             raise UsageError("--pr-number must be a positive pull request number")
         # Read the exact bytes once, including stdin. A description that can't be read is reported after the
@@ -2489,11 +2490,11 @@ def _add_landed(p) -> None:
                    "default branch's")
 
 
-def _add_declare_from(p) -> None:
+def _add_declare_from(p, author: str = "with --declare-from: who the human review of a ticked template is by (the "
+                      "pull request's author)") -> None:
     p.add_argument("--declare-from", metavar="FILE", help="declare the change from the text of its pull request "
                    "description (- for standard input), read as the merge or squash commit's message will be")
-    p.add_argument("--author", metavar="NAME", help="with --declare-from: who the human review of a ticked "
-                   "template is by (the pull request's author)")
+    p.add_argument("--author", metavar="NAME", help=author)
 
 
 def _check_options(args) -> None:
@@ -2567,7 +2568,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.add_argument("--strict", action="store_true", help="also fail on warnings")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")
-    _add_declare_from(p)
+    _add_declare_from(p, "required: the pull request's author as the host names it, who the human review of a ticked "
+                      "template is by")
     p.add_argument("--base", metavar="REV", help="independently fetched landing target commit")
     p.set_defaults(func=cmd_check_pr)
 

@@ -175,7 +175,7 @@ def test_a_description_on_standard_input_is_utf8_whatever_the_locale(repo):
     repo.write("b.py", ["b"])
     repo.commit("b")
     r = subprocess.run([sys.executable, "-m", "aisignoff", "check-pr", "--base", "main", "--topic", "pr",
-                        "--declare-from", "-"], cwd=repo.d, input=text, capture_output=True, env=env)
+                        "--author", "jose", "--declare-from", "-"], cwd=repo.d, input=text, capture_output=True, env=env)
     report = json.loads(r.stdout.decode("utf-8"))["candidate"]["report"]
     assert report["pull_request"]["Reviewed-by"] == ["José"]
 

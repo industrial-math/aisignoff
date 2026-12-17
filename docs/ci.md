@@ -114,6 +114,8 @@ The command is the same. One job writes the JSON, and two jobs read `.candidate.
 | the description | the event file, as on GitHub | `CI_MERGE_REQUEST_DESCRIPTION`, or the API: the variable cuts off a long text |
 | `--author` | the event file, as on GitHub | the merge request's author, from the API |
 
+If `--base`, `--topic`, `--author` or the description is missing, or the author is blank, both results are `2` on every host, so a variable that isn't set can't weaken the check.
+
 Give the repository a gate file of its own, or sign `gh` in to the host ([Other CI systems](#other-ci-systems)).
 
 ### On every host
