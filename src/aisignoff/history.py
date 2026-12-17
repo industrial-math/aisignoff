@@ -2301,9 +2301,11 @@ class History:
                     and not _git(self.root, "status", "--porcelain", "--", path)):
                 rows = self._blame(self.head, path, True, self.base)
                 if len(rows) == lines:
+                    # one blame for each deleted file that lines come from, not for each of those lines
+                    sources = dict.fromkeys(name for sha, _, stopped, name in rows
+                                            if stopped and sha == self.base and name in self._preview_removed)
                     base_rows = {name: self._text_origins(self._base_blame(name[len(self.prefix):]))
-                                 for sha, _, stopped, name in rows
-                                 if stopped and sha == self.base and name in self._preview_removed}
+                                 for name in sources}
                     surviving = [base_rows[name][n - 1] if name in base_rows and stopped and sha == self.base
                                  and 0 < n <= len(base_rows[name]) else None for sha, n, stopped, name in rows]
                     if any(o is not None for o in surviving):
