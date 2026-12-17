@@ -16,6 +16,8 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **Pass `--author` to `check-pr` on every host.** Only GitHub Actions required it. Elsewhere, a missing author let a
   bot's pull request pass without its responsible person. Without the option, both results are now `2`. Take the login
   from the event or the host's API, and give your own in a local check.
+- **A description with a NUL byte stops the check.** Both results are `2`, and `diff --declare-from` stops too. Git takes
+  no such commit message.
 - **Write the report of a new AI review as git tracks it, or as a complete link.** `AI-Review-Report` (and
   `attest --report`) no longer takes an absolute path, `./reviews/r.md`, `reviews/../reviews/r.md` or
   `reviews/r.md/`, nor a path outside the project folder, nor a link without a host such as `https://?draft`. The

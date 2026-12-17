@@ -1,4 +1,4 @@
-"""A description that is missing or no UTF-8 text is a shared input error of check-pr: 2/2, whatever the state of the
+"""A description that is missing, no UTF-8 text or has a NUL byte (0.62.0) is a shared input error of check-pr: 2/2, whatever the state of the
 proposal, with the name the caller gave (0.60.0). protect compares the trees and reads no description."""
 import json
 import subprocess
@@ -26,7 +26,7 @@ def r(request, tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize("source,body", [("file", None), *((s, b) for s in ("file", "stdin") for b in (
-    b"", b"\xff\n", b"AI-Generation: G0\n\xff\n"))])
+    b"", b"\xff\n", b"AI-Generation: G0\n\xff\n", b"Summary\0\n\nAI-Generation: G0\n"))])
 def test_an_unusable_description_fails_both(r, tmp_path, source, body):
     desc = tmp_path / "pull request.md"
     if body is not None:

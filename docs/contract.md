@@ -216,11 +216,11 @@ In history mode, the AI summary of `candidate.report.pull_request` in `check-pr`
 
 **`check-pr`** prints one JSON object, which isn't format 1 and has no `format`. Only these keys are stable in 1.x:
 
-- **The verdicts:** `candidate.status` and `protection.status`, each `0`, `1` or `2` with the meaning of [6.8](#68-the-check-of-a-pull-request). Both are always there. The exit status is `candidate.status` ([6.2](#62-exit-codes)); an internal error (`3`) prints no object.
+- **The verdicts:** `candidate.status` and `protection.status`, each `0`, `1` or `2` with the meaning of [6.8](#68-the-check-of-a-pull-request). Both are in every object. The exit status is `candidate.status` ([6.2](#62-exit-codes)). The object is printed once the command line itself is valid. A usage error found before that (an option that doesn't exist or lacks its value, a value of the wrong type, a negative `--max-files`, an empty `--root`) gives exit code `2` with a message on standard error and no object, and an internal error (`3`) prints none either. A missing `--base`, `--topic`, `--author` or `--declare-from` is an error of the inputs, which has its object.
 - **The applicability:** `protection.applicable`, a boolean, there whenever `protection.status` is `0` or `1` after a comparison. It is absent at `2`.
 - **The identity of the comparison:** `base`, `candidate_commit` and `topic` (full commit hashes), `landing_branch` and `description_sha256` (the SHA-256 digest of the description's bytes). They are there whenever `candidate.status` is `0`. At `1` or `2` they may be absent, and `description_sha256` may be `null`.
 
-Everything else in it may change in any release: `output`, `changes`, `entries`, `observed` and other diagnostics, the `comparison` object, and `candidate.report`, whose shape is not that of `report --json`. A reader ignores keys it doesn't know, takes an absent verdict as a failure, and reads both statuses where it enforces both.
+Everything else in it may change in any release: `output`, `changes`, `entries`, `observed` and other diagnostics, the `comparison` object, and `candidate.report`, whose shape is not that of `report --json`. A reader ignores keys it doesn't know, takes an absent object or verdict as a failure of both checks, and reads both statuses where it enforces both.
 
 ### 6.4 Badges
 
@@ -290,8 +290,8 @@ both with exit code `2`. Other commands take what git resolves. `--landing-branc
 selects it, from the committed configuration at `--base`; where `origin` or the CI's event and that configuration name
 branches with different tips (4.4.3), both results are `2`.
 An input that is missing or can't be read takes precedence over a refusal: the revisions, the remote and the
-description are resolved first, also on a stale or dirty proposal. A description that is missing or isn't UTF-8 text
-gives both results `2` on every comparison. A stale or dirty proposal is refused before its
+description are resolved first, also on a stale or dirty proposal. A description that is missing, isn't UTF-8 text or
+has a NUL byte, which git takes in no commit message, gives both results `2` on every comparison. A stale or dirty proposal is refused before its
 committed configuration, records and gate are read. Inputs of Protection alone never change Candidate.
 
 The host supplies a trusted, current target and a trusted evaluator; a candidate setting, workflow,

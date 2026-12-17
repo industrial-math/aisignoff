@@ -408,12 +408,15 @@ def _described(text: str, author: str) -> _Description:
 
 def _read_description(source: str) -> bytes:
     """The bytes of --declare-from, as git stores a message: no newline translation (a lone carriage return breaks no
-    line), and UTF-8 whatever the locale."""
-    return sys.stdin.buffer.read() if source == "-" else Path(source).read_bytes()
-
-
-def _unreadable_description(source: str, e: Exception) -> UsageError:
-    return UsageError(f"cannot read {'standard input' if source == '-' else source}: {e}")
+    line), UTF-8 whatever the locale, and no NUL, which git refuses in a message."""
+    try:
+        data = sys.stdin.buffer.read() if source == "-" else Path(source).read_bytes()
+        data.decode("utf-8")
+        if b"\0" in data:
+            raise ValueError("it has a NUL byte, which git takes in no commit message")
+    except (OSError, ValueError) as e:
+        raise UsageError(f"cannot read {'standard input' if source == '-' else source}: {e}") from e
+    return data
 
 
 def _declared(args) -> tuple[Declaration | dict | None, list]:
@@ -426,11 +429,7 @@ def _declared(args) -> tuple[Declaration | dict | None, list]:
         return (Declaration.from_mapping(values, "declared for this change") if values else None), []
     if values:
         raise UsageError("give --declare-from or the level options, not both")
-    try:
-        text = _read_description(args.declare_from).decode("utf-8")
-    except (OSError, UnicodeDecodeError) as e:
-        raise _unreadable_description(args.declare_from, e) from e
-    description = _described(text, args.author or "")
+    description = _described(_read_description(args.declare_from).decode("utf-8"), args.author or "")
     return description.pieces, description.problems
 
 
@@ -1193,9 +1192,8 @@ def cmd_check_pr(args) -> int:
         description, unread = b"", None
         try:
             description = _read_description(args.declare_from)
-            description.decode("utf-8")
-        except (OSError, UnicodeDecodeError) as e:
-            unread = _unreadable_description(args.declare_from, e)
+        except UsageError as e:
+            unread = e
         try:
             proposal = _prepare_proposal(args)
         except ProposalRefusal as e:

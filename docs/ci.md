@@ -99,7 +99,7 @@ Keep the check required when the base moves. On GitHub, require branches to be u
             --declare-from "$RUNNER_TEMP/description.md" --author "$AUTHOR" > proposal.json || true
 ```
 
-The example also verifies that the fetched refs are those of the event, and that the result is complete. Pass the description through a file, as here, and treat its contents as data. [`signoff-lint.yml`](#example-workflows) runs the same command on the merge preview as one step next to `lint`, fails on Candidate and shows Protection as a notice.
+The example also verifies that the fetched refs are those of the event, and that the result is complete. Do the same in a workflow of your own: an error in the command line itself gives exit code `2` and no JSON, so a missing or empty `proposal.json` is a failure of both results. `jq -e '.candidate.status == 0' proposal.json` fails on it. Pass the description through a file, as here, and treat its contents as data. [`signoff-lint.yml`](#example-workflows) runs the same command on the merge preview as one step next to `lint`, fails on Candidate and shows Protection as a notice.
 
 ### GitLab, Forgejo and other hosts
 
