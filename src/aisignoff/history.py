@@ -937,12 +937,6 @@ def change_log(out: str) -> list[tuple[str, list[Change]]]:
     return records
 
 
-def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | None, list[str]]]]]:
-    """The changes of each commit in OUT, with object IDs when read from --raw."""
-    return [(sha, [(c.status, c.before[1] if c.before else None, c.after[1] if c.after else None, c.paths)
-                   for c in changes]) for sha, changes in change_log(out)]
-
-
 class Snapshot(NamedTuple):
     at: int
     path: str  # relative to the repository, including any project prefix

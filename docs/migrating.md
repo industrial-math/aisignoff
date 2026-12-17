@@ -23,6 +23,10 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **An A2 or A3 review by the model that wrote the change is refused at every effort.** `GPT-5.5 (OpenAI)
   [effort=xhigh]` passed as another model than `GPT-5.5 (OpenAI)`. Record it as A1, or have another model review the
   change. Landed records are read as before.
+- **`badge --commits` counts A0 for every change without `[history]`.** It read the record files of the review folder
+  there, which are inactive in static mode and without a `SIGNOFF.toml`. With `[history]`, nothing changes.
+- **`badge --commits` stops with exit code `2` on an ignore-revs entry that names no commit,** and writes no badge. It
+  printed a warning before. `lint` fails on the same entry: remove it, or give the full hash of the commit that landed.
 
 ## To 0.62
 

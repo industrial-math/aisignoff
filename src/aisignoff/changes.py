@@ -6,10 +6,10 @@ but not files (no SIGNOFF.toml needed).
 Where the repository has a SIGNOFF.toml, its [[commits]] corrections count. A message declares generation and human
 review only: a change's AI review is that of the record files the commit added to the review folder with commit =
 "self" (the review of the change, added to it before the merge): the lowest over the files in which it lands lines
-of their reviews, a file without one A0 (0.46.0). Commits are
-counted by the hard rules only, as lint reads history: an axis with conflicting levels in one message, or a level that
-isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change is judged before
-the merge, never here."""
+of their reviews, a file without one A0 (0.46.0). Without [history], record files are inactive, so every change is A0.
+Commits are counted by the hard rules only, as lint reads history: an axis with conflicting levels in one message, or
+a level that isn't one ("g3"), is unknown. Whether a reviewer is a self-check or the model that wrote the change is
+judged before the merge, never here."""
 from __future__ import annotations
 
 from collections import Counter
@@ -17,9 +17,9 @@ from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
 
-from .config import FILENAME, Config, config_path, parse, read_toml
+from .config import Config, config_path, parse, read_toml
 from .history import (History, HistoryError, _git, _git_bytes, commit_of_hash, default_tip, combine, _records,
-                      check_git, check_hash_widths, hash_width, log_changes, parse_landed, Piece, read_stored_record,
+                      check_git, check_hash_widths, hash_width, parse_landed, read_stored_record,
                       pieces_from_values, short, with_owner_ai, ignored_revs)
 from .model import AI, GENERATION, HUMAN, LEVEL_KEYS, error_axes, validate
 
@@ -95,56 +95,6 @@ def _check_settings(root: Path, config) -> None:
         if not since or since not in chain:
             raise HistoryError(f"[history] {key}: {rev} is not a commit of the default branch")
 
-def _static_landed_files(root: Path, sha: str, config) -> set[str]:
-    """The files in which commit SHA lands lines against its first parent (a file with an added line, or a binary
-    one), outside the review folder, SIGNOFF.toml and the files excluded: the files whose lines its review would
-    cover. With ignore-whitespace, a file whose only change is whitespace lands none, as git blame -w reads it."""
-    space = ["-w"] if config.history.enabled and config.history.ignore_whitespace else []
-    out = _git(root, "diff-tree", "-r", "--root", "--no-commit-id", "--numstat", "-z", "--no-renames", "--relative",
-               *space, "-m", "--first-parent", sha, check=False) or ""
-    files = set()
-    for row in out.split("\0"):
-        added, _, rest = row.partition("\t")
-        _deleted, _, name = rest.partition("\t")
-        if not name or added == "0":
-            continue
-        folder = config.review_dir
-        if (folder and name.startswith(folder + "/")) or name == FILENAME or config.is_excluded(name):
-            continue
-        files.add(name)
-    return files
-
-
-def _static_self_reviews(root: Path, rev: str, config) -> dict[str, Piece]:
-    """Keep the commit counter's existing semantics for repositories without [history]."""
-    from .config import SELF, ConfigError
-    from .pullrequest import self_review
-    folder = config.review_dir
-    if not folder:
-        return {}
-    out = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--diff-filter=AD", "--no-renames", "--raw",
-               "--no-abbrev", "-z", "--relative", "--format=%x1e%H", rev, check=False) or ""
-    every: dict[str, list] = {}
-    width = hash_width(root)
-    for sha, changes in log_changes(out):
-        gone = {old for status, old, _new, _paths in changes if status == "D"}
-        for status, _old, new, paths in changes:
-            name = paths[0] if paths else ""
-            if status != "A" or new in gone or not name.endswith(".toml") or not name.startswith(folder + "/") \
-                    or "/" in name[len(folder) + 1:]:
-                continue
-            try:
-                entries = read_stored_record(root, _git_bytes(root, "cat-file", "blob", new) or b"", name, width)
-            except ConfigError:
-                continue
-            every.setdefault(sha, []).extend(a for a in entries if a.commit == SELF)
-    found = {}
-    for sha, records in every.items():
-        piece, _ = self_review(records, landing=lambda: ((p, True) for p in _static_landed_files(root, sha, config)))
-        if piece is not None:
-            found[sha] = piece
-    return found
-
 
 def _original_records(root: Path, rev: str, eligible: set[str], after: str | None = None):
     """The original self entries of eligible changes, from the folder active in each commit."""
@@ -189,7 +139,10 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     since = commit_of_hash(root, since) if since else None
     reset = set((_git(root, "rev-list", "--first-parent", since, "--", check=False) or "").split()) if since else set()
     # read whether or not a count needs it: lint stops on an ignore file that can't be used
-    ignored = ignored_revs(root, config.history.ignore_revs_file, out.problems) if config.history.enabled else []
+    unusable: list[str] = []
+    ignored = ignored_revs(root, config.history.ignore_revs_file, unusable) if config.history.enabled else []
+    if unusable:  # an entry that names no commit, too
+        raise HistoryError("; ".join(unusable))
     from .landing import historical_landing_files
     from .pullrequest import self_review
 
@@ -213,14 +166,11 @@ def count(root: Path, rev: str = "HEAD") -> Changes:
     after = since if since in chain else None
     originals = (dict(_original_records(root, rev, eligible, after))
                  if config.history.enabled and eligible else {})
-    static = {} if config.history.enabled else _static_self_reviews(root, rev, config)
     for sha, (pieces, parent) in declared.items():
         if sha in originals:
             folder, records = originals[sha]
             pieces[2], _ = self_review(records, pieces[2],
                                        lambda: historical_landing_files(root, config, folder, sha, parent, options))
-        elif sha in static:
-            pieces[2] = static[sha]
         g = _level(pieces.get(0), GENERATION)
         # a generation that is declared but isn't a level ("g3") is unknown; the other axes still count
         if sha in corrections:
