@@ -67,7 +67,22 @@ Independent AI reviews go into the review folder, `reviews/` (or `[review] dir`)
 - **Disabling and re-enabling.** Set `[review] dir = ""` in a maintenance change to disable the folder. Leave the old files in place. They become ordinary project files. Use an empty folder to enable it again or to switch from static mode to history. An existing subfolder of evidence cannot become the new review folder through a move.
 - **Several reviews.** A pull request may record the reviews of several reviewers, also of the same files or the same content: each records its own entries, and they combine as [How reviews combine](#how-reviews-combine) says. A later pull request may review the same target again: that is the review after a fix that landed.
 - **Its files need no declaration,** and a pull request that only adds files to it declares nothing: it is a review, and its records name what they reviewed by a commit's hash or a file's content, never `self` (its landing commit lands no line). A proposal confined to that folder can also delete eligible record files without declaring the change. A proposal that also changes a path outside the folder may add only records of its own review, every entry `commit = "self"`. Its description declares generation and human review only.
-- **The check before the merge** judges every record a pull request adds: its findings, for A2 and A3 its report (a link, or a committed regular file added or modified between the target and the candidate), and the gate's rules for the reviewer. A record file that still covers a line can't be deleted: the check decides that with the coverage `gc` uses. For a change, a line's AI review is that of the `self` records that cover it, judged with the rules of the line's path: their level for `min-ai` (a file without an entry is A0; a change that lands no line, such as a deletion, meets `min-ai` without one; a file under `precedence = "override"` is exempt), and their reviewer against the description's `Assisted-by`.
+- **The check before the merge** judges every record a pull request adds: its findings, for A2 and A3 its [report](#the-report-of-an-a2-or-a3-review), and the gate's rules for the reviewer. A record file that still covers a line can't be deleted: the check decides that with the coverage `gc` uses. For a change, a line's AI review is that of the `self` records that cover it, judged with the rules of the line's path: their level for `min-ai` (a file without an entry is A0; a change that lands no line, such as a deletion, meets `min-ai` without one; a file under `precedence = "override"` is exempt), and their reviewer against the description's `Assisted-by`.
+
+### The report of an A2 or A3 review
+
+A new A2 or A3 entry cites its report as the **last** comma-separated item of `AI-Reviewed-by`, after the reviewing model: a link, or the path of a regular file that the change adds or modifies. Both forms are read alike:
+
+```toml
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high], new session, reviews/pull14.md"
+AI-Reviewed-by = ["GPT Sol 6.2 (OpenAI) [effort=high], new session", "reviews/pull14.md"]
+```
+
+- The item is the path or link alone. `see reviews/pull14.md`, or a note after the path, is no citation. A path or link with a comma in it can't be cited.
+- Paths earlier in the field are prose: `independent review of src/solver.py` names no report.
+- A path or link never counts as a reviewer. A list may name several reviewing models, and one of them must differ from the models that wrote the change. Put notes after the model's name, not in an item of their own: without a [ranking](gate.md#the-ranking), such an item reads as a model's name.
+
+Records that have landed are read as before.
 
 ## A `self` record and the branch
 
@@ -131,7 +146,7 @@ ai-reviews-since = "3f9c2a1e0b7d4c6a8e9f1b2c3d4e5f6a7b8c9d0e"   # a commit of th
 
 Lines go away: a file is deleted, an attested file is rewritten, a commit's lines are all replaced. A record of them changes no level any more. That is no error: `lint` notes how many records cover no line, and [`aisignoff gc`](commands.md#gc) deletes them, the entries of `SIGNOFF.toml` and the record files whose entries all cover none. git keeps every record, so a report of an older commit still sees them. An entry that names a file or commit that was never in the history is an error.
 
-A reformatting commit owns the lines it touched until it is listed in the ignore-revs file, which can only be done after it has landed; in between, the records of those lines cover none. List a reformatting commit in the ignore-revs file before you run `gc`.
+A reformatting commit owns the lines it touched until it is listed in the ignore-revs file, which can only be done after it has landed: add the hash of the commit that landed the reformatting (its merge or squash commit) in a follow-up pull request or commit. The check before the merge refuses a new entry that names a commit of the branch, since a squash merge leaves that commit behind. In between, the records of those lines cover none. List a reformatting commit in the ignore-revs file before you run `gc`.
 
 ## Reverting a reviewed change
 

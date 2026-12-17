@@ -27,7 +27,9 @@ The JSON has independent `candidate` and `protection` entries, each with a numer
 diagnostic `output`. `candidate.status` is also the command exit status. A definite protected
 change makes Protection `1` without making a valid Candidate fail. A shared-comparison error makes
 both results fail. `aisignoff protect --base "$BASE_SHA"` inspects protected changes alone, comparing committed
-base and `HEAD`. To validate a designated merge preview, supply `--preview-topic "$TOPIC_SHA"`.
+base and `HEAD`. `check-pr` requires `--topic`: the tip of the pull request's branch, taken from the host rather
+than from the checkout. If the checkout is a merge preview, also supply `--preview-topic "$TOPIC_SHA"`, and its
+parents and tree are verified. Any other checkout is refused.
 See the [command reference](commands.md#check-pr) for the returned identifiers and error statuses.
 
 For GitLab, Forgejo, or another CI system, the same command can produce one JSON artifact. Fetch

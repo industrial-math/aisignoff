@@ -2,6 +2,21 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.57.0
+
+Closes wrong passes and unclear input errors that were new in 0.56.0. See [To 0.57](migrating.md#to-057) before upgrading.
+
+- **Breaking (the check before the merge): `lint --base` no longer relies on a guessed default branch.** It selects the branch from `origin` or the CI event, then from `default-branch` in the target's committed settings. If the name is only a guess, or the two disagree, a `--base` outside that branch stops with exit code `2`. Before, it could pass as a stacked pull request with the settings of the change itself.
+- **Breaking: `check-pr` requires `--topic`.** Without it, the checkout's `HEAD` stood in for the pull request's branch, so a wrong checkout was judged as the proposal.
+- **Breaking (the check before the merge): the report of an A2 or A3 review is the last item of `AI-Reviewed-by`.** The path or link stands alone after the reviewing model. A path inside a sentence or with a note after it doesn't count, and a report no longer counts as a reviewing model. A report file that is a symbolic link is refused. Landed records keep their levels.
+- **Breaking (the check before the merge): a new ignore-revs entry must name a landed commit.** An entry that names a commit of the pull request itself, or one inside a merged branch, fails. Such an entry could move lines to another declaration without a word. Entries of the target stay valid.
+- **Breaking: a `[review] dir` that spells the project root is refused in every spelling.** `"./././"` disabled the review folder silently. Only `""` disables it. For a landed value, `lint` names the commit and the way out.
+- **Fixed: `check-pr` reports a missing or unreadable input before a refusal.** An unknown revision, an invalid remote or an unreadable description gives `2` also when the proposal is stale or dirty, so CI doesn't ask for a sync instead.
+- **Fixed: `guide --base` describes the target when the working copy doesn't load.** The settings come from the commit, and the working copy only adds a note on how it differs.
+- **Fixed: an invalid remote URL is an input error, not a traceback.** `check-pr` and `lint` exit `2`, `guide` warns and `pr-body` uses its fallback. The message shows no user or password.
+- **Fixed: `comparison.repository` has the full namespace.** Two GitLab projects in different groups could have the same identity. It is `null` when the remote doesn't identify the repository.
+- **Added: conformance case 115** for new ignore-revs entries.
+
 ## 0.56.0
 
 - **Added: independent proposal and protection results.** `check-pr` evaluates the proposed configuration and emits both results from one pinned comparison. `protect` reports protected changes separately. Protection covers the complete `SIGNOFF.toml`, gate, ignore files and trusted host paths when either side uses history mode; static-to-static changes are not applicable. Set the trusted `GIT_HOST` to select host paths, and see [CI](ci.md) for the trust and rollout requirements.

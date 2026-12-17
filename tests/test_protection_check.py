@@ -1,7 +1,7 @@
 """Independent protected-change and candidate checks."""
 import json
 import pytest
-from test_review_018 import Repo, HIST, DECL
+from test_review_018 import Repo, HIST, DECL, no_ci  # noqa: F401
 
 
 def repo_at(tmp_path):
@@ -174,7 +174,7 @@ min-ai = "A1"
     r.commit('weaken policy and edit\n\n' + DECL)
     desc = tmp_path / 'description'
     desc.write_text(DECL)
-    code, out = r.cli('check-pr', '--base', 'main', '--declare-from', str(desc), '--author', 'Dev')
+    code, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(desc), '--author', 'Dev')
     assert code == 0 and json.loads(out)['candidate']['status'] == 0, out
     code, out = r.cli('protect', '--base', 'main')
     assert code == 1 and '.github/aisignoff-gate.toml' in out, out
@@ -187,5 +187,5 @@ def test_candidate_history_target_is_not_silently_replaced(tmp_path):
     r.commit('unreadable candidate history')
     desc = tmp_path / 'description'
     desc.write_text(DECL)
-    code, out = r.cli('check-pr', '--base', 'main', '--declare-from', str(desc), '--author', 'Dev')
+    code, out = r.cli('check-pr', '--base', 'main', '--topic', 'topic', '--declare-from', str(desc), '--author', 'Dev')
     assert code == 1 and "candidate's default branch" in json.loads(out)['candidate']['output'], out

@@ -158,6 +158,8 @@ def test_removing_signoff_toml_is_protected(branch, tmp_path, capsys):
 
 
 def test_a_pull_request_into_another_branch_is_not_checked(branch, tmp_path, capsys):
+    git(branch, "update-ref", "refs/remotes/origin/main", "main")  # origin names the default branch (0.57.0)
+    git(branch, "symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
     git(branch, "checkout", "-q", "-b", "stacked")
     write(branch, "solver.py", "changed\n")
     commit(branch, "change")

@@ -155,16 +155,19 @@ def _commit(root: Path, ref: str) -> str | None:
     return (_git(root, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False) or "").strip() or None
 
 
+def known_default_branch(root: Path) -> str | None:
+    """The default branch as origin or GitHub's event names it. None: neither does, so a name is only a guess."""
+    remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
+    # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
+    return next(iter(([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()), None)
+
+
 def default_branch_names(root: Path, setting: str | None) -> list[str]:
     """The names the default branch may have: [history] default-branch, else the one origin or GitHub's event
     names, else the first of main and master that exists (both when neither does)."""
-    if setting:
-        return [setting]
-    remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()
-    # actions/checkout sets no origin/HEAD: GitHub's event names the default branch
-    known = ([remote.split("/", 1)[1]] if "/" in remote else []) + _event_default_branch()
+    known = setting or known_default_branch(root)
     if known:
-        return known[:1]  # the one the remote names: a local branch named main or master is no other
+        return [known]  # the one the remote names: a local branch named main or master is no other
     # a guess: the first of main and master that exists, so that a checked-out branch with the other name isn't taken
     # for the default branch
     return [n for n in ("main", "master") if _commit(root, f"refs/remotes/origin/{n}")
@@ -1364,7 +1367,22 @@ class History:
     def _ignore_revs(self) -> list[str]:
         self._ignored = ignored_revs(self.root, self.config.history.ignore_revs_file, self.problems,
                                      tip=self.head if self.snapshot else None)
+        if self.snapshot and self.base:
+            self._check_new_ignored()
         return [arg for sha, _name in self._ignored for arg in ("--ignore-rev", sha)]
+
+    def _check_new_ignored(self) -> None:
+        """An entry that takes effect with this change names a commit that has landed. A commit of the change itself
+        is gone after a squash merge, and one inside a merged branch owns no line. The entries the target already
+        reads stay as they are, whatever they name."""
+        from .pullrequest import ignore_entries
+        before = self.base_config()
+        old = ignore_entries(self.root, self.base, before)
+        for sha, name in self._ignored:
+            if sha not in old and sha not in self.order:
+                self.problems.append(f"{name} lists {sha[:12]}, which isn't a commit of the default branch's first-parent "
+                                     "history: a squash merge or a fresh clone doesn't have it. Land the reformatting "
+                                     "first, then list the commit that landed it in a follow-up pull request")
 
     def _ordinal_of_setting(self, rev: str | None, key: str = "require-trailers-since") -> int | None:
         if rev is None:
@@ -1812,7 +1830,7 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .pullrequest import committed_change_files, review_problems
+        from .pullrequest import cited_report, committed_change_files, review_problems
 
         piece = self._attestation_pieces(a).get(2)
         changed = committed_change_files(self.root, self.base) or set()
@@ -1824,10 +1842,14 @@ class History:
                 moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
                                             changes_between(self.root, self.base, self.head))
                 changed -= {self.prefix + path for path in moves.values()}
-        for error in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
-            self.problems.append(f"{where}: {error}")
+        errors = review_problems(self.root, piece, a.values.get(FINDINGS), changed)
+        self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
             return
+        if piece.level in ("A2", "A3") and not errors:
+            # the cited report is no reviewer, whatever its file is called
+            report = cited_report(piece.names)
+            piece = replace(piece, names=tuple(n for n in piece.names if n.strip() != report))
 
         owner = (self.declared or {}) if a.commit == SELF else {}
         claim = combine([owner.get(0), None, piece])

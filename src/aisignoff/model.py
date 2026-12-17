@@ -228,11 +228,12 @@ def validate(d: Declaration, gate: bool = False, words: bool = True) -> list[str
         errors.append(Problem(f"{a} needs {AI_REVIEWED} (reviewing model and session)", AIR))
     if a == "A0" and d.ai_reviewed_by:
         errors.append(Problem(f"A0 means no AI review, but {AI_REVIEWED} is set", AIR))
-    reviewers = list(d.ai_reviewed_by) if gate else []
+    reviewers = [n for n in d.ai_reviewed_by if not names_report(n)] if gate else []
     if a in ("A1", "A2", "A3") and reviewers and all(mentions_self_check(n) for n in reviewers):
         errors.append(Problem(f"{a} names only a self-check in {AI_REVIEWED}: what the generating session checks itself "
                               "is no AI review (A0, the scale before version 4 called it A1)", AIR))
-    elif a in ("A2", "A3") and reviewers and words and not any(_model_words(n) for n in reviewers):
+    elif a in ("A2", "A3") and gate and d.ai_reviewed_by and (
+            not reviewers or words and not any(_model_words(n) for n in reviewers)):
         errors.append(Problem(f"{a} is a review by a different model, but {AI_REVIEWED} names no model: name the reviewing "
                               "model first, e.g. \"GPT Sol (OpenAI), reviews/pull12.md\"", AIR))
     elif a in ("A2", "A3") and reviewers and words and all(not _model_words(n) or _same_model(n, d.assisted_by)
@@ -256,6 +257,19 @@ _NEGATED = re.compile(r"\b(?:not|no|never|without|independent(?:ly)?\s+of|outsid
 def mentions_self_check(text: str, pattern: re.Pattern = _SELF_CHECK) -> bool:
     """Whether TEXT says it is a self-check: the words of PATTERN, not negated."""
     return any(not _NEGATED.search(text[:m.start()]) for m in pattern.finditer(text))
+
+
+REPORT_LINK = re.compile(r"https?://[^\s,;()<>]+", re.I)
+REPORT_SUFFIXES = (".md", ".txt", ".pdf", ".rst", ".html", ".ipynb", ".tex", ".org", ".adoc")
+# a folder and a file extension ("anthropic/claude-opus-5.5" has none: a version isn't one)
+_REPORT_PATH = re.compile(r".*/.*\.[A-Za-z]\w*")
+
+
+def names_report(name: str) -> bool:
+    """Whether a name of AI-Reviewed-by starts with a link or a path instead of a model: it says where a report is,
+    and is no reviewer. ["Claude Opus 6", "reviews/pull12.md"] names one model."""
+    head = next((part.strip() for part in name.split(",") if part.strip()), "")
+    return bool(REPORT_LINK.fullmatch(head) or _REPORT_PATH.fullmatch(head) or head.lower().endswith(REPORT_SUFFIXES))
 
 
 _VERSION = re.compile(r"^v?\d[\w.]*$", re.I)

@@ -14,7 +14,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from . import __version__, gate, history, prbody
-from .config import FILENAME, ConfigError, load_text, parse, read_toml
+from .config import FILENAME, Config, ConfigError, load_text, parse, read_toml
 
 ROLES = ("dev", "review")
 SKILL_DESCRIPTIONS = {
@@ -97,20 +97,43 @@ def resolve_base(root: Path, rev: str) -> str:
     return sha
 
 
+def _differences(target: Config, work: Config) -> list[str]:
+    """What the working tree's settings change about the briefing."""
+    changed = []
+    if target.history != work.history:
+        enabled = "enabled" if work.history.enabled else "disabled"
+        changed.append(f"`[history]` settings (history {enabled} there)")
+    if target.review_dir != work.review_dir:
+        directory = f"`{work.review_dir}/`" if work.review_dir else "disabled"
+        changed.append(f"the review folder ({directory} in the working tree)")
+    if target.exclude != work.exclude:
+        changed.append("`exclude`")
+    return changed
+
+
 def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str | None]:
     """Briefing on the applicable configuration and gate, with its active review folder."""
     snapshot = (rev, resolve_base(root, rev)) if rev is not None else None
     url = prbody.remote_url(prbody.git_toplevel(root), None)
-    remote = prbody.repository_of(url) if url else None
-    out = ["## This repository", "", *version_notes(remote)]
+    out = ["## This repository", ""]
+    try:
+        remote = prbody.repository_of(url) if url else None
+    except prbody.BadRemote as e:
+        remote = None
+        out.append(f"- **WARNING: {e}.** Correct it with `git remote set-url`.")
+    out += version_notes(remote)
     path = root / FILENAME
+    work, unread = None, None
     try:
         data = read_toml(root)
         work = parse(data, path) if data is not None else None
     except ConfigError as e:
-        return out + ["", f"`SIGNOFF.toml` doesn't load: {e}"], None
-    if work is None:
-        return out + ["", "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."], None
+        unread = e
+    if snapshot is None:  # with --base, the settings are the target's: the working copy only adds a note
+        if unread is not None:
+            return out + ["", f"`SIGNOFF.toml` doesn't load: {unread}"], None
+        if work is None:
+            return out + ["", "No `SIGNOFF.toml` here: run this command in the repository's root, or pass `--root`."], None
 
     if snapshot is None:
         try:
@@ -135,17 +158,14 @@ def repository_notes(root: Path, rev: str | None = None) -> tuple[list[str], str
         except ConfigError as e:
             return out + ["", f"`SIGNOFF.toml` of the target base doesn't load: {e}. "
                           "The check before the merge stops (exit 2)."], None
-        changed = []
-        if config.history != work.history:
-            enabled = "enabled" if work.history.enabled else "disabled"
-            changed.append(f"`[history]` settings (history {enabled} there)")
-        if config.review_dir != work.review_dir:
-            directory = f"`{work.review_dir}/`" if work.review_dir else "disabled"
-            changed.append(f"the review folder ({directory} in the working tree)")
-        if config.exclude != work.exclude:
-            changed.append("`exclude`")
-        if changed:
-            out.append("- Working-tree differences from the target base include " + ", ".join(changed) + ".")
+        if unread is not None:
+            out.append(f"- The working tree's `SIGNOFF.toml` doesn't load: {unread}.")
+        elif work is None:
+            out.append("- The working tree has no `SIGNOFF.toml`.")
+        else:
+            changed = _differences(config, work)
+            if changed:
+                out.append("- Working-tree differences from the target base include " + ", ".join(changed) + ".")
 
     h = config.history
     source = "target base" if base else "working tree"

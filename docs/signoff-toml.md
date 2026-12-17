@@ -94,7 +94,7 @@ What a complete declaration needs is on [Levels and findings](levels.md#what-a-v
 
 | Key | Value |
 |---|---|
-| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. This protected setting changes in a maintenance pull request of its own. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
+| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root, in any spelling (`./././`), and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. This protected setting changes in a maintenance pull request of its own. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
 
 ## `[[annotations]]`
 
@@ -118,7 +118,7 @@ Line-level declarations from git, described in [How a line gets its levels](hist
 | `ai-reviews-since` | none | a commit of the default branch, by its full hash (never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to and including that commit count for nothing. Review-folder history is reconstructed from that commit; its configuration and later folder changes must be readable or repaired. An exact review-folder move keeps the original recording date. Later applicable reviews still count ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
 | `require-trailers-since` | none | a commit of the default branch, by its full hash: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
 | `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a line's owner |
-| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires, and a file that git ignores doesn't count.
+| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to skip, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error | Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires; one that a pull request adds names a commit of the default branch's first-parent history, and a file that git ignores doesn't count.
 
 ## `[[commits]]`
 

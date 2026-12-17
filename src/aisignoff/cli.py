@@ -452,7 +452,7 @@ def _load_base_rules(project: Project, args) -> None:
 
 def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     """Pin the target before reading the proposal. A preview must be identified by the caller or CI."""
-    from .history import QUEUE_REF, _commit, _git, check_git, default_tip
+    from .history import QUEUE_REF, _commit, _git, check_git, default_branch_names, default_tip, known_default_branch
     from .config import committed_config
     from .pullrequest import proposal_problem
 
@@ -467,26 +467,22 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
         raise UsageError(f"can't read HEAD or the target {args.base} as a commit: fetch the target and topic")
     old = committed_config(root, base)
     project = _open(root, snapshot=True)
+    # Who names the default branch: origin or the event, then the committed target's setting, then a guess.
     # A proposal cannot select the authority deciding whether its own adoption is checked.
-    setting = None
-    target = default_tip(root, setting)
-    if target is None and old is not None and old.history.enabled:
-        # A local repository may use a nonstandard default without origin/HEAD.
-        # Only the committed base may supply this fallback, never the proposal.
-        setting = old.history.default_branch
-        target = default_tip(root, setting)
-    elif old is not None and old.history.enabled and old.history.default_branch:
-        # A local main alias can point at the same tip as the base's configured
-        # branch. Accept that name without changing the independently found tip.
-        if any(_commit(root, f"refs/{kind}/{old.history.default_branch}") == target
-               for kind in ("heads", "remotes/origin")):
-            setting = old.history.default_branch
+    known, configured = known_default_branch(root), old.history.default_branch if old is not None else None
+    names = {known or configured} if known or configured else set(default_branch_names(root, None))
+    target = default_tip(root, known or configured)
+    agreed = bool(known or configured)  # False: the target is a guess, or its two names are different commits
+    if known and configured and configured != known:
+        # Two names of one commit are no disagreement: a change may correct the setting.
+        agreed = target is not None and any(_commit(root, f"refs/{kind}/{configured}") == target
+                                            for kind in ("heads", "remotes/origin"))
+        if agreed:
+            names.add(configured)
     if preview is not None and target == head:
         # A preview can be attached to the local default branch. The independently
         # fetched remote tip identifies its target when the selected base reaches it.
-        from .history import default_branch_names
         current = (_git(root, "symbolic-ref", "-q", "HEAD", check=False) or "").strip()
-        names = set(default_branch_names(root, None)) | set(default_branch_names(root, setting))
         if current in {f"refs/heads/{name}" for name in names}:
             branch = current.removeprefix("refs/heads/")
             remote = _commit(root, f"refs/remotes/origin/{branch}")
@@ -498,12 +494,18 @@ def _prepare_binding_legacy(args) -> tuple[Project | None, list[str]]:
     if target is None:
         raise UsageError("can't find the default branch tip: fetch it before checking the proposal")
     if base == target and project.config.history.enabled and project.config.history.default_branch:
-        from .history import default_branch_names
-        names = set(default_branch_names(root, None)) | set(default_branch_names(root, setting))
         if project.config.history.default_branch not in names:
             return project, ["the candidate's default branch differs from the independently selected landing branch"]
     if _git(root, "merge-base", target, base, check=False) != base + "\n":
-        return None, []  # the declaration exemption for a PR into another branch
+        # A PR into another branch declares nothing. That exemption needs a default branch that is known:
+        # with a wrong one, every check would look like a stacked PR and pass.
+        if agreed:
+            return None, []
+        how = (f"origin or the CI event names {known}, and SIGNOFF.toml of the target names {configured}"
+               if known and configured else f"{' or '.join(sorted(names))} is only a guess")
+        raise UsageError(f"can't tell whether --base {args.base} is the default branch or another one: {how}. Name "
+                         "the default branch with 'git remote set-head origin --auto' or with default-branch in "
+                         "[history] of the target's SIGNOFF.toml; where both name it, they must agree")
     args.base = target
     _pr(args).binding = True
 
@@ -1185,6 +1187,7 @@ def _protection_inputs(args, *, validate: bool = True):
 
 def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
+    from . import prbody
     from .history import _commit, _git, default_branch_names, default_tip
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
@@ -1212,29 +1215,34 @@ def _prepare_proposal(args) -> _Proposal:
             target = remote
     if target is None:
         raise UsageError("cannot determine the independently selected default branch tip")
+    # HEAD never stands in for the topic: a checkout of something else would be judged as the proposal.
+    topic = _commit(root, args.topic)
+    if topic is None:
+        raise UsageError(f"can't read --topic {args.topic} as a commit: fetch the topic")
+    if args.preview_topic is not None and _commit(root, args.preview_topic) != topic:
+        raise UsageError(f"--preview-topic {args.preview_topic} is not the commit of --topic {args.topic}")
+    if args.preview_topic is None and head != topic:
+        raise UsageError("HEAD is not the commit of --topic: check out the topic, or for a merge preview of it also "
+                         "pass --preview-topic with the same commit")
+    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
+        raise UsageError("the split check needs full history: fetch it before checking")
+    names = _git(root, "remote").split()
+    selected = "origin" if "origin" in names else names[0] if names else None
+    remote_url = _git(root, "remote", "get-url", selected).strip() if selected else None
+    try:
+        prbody.repository_of(remote_url or "")
+    except prbody.BadRemote as e:
+        raise UsageError(str(e)) from e
+    # Refusals of a readable proposal come last: a missing input (2) must not look like a needed sync (1).
     if base != target:
         if _git(root, "merge-base", target, base, check=False) == base + "\n":
             raise ProposalRefusal("the target moved: fetch the target and take it into the topic")
         raise UsageError("--base is not the independently selected default branch tip; fetch the target again")
-    if _git(root, "rev-parse", "--is-shallow-repository").strip() == "true":
-        raise UsageError("the split check needs full history: fetch it before checking")
     if _git(root, "status", "--porcelain", "--untracked-files=no", "--ignore-submodules=dirty"):
         raise ProposalRefusal("the split check needs a clean checkout of committed inputs")
-    topic = _commit(root, args.preview_topic) if args.preview_topic is not None else head
-    if topic is None:
-        raise UsageError("can't read the independently supplied preview topic")
-    trusted_topic = getattr(args, "topic", None)
-    if trusted_topic is not None and _commit(root, trusted_topic) != topic:
-        raise UsageError("the candidate topic does not match the independently supplied topic")
-    if args.preview_topic is None and re.fullmatch(r"refs/pull/[0-9]+/merge", os.environ.get("GITHUB_REF", "")) \
-            and os.environ.get("GITHUB_SHA") == head:
-        raise UsageError("the merge preview needs an independently supplied --preview-topic")
-    problem = proposal_problem(root, base, head, topic if args.preview_topic else None)
+    problem = proposal_problem(root, base, head, topic if args.preview_topic is not None else None)
     if problem:
         raise ProposalRefusal(problem)
-    names = _git(root, "remote").split()
-    selected = "origin" if "origin" in names else names[0] if names else None
-    remote_url = _git(root, "remote", "get-url", selected).strip() if selected else None
     return _Proposal(root, base, head, topic, branch, host, tuple(extra), remote_url)
 
 
@@ -1291,7 +1299,7 @@ def _comparison_identity(proposal: _Proposal) -> dict:
             project_paths.add("/".join(p for p in config.history.ignore_revs_file.split("/") if p not in ("", ".")))
     watched = {str((proposal.root / path).relative_to(top)) for path in project_paths}
     watched.update(_host_protection_paths(proposal.host, proposal.extra_paths))
-    remote = prbody.repository_of(proposal.remote_url) if proposal.remote_url else None
+    remote = prbody.identity_of(proposal.remote_url) if proposal.remote_url else None
     return {"repository": list(remote) if remote else None, "project_root": relative,
             "object_format": _git(top, "rev-parse", "--show-object-format").strip(),
             "base_tree": _git(top, "rev-parse", proposal.base + "^{tree}").strip(),
@@ -1438,13 +1446,27 @@ def cmd_check_pr(args) -> int:
     try:
         if not args.base or args.declare_from is None or args.landed:
             raise UsageError("check-pr needs --base and --declare-from and cannot use --landed")
+        if args.topic is None:
+            raise UsageError("check-pr needs --topic: the tip of the pull request's branch, fetched independently of "
+                             "the checkout (git rev-parse TOPIC for a local branch)")
         if os.environ.get("GITHUB_ACTIONS", "").lower() == "true" and not args.author:
             raise UsageError("a hosted check-pr needs the independently supplied pull request author")
         if args.pr_number is not None and args.pr_number < 1:
             raise UsageError("--pr-number must be a positive pull request number")
-        proposal = _prepare_proposal(args)
-    except ProposalRefusal as e:
-        return emit({"candidate": verdict(EXIT_PROBLEMS, str(e)), "protection": verdict(EXIT_USAGE, str(e))})
+        # Read the exact bytes once, including stdin. A description that can't be read is reported after the
+        # comparison where there is one, and instead of a refusal of the proposal.
+        description, unread = b"", None
+        try:
+            description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
+            description.decode("utf-8")
+        except (OSError, UnicodeDecodeError) as e:
+            unread = UsageError(f"cannot read {args.declare_from}: {e}")
+        try:
+            proposal = _prepare_proposal(args)
+        except ProposalRefusal as e:
+            if unread is not None:
+                raise unread from e
+            return emit({"candidate": verdict(EXIT_PROBLEMS, str(e)), "protection": verdict(EXIT_USAGE, str(e))})
     except handled as e:
         bad = verdict(EXIT_USAGE, str(e))
         return emit({"candidate": bad, "protection": bad})
@@ -1475,8 +1497,8 @@ def cmd_check_pr(args) -> int:
             if protection_error is not None:
                 identity["watched_paths"] = []
             identity["pr_number"] = args.pr_number
-            # Freeze the exact bytes once, including stdin, and use only that copy for parsing.
-            description = (sys.stdin.buffer.read() if args.declare_from == "-" else Path(args.declare_from).read_bytes())
+            if unread is not None and not description:
+                raise unread  # no file; one that isn't UTF-8 text fails Candidate alone, below
             digest = hashlib.sha256(description).hexdigest()
             path = Path(temp) / "description"
             path.write_bytes(description)
@@ -2821,9 +2843,9 @@ def _parser() -> argparse.ArgumentParser:
     p = sub.add_parser("check-pr", help="evaluate candidate and protection against one committed proposal",
                        description="Emit independent candidate and protection results. The exit code is the candidate status: 0 valid, 1 refused, 2 unusable; a protected change can independently return protection status 1.")
     p.add_argument("--pr-number", type=int, help="independently verified host pull request number for the result")
-    p.add_argument("--preview-topic", metavar="REV", help="independently fetched topic for a merge preview")
+    p.add_argument("--preview-topic", metavar="REV", help="required when HEAD is a merge preview: the commit of --topic")
     p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
-    p.add_argument("--topic", metavar="REV", help="independently verified topic commit")
+    p.add_argument("--topic", metavar="REV", help="required: the independently fetched tip of the pull request's branch")
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.add_argument("--strict", action="store_true", help="also fail on warnings")
     p.add_argument("--max-files", type=int, default=10, help="files listed per problem (default 10)")

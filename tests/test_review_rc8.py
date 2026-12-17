@@ -104,7 +104,7 @@ def test_a_report_without_a_model_fails(feature, tmp_path, capsys):
     write(feature, "reviews/new.md", "# this review\n")
     text = a2().replace("GPT Sol (OpenAI), reviews/r.md", "reviews/new.md")
     code, out = pr(feature, tmp_path, text, capsys)
-    assert code == 1 and "names the report, but not the reviewing model" in out
+    assert code == 1 and "names no model" in out
 
 
 # ------------------------------------------------------------------ the findings line

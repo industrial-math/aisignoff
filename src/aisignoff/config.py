@@ -479,11 +479,19 @@ def _folder(review_dir, where):
     if not isinstance(review_dir, str) or review_dir.startswith(("/", "../")) or any(c in review_dir for c in "*?") \
             or ".." in review_dir.split("/"):
         raise ConfigError(f"{where}: 'dir' must be a folder inside the project (no glob), or \"\" for none")
-    if review_dir.strip() and not review_dir.removeprefix("./").strip("/").removeprefix(".").strip("/"):
-        raise ConfigError(f"{where}: 'dir' = {review_dir!r} is the project root, which can't be the review "
-                          "folder: name a folder inside it, such as \"reviews\", or \"\" for none")
-    # one spelling for every consumer: "docs/./reviews/" and "docs//reviews" are the folder docs/reviews, as the file
-    # system and git name its files
+    folder = folder_name(review_dir)
+    if review_dir and not folder:
+        raise ConfigError(f"{where}: 'dir' = {review_dir!r} {ROOT_FOLDER}")
+    return folder
+
+
+ROOT_FOLDER = ("is the project root, which can't be the review folder: name a folder inside it, such as \"reviews\", "
+               "or \"\" for none")
+
+
+def folder_name(review_dir: str) -> str:
+    """One spelling for every consumer: "docs/./reviews/" and "docs//reviews" are the folder docs/reviews, as the file
+    system and git name its files. Empty for the project root ("././"), which is no way to write "no folder"."""
     return "/".join(p for p in review_dir.split("/") if p not in ("", "."))
 
 

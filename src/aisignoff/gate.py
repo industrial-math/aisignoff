@@ -277,11 +277,11 @@ def check(gate: Gate, path: str | None, d: Declaration, scope: str = "all",
                            f"{review.source})", AIR))
     before_review = len(out)
     if qualify_review and ranked and d.ai in ("A1", "A2", "A3") and (axes is None or 2 in axes):
-        from .model import _same_model, mentions_self_check
+        from .model import _same_model, mentions_self_check, names_report
         reviewers: list[tuple[Model, int, str]] = []
         for name in d.ai_reviewed_by:
-            if mentions_self_check(name):
-                continue  # a self-check is no independent review: it can't give the tier one needs
+            if mentions_self_check(name) or names_report(name):
+                continue  # a self-check is no independent review, and a report no reviewer: neither gives a tier
             model, tier, problems = environment(gate, name, "reviewer")
             out += [f"{AI_REVIEWED}: {p}" for p in problems]
             if model is not None and tier is not None:
@@ -542,7 +542,11 @@ def _org_default(root: Path, fetch=None) -> str | None:
     other than github.com that gh isn't signed in to has none, as a repository without a remote: nothing could fetch
     it, and no request is made (a repository on GitLab or Forgejo checks with its own gate file)."""
     from . import prbody
-    where = _org_where(root)
+    try:
+        where = _org_where(root)
+    except prbody.BadRemote as e:
+        raise DefaultUnreadable(f"the organisation's default gate can't be looked up ({e}), so no pull request can be "
+                                "checked: correct the URL with git remote set-url") from e
     if where is None:
         return None
     host, owner = where
