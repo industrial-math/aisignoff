@@ -40,6 +40,8 @@ unusable Candidate comparison pass. See [Protection](protection.md).
 - **Name the vendor where a ranking has the same model and version of two.** `Assisted-by: Nova 2` fails when the
   ranking has `Nova 2 (Hi)` and `Nova 2 (Lo)`, and so does a reviewer's name. The first entry counted before.
   `pr-body --model "Nova 2"` stops with exit code `2` if the template has a box for each. Write `Nova 2 (Hi)`.
+- **A remote URL without a host stops the check.** `https:///github.com/o/r.git` has a slash too many. It was read as
+  a local path, and the organisation's default gate was skipped. Correct it with `git remote set-url`.
 
 ## To 0.59
 

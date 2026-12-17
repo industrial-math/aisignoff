@@ -143,7 +143,8 @@ def owner_of(url: str) -> tuple[str, str] | None:
 
 
 def _remote_parts(url: str) -> tuple[str, list[str]] | None:
-    """(host, the parts of the path) of a git remote URL, None for a local path or a path of fewer than two parts."""
+    """(host, the parts of the path) of a git remote URL, None for a local path or a path of fewer than two parts.
+    BadRemote: it can't be parsed, or is a network URL without a host."""
     url = url.strip()
     m = re.match(r"^(?:[\w.-]+@)?([\w.-]+):(?!//)/?(.+)$", url)  # scp-like: git@host:owner/repo
     if m and "://" not in url:
@@ -154,6 +155,9 @@ def _remote_parts(url: str) -> tuple[str, list[str]] | None:
         except ValueError as e:
             # not the parser's own text: it can quote the user and password
             raise BadRemote(f"the git remote's URL {shown_url(url)} isn't valid") from e
+        if not parsed.hostname and parsed.scheme in ("http", "https", "ssh"):
+            # a slash too many, say: no local path, so it must not read as a repository without an owner
+            raise BadRemote(f"the git remote's URL {shown_url(url)} names no host")
         if not parsed.hostname or parsed.scheme == "file":
             return None
         host, path = parsed.hostname, parsed.path
@@ -216,7 +220,7 @@ class Unreachable(Exception):
 
 
 class BadRemote(Unreachable):
-    """The git remote's URL can't be parsed, so it names no host to ask."""
+    """The git remote's URL is none, or a network URL without a host, so it names no host to ask."""
 
 
 class Forbidden(Unreachable):
