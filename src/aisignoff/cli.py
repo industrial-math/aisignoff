@@ -680,7 +680,7 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
             more += _gate_annotation_problems(project, gate_rules)
         more += _removed_entry_problems(project, target)
         problems += [p for p in dict.fromkeys(more) if p not in problems]
-    return {"applies": True, "declaration": combine([description.pieces.get(0), description.pieces.get(1), summary]),
+    return {"declaration": combine([description.pieces.get(0), description.pieces.get(1), summary]),
             "problems": problems, "notes": notes, "findings": findings}
 
 
@@ -1137,7 +1137,7 @@ def _check_candidate(proposal: _Proposal, text: str, args) -> tuple[int, dict | 
         except ProjectError as e:
             raise UsageError(str(e))
     pr = _judge_proposal(project, description, target, proposal)
-    report = {"pull_request": {"applies": pr["applies"], **pr["declaration"].as_dict(),
+    report = {"pull_request": {**pr["declaration"].as_dict(),
                                "AI-Review-Findings": pr["findings"], "errors": pr["problems"]},
               "problems": [], "files": [_result_json(r) for r in results]}
     if project.config.path is not None:

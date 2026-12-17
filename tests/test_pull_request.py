@@ -92,7 +92,7 @@ def test_a_bot_names_the_responsible_person(branch, tmp_path, capsys):
     assert code == 0 and "is only read for pull requests opened by bots" in out
     # the reviewer is the responsible person, as the report shows
     pr = pr_report(branch, described(branch, with_person), author="github-actions[bot]")["pull_request"]
-    assert pr["applies"] and pr["Reviewed-by"] == ["jane"] and pr["Human-Review"] == "H1" and pr["errors"] == []
+    assert pr["Reviewed-by"] == ["jane"] and pr["Human-Review"] == "H1" and pr["errors"] == []
 
 
 @pytest.mark.parametrize("change", ['exclude = ["data/**"]\n', None], ids=["exclude", "history"])

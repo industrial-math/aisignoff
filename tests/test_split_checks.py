@@ -262,7 +262,8 @@ def test_candidate_report_and_comparison_use_candidate_policy(tmp_path, monkeypa
     r.commit('tighten and change')
     result = check(r, (1, 1))
     report = result['candidate']['report']
-    assert report['pull_request']['applies'] is True
+    assert set(report['pull_request']) == {'AI-Generation', 'Human-Review', 'AI-Review', 'Assisted-by', 'AI-Reviewed-by',
+                                           'Reviewed-by', 'source', 'AI-Review-Findings', 'errors'}
     assert any(item['errors'] for item in report['files'])
     identity = result['comparison']
     assert identity['candidate_tree'] == r.g('rev-parse', 'HEAD^{tree}')

@@ -17,6 +17,7 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 | `lint --declare-from FILE` without `--base` | pass `--base origin/main` (your default branch) |
 | `--allow-protected-change` | no counterpart: see below |
 | `report --declare-from FILE --json` | `candidate.report` in the output of `check-pr` |
+| `pull_request.applies` in that JSON | gone: `check-pr` judges every pull request it is given. Read `candidate.status`; `candidate.report` is missing after an early refusal |
 | `report --declare-from FILE`, as text, Markdown or HTML | `report` without it, or `diff BASE --declare-from FILE`, which stays |
 | the exit code `0`, `1` or `2` | the same, for Candidate |
 | the text output | JSON: add `\| jq -r .candidate.output` |

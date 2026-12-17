@@ -7,7 +7,7 @@ What changed in each release. Changes that can break a workflow are marked **Bre
 Leaves one check of a pull request, `check-pr`, before 1.0 freezes the commands. See [To 0.61](migrating.md#to-061) before upgrading.
 
 - **Breaking: the pull request mode of `lint` is gone.** `--declare-from`, `--author`, `--base`, `--preview-topic` and `--allow-protected-change` of `lint` are usage errors (exit code `2`) that name `check-pr` and `protect`. Plain `lint`, `--strict`, `--max-files` and `--landed` stay.
-- **Breaking: `report` no longer takes `--declare-from`, `--author` and `--base`.** Use `candidate.report` in the output of `check-pr`, which has the same levels. `report --json` has no `pull_request` any more. `diff --declare-from` stays.
+- **Breaking: `report` no longer takes `--declare-from`, `--author` and `--base`.** Use `candidate.report` in the output of `check-pr`, which has the same levels. `report --json` has no `pull_request` any more, and the one in `candidate.report` has no `applies`, which would always be `true`. `diff --declare-from` stays.
 - **Breaking (the check before the merge): the proposal's own gate and settings count.** `lint --base` used those of the target. `check-pr` reports a change of them as Protection `1`, and the host's rules decide who may merge it. Nothing replaces `--allow-protected-change`.
 - **Breaking (the check before the merge): a pull request into another branch is no longer exempt.** `lint` passed it with a note. Run `check-pr` for pull requests into the default branch.
 - **Changed: maintenance no longer has to land on its own.** A change of the gate, the mode or the review folder may come with code. The rules for moving a review folder stay.
