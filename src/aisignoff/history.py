@@ -1465,7 +1465,10 @@ class History:
         if self.declared is None or 0 not in self.declared:
             return
         top = self.declared[0].level
-        for sha in sorted(self.pending):
+        pending = self.pending
+        if self.proposal_topic not in (None, self.head):
+            pending = pending - {self.head}  # a merge preview of the topic: no commit of its branch, and nobody's words
+        for sha in sorted(pending):
             own = self.commit_pieces(sha).get(0)  # reads the commit, and its parents
             # a merge inside the branch counts like any of its commits: one that landed a pull request into this one
             # with a higher AI-Generation is part of the change
