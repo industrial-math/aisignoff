@@ -36,7 +36,8 @@ from pathlib import Path
 from .gate import judge
 from .globbing import matches
 from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
-                    Declaration, Problem, canonical_key, error_axes, findings_value, valid_findings, validate, worst_findings)
+                    Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
+                    valid_findings, validate, worst_findings)
 
 UNCOMMITTED = "0" * 40
 # the scope of a record of commit = "self" that the change under check adds: the lines of the change (origin "pending")
@@ -360,6 +361,12 @@ class Piece:
     problems: tuple[str, ...] = ()
     # the AI review axis only: its AI-Review-Findings value ("none", "minor", ...), None: none given
     findings: str | None = None
+    report: str | None = None  # the same axis: its AI-Review-Report
+
+    def reviewing(self) -> "Piece":
+        """This AI review with the names that can be a reviewer: what each check of who reviewed reads. NAMES stay as
+        written, for display."""
+        return replace(self, names=reviewer_names(self.names, self.report))
 
 
 @dataclass
@@ -390,6 +397,8 @@ def pieces_from_values(values: dict, source: str, kind: str) -> dict[int, Piece]
     findings = values.get(FINDINGS)
     if 2 in out and isinstance(findings, str) and valid_findings(findings):
         out[2] = replace(out[2], findings=findings_value(findings))
+    if 2 in out and values.get(REPORT) is not None:
+        out[2] = replace(out[2], report=values[REPORT])
     return out
 
 
@@ -1857,17 +1866,15 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .model import reviewer_names
         from .pullrequest import review_problems
 
         piece = self._attestation_pieces(a).get(2)
-        report = a.values.get(REPORT)
-        errors = review_problems(self.root, piece, a.values.get(FINDINGS), report,
-                                 self._new_reports() if report is not None else set())
+        errors = review_problems(self.root, piece, a.values.get(FINDINGS),
+                                 self._new_reports() if piece is not None and piece.report is not None else set())
         self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
             return
-        piece = replace(piece, names=reviewer_names(piece.names, report))  # a path there is reported already
+        piece = piece.reviewing()  # a path among its names is reported already
         owner = (self.declared or {}) if a.commit == SELF else {}
         claim = combine([owner.get(0), None, piece])
         if a.commit == SELF or target is None:
@@ -2259,7 +2266,7 @@ class History:
                 if gate == "review":
                     for review in reviews:
                         # Give each later entry the writers of the particular lines it covers.
-                        new = replace(d, ai=review.level, ai_reviewed_by=tuple(review.names), findings=review.findings,
+                        new = replace(d, ai=review.level, ai_reviewed_by=review.reviewing().names, findings=review.findings,
                                       problems=review.problems)
                         errors += [e for e in judge(new, rules, path, "review", axes={2}) if e not in errors]
                 missing = {f"missing {level}" for (level, _), p in zip(AXES, pieces) if p is not None and p.kind == "required"}

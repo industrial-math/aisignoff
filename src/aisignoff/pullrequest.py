@@ -286,10 +286,9 @@ def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config,
     return problems
 
 
-def review_problems(root: Path, piece, findings: str | None, report: str | None,
-                    changed: set[str] | None = None) -> list[str]:
+def review_problems(root: Path, piece, findings: str | None, changed: set[str] | None = None) -> list[str]:
     """What is wrong with a new entry of an AI review of A1-A3 (PIECE) besides its level: its findings, names of
-    AI-Reviewed-by that are a path or a URL, and its REPORT (AI-Review-Report), which A2 and A3 need. CHANGED: the files
+    AI-Reviewed-by that are a path or a URL, and its report (AI-Review-Report), which A2 and A3 need. CHANGED: the files
     the change's commits add or modify, one of which a path must be (committed_change_files); None for the command that
     writes the entry, when the report may not exist yet. What the report says is never read: its form is the
     repository's business."""
@@ -298,12 +297,12 @@ def review_problems(root: Path, piece, findings: str | None, report: str | None,
     problems = findings_problems(level, findings, required=True)
     if level not in FINDINGS_REVIEWS:
         return problems
-    paths = path_items(piece.names, report)
+    paths = path_items(piece.names, piece.report)
     if paths:
         problems.append(f"{AI_REVIEWED} names {paths[0]!r}, a path or a link: it names the reviewing models only, "
                         f"without '/'. Give the report in {REPORT} ('aisignoff attest --report')")
-    if report is not None:
-        problem = _report_problem(root, report, changed)
+    if piece.report is not None:
+        problem = _report_problem(root, piece.report, changed)
         problems += [problem] if problem else []
     elif level in ("A2", "A3") and not paths:
         problems.append(f"{level} needs its review report in {REPORT}: the path of a file in this change, or a link "

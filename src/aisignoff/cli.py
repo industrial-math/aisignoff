@@ -2301,7 +2301,7 @@ def cmd_attest(args) -> int:
         from .history import pieces_from_values
         from .pullrequest import review_problems
         piece = pieces_from_values(values, "command line", "attestation").get(2)
-        found = review_problems(root, piece, values[FINDINGS], values.get(REPORT))
+        found = review_problems(root, piece, values[FINDINGS])
         if found:
             raise UsageError("; ".join(found))
     problems = [e for e in validate(Declaration.from_mapping(values, "command line"), gate=True)
