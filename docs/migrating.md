@@ -12,6 +12,10 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **`pr-body --model` stops with exit code `2` where the template has no place for a model.** It printed the template
   without the name before, with a note. Run it without `--model` and add `AI-Generation` and `Assisted-by` lines by
   hand, or give the template an `Assisted-by:` line, or a box **Other:** between its G and H boxes.
+- **Review landed content.** A pull request that records a review of a file's content fails if the file never had this
+  content on the default branch. The record counted for no line, with a warning, and could cover the change that brought
+  the content later. Review a change before it lands with `attest --self`, and a landed file as the default branch has
+  it. Landed records are read as before.
 
 ## To 0.62
 

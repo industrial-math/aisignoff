@@ -1656,8 +1656,9 @@ class History:
             if id(a) in records and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)
                 continue
-            got = self._attestation(a, where, seq, self.problems, self._warnings, at)
-            if id(a) in records and pending:
+            new = id(a) in records and pending
+            got = self._attestation(a, where, seq, self.problems, self._warnings, at, new=new)
+            if new:
                 self._review_record(a, where, got if isinstance(got, Checked) else None)
             if got == "gone":
                 self.gone.append(a)
@@ -1718,8 +1719,12 @@ class History:
         snapshot = index.position(full, at)
         return (snapshot.sequence if snapshot is not None else None), None
 
-    def _content_target(self, a, where: str, seq: int, problems: list, warnings: list, at: int) -> Checked | str | None:
+    def _content_target(self, a, where: str, seq: int, problems: list, warnings: list, at: int,
+                        new: bool = False) -> Checked | str | None:
         index = self._files()
+        # a new AI review of content that never landed is refused: once recorded, it would cover the lines of a later
+        # change that brings this content. One that has landed already can only be warned about
+        unbound = problems if new else warnings
         recording = self.newest + 1 if at == self.newest and a.filename not in self.head_files else at
         sequence, problem = self._content_binding(a.path, a.blob, recording)
         if problem:
@@ -1729,15 +1734,15 @@ class History:
             problems.append(f"{where}: {a.path} does not exist in first-parent history or the current tree")
             return None
         if sequence is None:
-            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no bound snapshot "
-                            "in first-parent history, so the attestation counts for no line; attest the landed file")
+            unbound.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no bound snapshot "
+                           "in first-parent history, so the attestation counts for no line; attest the landed file")
             return "gone"
         current = index.descendant(sequence)
         exact = current is not None and index.blob(current) == a.blob
         latest = index.latest(sequence, a.blob, self.newest - 1) if not exact else None
         if not exact and latest is None:
-            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no snapshot in the "
-                            "file's first-parent sequence, so the attestation counts for no line; attest the landed file")
+            unbound.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no snapshot in the "
+                           "file's first-parent sequence, so the attestation counts for no line; attest the landed file")
             return "gone"
         if current is None:
             return "gone"
@@ -1839,9 +1844,11 @@ class History:
     def _attestation_pieces(a) -> dict:
         return pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
 
-    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int) -> Checked | str | None:
+    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int,
+                     new: bool = False) -> Checked | str | None:
+        """NEW: an AI review that the change under check adds."""
         if not a.commit:
-            return self._content_target(a, where, seq, problems, warnings, at)
+            return self._content_target(a, where, seq, problems, warnings, at, new)
         from .config import SELF
         if a.commit == SELF and at >= self.newest:
             if a.path is not None and not (a.path in self.head_files if self.snapshot else present(self.root, a.path)):
