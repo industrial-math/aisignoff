@@ -34,6 +34,9 @@ unusable Candidate comparison pass. See [Protection](protection.md).
   contains the target even when the branch doesn't, so the check passed without a sync. Pass
   `github.event.pull_request.head.sha` as `--topic`, and as `--preview-topic` too if the job checks out the preview.
   The example workflow does.
+- **`check-pr` refuses a name that is both a tag and a branch.** Git takes the tag, so the check could judge an old
+  commit. Pass full hashes in automation, or qualified names such as `refs/heads/main`. `--landing-branch` takes
+  `refs/heads/NAME` too.
 
 ## To 0.59
 

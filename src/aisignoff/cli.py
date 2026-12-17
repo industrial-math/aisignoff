@@ -1199,14 +1199,25 @@ def _protection_inputs(args, *, validate: bool = True):
 def _prepare_proposal(args) -> _Proposal:
     """Pin a comparison before either verdict. The caller must fetch trusted host refs."""
     from . import prbody
-    from .history import _commit, _git, default_branch_names, default_tip, is_merge_preview
+    from .history import _commit, _git, default_branch_names, default_tip, is_ambiguous, is_merge_preview
     from .pullrequest import proposal_problem
     root, host, extra, base, head = _protection_inputs(args, validate=False)
     if os.environ.get("GITHUB_REF", "").startswith("refs/heads/gh-readonly-queue/"):
         raise UsageError("check-pr does not support merge queue context; check the pull request instead")
     if base == head:
         raise UsageError("the target and candidate are the same commit: provide an independently fetched target")
+    # A result names one comparison, so git's preference (a tag before a branch) never decides which.
+    for option, rev in (("--base", args.base), ("--topic", args.topic), ("--preview-topic", args.preview_topic)):
+        if rev is not None and is_ambiguous(root, rev):
+            raise UsageError(f"{option} {rev} is ambiguous: git finds several objects of this name. Give the full hash "
+                             f"or a qualified name (refs/heads/{rev} for the branch)")
     requested_branch = getattr(args, "landing_branch", None)
+    if requested_branch and requested_branch.startswith("refs/heads/"):
+        requested_branch = requested_branch.removeprefix("refs/heads/")
+    elif requested_branch and _git(root, "rev-parse", "--verify", "--quiet", f"refs/tags/{requested_branch}",
+                                   check=False):
+        raise UsageError(f"--landing-branch {requested_branch} is ambiguous: a tag has this name too. Give "
+                         f"refs/heads/{requested_branch}")
     names = default_branch_names(root, None)
     branch = requested_branch or (names[0] if names else "")
     if requested_branch:
@@ -2864,7 +2875,7 @@ def _parser() -> argparse.ArgumentParser:
                        description="Emit independent candidate and protection results. The exit code is the candidate status: 0 valid, 1 refused, 2 unusable; a protected change can independently return protection status 1.")
     p.add_argument("--pr-number", type=int, help="independently verified host pull request number for the result")
     p.add_argument("--preview-topic", metavar="REV", help="required when HEAD is a merge preview: the commit of --topic")
-    p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch name")
+    p.add_argument("--landing-branch", metavar="NAME", help="independently verified landing branch (refs/heads/NAME where a tag has the same name)")
     p.add_argument("--topic", metavar="REV", help="required: the independently fetched tip of the pull request's branch")
     p.add_argument("--protect-path", action="append", metavar="PATH", help="additional trusted repository-relative protected path")
     p.add_argument("--strict", action="store_true", help="also fail on warnings")

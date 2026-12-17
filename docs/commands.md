@@ -140,8 +140,10 @@ branch; `HEAD` never stands in for it, since a wrong checkout would then be judg
 another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
 same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
 `--preview-topic`, both results are `2`. On GitHub Actions, a `--topic` that is the checked-out merge preview
-(`$GITHUB_SHA` of a `pull_request` run) gives `2` too: pass `github.event.pull_request.head.sha`. For a local
-branch, pass its name.
+(`$GITHUB_SHA` of a `pull_request` run) gives `2` too: pass `github.event.pull_request.head.sha`.
+In automation, pass full hashes or qualified names. For a local branch its name is enough, unless a tag has the same
+name: a name that git finds more than once in `--base`, `--topic`, `--preview-topic` or `--landing-branch` gives both
+results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`.
 Shared-input errors can omit the identifiers. In GitHub Actions, `--author` is required; locally,
 provide it when human review is declared through template boxes. `--protect-path PATH` can be
 repeated for additional trusted, repository-relative literal paths; the proposal must not choose
@@ -157,7 +159,7 @@ In 1.x, only these keys of the object keep their name and meaning ([contract 6.3
 | `candidate.status`, `protection.status` | `0`, `1` or `2`, always there |
 | `protection.applicable` | `true` or `false`, there unless `protection.status` is `2` |
 | `base`, `candidate_commit`, `topic` | the full hashes of the compared commits |
-| `landing_branch` | the branch given with `--landing-branch` |
+| `landing_branch` | the name of the branch given with `--landing-branch`, without `refs/heads/` |
 | `description_sha256` | the digest of the description's bytes |
 
 The last three rows are always there when `candidate.status` is `0`. A refusal or an error can omit them. Every other key

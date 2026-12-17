@@ -163,6 +163,14 @@ def is_merge_preview(head: str) -> bool:
     return bool(_MERGE_REF.fullmatch(os.environ.get("GITHUB_REF", ""))) and os.environ.get("GITHUB_SHA") == head
 
 
+def is_ambiguous(root: Path, rev: str) -> bool:
+    """Whether git finds more than one object for the name in REV and picks one by its own order (a tag before a
+    branch). Git says so in a warning, whatever follows the name (~1, ^0)."""
+    r = subprocess.run([*GIT, "-c", "core.warnAmbiguousRefs=true", "-C", str(root), "rev-parse", "--verify",
+                        *git_args([f"{rev}^{{commit}}"])], env=git_env(), capture_output=True)
+    return b"is ambiguous" in r.stderr
+
+
 def known_default_branch(root: Path) -> str | None:
     """The default branch as origin or GitHub's event names it. None: neither does, so a name is only a guess."""
     remote = (_git(root, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD", check=False) or "").strip()

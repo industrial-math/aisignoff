@@ -282,6 +282,9 @@ merge preview of it that `--preview-topic` designates and 4.4.3 verifies. A miss
 a `HEAD` that is neither, give both results `2`. So does a topic that is the merge preview GitHub made for the
 run (`HEAD` is `GITHUB_SHA` and `GITHUB_REF` is `refs/pull/N/merge`): it contains the target whether or not the
 branch does. Other hosts have no such check, and their trusted runner supplies the topic.
+A name in `--base`, `--topic`, `--preview-topic` or `--landing-branch` that git finds more than once, such as a tag
+and a branch, gives both results `2`. A full hash or a qualified name (`refs/heads/topic`) is never ambiguous. Other
+commands take what git resolves.
 An input that is missing or can't be read takes precedence over a refusal: the revisions, the remote and the
 description are resolved first, also on a stale or dirty proposal. Such a refusal is made before the
 committed configuration, records and gate are read. Inputs of Protection alone never change Candidate.
