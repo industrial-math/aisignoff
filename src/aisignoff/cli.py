@@ -318,11 +318,11 @@ def cmd_pr_body(args) -> int:
     else:
         print(f"aisignoff pr-body: {note}", file=sys.stderr)
         text = template.text if template.text.endswith("\n") else template.text + "\n"
+    effort = (args.effort or "").strip().lower() or prbody.effort_from_environment()
     if args.model:
         # the agent's own model boxes, ticked and with the effort it runs with: nothing to edit by hand
         try:
-            text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
-                                             prbody.effort_from_environment())
+            text, notes = prbody.with_models(text, args.model, effort)
         except prbody.PrBodyError as e:
             raise UsageError(str(e))
         for note in notes:
@@ -339,6 +339,12 @@ def cmd_pr_body(args) -> int:
                   f"\"{prbody.RESPONSIBLE_PLACEHOLDER}\" on the \"Responsible person\" line with their login "
                   "(or pass --responsible LOGIN)", file=sys.stderr)
         text = new
+    missing = prbody.missing_models(text, args.model or [], effort)
+    if missing:
+        raise UsageError(f"the template has no place that names {', '.join(missing)} as a writer of the change: the check "
+                         "before the merge reads model boxes and the box Other between the last G box and the first H "
+                         "box, and Assisted-by lines where there are no G boxes. Nothing was printed. Correct the "
+                         "template, or run pr-body without --model and declare every model by hand")
     print(text, end="")
     return 0
 

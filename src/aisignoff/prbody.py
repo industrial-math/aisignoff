@@ -433,28 +433,34 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
     "- [ ] **Claude Opus 5** (Anthropic) [effort=]" (a box of version 5 takes 5.5 too), with EFFORT unless the
     name gives one ("Claude Opus 5 [effort=max]"). A box takes the models that the gate's ranking would take for it
     (gate.closest), so that the declaration never names another version than MODELS does, and boxes of several vendors
-    for a name without one are an error (PrBodyError). A model without a box goes into the box "**Other:**", or
-    without any boxes (the "Key: value" fallback) into the Assisted-by line. Also notes for stderr."""
+    for a name without one are an error (PrBodyError). Only boxes that the check reads as models count
+    (history.model_box_lines): not one in a comment or an example. A model without a box, or whose box another one of
+    MODELS has taken, goes into the box "**Other:**", or without any boxes (the "Key: value" fallback) into the
+    Assisted-by line. Also notes for stderr."""
     from .gate import closest, names_entry, open_vendors, parse_name
+    from .history import model_box_lines
     lines = text.split("\n")
+    read = model_box_lines(text)
     notes: list[str] = []
     extra: list[str] = []
     filled_other: int | None = None  # the box Other, once a model went into it
     boxes = {i: parse_name(m.group("name") + (f" ({m.group('vendor')})" if m.group("vendor") else ""))
-             for i, line in enumerate(lines) if (m := _MODEL_BOX.match(line))}
+             for i, line in enumerate(lines) if i in read and (m := _MODEL_BOX.match(line))}
     offered = list(boxes.values())
+    taken: set[int] = set()
     for wanted in models:
         named = parse_name(wanted)
         level = named.tunings.get("effort") or effort
-        # among all boxes of the template, also those an earlier name ticked: what is left is no answer
-        choices = open_vendors(named, closest(named, offered))
+        # among all boxes of the template, also those an earlier name ticked: what is left is no answer, neither to
+        # which vendor was meant nor to which version is the closest
+        best = closest(named, offered)
+        choices = open_vendors(named, best)
         if choices:
             raise PrBodyError(f"--model {wanted!r} names no vendor, and the template has boxes for "
                               f"{' and '.join(choices)}: give the vendor in brackets")
-        best = closest(named, list(boxes.values()))
-        found = next((i for i, box in boxes.items() if any(box is b for b in best)), None)
-        unversioned = found is None and named.version is None and any(
-            box.version and names_entry(replace(named, version=box.version), box) for box in boxes.values())
+        found = next((i for i, box in boxes.items() if i not in taken and any(box is b for b in best)), None)
+        unversioned = not best and named.version is None and any(
+            box.version and names_entry(replace(named, version=box.version), box) for box in offered)
         if found is not None:
             m = _MODEL_BOX.match(lines[found])
             vendor = m.group("vendor") or named.vendor  # the name's own where the box gives none
@@ -466,23 +472,25 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
                 # the box names a version family (Opus 5), the model is a version of it (Opus 5.5): the declaration
                 # names the version that wrote, which the gate ranks on its own
                 name = f"{box.name} {'.'.join(map(str, named.version))}"
-            del boxes[found]
+            taken.add(found)
             lines[found] = f"{m.group('lead')}[x]{m.group('sp')}**{name}**{vendor}{tuning}"
             continue
         if unversioned:
             notes.append(f"{wanted}: it gives no version, which the template's boxes of that model do: name the version "
                          "that wrote the change")
         full = re.sub(r"\s*\[[^\[\]]*\]\s*$", "", wanted.strip()) + (f" [effort={level}]" if level else "")
-        other = next((i for i, line in enumerate(lines) if re.match(r"^\s*[-*]\s+\[ \]\s+\*\*Other:\*\*", line)), None)
+        why = "its box names another --model already" if best else "no box of its own"
+        other = next((i for i, line in enumerate(lines)
+                      if i in read and re.match(r"^\s*[-*]\s+\[ \]\s+\*\*Other:\*\*", line)), None)
         if other is not None:
             lines[other] = re.sub(r"\[ \]", "[x]", lines[other], count=1).rstrip() + " " + full
             filled_other = other
-            notes.append(f"{wanted}: no box of its own, so it went into the box Other")
+            notes.append(f"{wanted}: {why}, so it went into the box Other")
         elif filled_other is not None:
             # a second model without a box of its own: the box Other lists several, separated by commas, as an
             # Assisted-by value does
             lines[filled_other] = lines[filled_other].rstrip() + ", " + full
-            notes.append(f"{wanted}: no box of its own, so it went into the box Other too")
+            notes.append(f"{wanted}: {why}, so it went into the box Other too")
         else:
             extra.append(full)
     if extra:
@@ -496,3 +504,23 @@ def with_models(text: str, models: list[str], effort: str | None) -> tuple[str, 
         notes.append("the effort is unknown (set AISIGNOFF_EFFORT, or pass --effort): without one, the gate counts "
                      "the model's default effort, or its smallest tier")
     return "\n".join(lines), notes
+
+
+def missing_models(text: str, models: list[str], effort: str | None) -> list[str]:
+    """Those of MODELS that the description TEXT doesn't name as writers, each with its effort, as the check before the
+    merge will read it: a template can have no place for a model, or one that makes another name of it."""
+    from .gate import _parts, _same, parse_name
+    from .history import written_by
+    written = [parse_name(part) for name in written_by(text) for part in _parts(name)]
+    missing = []
+    for wanted in models:
+        named = parse_name(wanted)
+        level = named.tunings.get("effort") or effort
+        found = next((w for w in written if _same(w.name, named.name) and w.version == named.version
+                      and (named.vendor is None or _same(w.vendor, named.vendor))
+                      and (level is None or w.tunings.get("effort") == level)), None)
+        if found is None:
+            missing.append(wanted)
+        else:
+            written.remove(found)  # each of MODELS is a name of its own
+    return missing

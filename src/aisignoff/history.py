@@ -35,7 +35,7 @@ from pathlib import Path, PurePosixPath
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
                     Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
                     valid_findings, validate, worst_findings)
 
@@ -506,7 +506,11 @@ def _git_lines(text: str) -> list[str]:
 
 
 def _prose_lines(text: str) -> list[str]:
-    """The lines of a message that count, as GitHub shows them (CommonMark 0.31 for these constructs): a template or
+    return [line for _, line in _numbered_prose(text)]
+
+
+def _numbered_prose(text: str) -> list[tuple[int, str]]:
+    """(index, line) of the lines of a message that count, as GitHub shows them (CommonMark 0.31 for these constructs): a template or
     an example quoted in a message declares nothing. A line in a fenced or an indented code block becomes an empty
     line (so it ends the text of a box above it), and an HTML comment is left out. A backtick line whose info string
     has a backtick (inline code at the start of a line) opens no block, and a `<!--` inside inline code opens no
@@ -515,7 +519,7 @@ def _prose_lines(text: str) -> list[str]:
     Deliberately simpler than CommonMark: a line indented by four columns or more never counts, also where
     CommonMark would read it as the continuation of a paragraph or as part of a list item."""
     out, fence, comment = [], None, False
-    for line in _git_lines(text):
+    for at, line in enumerate(_git_lines(text)):
         if comment:
             j = line.find("-->")  # it closes the comment wherever it is: inside a comment there is no inline code
             if j < 0:
@@ -526,19 +530,19 @@ def _prose_lines(text: str) -> list[str]:
             m = _FENCE.match(line)
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip(" \t"):
                 fence = None
-            out.append("")
+            out.append((at, ""))
             continue
         elif _indented(line):
-            out.append("")
+            out.append((at, ""))
             continue
         else:
             m = _FENCE.match(line)
             if m and not (m.group(1)[0] == "`" and "`" in line[m.end():]):
                 fence = m.group(1)
-                out.append("")
+                out.append((at, ""))
                 continue
         line, comment = _without_comments(line)
-        out.append(line)
+        out.append((at, line))
     return out
 
 
@@ -677,6 +681,24 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
     Models count only between the generation and the human review boxes, and boxes in code
     blocks not at all. Generation or human review boxes that are there with none ticked are a
     template that wasn't filled in: they declare nothing. Nothing is returned without any level box."""
+    levels, seen, models = _read_boxes(text)
+    if not seen:
+        return {}
+    problems = []
+    if len(levels["G"]) > 1:
+        problems.append(Problem(f"{source} ticks more than one generation level ({', '.join(levels['G'])})", GEN))
+    out = {}
+    names = {"G": tuple(models), "H": (author,) if author else ()}
+    for i, letter in enumerate("GH"):
+        if not levels[letter]:
+            continue
+        out[i] = Piece(max(levels[letter]), names[letter], f"{source}, pull request checkboxes", "commit",
+                       tuple(problems) if i == 0 else ())
+    return out
+
+
+def _read_boxes(text: str) -> tuple[dict[str, list[str]], set[str], list[str]]:
+    """The ticked levels by letter, the letters that have a level box (ticked or not), and the ticked models."""
     levels: dict[str, list[str]] = {"G": [], "H": [], "A": []}
     seen: set[str] = set()
     models: list[str] = []
@@ -700,19 +722,37 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         model = _BOX_MODEL.match(own) or _BOX_MODEL.match(item)  # its own line, as the contract reads it (4.3)
         if model:
             models.append(" ".join(x for x in (model.group(1).strip(), model.group(2), model.group(3)) if x))
-    if not seen:
-        return {}
-    problems = []
-    if len(levels["G"]) > 1:
-        problems.append(Problem(f"{source} ticks more than one generation level ({', '.join(levels['G'])})", GEN))
-    out = {}
-    names = {"G": tuple(models), "H": (author,) if author else ()}
-    for i, letter in enumerate("GH"):
-        if not levels[letter]:
+    return levels, seen, models
+
+
+def model_box_lines(text: str) -> set[int]:
+    """The indices of the lines whose box names a model once it is ticked, as _read_boxes reads them: between the last
+    generation box and the first human review box, and outside code and comments."""
+    found: set[int] = set()
+    seen: set[str] = set()
+    for at, line in _numbered_prose(text):
+        box = _BOX.match(line)
+        if box is None:
             continue
-        out[i] = Piece(max(levels[letter]), names[letter], f"{source}, pull request checkboxes", "commit",
-                       tuple(problems) if i == 0 else ())
-    return out
+        level = _BOX_LEVEL.match(box.group(2).strip())
+        if level is None:
+            if "G" in seen and "H" not in seen:
+                found.add(at)
+            continue
+        seen.add(level.group(1)[0])
+        if level.group(1)[0] == "G":
+            found = set()
+    return found
+
+
+def written_by(text: str) -> list[str]:
+    """The models a description names as writers, whether or not its generation level is filled in yet: the ticked boxes
+    where it has generation boxes, else its Assisted-by lines."""
+    _levels, seen, models = _read_boxes(text)
+    if "G" in seen:
+        return models
+    lines = [m for line in _prose_lines(text) if (m := _KEY_LINE.match(line))]
+    return [m.group(2) for m in lines if canonical_key(m.group(1)) == ASSISTED and m.group(2)]
 
 
 def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:

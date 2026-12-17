@@ -9,6 +9,9 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 - **End the lines of `.git-blame-ignore-revs` with a line feed.** A carriage return inside a line now stops every command
   with exit code `2`. The check before the merge read such a line as one entry, and a checkout as two. `\r\n` line ends
   are fine. A pull request that corrects the file passes.
+- **`pr-body --model` stops with exit code `2` where the template has no place for a model.** It printed the template
+  without the name before, with a note. Run it without `--model` and add `AI-Generation` and `Assisted-by` lines by
+  hand, or give the template an `Assisted-by:` line, or a box **Other:** between its G and H boxes.
 
 ## To 0.62
 
