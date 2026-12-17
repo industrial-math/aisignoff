@@ -4,7 +4,7 @@ a commit has one name, the commit's (test_review_045_commit_names): the name now
 name is refused, and the message names the commit's."""
 import pytest
 
-from test_reviews_0331 import desc, repo  # noqa: F401
+from test_reviews_0331 import repo  # noqa: F401
 
 D2 = "AI-Generation: G2\nAssisted-by: Claude Opus 6 (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
 

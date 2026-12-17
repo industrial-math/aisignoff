@@ -3,7 +3,6 @@ like any record file that can't be read (0.59.0, contract 4.4.4), and the commit
 Reproductions of GPT Astra's second finding of the review of 0.58.0."""
 import json
 
-import pytest
 
 from pr_check import proposal_result
 from test_review_018 import DECL, no_ci  # noqa: F401

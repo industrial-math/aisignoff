@@ -8,7 +8,7 @@ from aisignoff.history import parse_checkboxes, parse_trailers
 from aisignoff.project import Project, ProjectError
 
 from test_aisignoff import write
-from test_history import G3, commit, edit_lines, git, repo, result, shares  # noqa: F401
+from test_history import commit, edit_lines, git, repo, result, shares  # noqa: F401
 from test_history_edges import TEMPLATE
 
 

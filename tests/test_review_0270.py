@@ -5,8 +5,6 @@ findings in JSON, correcting conflicting trailers, a deletion-only branch commit
 file whose name git quotes, and the HTML hint of a deletion."""
 import json
 import os
-import subprocess
-import sys
 
 from aisignoff import guide
 from aisignoff.visualize import _source

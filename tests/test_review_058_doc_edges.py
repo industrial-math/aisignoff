@@ -4,8 +4,8 @@ import pytest
 
 from pr_check import check_pr
 from test_review_018 import no_ci  # noqa: F401
-from test_reviews_0331 import D0, desc, repo  # noqa: F401
-from test_split_checks import CONFIG, HIST, STATIC, check, proposal
+from test_reviews_0331 import desc, repo  # noqa: F401
+from test_split_checks import HIST, STATIC, check, proposal
 
 
 @pytest.fixture

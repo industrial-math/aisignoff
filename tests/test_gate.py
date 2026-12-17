@@ -4,7 +4,7 @@ only."""
 import pytest
 
 from aisignoff import gate
-from aisignoff.gate import GateError, Model, check, environment, find, merge, parse, parse_name
+from aisignoff.gate import GateError, check, environment, find, merge, parse, parse_name
 from aisignoff.history import parse_checkboxes
 from aisignoff.model import Declaration
 from pr_check import check_pr, protected

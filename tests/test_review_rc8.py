@@ -8,7 +8,7 @@ from aisignoff.model import Declaration, _same_model, mentions_self_check, valid
 
 from pr_check import check_pr, protected
 from test_aisignoff import write
-from test_history import BASE_TOML, commit, git, repo  # noqa: F401
+from test_history import commit, git, repo  # noqa: F401
 
 G3_A2 = ("AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
          "AI-Review: A2\nAI-Reviewed-by: GPT Sol (OpenAI), {report}\nAI-Review-Findings: {findings}\n")
@@ -30,7 +30,7 @@ DECLARED = "AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Revie
 def pr(root, tmp_path, text):
     """The check before the merge. 0.37.0: TEXT's AI review (A1-A3) is the change's "self" record, which the
     reviewer adds to the branch; the description declares generation and human review only."""
-    from aisignoff.history import message_ai_review, parse_trailers
+    from aisignoff.history import message_ai_review
     desc = tmp_path.parent / f"{tmp_path.name}-description.md"
     desc.write_text(DECLARED)
     level = message_ai_review(text)

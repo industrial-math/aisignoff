@@ -13,8 +13,6 @@ from pr_check import check_pr
 from test_aisignoff import write
 from test_history import commit, edit_lines, git, repo  # noqa: F401
 
-REVIEWED = ("AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
-            "AI-Review: A2\nAI-Reviewed-by: GPT Sol (OpenAI), reviews/r.md\nAI-Review-Findings: major\n")
 UNREVIEWED = ("AI-Generation: G3\nAssisted-by: Claude Opus (Anthropic)\nHuman-Review: H1\nReviewed-by: Jane\n"
               "AI-Review: A0\n")
 

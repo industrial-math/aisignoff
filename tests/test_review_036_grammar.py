@@ -100,7 +100,7 @@ def test_what_closes_a_fence():
 
 def test_an_unclosed_fence_hides_the_rest():
     assert human_review(f"{D0}{H1}\n\n```\n{A2}") == SHOWN
-    assert findings_line(f"AI-Review: A1\n```\nAI-Review-Findings: none\n") is None
+    assert findings_line("AI-Review: A1\n```\nAI-Review-Findings: none\n") is None
 
 
 def test_a_backtick_fence_whose_info_string_has_a_backtick_is_inline_code():

@@ -7,12 +7,11 @@ import json
 import pytest
 
 from aisignoff import cache
-from aisignoff.cli import main
 from aisignoff.project import Project
 
 from test_aisignoff import write
 from test_history import G3, commit, edit_lines, git, repo  # noqa: F401
-from test_history_edges import TEMPLATE, nested  # noqa: F401
+from test_history_edges import nested  # noqa: F401
 from test_history_precedence import D, merge
 
 
@@ -125,10 +124,6 @@ def test_the_cache_of_a_project_below_the_top_follows_renames(nested, capsys):
     commit(nested, "rename and change", D("G0", "H3", "A0"))
     got = same(root)
     assert [json.loads(got[("b.py", n)][0])["AI-Generation"] for n in (1, 2, 3)] == ["G0", "G0", "G3"]
-
-
-# ------------------------------------------------------------------ what replaced the snapshot
-OLD_TEMPLATE = TEMPLATE.replace("**A1** A new AI session", "**A1** The AI that wrote the change checked its own work.")
 
 
 @pytest.mark.parametrize("data", [b"", b"\x1f\x8b broken"])
