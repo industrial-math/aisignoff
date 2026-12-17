@@ -684,26 +684,34 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
             "problems": problems, "notes": notes, "findings": findings}
 
 
-def _gate_change_problems(project: Project, text: str | None) -> list[str]:
-    """The gate file a change leaves (TEXT, None without a file) must be usable with the organisation's default as read now: valid, with a catch-all rule of each kind
-    together, and a default it requires (inherit = "required") must be found. Else it would stop the check of every
-    pull request after it (exit code 2), so it fails this one (exit code 1). A default of the organisation that can't
-    be reached or understood stops this check too (GateError)."""
-    from .gate import FILE, DefaultMissing, DefaultUnreadable, GateError, rules
-    try:
-        rules(project.root, text)
-    except DefaultMissing as e:
-        # the change's file requires a default that isn't found: it is the change's file that can't be used (exit
-        # code 1, 0.46.0); a default that can't be reached or understood is the host's state, which stops the check
-        return [f"the change's {FILE} can't be used as the gate's rules ({e}): once landed, it would stop the check "
-                "of every pull request"]
-    except DefaultUnreadable:
-        raise
-    except GateError as e:
-        what = (f"the change deletes {FILE}, and the organisation's default alone can't be used as the gate's rules"
-                if text is None else f"the change's {FILE} can't be used as the gate's rules")
-        return [f"{what} ({e}): once landed, it would stop the check of every pull request"]
-    return []
+def _gate_rules_problems(project: Project, base: str, head: str) -> list[str]:
+    """The rules that the change from BASE to HEAD leaves must be usable with the organisation's default as read now:
+    a valid gate file, a catch-all rule of each kind together, and a default it requires (inherit = "required") must
+    be found. Else they would fail every pull request after it, so they fail this one (exit code 1). Where the change
+    doesn't touch the file, it is the target's rules that can't be used, and the message says so. A default of the
+    organisation that can't be reached or understood is the host's state: it stops the check (GateError)."""
+    from .gate import FILE, DefaultMissing, DefaultUnreadable, GateError, committed_file, rules
+    from .pullrequest import _entry_at
+    entry = _entry_at(project.root, head, FILE)
+    if entry is not None and entry[0] not in ("100644", "100755"):
+        error = f"{FILE} must be a regular file"
+    else:
+        try:
+            rules(project.root, committed_file(project.root, head))
+            return []
+        except GateError as e:
+            # DefaultMissing: the file requires a default that isn't found, so the file can't be used (0.46.0)
+            if isinstance(e, DefaultUnreadable) and not isinstance(e, DefaultMissing):
+                raise
+            error = str(e)
+    if entry == _entry_at(project.root, base, FILE):
+        repair = f"correct {FILE}" if entry is not None else f"correct the organisation's default or add {FILE}"
+        return [f"the target branch's gate can't be used ({error}). This change doesn't touch "
+                f"it: the maintainers of the gate have to {repair}. A pull request can repair the file, and "
+                "Protection reports that"]
+    what = (f"the change deletes {FILE}, and the organisation's default alone can't be used as the gate's rules"
+            if entry is None else f"the change's {FILE} can't be used as the gate's rules")
+    return [f"{what} ({error}): once landed, it would stop the check of every pull request"]
 
 
 def _dead_record_file(project: Project, base: str | None):
@@ -1087,9 +1095,7 @@ def _open_candidate(proposal: _Proposal, target) -> tuple[Project, list[str]]:
     """The proposal's project as its commit has it, with its review records, and what makes its policy unusable.
     Unreadable inputs raise before anything is refused. TARGET: the SIGNOFF.toml of the branch it goes into."""
     from .config import committed_review_records
-    from .gate import FILE as GATE_FILE, committed_file
     from .history import check_git, check_hash_widths, from_top, ignored_revs
-    from .pullrequest import _entry_at
     root, head = proposal.root, proposal.head
     project = _open(root, snapshot=True)
     project.use_cache = False  # a verdict must not trust a cache supplied with the change
@@ -1113,10 +1119,7 @@ def _open_candidate(proposal: _Proposal, target) -> tuple[Project, list[str]]:
     project.config.review_attestations = committed_review_records(root, project.config)
     check_hash_widths(root, project.config)
     # the candidate's rules must be usable even for a review-only change or initial adoption
-    gate_entry = _entry_at(root, head, GATE_FILE)
-    if gate_entry is not None and gate_entry[0] not in ("100644", "100755"):
-        return project, [f"the candidate's {GATE_FILE} must be a regular file"]
-    return project, _gate_change_problems(project, committed_file(root, head))
+    return project, _gate_rules_problems(project, proposal.base, head)
 
 
 def _check_candidate(proposal: _Proposal, text: str, args) -> tuple[int, dict | None]:

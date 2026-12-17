@@ -12,6 +12,7 @@ Leaves one check of a pull request, `check-pr`, before 1.0 freezes the commands.
 - **Breaking (the check before the merge): a pull request into another branch is no longer exempt.** `lint` passed it with a note. Run `check-pr` for pull requests into the default branch.
 - **Changed: maintenance no longer has to land on its own.** A change of the gate, the mode or the review folder may come with code. The rules for moving a review folder stay.
 - **Changed: a pull request can repair a gate file that can't be used.** Only a commit to the default branch could, under `lint --base`. The messages say so now.
+- **Fixed: `check-pr` no longer blames a change for the target branch's broken gate.** If the pull request doesn't touch the gate file, Candidate is still `1`, but the message says that the target branch's gate can't be used and that its maintainers have to correct it.
 - **Changed: the example workflows `signoff-lint.yml` and `signoff-badges.yml` run `check-pr`.** They fail on Candidate and show a protected change as a notice. `signoff-proposal.yml` shows both as separate checks.
 - **Fixed: `check-pr` says why a proposed `SIGNOFF.toml` can't be read.** Candidate only said that the comparison was incomplete.
 - **Fixed: `attest --self` works in every locale.** A changed file whose name isn't ASCII ended it with an internal error where Python can't encode the name (`LC_ALL=C` without UTF-8 mode).

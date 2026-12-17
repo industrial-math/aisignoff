@@ -49,7 +49,7 @@ def test_the_check_fails_a_gate_that_asks_for_a_tier_without_a_ranking(tmp_path,
     r.write("f.py", ["edit"])
     r.commit("edit")
     out = check(r, (1, 0))["candidate"]["output"]
-    assert "asks for a tier" in out and "can't be used as the gate's rules" in out
+    assert "asks for a tier" in out and "the target branch's gate can't be used" in out
 
 
 def test_the_gate_init_writes_is_usable_as_it_is(tmp_path):
