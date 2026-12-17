@@ -1,0 +1,22 @@
+description = "A carriage return is left out only before a line feed: at the end of a description without one it is part of the level, which is then invalid."
+contract = "4.3"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]"], "f" = ["one"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+branch = "edit"
+write = { "f" = ["two"] }
+commit = "edit"
+preview = "AI-Generation: G0\nReviewed-by: Jane\nHuman-Review: H1\r"
+lint = 1
+[[step]]
+preview = "AI-Generation: G0\r\nReviewed-by: Jane\r\nHuman-Review: H1\r\n"
+lint = 0
+[[step]]
+preview = "AI-Generation: G0\nReviewed-by: Jane\nHuman-Review: H1"
+lint = 0
+[[step]]
+switch = "main"
+land_pr = { branch = "edit", message = "edit\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n" }
+[expect]
+f = ["G0 H1 A0 F-"]

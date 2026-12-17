@@ -508,13 +508,12 @@ _CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)")
 
 
 def _git_lines(text: str) -> list[str]:
-    """The lines of a text as git and GitHub break them: at a newline only (a carriage return before it is left out).
+    """The lines of a text as git and GitHub break them: at a newline only (a carriage return before it is left out; one
+    at the end of a last line without a newline is part of that line).
     Python's splitlines() also breaks at U+2028, form feeds and other separators, which would read a declaration
     hidden in what renders as one sentence."""
-    lines = text.split("\n")
-    if lines and lines[-1] == "":
-        lines.pop()
-    return [line[:-1] if line.endswith("\r") else line for line in lines]
+    *ended, last = text.split("\n")
+    return [line.removesuffix("\r") for line in ended] + ([last] if last else [])
 
 
 def _prose_lines(text: str) -> list[str]:
@@ -1139,15 +1138,19 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
         path = root / fs_name(name)
         if path.is_symlink():
             raise HistoryError(f"{name} is a symbolic link: the blame ignore file must be a regular file of the project")
-        if path.exists() and not _git(root, "ls-files", "--", name, check=False) \
+        if os.path.lexists(path) and not _git(root, "ls-files", "--", name, check=False) \
                 and not _git(root, "ls-files", "--others", "--exclude-standard", "--", name, check=False):
             if required:
                 raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
             return []
         try:
             text = path.read_bytes().decode("utf-8", "surrogateescape")  # as _git reads the committed file
-        except OSError:
+        except (FileNotFoundError, NotADirectoryError):
             text = None
+        except IsADirectoryError as e:
+            raise HistoryError(f"{name}: the blame ignore file must be a regular file of the project") from e
+        except OSError as e:  # no file isn't the same as one that can't be read, whose entries would go missing
+            raise HistoryError(f"{name} can't be read: {e.strerror or e}") from e
     if text is None:
         if required:
             raise HistoryError(f"[history] ignore-revs-file: {name} does not exist")

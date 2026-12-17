@@ -26,6 +26,8 @@ fd12b4cf92e803b82e8103fa3aa4ba47b3e30ea46d4acafc334fca587b38a329  114-a-unit-cha
 663f367d448381e982117c3160372f8050cae5bc8b9d50d5999b36e1914be183  119-a-review-only-description-gives-no-ai-review.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
 016a0601c9473aaa827b8cbff59c6fd7686773d14b7bfa1c2acd21284253959a  120-an-ignore-file-has-one-reading.toml
+fcc4913b23fb824b16a92a6a264fc1f06651e8111f017cdf714ca4fb8c18644e  121-a-final-carriage-return-is-part-of-the-value.toml
+ede774b082ff4f456198cf0b9e0ef52e60b751f9b711506daf8fd8d2425a4c68  122-an-ignore-file-without-a-last-line-feed.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
 bdea12edb84ceee801a43ee8e2346e52efbee6c4068d708501ad5dfb20f3fc30  14-a-record-of-older-content-covers-what-it-had.toml
 96d854bbf242323bfc51362302acb44a38c0adcf89a92966ea3af0aae1a3dc08  15-on-a-tie-the-later-reviewer-is-named.toml
