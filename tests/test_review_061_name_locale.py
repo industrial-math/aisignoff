@@ -10,9 +10,9 @@ from test_review_018 import no_ci  # noqa: F401
 from test_review_060_locale import ASCII, UTF8, project, run
 
 ANNOTATE = ("annotate", "code.txt", "-g", "G1", "-H", "H1")
-CASES = [("Assisted-by", "Modèle 1", (*ANNOTATE, "--reviewed-by", "Jane", "--assisted-by", "Modèle 1")),
-         ("Reviewed-by", "Jörg", (*ANNOTATE, "--assisted-by", "Model 1", "--reviewed-by", "Jörg")),
-         ("AI-Reviewed-by", "Modèle 1", ("attest", "--self", "-a", "A1", "--findings", "none", "--ai-reviewed-by", "Modèle 1"))]
+CASES = [("--assisted-by", "Modèle 1", (*ANNOTATE, "--reviewed-by", "Jane", "--assisted-by", "Modèle 1")),
+         ("--reviewed-by", "Jörg", (*ANNOTATE, "--assisted-by", "Model 1", "--reviewed-by", "Jörg")),
+         ("--ai-reviewed-by", "Modèle 1", ("attest", "--self", "-a", "A1", "--findings", "none", "--ai-reviewed-by", "Modèle 1"))]
 
 
 @pytest.mark.parametrize("key,name,args", CASES, ids=[key for key, *_ in CASES])

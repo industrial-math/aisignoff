@@ -85,7 +85,7 @@ where the template came from or why it fell back.
 
 Keep a template's headings and questions, select exactly one G level and all contributing models,
 and leave the H boxes unticked. If the template has no declaration fields, keep its headings and
-add the key-line declaration. Use one declaration form throughout because CI rejects an axis
+add the key-line declaration (`pr-body --model` stops on such a template, so leave out `--model`). Use one declaration form throughout because CI rejects an axis
 declared both ways. Report a template that conflicts with the installed release or effective gate
 to the maintainer. Always declare the actual model and effort.
 

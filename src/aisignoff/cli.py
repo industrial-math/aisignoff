@@ -41,6 +41,7 @@ EXIT_PROBLEMS, EXIT_USAGE, EXIT_INTERNAL = 1, 2, 3
 RETIRED_URL = "https://www.industrial-mathematics.org/aisignoff/migrating/#to-061"
 DEFAULT_SKILLS = ".claude/skills"  # guide --skills without a folder: in the repository
 ISSUES_URL = "https://github.com/industrial-math/aisignoff/issues"
+_SURROGATE = re.compile("[\ud800-\udfff]")  # stands for a byte that Python couldn't decode
 
 
 class UsageError(Exception):
@@ -51,17 +52,22 @@ class ProposalRefusal(UsageError):
     """The known proposal is stale or dirty; it is not an input/usage failure."""
 
 
+def _encoded(path: Path, text: str) -> bytes:
+    """TEXT as UTF-8, for the file PATH: a usage error where it can't be, before anything is written."""
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError as e:
+        bad = text[e.start:e.end].encode("utf-8", "surrogateescape")
+        raise UsageError(f"can't write {path.name}: the text isn't valid UTF-8 (the bytes {bad!r}, from a "
+                         "command-line argument or a file name in another encoding)") from None
+
+
 def write_text(path: Path, text: str) -> None:
     """Write TEXT as UTF-8, all or nothing: text that can't be encoded (a surrogate for a byte of a
     command-line argument or file name that isn't UTF-8) leaves the file as it was, and so does a write
     that fails half way (the new content goes to a temporary file that replaces the old one). A path that
     is no regular file (a named pipe) is written to as it is."""
-    try:
-        data = text.encode("utf-8")
-    except UnicodeEncodeError as e:
-        bad = text[e.start:e.end].encode("utf-8", "surrogateescape")
-        raise UsageError(f"can't write {path.name}: the text isn't valid UTF-8 (the bytes {bad!r}, from a "
-                         "command-line argument or a file name in another encoding)") from None
+    data = _encoded(path, text)
     target = path.resolve() if path.is_symlink() else path
     if target.exists() and not os.access(target, os.W_OK):
         raise PermissionError(13, "Permission denied", str(path))  # as writing it in place would fail
@@ -110,19 +116,13 @@ def _values(args) -> dict:
             for item in items:
                 if not item.strip() or any(ord(c) < 32 or ord(c) == 127 for c in item):
                     raise UsageError(f"{key} values must be non-empty single-line text: {item!r}")
-                if any(0xD800 <= ord(c) <= 0xDFFF for c in item):
-                    name = git_name(item)
-                    if not any(0xD800 <= ord(c) <= 0xDFFF for c in name):  # it is UTF-8: only the locale isn't
-                        raise UsageError(f"{key}: {name!r} isn't ASCII, and the locale of this shell isn't UTF-8: set a "
-                                         "UTF-8 locale (such as LC_ALL=C.UTF-8) and run the command again")
-                    raise UsageError(f"{key} values must be UTF-8 text: {item!r} has bytes in another encoding")
             values[key] = [i.strip() for i in items]
     report = getattr(args, "report", None)
     if report is not None:
         report = git_name(report)
         if values[AIR] not in FINDINGS_REVIEWS:
             raise UsageError("--report belongs to an independent AI review: give it with -a A1, A2 or A3")
-        if not report.strip() or any(ord(c) < 32 or ord(c) == 127 or 0xD800 <= ord(c) <= 0xDFFF for c in report):
+        if not report.strip() or any(ord(c) < 32 or ord(c) == 127 for c in report) or _SURROGATE.search(report):
             raise UsageError(f"--report must be a path or a URL, one line of UTF-8 text: {report!r}")
         values[REPORT] = report
     findings = getattr(args, "findings", None)
@@ -318,11 +318,11 @@ def cmd_pr_body(args) -> int:
     else:
         print(f"aisignoff pr-body: {note}", file=sys.stderr)
         text = template.text if template.text.endswith("\n") else template.text + "\n"
+    effort = (args.effort or "").strip().lower() or prbody.effort_from_environment()
     if args.model:
         # the agent's own model boxes, ticked and with the effort it runs with: nothing to edit by hand
         try:
-            text, notes = prbody.with_models(text, args.model, (args.effort or "").strip().lower() or
-                                             prbody.effort_from_environment())
+            text, notes = prbody.with_models(text, args.model, effort)
         except prbody.PrBodyError as e:
             raise UsageError(str(e))
         for note in notes:
@@ -339,6 +339,12 @@ def cmd_pr_body(args) -> int:
                   f"\"{prbody.RESPONSIBLE_PLACEHOLDER}\" on the \"Responsible person\" line with their login "
                   "(or pass --responsible LOGIN)", file=sys.stderr)
         text = new
+    missing = prbody.missing_models(text, args.model or [], effort)
+    if missing:
+        raise UsageError(f"the template has no place that names {', '.join(missing)} as a writer of the change: the check "
+                         "before the merge reads model boxes and the box Other between the last G box and the first H "
+                         "box, and Assisted-by lines where there are no G boxes. Nothing was printed. Correct the "
+                         "template, or run pr-body without --model and declare every model by hand")
     print(text, end="")
     return 0
 
@@ -372,6 +378,7 @@ class _Description:
     problems: list
     notes: list
     unnamed: list  # of the problems: a bot's that names no responsible human
+    misplaced: list  # of the problems: an AI review it gives, which only a record file can
 
 
 def _described(text: str, author: str) -> _Description:
@@ -385,7 +392,8 @@ def _described(text: str, author: str) -> _Description:
     pieces, both = parse_message(text, name, "the pull request description")
     problems = unnamed + [f"its {key} line isn't read next to ticked level boxes, which declare: give the name in "
                           "the boxes, or declare with key lines only" for key in unread_names(text)]
-    problems += message_ai_review_problems(text)
+    misplaced = message_ai_review_problems(text)
+    problems += misplaced
     # one form per axis: the two can agree here and differ once landed, where the boxes name the commit's author
     problems += [f"it gives {key} both as a key line and as a ticked box: use one form"
                  for key in doubled_forms(text, name)]
@@ -403,7 +411,7 @@ def _described(text: str, author: str) -> _Description:
                         f"person, @{name} (found: {', '.join(human.names)})")
     pieces = with_owner_ai({i: dataclasses.replace(p, kind="declared") for i, p in pieces.items()},
                            "the pull request description", "declared")
-    return _Description(pieces, problems, notes, unnamed)
+    return _Description(pieces, problems, notes, unnamed, misplaced)
 
 
 def _read_description(source: str) -> bytes:
@@ -439,7 +447,7 @@ def _landed_chain(project: Project) -> list[str]:
     it is checked out, else its tip), so that attest --commit and correct write no entry that lint then refuses."""
     from .history import default_tip
     tip = default_tip(project.root, project.config.history.default_branch) or "HEAD"
-    return (_git_out(project.root, "rev-list", "--first-parent", tip) or "").split()
+    return (_git_out(project.root, "rev-list", "--first-parent", tip, "--") or "").split()
 
 
 def _history_results(project: Project, args, quiet: bool = False):
@@ -660,8 +668,9 @@ def _judge_proposal(project: Project, description: _Description, target, proposa
         notes.append(display + (f" (findings: {findings})" if findings is not None else ""))
     if review_only:
         # a review: it only adds records to the review folder, so it has no lines to declare. What it
-        # attests is in its attestation files, which lint checks with the others
-        problems += [f"the pull request description: {p}" for p in description.unnamed]
+        # attests is in its attestation files, which lint checks with the others: levels or findings in the
+        # description instead would be lost
+        problems += [f"the pull request description: {p}" for p in description.unnamed + description.misplaced]
         if folder.added:
             notes.append(f"this change only adds files to the review folder ({project.config.review_dir}/)"
                          + (" and deletes record files there that cover no line" if folder.deleted else "")
@@ -1177,6 +1186,7 @@ def cmd_check_pr(args) -> int:
         return result["candidate"]["status"]
 
     try:
+        _check_text_options(args)
         if not args.base or args.declare_from is None:
             raise UsageError("check-pr needs --base and --declare-from")
         if args.topic is None:
@@ -1646,15 +1656,16 @@ def _new_record_name(project: Project, what: str) -> Path:
 
 def _write_review(root: Path, target: Path, block: list[str]) -> Path:
     """Write a new record file; remove it again if the result isn't a valid one."""
-    target.parent.mkdir(parents=True, exist_ok=True)
     head = ["# An independent AI review, recorded by 'aisignoff attest'. The review folder keeps it as it is once it",
             "# has landed: a later review goes into a new file.", "version = 1"]
+    data = _encoded(target, "\n".join(head + block) + "\n")  # a file it names may have bytes that TOML can't hold
+    target.parent.mkdir(parents=True, exist_ok=True)
     # created, never replaced: a record of another review written meanwhile under the same name stays (two attest
     # runs at once); the file appears whole or not at all
     fd, tmp = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
     try:
         with os.fdopen(fd, "wb") as fh:
-            fh.write(("\n".join(head + block) + "\n").encode("utf-8"))
+            fh.write(data)
         os.chmod(tmp, 0o666 & ~_umask())
         try:
             os.link(tmp, target)
@@ -2176,7 +2187,7 @@ def cmd_correct(args) -> int:
     # the commit's message, corrected by the entry, must be a valid declaration, as lint will check it
     from .history import combine, parse_landed, pieces_from_values
     from .model import validate
-    log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, strip=False) or "\0"
+    log = _git_out(root, "log", "-1", "--format=%an <%ae>%x00%B", sha, "--", strip=False) or "\0"
     author, message = log.split("\0", 1)
     body = message.split("\n", 1)[1] if "\n" in message else ""
     pieces, _ = parse_landed(body, author, "the commit")
@@ -2495,6 +2506,25 @@ def _add_declare_from(p, author: str = "with --declare-from: who the human revie
     p.add_argument("--author", metavar="NAME", help=author)
 
 
+TEXT_OPTIONS = ("author", "assisted_by", "reviewed_by", "ai_reviewed_by", "model", "effort", "responsible", "title")
+
+
+def _check_text_options(args) -> None:
+    """Options that are text, such as names, are refused where Python couldn't decode them (a surrogate stands for each
+    such byte): a name that came out differently would compare and be written as another one. They aren't decoded
+    again here. Paths and revisions name something in the repository by its bytes, so they aren't checked."""
+    for name in TEXT_OPTIONS:
+        value = getattr(args, name, None) or ()
+        for item in [value] if isinstance(value, str) else value:
+            if not _SURROGATE.search(item):
+                continue
+            option, text = "--" + name.replace("_", "-"), git_name(item)
+            if _SURROGATE.search(text):
+                raise UsageError(f"{option} must be UTF-8 text: {item!r} has bytes in another encoding")
+            raise UsageError(f"{option}: {text!r} isn't ASCII, and the locale of this shell isn't UTF-8: set a UTF-8 "
+                             "locale (such as LC_ALL=C.UTF-8) and run the command again")
+
+
 def _check_options(args) -> None:
     """Values that would be silently ignored or misread: an empty --root (the current directory, also for the commands
     that write), empty paths and names, a negative --max-files, and options that badge --commits doesn't use."""
@@ -2704,6 +2734,8 @@ def _main(argv: list[str] | None = None) -> int:
             getattr(sys, name).reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         _check_options(args)
+        if args.command != "check-pr":  # which refuses them in its JSON, as its other inputs
+            _check_text_options(args)
         code = args.func(args)
         sys.stdout.flush()  # a write that fails at the end is the environment's (exit 2), not a silent exit 120
         return code

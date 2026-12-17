@@ -4,6 +4,34 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.63
+
+- **End the lines of `.git-blame-ignore-revs` with a line feed.** A carriage return inside a line now stops every command
+  with exit code `2`. The check before the merge read such a line as one entry, and a checkout as two. `\r\n` line ends
+  are fine. A pull request that corrects the file passes.
+- **`pr-body --model` stops with exit code `2` where the template has no place for a model.** It printed the template
+  without the name before, with a note. Run it without `--model` and add `AI-Generation` and `Assisted-by` lines by
+  hand, or give the template an `Assisted-by:` line, or a box **Other:** between its G and H boxes.
+- **Review landed content.** A pull request that records a review of a file's content fails if the file never had this
+  content on the default branch. The record counted for no line, with a warning, and could cover the change that brought
+  the content later. Review a change before it lands with `attest --self`, and a landed file as the default branch has
+  it. Landed records are read as before.
+- **Leave the AI review out of the description of a review-only pull request too.** Such a description needs no
+  declaration, and what it said of an AI review was dropped without a word. An `AI-Review` line above `A0`, a filled-in
+  `AI-Reviewed-by`, `AI-Review-Report` or `AI-Review-Findings` line, or a ticked A1-A3 box now fails the check, as in
+  every other pull request. Record the review with `aisignoff attest`.
+- **An A2 or A3 review by the model that wrote the change is refused at every effort.** `GPT-5.5 (OpenAI)
+  [effort=xhigh]` passed as another model than `GPT-5.5 (OpenAI)`. Record it as A1, or have another model review the
+  change. Landed records are read as before.
+- **`badge --commits` counts A0 for every change without `[history]`.** It read the record files of the review folder
+  there, which are inactive in static mode and without a `SIGNOFF.toml`. With `[history]`, nothing changes.
+- **`badge --commits` stops with exit code `2` on an ignore-revs entry that names no commit,** and writes no badge. It
+  printed a warning before. `lint` fails on the same entry: remove it, or give the full hash of the commit that landed.
+- **Set a UTF-8 locale where a name on the command line isn't ASCII,** such as `LC_ALL=C.UTF-8`. In a locale that
+  can't decode it, every command now stops with exit code `2`, and `check-pr` gives both results `2`. `annotate`,
+  `attest` and `correct` did so already. `--author`, `--model`, `--effort`, `--responsible` and `--title` took escaped
+  bytes for the name. The names of committed files need no such locale.
+
 ## To 0.62
 
 - **Pass the fetched target to `check-pr`, not a local branch that is ahead of it.** If `origin/main` exists, `--base`

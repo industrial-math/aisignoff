@@ -124,7 +124,7 @@ class ReviewStep:
 def review_steps(root: Path, rev: str, after: str | None = None):
     """First-parent review-folder transitions, oldest first, with literal tree changes."""
     span = f"{after}..{rev}" if after else rev
-    raw = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%x1e%H", *_RAW, span) or ""
+    raw = _git(root, "log", "--first-parent", "--diff-merges=first-parent", "--format=%x1e%H", *_RAW, span, "--") or ""
     steps = change_log(raw)
     blobs = list(dict.fromkeys(change.after[1] for _, changes in steps for change in changes
                                if change.paths == [FILENAME] and change.after is not None))

@@ -86,29 +86,34 @@ BOXES = {"Hi": "- [ ] **Nova 2** (Hi) [effort=]", "Lo": "- [ ] **Nova 2** (Lo) [
          "none": "- [ ] **Nova 2** [effort=]"}
 
 
+def boxes(*lines):
+    """A template with these model boxes, where the check reads them: between the level boxes (0.63.0)."""
+    return "\n".join(["- [ ] **G3**", *lines, "- [ ] **H1**"])
+
+
 @pytest.mark.parametrize("order", [("Hi", "Lo"), ("Lo", "Hi"), ("Hi", "none"), ("none", "Hi")])
 def test_the_template_never_chooses_a_vendor(order):
-    text = "\n".join(BOXES[k] for k in order)
+    text = boxes(*(BOXES[k] for k in order))
     with pytest.raises(prbody.PrBodyError, match="vendor"):
         prbody.with_models(text, ["Nova 2"], "high")
-    ticked = prbody.with_models("\n".join(BOXES[k] for k in ("Lo", "Hi")), ["Nova 2 (Hi)"], "high")[0]
-    assert ticked.split("\n") == [BOXES["Lo"], "- [x] **Nova 2** (Hi) [effort=high]"]
+    ticked = prbody.with_models(boxes(BOXES["Lo"], BOXES["Hi"]), ["Nova 2 (Hi)"], "high")[0]
+    assert ticked.split("\n")[1:-1] == [BOXES["Lo"], "- [x] **Nova 2** (Hi) [effort=high]"]
 
 
 def test_an_earlier_model_does_not_decide_for_a_later_one():
     """Once the box of Hi is ticked, only the one of Lo is open: that is no answer to which vendor was meant."""
     with pytest.raises(prbody.PrBodyError, match="vendor"):
-        prbody.with_models(f"{BOXES['Hi']}\n{BOXES['Lo']}", ["Nova 2 (Hi)", "Nova 2"], "high")
+        prbody.with_models(boxes(BOXES["Hi"], BOXES["Lo"]), ["Nova 2 (Hi)", "Nova 2"], "high")
 
 
 def test_boxes_of_one_vendor_stay_as_they_were():
-    text = "\n".join([BOXES["Hi"], BOXES["Hi"], "- [ ] **Nova 2.1** (Lo) [effort=]"])
-    assert prbody.with_models(text, ["Nova 2"], "high")[0].startswith("- [x] **Nova 2** (Hi) [effort=high]\n- [ ]")
+    text = boxes(BOXES["Hi"], BOXES["Hi"], "- [ ] **Nova 2.1** (Lo) [effort=]")
+    assert prbody.with_models(text, ["Nova 2"], "high")[0].startswith("- [ ] **G3**\n- [x] **Nova 2** (Hi) [effort=high]\n- [ ]")
     assert "- [x] **Nova 2.1** (Lo)" in prbody.with_models(text, ["Nova 2.1"], "high")[0]
 
 
 def test_the_command_exits_2(tmp_path, monkeypatch):
     r = proposal(tmp_path, monkeypatch)
-    r.write(".github/pull_request_template.md", [BOXES["Hi"], BOXES["Lo"]])
+    r.write(".github/pull_request_template.md", [boxes(BOXES["Hi"], BOXES["Lo"])])
     code, out = r.cli("pr-body", "--offline", "--model", "Nova 2", "--effort", "high")
     assert code == 2 and "Nova 2 (Hi)" in out and "Nova 2 (Lo)" in out and "- [" not in out, out

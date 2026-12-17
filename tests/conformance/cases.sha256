@@ -22,7 +22,10 @@ fd12b4cf92e803b82e8103fa3aa4ba47b3e30ea46d4acafc334fca587b38a329  114-a-unit-cha
 7a80d6589505ad6966afa40d19ad11c0055cc70e8e7a01ff38dcacb2622ac76d  115-a-new-ignore-entry-names-a-landed-commit.toml
 0893d6e69987b4c545a1d62de727ae647c7c21f2698dad6cb35601f841c3ae9d  116-a-new-record-gives-its-report-in-its-own-key.toml
 3f7c362cd4a4b2f27baea546e38b8de708ce573d74ef2337bc351e0c791e1929  117-a-duplicate-generation-stays-an-error-next-to-the-other-form.toml
+1a4af78a0de2fc2cb8b3a87684ee5d2f81cbdf927750f2fa079e850bee4be8d6  118-a-new-content-review-names-landed-content.toml
+663f367d448381e982117c3160372f8050cae5bc8b9d50d5999b36e1914be183  119-a-review-only-description-gives-no-ai-review.toml
 a35031e6af3f7b5591ddad55a3aaaa25a0da8b8b4a9a89d36c15b277a65be636  12-a-record-raises-the-ai-review.toml
+016a0601c9473aaa827b8cbff59c6fd7686773d14b7bfa1c2acd21284253959a  120-an-ignore-file-has-one-reading.toml
 19dd843ca065c41e63b649cf0dcf38b28ec3038406ac0e343dafbb4c126a95e3  13-a-commit-record-covers-that-commits-lines.toml
 bdea12edb84ceee801a43ee8e2346e52efbee6c4068d708501ad5dfb20f3fc30  14-a-record-of-older-content-covers-what-it-had.toml
 96d854bbf242323bfc51362302acb44a38c0adcf89a92966ea3af0aae1a3dc08  15-on-a-tie-the-later-reviewer-is-named.toml

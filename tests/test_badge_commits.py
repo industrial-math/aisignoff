@@ -99,6 +99,8 @@ def test_landed_reviews_are_counted_by_the_hard_rules_only(tmp_path):
     history; a commit that has landed counts as it declares, and an AI review that names no reviewer as unknown."""
     # 0.37.0: a change's AI review is that of the "self" records its commit adds; a message's isn't read
     root = repo_with(tmp_path)
+    # 0.63.0: record files are inactive without [history]
+    write(root, "SIGNOFF.toml", 'version = 4\n[history]\ndefault-branch = "main"\n')
     declared = SELF_CHECK.split("AI-Review:")[0]
     write(root, "reviews/1.toml", '[[attestations]]\ncommit = "self"\nAI-Review = "A1"\nAI-Reviewed-by = '
           '"Claude Opus (Anthropic), self-check by the generating session"\n')

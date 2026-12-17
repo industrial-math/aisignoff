@@ -313,11 +313,16 @@ _FILLER = frozenset("""anthropic openai google deepmind meta microsoft github xa
 _FAMILY = frozenset("claude gpt chatgpt gemini llama mistral grok deepseek qwen".split())
 
 
+# the tuning after a model's name, "[effort=xhigh]": how it ran, no part of which model it is. Only the gate's tiers
+# read it (gate.parse_name)
+_EFFORT = re.compile(r"\[(?:[^\[\]]*[;,])?\s*effort\s*=[^\[\]]*\]", re.I)
+
+
 def _model_words(name: str) -> set[str]:
     """The words that name a model in "Claude Opus 5.5 (Anthropic), new session": what comes before
-    the first comma, split at spaces, hyphens and slashes, without vendors, tools and version
-    numbers. "claude-opus-5-5" and "anthropic/claude-opus-5.5" are "claude opus" as well."""
-    name = name.split(",")[0].casefold()
+    the first comma, split at spaces, hyphens and slashes, without vendors, tools, version
+    numbers and its effort. "claude-opus-5-5" and "anthropic/claude-opus-5.5" are "claude opus" as well."""
+    name = _EFFORT.sub(" ", name).split(",")[0].casefold()
 
     # vendors, providers and tools are filler words, in brackets or not: "(Anthropic)", "(Amazon Bedrock)",
     # "via Vertex"; a model in brackets after a tool counts ("Cursor (GPT Sol)" is GPT Sol)
@@ -333,7 +338,7 @@ def _same_model(reviewer: str, assisted: tuple[str, ...]) -> bool:
     r = _model_words(reviewer)
     if not r:
         return False
-    for m in (part for value in assisted for part in value.split(",")):
+    for m in (part for value in assisted for part in _EFFORT.sub(" ", value).split(",")):
         words = _model_words(m)
         if not words:
             continue

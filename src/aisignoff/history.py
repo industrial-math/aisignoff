@@ -35,7 +35,7 @@ from pathlib import Path, PurePosixPath
 
 from .gate import judge
 from .globbing import matches
-from .model import (AI_REVIEWED, AIR, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
+from .model import (AI_REVIEWED, AIR, ASSISTED, AXES, FINDINGS, FINDINGS_REVIEWS, GEN, KEYS, LEVEL_KEYS, LIST_KEYS, REPORT,
                     Declaration, Problem, canonical_key, error_axes, findings_value, reviewer_names,
                     valid_findings, validate, worst_findings)
 
@@ -506,7 +506,11 @@ def _git_lines(text: str) -> list[str]:
 
 
 def _prose_lines(text: str) -> list[str]:
-    """The lines of a message that count, as GitHub shows them (CommonMark 0.31 for these constructs): a template or
+    return [line for _, line in _numbered_prose(text)]
+
+
+def _numbered_prose(text: str) -> list[tuple[int, str]]:
+    """(index, line) of the lines of a message that count, as GitHub shows them (CommonMark 0.31 for these constructs): a template or
     an example quoted in a message declares nothing. A line in a fenced or an indented code block becomes an empty
     line (so it ends the text of a box above it), and an HTML comment is left out. A backtick line whose info string
     has a backtick (inline code at the start of a line) opens no block, and a `<!--` inside inline code opens no
@@ -515,7 +519,7 @@ def _prose_lines(text: str) -> list[str]:
     Deliberately simpler than CommonMark: a line indented by four columns or more never counts, also where
     CommonMark would read it as the continuation of a paragraph or as part of a list item."""
     out, fence, comment = [], None, False
-    for line in _git_lines(text):
+    for at, line in enumerate(_git_lines(text)):
         if comment:
             j = line.find("-->")  # it closes the comment wherever it is: inside a comment there is no inline code
             if j < 0:
@@ -526,19 +530,19 @@ def _prose_lines(text: str) -> list[str]:
             m = _FENCE.match(line)
             if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence) and not line[m.end():].strip(" \t"):
                 fence = None
-            out.append("")
+            out.append((at, ""))
             continue
         elif _indented(line):
-            out.append("")
+            out.append((at, ""))
             continue
         else:
             m = _FENCE.match(line)
             if m and not (m.group(1)[0] == "`" and "`" in line[m.end():]):
                 fence = m.group(1)
-                out.append("")
+                out.append((at, ""))
                 continue
         line, comment = _without_comments(line)
-        out.append(line)
+        out.append((at, line))
     return out
 
 
@@ -677,6 +681,24 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
     Models count only between the generation and the human review boxes, and boxes in code
     blocks not at all. Generation or human review boxes that are there with none ticked are a
     template that wasn't filled in: they declare nothing. Nothing is returned without any level box."""
+    levels, seen, models = _read_boxes(text)
+    if not seen:
+        return {}
+    problems = []
+    if len(levels["G"]) > 1:
+        problems.append(Problem(f"{source} ticks more than one generation level ({', '.join(levels['G'])})", GEN))
+    out = {}
+    names = {"G": tuple(models), "H": (author,) if author else ()}
+    for i, letter in enumerate("GH"):
+        if not levels[letter]:
+            continue
+        out[i] = Piece(max(levels[letter]), names[letter], f"{source}, pull request checkboxes", "commit",
+                       tuple(problems) if i == 0 else ())
+    return out
+
+
+def _read_boxes(text: str) -> tuple[dict[str, list[str]], set[str], list[str]]:
+    """The ticked levels by letter, the letters that have a level box (ticked or not), and the ticked models."""
     levels: dict[str, list[str]] = {"G": [], "H": [], "A": []}
     seen: set[str] = set()
     models: list[str] = []
@@ -700,19 +722,37 @@ def parse_checkboxes(text: str, author: str, source: str) -> dict[int, Piece]:
         model = _BOX_MODEL.match(own) or _BOX_MODEL.match(item)  # its own line, as the contract reads it (4.3)
         if model:
             models.append(" ".join(x for x in (model.group(1).strip(), model.group(2), model.group(3)) if x))
-    if not seen:
-        return {}
-    problems = []
-    if len(levels["G"]) > 1:
-        problems.append(Problem(f"{source} ticks more than one generation level ({', '.join(levels['G'])})", GEN))
-    out = {}
-    names = {"G": tuple(models), "H": (author,) if author else ()}
-    for i, letter in enumerate("GH"):
-        if not levels[letter]:
+    return levels, seen, models
+
+
+def model_box_lines(text: str) -> set[int]:
+    """The indices of the lines whose box names a model once it is ticked, as _read_boxes reads them: between the last
+    generation box and the first human review box, and outside code and comments."""
+    found: set[int] = set()
+    seen: set[str] = set()
+    for at, line in _numbered_prose(text):
+        box = _BOX.match(line)
+        if box is None:
             continue
-        out[i] = Piece(max(levels[letter]), names[letter], f"{source}, pull request checkboxes", "commit",
-                       tuple(problems) if i == 0 else ())
-    return out
+        level = _BOX_LEVEL.match(box.group(2).strip())
+        if level is None:
+            if "G" in seen and "H" not in seen:
+                found.add(at)
+            continue
+        seen.add(level.group(1)[0])
+        if level.group(1)[0] == "G":
+            found = set()
+    return found
+
+
+def written_by(text: str) -> list[str]:
+    """The models a description names as writers, whether or not its generation level is filled in yet: the ticked boxes
+    where it has generation boxes, else its Assisted-by lines."""
+    _levels, seen, models = _read_boxes(text)
+    if "G" in seen:
+        return models
+    lines = [m for line in _prose_lines(text) if (m := _KEY_LINE.match(line))]
+    return [m.group(2) for m in lines if canonical_key(m.group(1)) == ASSISTED and m.group(2)]
 
 
 def parse_landed(body: str, author: str, source: str) -> tuple[dict[int, Piece], str | None]:
@@ -897,12 +937,6 @@ def change_log(out: str) -> list[tuple[str, list[Change]]]:
     return records
 
 
-def log_changes(out: str) -> list[tuple[str, list[tuple[str, str | None, str | None, list[str]]]]]:
-    """The changes of each commit in OUT, with object IDs when read from --raw."""
-    return [(sha, [(c.status, c.before[1] if c.before else None, c.after[1] if c.after else None, c.paths)
-                   for c in changes]) for sha, changes in change_log(out)]
-
-
 class Snapshot(NamedTuple):
     at: int
     path: str  # relative to the repository, including any project prefix
@@ -1068,6 +1102,15 @@ def format_runs(runs: list[list[int]], limit: int = 3) -> str:
     return ("line " if len(runs) == 1 and runs[0][0] == runs[0][1] else "lines ") + text + more
 
 
+def ignore_lines(text: str) -> list[tuple[int, str]]:
+    """(line number, entry) of an ignore-revs file, without comments and blank lines: one reading for the target, the
+    candidate and a checkout. Lines end as _git_lines ends them. One with another carriage return is an entry as a
+    whole, its comment too: it names no commit, and ignored_revs refuses the file."""
+    lines = enumerate(_git_lines(text), 1)
+    entries = [(number, line if "\r" in line else line.split("#", 1)[0].strip()) for number, line in lines]
+    return [(number, entry) for number, entry in entries if entry]
+
+
 def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | None = None) -> list[tuple[str, str]]:
     """--ignore-rev options from .git-blame-ignore-revs (or [history] ignore-revs-file).
 
@@ -1090,7 +1133,7 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
                 raise HistoryError(f"[history] ignore-revs-file: {name} is ignored by git: commit it, or leave it out")
             return []
         try:
-            text = path.read_text(encoding="utf-8", errors="replace")
+            text = path.read_bytes().decode("utf-8", "surrogateescape")  # as _git reads the committed file
         except OSError:
             text = None
     if text is None:
@@ -1099,10 +1142,10 @@ def ignored_revs(root: Path, name: str | None, problems: list[str], tip: str | N
         return []
     ignored = []
     width = hash_width(root)
-    for number, line in enumerate(text.split("\n"), 1):
-        rev = line.split("#", 1)[0].strip()
-        if not rev:
-            continue
+    for number, rev in ignore_lines(text):
+        if "\r" in rev:
+            raise HistoryError(f"{name} line {number}: a carriage return inside the line, which git reads as text and an "
+                               "editor may show as a line end: end each line with a line feed")
         if re.fullmatch(r"[0-9a-fA-F]{4,64}", rev) and len(rev) != width:
             # git blame itself takes only full hashes from the file: an abbreviation would stop it
             from .config import wrong_width
@@ -1216,7 +1259,7 @@ class History:
         # the commits of HEAD that aren't on the default branch yet
         self.pending: set[str] = set()
         if self.head and self.head != self.base:
-            self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}",
+            self.pending = set((_git(self.root, "rev-list", self.head, f"^{self.base}", "--",
                                      check=self.snapshot) or "").split())
         self._head_modes: dict[str, str] = {}
         self.head_files = self._tree(self.head, self._head_modes if snapshot else None) if self.head else {}
@@ -1243,7 +1286,7 @@ class History:
         self._preview_removed: set[str] = set()
         removed = self.base_blobs.keys() - self.head_files.keys()
         if self.base and self.head and self.head != self.base and removed:
-            if self.base in _git(self.root, "rev-list", "--first-parent", self.head).splitlines():
+            if self.base in _git(self.root, "rev-list", "--first-parent", self.head, "--").splitlines():
                 self._preview_removed = {self.prefix + path for path in removed}
         self._target_paths: dict[str, dict[str, set[str]]] = {}
         self._owned_paths: dict[str, dict[str, set[str]]] | None = None
@@ -1296,7 +1339,7 @@ class History:
         landed = self.head
         if tip and tip != self.head:
             # the commits of the default branch that HEAD doesn't have, newest first: the one below them is it
-            ahead = (_git(self.root, "rev-list", "--first-parent", tip, f"^{self.head}", check=False) or "").split()
+            ahead = (_git(self.root, "rev-list", "--first-parent", tip, f"^{self.head}", "--", check=False) or "").split()
             landed = (self._resolve(ahead[-1] + "^") if ahead else tip) or self.head
         if base is None or self.declared is None:
             return landed
@@ -1355,7 +1398,7 @@ class History:
     def _load_chain(self) -> None:
         if self.base is None:  # no commit yet
             return
-        records = _records(_git(self.root, "log", "--first-parent", f"--format={self.FORMAT}", self.base))
+        records = _records(_git(self.root, "log", "--first-parent", f"--format={self.FORMAT}", self.base, "--"))
         for i, record in enumerate(records):
             self.order[record[0]] = len(records) - i
             self._remember(*record)
@@ -1506,8 +1549,9 @@ class History:
         """The declaration of a commit: its message, corrected axis by axis by [[commits]]; its AI review is A0
         whenever it declares anything (the record files raise it, 0.37.0)."""
         if sha not in self._trailers:  # a commit that isn't on the default branch's first-parent chain
-            out = _git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, check=False) or ""
-            self._remember(*(_records(out) or [(sha, "", "", "", "")])[0])
+            # "--": a file can have the name of the commit. A commit that can't be read stops the command (exit code 2):
+            # an empty message would pass for one that declares nothing
+            self._remember(*_records(_git(self.root, "log", "-1", f"--format={self.FORMAT}", sha, "--"))[0])
         pieces = dict(self._trailers[sha])
         pieces.update(self.corrections.get(sha, {}))
         return with_owner_ai(pieces, self.describe(sha))
@@ -1545,7 +1589,7 @@ class History:
             # the file is for reformatting: a commit that declares levels gives its lines back to
             # the commits before it, which is a quiet way to lower them
             declares = bool(self.commit_pieces(sha))
-            parents = (_git(self.root, "rev-list", "--parents", "-n", "1", sha, check=False) or "").split()[1:]
+            parents = (_git(self.root, "rev-list", "--parents", "-n", "1", sha, "--", check=False) or "").split()[1:]
             why = "declares levels" if declares else "is a merge" if len(parents) > 1 else None
             if why:
                 out.append(f"{name} lists {self.describe(sha)}, which {why}: blame gives the lines it changed to the "
@@ -1607,8 +1651,9 @@ class History:
             if id(a) in records and not pending and self.ai_since is not None and at <= self.ai_since:
                 self.gone.append(a)
                 continue
-            got = self._attestation(a, where, seq, self.problems, self._warnings, at)
-            if id(a) in records and pending:
+            new = id(a) in records and pending
+            got = self._attestation(a, where, seq, self.problems, self._warnings, at, new=new)
+            if new:
                 self._review_record(a, where, got if isinstance(got, Checked) else None)
             if got == "gone":
                 self.gone.append(a)
@@ -1638,11 +1683,11 @@ class History:
                 index.advance(self.order[sha], changes)
         if self.head and self.head != self.base:
             parent = self.base or _git(self._top, "hash-object", "-t", "tree", "--stdin", stdin=b"").strip()
-            diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head)
+            diff = _git(self._top, "diff", "--no-ext-diff", *raw, parent, self.head, "--")
             index.advance(self.newest, change_log("\x1e\0" + diff)[0][1])
         if self.snapshot:
             return index
-        work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head) if self.head else ""
+        work = _git(self._top, "diff", "--no-ext-diff", *raw, self.head, "--") if self.head else ""
         changes = change_log("\x1e\0" + work)[0][1]
         untracked = _git(self.root, "ls-files", "--others", "--exclude-standard", "-z")
         for path in untracked.split("\0"):
@@ -1654,7 +1699,7 @@ class History:
 
     def _file_steps(self, span: str) -> list[tuple[str, list[Change]]]:
         log = _git(self._top, "log", "--first-parent", "--diff-merges=first-parent", "--root", "--reverse",
-                   "--format=%x1e%H", "-M", "--raw", "--no-abbrev", "-z", span)
+                   "--format=%x1e%H", "-M", "--raw", "--no-abbrev", "-z", span, "--")
         return change_log(log)
 
     def _content_binding(self, path: str, blob: str, at: int) -> tuple[int | None, str | None]:
@@ -1669,8 +1714,12 @@ class History:
         snapshot = index.position(full, at)
         return (snapshot.sequence if snapshot is not None else None), None
 
-    def _content_target(self, a, where: str, seq: int, problems: list, warnings: list, at: int) -> Checked | str | None:
+    def _content_target(self, a, where: str, seq: int, problems: list, warnings: list, at: int,
+                        new: bool = False) -> Checked | str | None:
         index = self._files()
+        # a new AI review of content that never landed is refused: once recorded, it would cover the lines of a later
+        # change that brings this content. One that has landed already can only be warned about
+        unbound = problems if new else warnings
         recording = self.newest + 1 if at == self.newest and a.filename not in self.head_files else at
         sequence, problem = self._content_binding(a.path, a.blob, recording)
         if problem:
@@ -1680,15 +1729,15 @@ class History:
             problems.append(f"{where}: {a.path} does not exist in first-parent history or the current tree")
             return None
         if sequence is None:
-            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no bound snapshot "
-                            "in first-parent history, so the attestation counts for no line; attest the landed file")
+            unbound.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no bound snapshot "
+                           "in first-parent history, so the attestation counts for no line; attest the landed file")
             return "gone"
         current = index.descendant(sequence)
         exact = current is not None and index.blob(current) == a.blob
         latest = index.latest(sequence, a.blob, self.newest - 1) if not exact else None
         if not exact and latest is None:
-            warnings.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no snapshot in the "
-                            "file's first-parent sequence, so the attestation counts for no line; attest the landed file")
+            unbound.append(f"{where}: the checked content of {a.path} ({a.blob[:7]}) has no snapshot in the "
+                           "file's first-parent sequence, so the attestation counts for no line; attest the landed file")
             return "gone"
         if current is None:
             return "gone"
@@ -1764,7 +1813,7 @@ class History:
                 tip = topic.current.get(anchor.path)
                 return (next((s for s in reversed(topic.versions[tip.sequence]) if s.at <= at), None)
                         if tip else None)
-        chain = _git(self._top, "rev-list", "--first-parent", sha).splitlines()
+        chain = _git(self._top, "rev-list", "--first-parent", sha, "--").splitlines()
         fork = next((c for c in chain if c in self.order), None)
         if fork is None:
             return None
@@ -1790,9 +1839,11 @@ class History:
     def _attestation_pieces(a) -> dict:
         return pieces_from_values(a.values, f"{a.filename} attestation [{a.index}]", "attestation")
 
-    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int) -> Checked | str | None:
+    def _attestation(self, a, where: str, seq: int, problems: list, warnings: list, at: int,
+                     new: bool = False) -> Checked | str | None:
+        """NEW: an AI review that the change under check adds."""
         if not a.commit:
-            return self._content_target(a, where, seq, problems, warnings, at)
+            return self._content_target(a, where, seq, problems, warnings, at, new)
         from .config import SELF
         if a.commit == SELF and at >= self.newest:
             if a.path is not None and not (a.path in self.head_files if self.snapshot else present(self.root, a.path)):
@@ -2244,9 +2295,11 @@ class History:
                     and not _git(self.root, "status", "--porcelain", "--", path)):
                 rows = self._blame(self.head, path, True, self.base)
                 if len(rows) == lines:
+                    # one blame for each deleted file that lines come from, not for each of those lines
+                    sources = dict.fromkeys(name for sha, _, stopped, name in rows
+                                            if stopped and sha == self.base and name in self._preview_removed)
                     base_rows = {name: self._text_origins(self._base_blame(name[len(self.prefix):]))
-                                 for sha, _, stopped, name in rows
-                                 if stopped and sha == self.base and name in self._preview_removed}
+                                 for name in sources}
                     surviving = [base_rows[name][n - 1] if name in base_rows and stopped and sha == self.base
                                  and 0 < n <= len(base_rows[name]) else None for sha, n, stopped, name in rows]
                     if any(o is not None for o in surviving):

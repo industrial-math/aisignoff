@@ -1,0 +1,22 @@
+description = "A carriage return inside a line of the ignore-revs file makes it unusable for the check before the merge, as for a checkout; one before a line feed ends the line with it."
+contract = "4.4"
+[[step]]
+write = { "SIGNOFF.toml" = ["version = 4", "[history]", "enabled = true"], "f" = ["one"] }
+commit = "base\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+[[step]]
+write = { "f" = ["one "] }
+commit = "format\n\nAI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+label = "format"
+[[step]]
+branch = "list"
+write = { ".git-blame-ignore-revs" = ["# formatting\r{format}"] }
+commit = "a list for an old editor"
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 2
+[[step]]
+write = { ".git-blame-ignore-revs" = ["# formatting\r", "{format}\r"] }
+commit = "end the lines"
+preview = "AI-Generation: G0\nHuman-Review: H1\nReviewed-by: Jane\n"
+lint = 0
+[expect]
+f = ["G0 H1 A0 F-"]
