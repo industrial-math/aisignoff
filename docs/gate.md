@@ -108,7 +108,7 @@ The tiers are the organisation's to define: three, four or five levels, whatever
 
 ## Naming a model
 
-`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed, and a report, come after a comma in `AI-Reviewed-by`; in `Assisted-by`, commas separate models, and the gate judges each of them as a writer:
+`Assisted-by` and `AI-Reviewed-by` name a model as the ranking does, with its version, the vendor in brackets and the tuning in square brackets. How it reviewed, and the report as the last item, come after commas in `AI-Reviewed-by`; in `Assisted-by`, commas separate models, and the gate judges each of them as a writer:
 
 ```
 Assisted-by: Claude Opus 6 (Anthropic) [effort=high]

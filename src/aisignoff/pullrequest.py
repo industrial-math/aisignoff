@@ -117,11 +117,6 @@ def base_rules(root: Path, base: str, head: Config, start: str, committed: bool 
     return BaseRules(config, changed, ignored, gate, gate_text)
 
 
-_REPORT_LINK = re.compile(r"https?://[^\s,;()<>]+", re.I)
-_REPORT_PATH = re.compile(r"[\w./@+-]*[\w@+-]\.[A-Za-z][\w]*|[\w.@+-]+(?:/[\w.@+-]+)+")
-_REPORT_SUFFIXES = (".md", ".txt", ".pdf", ".rst", ".html", ".ipynb", ".tex", ".org", ".adoc")
-
-
 def change_files(root: Path, base: str | None) -> set[str] | None:
     """The files a change adds or modifies since BASE (paths from the top of the repository): its
     commits, what isn't committed yet and new files that aren't ignored. None: no base is known."""
@@ -283,83 +278,63 @@ def maintenance_problems(root: Path, base: str, rules: BaseRules, after: Config,
     return problems
 
 
-def _report_paths(root: Path, item: str) -> list[str]:
-    """The paths an item of AI-Reviewed-by names: the whole item when it is a file ("reviews/pull
-    7.md"), else its words that look like paths."""
-    item = item.strip()
-    if item and (root / item).is_file():
-        return [item]
-    return [m.group(0) for m in _REPORT_PATH.finditer(item)]
+def cited_report(names) -> str:
+    """The report an A2 or A3 review cites: the last comma-separated item of AI-Reviewed-by, over all its names. Text
+    before it is prose, also where it looks like a path: guessing there let a source file pass for a report."""
+    items = [i.strip() for n in names for i in n.split(",") if i.strip()]
+    return items[-1] if items else ""
 
 
 def review_problems(root: Path, piece, findings: str | None, changed: set[str] | None = None) -> list[str]:
     """The check before the merge of a pull request that declares A1-A3 (PIECE, its AI review): the
-    "AI-Review-Findings:" line FINDINGS, and for A2 and A3 that AI-Reviewed-by names the reviewing
-    model and the review's report: a link, or a file inside the repository that the change's commits add or
-    modify (CHANGED, from committed_change_files; None: any file of the repository). What the report says is
-    never read: its form is the repository's business."""
-    import os
-    from .history import _git, git_name
+    "AI-Review-Findings:" line FINDINGS, and for A2 and A3 the report that AI-Reviewed-by cites (cited_report): a
+    link, or a file inside the repository that the change's commits add or modify (CHANGED, from
+    committed_change_files; None: any file of the repository). What the report says is never read: its form is the
+    repository's business."""
     from .model import findings_problems
     level = piece.level if piece else None
     problems = findings_problems(level, findings, required=True)
-    if level not in ("A2", "A3"):
-        return problems
-    items = [i.strip() for n in piece.names for i in n.split(",") if i.strip()]
-    if items and (_REPORT_LINK.match(items[0]) or _report_paths(root, items[0]) == [items[0]]
-                  and ("/" in items[0] or items[0].lower().endswith(_REPORT_SUFFIXES))):
-        problems.append(f"{AI_REVIEWED} names the report, but not the reviewing model before it "
-                        "(\"GPT Sol (OpenAI), reviews/pull12.md\")")
-    if any(_REPORT_LINK.search(i) for i in items):
-        return problems
-    top = Path((_git(root, "rev-parse", "--show-toplevel", check=False) or str(root)).strip()).resolve()
-    found, outside, old, loose = False, None, None, None
-    paths = [p for i in items for p in _report_paths(root, i)]
-    for p in paths:
-        full = (root / p).resolve()
-        if not full.is_relative_to(top):
-            outside = outside or p
-            continue
-        spelling = Path(os.path.abspath(root / p))
-        if not spelling.is_relative_to(top):
-            outside = outside or p
-            continue
-        rel = git_name(spelling.relative_to(top).as_posix())
-        if changed is not None and rel in changed:
-            # The named report itself must have committed bytes. Resolving a loose symlink
-            # through the checkout could substitute a different report.
-            entry = _entry_at(top, "HEAD", rel)
-            if entry is not None and entry[0].startswith("100"):
-                found = True
-                break
-        if not full.is_file():
-            continue
-        if changed is None:
-            found = True
-            break
-        if _git(top, "cat-file", "-e", f"HEAD:{rel}", check=False) is None:
-            loose = loose or p
-        else:
-            old = old or p
-    if found:
-        return problems
-    if outside:
-        return problems + [f"the review report {outside} is outside the repository: commit this review's report "
-                           "with the pull request, or link it"]
-    if loose:
-        return problems + [f"the review report {loose} isn't committed: the check before the merge reads the "
-                           "change's commits. Commit it with the pull request"]
-    if old:
-        return problems + [f"the review report {old} isn't part of this change: it was there before, so it is "
-                           "an earlier review's. Commit this review's report with the pull request"]
-    named = [p for p in paths if p.lower().endswith(_REPORT_SUFFIXES)]
-    if named and changed is None:
-        return problems + [f"the review report {named[0]} doesn't exist: commit it, or link it"]
-    if named:
-        return problems + [f"the review report {named[0]} isn't in this change: commit it with the pull request"]
+    if level in ("A2", "A3"):
+        problem = _report_problem(root, level, cited_report(piece.names), changed)
+        problems += [problem] if problem else []
+    return problems
+
+
+def _report_problem(root: Path, level: str, report: str, changed: set[str] | None) -> str | None:
+    import os
+    from .history import _git, git_name
+    from .model import REPORT_LINK, names_report
     where = "a file of the repository" if changed is None else "a file in this change"
-    return problems + [f"{level} needs its review report in {AI_REVIEWED}: the path of {where}, or a "
-                       "link (after the model: \"GPT Sol (OpenAI), reviews/pull12.md\")"]
+    none = (f"{level} needs its review report as the last item of {AI_REVIEWED}, after a comma: the path of {where}, "
+            f"or a link, and nothing else (\"GPT Sol (OpenAI), reviews/pull12.md\"; found {report!r})")
+    if not report or REPORT_LINK.fullmatch(report):
+        return None if report else none
+    top = Path((_git(root, "rev-parse", "--show-toplevel", check=False) or str(root)).strip()).resolve()
+    full, spelling = (root / report).resolve(), Path(os.path.abspath(root / report))
+    if not full.is_relative_to(top) or not spelling.is_relative_to(top):
+        return (f"the review report {report} is outside the repository: commit this review's report with the pull "
+                "request, or link it")
+    rel = git_name(spelling.relative_to(top).as_posix())
+    if changed is not None and rel in changed:
+        # The named report itself must have committed bytes. Resolving a loose symlink
+        # through the checkout could substitute a different report.
+        entry = _entry_at(top, "HEAD", rel)
+        if entry is not None and entry[0].startswith("100"):
+            return None
+        return f"the review report {report} isn't a regular file: commit the report itself, or link it"
+    if full.is_file():
+        if changed is None:
+            return None
+        if _git(top, "cat-file", "-e", f"HEAD:{rel}", check=False) is None:
+            return (f"the review report {report} isn't committed: the check before the merge reads the change's "
+                    "commits. Commit it with the pull request")
+        return (f"the review report {report} isn't part of this change: it was there before, so it is an earlier "
+                "review's. Commit this review's report with the pull request")
+    if not names_report(report) or re.search(r"\s", report.rpartition("/")[0]):
+        return none  # no path, or words before one ("see reviews/pull12.md")
+    if changed is None:
+        return f"the review report {report} doesn't exist: commit it, or link it"
+    return f"the review report {report} isn't in this change: commit it with the pull request"
 
 
 def self_review(records: list, own=None, landing=None):

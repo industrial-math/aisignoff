@@ -88,8 +88,8 @@ git add -- "${review_dir}/pull12.toml" "${review_dir}/pull12.md"
   when a topic version never appeared in that sequence.
 - A review-only pull request adds only files in the review folder and needs no declaration. Put
   new A3 tests or scripts in a subfolder. Only the TOML files directly in the review folder are
-  read as records. At A2 and A3, name the report your change adds or supply a link in
-  `--ai-reviewed-by`. Keep AI review fields out of descriptions and commit messages.
+  read as records. At A2 and A3, end `--ai-reviewed-by` with the report your change adds, or a
+  link to it, as the last comma-separated item and nothing after it. Keep AI review fields out of descriptions and commit messages.
 
 `attest --self` may refuse a branch that reconfigures or moves the review folder. If it does,
 land the folder change before recording the review; an exact move must not make an old review

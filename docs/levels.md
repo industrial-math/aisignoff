@@ -36,7 +36,7 @@ From G2 on, the generating AI is expected to check its own work: run the tests, 
 
 ## AI review: A0 to A3
 
-The AI review axis counts only review that is independent of the session that wrote the content. Each level is the one below it plus one more kind of independence. `AI-Reviewed-by` names the reviewing model and how it reviewed; for A2 and A3 also where the record is.
+The AI review axis counts only review that is independent of the session that wrote the content. Each level is the one below it plus one more kind of independence. `AI-Reviewed-by` names the reviewing model and how it reviewed; for A2 and A3 its last item is [the report](reviews.md#the-report-of-an-a2-or-a3-review).
 
 | Level | Meaning | Code | Research and writing |
 |---|---|---|---|
@@ -94,7 +94,7 @@ Reports show findings per line. The pull request summary also shows the most sev
 
 The four levels follow the severity of IEEE Std 1044-2009, the standard classification for software anomalies (critical, major, minor, inconsequential; its "blocking" counts as critical here) and of bug trackers such as Bugzilla. A security finding takes its level from its [CVSS](https://www.first.org/cvss/) rating: critical and high are critical, medium is major, low is minor.
 
-Before the merge, a record entry that a pull request adds needs its findings, and A2 and A3 their report: a link, or a file the change adds or modifies ([The check before the merge](pull-requests.md)). Any severity passes. An invalid value (`AI-Review-Findings = "high"`) in a record file is a configuration error.
+Before the merge, a record entry that a pull request adds needs its findings, and A2 and A3 their report as the last item of `AI-Reviewed-by`: a link, or a file the change adds or modifies ([The check before the merge](pull-requests.md)). Any severity passes. An invalid value (`AI-Review-Findings = "high"`) in a record file is a configuration error.
 
 aisignoff doesn't read the findings themselves: whether one was rated correctly, and whether it really lies outside the change, stays with the people who declare it.
 
@@ -131,7 +131,7 @@ F- (unreviewed) and F2 or F3 (a known open problem) are the two that need attent
 Before the merge, the check of a pull request (`lint --declare-from`, and the lines of a change that hasn't landed) also fails on two declarations that contradict the definitions:
 
 - **A self-check is A0.** A1–A3 whose `AI-Reviewed-by` names only a self-check, the same session or the generating session.
-- **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or no model at all (`Anthropic, reviews/pull12.md`). A new session of a model that wrote the content is A1. For a change, `Assisted-by` is its description's and `AI-Reviewed-by` that of its `self` records.
+- **A2 and A3 need a different model.** A2 or A3 whose `AI-Reviewed-by` names only models from `Assisted-by`, or no model at all (`Anthropic, reviews/pull12.md`). A report's path or link is no model, also as an item of its own in a list. A new session of a model that wrote the content is A1. For a change, `Assisted-by` is its description's and `AI-Reviewed-by` that of its `self` records.
 
 These two checks judge words: they compare model names by their words, without vendors, providers and tools (`Claude Opus 5.5 (Amazon Bedrock)`, `Cursor (Claude Opus)` and `Opus` name a model that `Claude Opus (Anthropic)` wrote with, `Claude Fable` doesn't), and look for words that name a self-check. That recognises common ways of naming models and sessions, not all of them, and a release may recognise more. So they are applied only at the gate, before the merge: `lint` never judges the words of a declaration that has landed again, and a release that recognises more never makes it fail on history it accepted (0.27.0). aisignoff can't verify who reviewed: `AI-Reviewed-by` is a declaration. `lint` of what has landed doesn't check tiers either, and whether a review was context-free stays with the people who declare it. The [gate](gate.md) checks the reviewer's tier before the merge, by the ranking of the repository and its organisation.
 

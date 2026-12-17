@@ -1815,7 +1815,7 @@ class History:
         """Check each new AI entry, including ones with no covered lines."""
         from .config import SELF
         from .gate import judge
-        from .pullrequest import committed_change_files, review_problems
+        from .pullrequest import cited_report, committed_change_files, review_problems
 
         piece = self._attestation_pieces(a).get(2)
         changed = committed_change_files(self.root, self.base) or set()
@@ -1827,10 +1827,14 @@ class History:
                 moves = branch_folder_moves(self.root, self.base, self.proposal_topic or self.head, old, new,
                                             changes_between(self.root, self.base, self.head))
                 changed -= {self.prefix + path for path in moves.values()}
-        for error in review_problems(self.root, piece, a.values.get(FINDINGS), changed):
-            self.problems.append(f"{where}: {error}")
+        errors = review_problems(self.root, piece, a.values.get(FINDINGS), changed)
+        self.problems.extend(f"{where}: {error}" for error in errors)
         if piece is None:
             return
+        if piece.level in ("A2", "A3") and not errors:
+            # the cited report is no reviewer, whatever its file is called
+            report = cited_report(piece.names)
+            piece = replace(piece, names=tuple(n for n in piece.names if n.strip() != report))
 
         owner = (self.declared or {}) if a.commit == SELF else {}
         claim = combine([owner.get(0), None, piece])
