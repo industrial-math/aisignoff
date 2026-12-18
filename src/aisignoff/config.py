@@ -169,7 +169,7 @@ class Config:
         return self.attestations + self.review_attestations
 
     def match(self, path: str) -> Annotation | None:
-        """The last annotation that matches wins (same rule as REUSE.toml)."""
+        """The last annotation that matches wins: a later annotation refines an earlier one."""
         found = None
         for a in self.annotations:
             if a.matches(path):

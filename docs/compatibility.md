@@ -1,57 +1,65 @@
 # Compatibility
 
-aisignoff is at 0.66.2. While the format still changes, it stays below 1.0: a 0.x release may change what this page lists, with a **Breaking** note in the [changelog](changelog.md), so pin an exact version in a workflow or a pre-commit hook. From 1.0.0 on, it follows [semantic versioning](https://semver.org), and this page lists what that covers. The exact terms are in the draft of the [1.0 contract](contract.md).
+This page is for anyone who pins aisignoff in a workflow or a pre-commit hook, or reads its output in a script. It says what a 1.x release keeps, so that you know what raising the pin can change. The exact terms are in the [1.0 contract](contract.md); where the two differ, the contract counts.
 
-## What 1.x will keep stable
+aisignoff is at 0.66.2. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) only fixes, and a breaking change waits for 2.0.0.
 
-A minor or patch release (1.1, 1.0.1, …) won't change a *stable observation* on a *supported input*; that will need 2.0. The [contract](contract.md#s1-2) defines both. In short, a repository, a file, an option and an environment that meet the contract are supported, and so is what it says is refused. These are stable:
+## What 1.x keeps
+
+A 1.x release doesn't change a *stable observation* on a *supported input* ([contract 1.2](contract.md#s1-2)). A supported input is a repository, file, option or environment that meets the contract, and what the contract says is refused. The stable observations are:
 
 - the exit status of each command, and the two statuses of `check-pr`;
 - the levels, names and findings of each line, file and change;
-- what is in error, not the words that say so;
-- the documented keys of the JSON output with their meaning, and the badge files. The key `aisignoff` holds the version that wrote the output, so its value differs.
-
-Additions that a reader must ignore or that a repository opts into are compatible, and come in a minor release. Fixes follow the rules [below](#fixes), and [some things](#what-may-change-in-any-release) may change in any release.
+- which setting, record, description, file or line is in error, not the words that say so;
+- the documented keys of the JSON output with their meaning, the badge files, and the names the contract calls stable;
+- what the entries that commands write and delete mean.
 
 This covers:
 
-- **The levels.** The three axes, their names (`AI-Generation`, `Human-Review`, `AI-Review`), the levels G0–G3, H0–H3 and A0–A3 and their meaning.
-- **The names.** `Assisted-by`, `Reviewed-by` and `AI-Reviewed-by`, and the lines `AI-Review-Findings` and `AI-Review-Report`.
-- **The record, and the gate's file format.** `lint` of what has landed, with its fixed keys and hard rules, is what 1.x keeps. The [gate](gate.md), the check before the merge with the rules a repository and its organisation configure, keeps its commands, and the syntax and evaluation of its file format 1 as its rules file, ranking and rules are described now. New kinds of rules may be added, and its policy may change in any release: the models of a ranking and their tiers, how model names and self-checks are recognised, how the organisation's default is found. It never applies to what has landed.
-- **[`SIGNOFF.toml`](signoff-toml.md)**, format `version = 4`. A file that is valid today stays valid and keeps its meaning. Every key must be understood: an unknown key is a configuration error, never ignored. Should a later release add a key, a repository that uses it sets `requires-aisignoff`, and an older release says which release it needs.
-- **[Line-level](history.md) declarations**: commit trailers, the pull request template's checkboxes, `[[commits]]` and `[[attestations]]`, and the rules that decide which declaration a line takes. A line keeps its levels when you upgrade, unless a release [fixes](#fixes) a wrong result. Every line is worked out from the whole history on each run, so pin the version your CI uses and raise it on purpose. The levels don't depend on the git configuration of the user or the machine (aisignoff runs git without it, pins the settings that would change them, and ignores text conversion and replace refs), but git's line diff can change between git releases, so a container image with a fixed git keeps them exactly. The checks that judge words (a self-check, a different model) apply only to new declarations, before the merge, so a release that recognises more never fails history. What the line model can't express, and what is best effort, is on the page [Known limitations](limitations.md).
-- **The [conformance corpus](contract.md#3-fixes-that-change-levels)** (`tests/conformance/`): small histories with the levels each line must get. Every 1.x release gives their results. New cases may be added, and a manifest of their hashes shows any change of an existing one. The contract says what a case asserts and how to claim that an implementation passes.
-- **[Commands](commands.md)**: the commands, their options and the exit codes (`0` nothing blocks, `1` a check found a problem, `2` the command couldn't run: usage, configuration, a file that can't be read or written, git missing or too old to read history; `3` an internal error, a bug in aisignoff). New commands and options may be added. Options are given by their full names; an abbreviation such as `--decl` is a usage error, so a new option can't make it ambiguous.
-- **The `--json` output** of `report` and `diff`, with [the keys listed here](report.md#json-output). It contains `"format": 1` (and `"aisignoff"`, the version that wrote it). New keys may appear in a minor release; a key that is removed, renamed or changes its meaning raises `format`, which (from 1.0) only happens in a major release. Readers should check `format` and ignore keys they don't know. Of `check-pr`'s JSON, only the [verdicts, the applicability and the identity of the comparison](commands.md#stable-keys) are stable.
-- **The badge files** written by `aisignoff badge`: their names and the [shields.io endpoint](https://shields.io/badges/endpoint-badge) schema.
-- **The record files** of the review folder (format `version = 1`) and the grammar of commit messages and descriptions: add-only records stay readable beyond 1.x.
+- **The levels.** The axes `AI-Generation`, `Human-Review` and `AI-Review`, the levels G0 to G3, H0 to H3 and A0 to A3, the findings values, and what they mean ([Levels and findings](levels.md)).
+- **The declarations.** The names keys, the grammar of commit messages and pull request descriptions, the template's boxes, and the rules that decide which declaration a line takes ([How a line gets its levels](history.md)). A line keeps its levels when you upgrade, unless a release [fixes](#fixes) a wrong result.
+- **[`SIGNOFF.toml`](signoff-toml.md),** format `version = 4`. A file that is valid under 1.0 stays valid and means the same. An unknown key stays a configuration error. A key that a 1.x release adds is one a repository opts into, with `requires-aisignoff`.
+- **The record files** of the review folder, format `version = 1`. They are add-only and stay readable beyond 1.x.
+- **[Commands](commands.md):** the commands, their options, their defaults and the exit codes. New commands and options may come. Options are given by their full names, so a new option can't make an abbreviation ambiguous.
+- **The JSON output** of `report` and `diff`, `"format": 1`, with [its keys](report.md#json-output). A new key may come in a minor release: ignore keys you don't know, and check `format`. Removing a key or changing its meaning raises `format`, in 2.0 only. Of `check-pr`'s JSON, only the [verdicts, the applicability and the identity of the comparison](commands.md#stable-keys) are stable.
+- **The badge files:** their names and the [shields.io endpoint](https://shields.io/badges/endpoint-badge) schema.
+- **The gate file,** format 1: its syntax and how its rules judge a declaration ([The gate](gate.md)). Its policy is not covered (below).
+- **The [conformance corpus](contract.md#3-fixes-that-change-levels)** (`tests/conformance/`): small histories with the levels each line must get. Every 1.x release gives their results.
+- **Names other tools rely on:** the blame cache's folder `.git/aisignoff/`, the guide's roles and markers, the skill folders, the pre-commit hook id `aisignoff-lint`, and the environment variables that [contract 8](contract.md#8-environment) marks stable.
 
-**The preview stays an estimate.** The check of a pull request uses a clean, synchronized candidate. For landing attribution, use a verified merge preview. Git pairing, units and the author of the landing commit can affect the final levels or names. A working estimate also reflects local content, and reads a converted file (UTF-16, Git LFS) as the working tree has it. The landed result counts ([contract 2.6](contract.md#s2-6)).
+What aisignoff can't express, and where it is best effort, is on [Known limitations](limitations.md).
 
 ## Fixes
 
-A minor or patch release may correct a result that contradicts the contract, or decide a case that the contract or the [known limitations](limitations.md) of 1.0.0 leave open. It never changes a result that they decide correctly. The changelog lists a fix with what changes for which inputs: under **Levels** if it changes levels, names, findings or whether plain `lint` passes, else under **Fixed**. Pin an exact version in CI to raise such changes on purpose.
+A minor or patch release may correct a result that contradicts the contract, or decide a case that the contract or the [known limitations](limitations.md) of 1.0.0 leave open. It never changes a result that they decide correctly. The changelog lists such a fix under **Levels** if it changes levels, names, findings or whether plain `lint` passes, else under **Fixed** ([contract 3](contract.md#3-fixes-that-change-levels)).
 
-What counts is, in this order: the contract, the pages it names as published with 1.0.0, the conformance corpus, and where none of them decides a supported input, what 1.0.0 does. If two differ, a release corrects the later one in this order. This page is only a summary.
+Every line is worked out from the whole history on each run, so a fix changes the levels of existing lines when you upgrade. Pin an exact version in CI (`aisignoff==1.2.3`), raise it on purpose, and read the **Levels** entries of the [changelog](changelog.md) first. aisignoff never changes a result because a newer release exists.
 
 ## Deprecations
 
-Deprecations come at least six months and one minor release before 2.0, with the replacement named.
+Before 2.0 removes or changes something stable, a 1.x release deprecates it: at least six months before 2.0.0, and with at least one more minor release after it. The docs and the changelog name the replacement, and aisignoff warns where it can see the use. A deprecated feature keeps working until 2.0.
 
 ## What may change in any release
 
-The [contract](contract.md#10-not-covered) has the full list.
+[Contract 10](contract.md#10-not-covered) has the full list. The main points:
 
-- The wording and layout of human-readable output: `lint` messages, `report` text and Markdown tables, `diff` text. Parse `--json` instead.
-- The look and behaviour of the [HTML folder report](report.md#the-interactive-report), including the colours.
-- Warnings. A new warning may appear in a minor release, so `--strict` of `lint` and `check-pr`, which fails on warnings, can become stricter. Plain `lint` doesn't fail on a warning. A message about a landed commit, which the repository could only act on by rewriting history, is a note, never a warning.
-- The gate's policy and the recognition of model names and self-checks, so the check of a new pull request can become stricter. Plain `lint` never judges them.
-- The diagnostics of `check-pr`: every key of its JSON that isn't [stable](commands.md#stable-keys).
-- The Python modules inside the package. aisignoff is a command-line tool; importing it from Python isn't a supported interface.
-- Supported Python versions. A minor release may drop a Python version that has reached its end of life. It currently needs Python 3.11 or later, on Linux, with git 2.34 or later.
+- **Text for people:** messages, the text and Markdown of `report` and `diff`, and the free text in JSON output. Parse `--json` instead.
+- **The [HTML folder report](report.md#the-interactive-report):** its look and colours.
+- **Warnings.** A minor release may add a warning, so `--strict` of `lint` and of `check-pr` can fail where it passed. Plain `lint` doesn't fail on a warning. A message about a landed commit is a note, never a warning.
+- **The gate's policy:** the models of a ranking and their tiers, how model names and self-checks are recognised, and how the organisation's default is found. So the check of a new pull request can become stricter. `lint` of history never reads the gate.
+- **The diagnostics of `check-pr`:** every key of its JSON that isn't [stable](commands.md#stable-keys).
+- **Host lookups:** how the default branch, the owner's template and the CI's pin are found, and what `pr-body` and `template` print.
+- **The badges' text and colours,** except the suffix ` (self-declared)` of static mode.
+- **The layout of written files,** and the names `attest` gives new record files.
+- **The guides' text,** the files of the blame cache, and how aisignoff calls git.
+- **The Python modules** of the package: importing aisignoff isn't supported.
+- **The examples** in `examples/`, and the organisation's reusable workflows.
+- **The environment.** aisignoff supports Linux, the CPython versions from 3.11 on that aren't past their end of life, and git 2.34 or later. A minor release may drop a Python past its end of life, or raise the lowest git once an earlier minor release has announced it ([contract 8](contract.md#8-environment)).
+
+git's line diff can change between git releases, and with it the owner of a line next to an edit. That is a change of git, not of aisignoff: pin git in CI where it matters.
 
 ## Versions
 
-The release candidates `1.0.0rc1` to `1.0.0rc10` came between 0.14 and 0.15.0 and are yanked on PyPI: `pip install aisignoff` chooses the newest 0.x release, and 0.15.0 and later have everything they had. If a workflow still pins a release candidate, pin an exact 0.x release instead. A range such as `>=1.0.0rc6` doesn't include any 0.x release, and will pull in 1.0.0 as soon as it is published.
+The release candidates `1.0.0rc1` to `1.0.0rc10` came between 0.14.0 and 0.15.0 and are yanked on PyPI. 0.15.0 and later have everything they had. A workflow that still pins a release candidate pins an exact release instead. A range such as `>=1.0.0rc6` includes no 0.x release, and takes 1.0.0 as soon as it is published.
 
-`SIGNOFF.toml` of an earlier format (`version` 1 to 3) is no longer read: [Upgrading](migrating.md) links the documentation of the last release that converts it. The [changelog](changelog.md) lists what changed in each release.
+A `SIGNOFF.toml` of an earlier format (`version` 1 to 3) is no longer read: [Upgrading](migrating.md) says how to convert it. The [changelog](changelog.md) lists what changed in each release.

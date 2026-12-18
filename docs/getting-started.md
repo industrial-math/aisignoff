@@ -1,43 +1,46 @@
 # Quick start
 
-## Install
+This page is for a maintainer who sets up aisignoff in a repository on GitHub. At the end, every pull request declares its change, CI checks it before the merge, and `aisignoff lint` checks every line of the default branch. On another host, follow the same steps and take the workflow from [Set up CI](ci.md).
+
+## 1. Install
 
 ```bash
 pipx install aisignoff        # or: uv tool install aisignoff, or: pip install aisignoff
 ```
 
-aisignoff needs Python 3.11 or newer and git 2.34 or newer, and has no other dependencies.
+aisignoff needs Linux, Python 3.11 or newer and git 2.34 or newer, and has no other dependencies.
 
-## 1. Set up the repository
+## 2. Set up the repository
 
-In the repository root:
+On a new branch, in the repository root:
 
 ```bash
-aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history --no-agents-md
+aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 ```
 
-This writes:
+This writes three files:
 
-- **`SIGNOFF.toml`**, with `[history]` turned on and one annotation for `**`: the declaration of lines whose commit declares nothing, such as the history before aisignoff. Here: written by a person, tested.
-- **`.github/aisignoff-gate.toml`**, the [gate](gate.md): the rules a pull request's declaration must meet.
-
-For an adoption pull request, commit the setup files in their own change. After it lands, add the agent pointers separately with `aisignoff guide --agents-md`; add the workflow separately too. The G0/H1 baseline above is a factual assertion about prior undeclared lines: choose the actual generation and review levels, and consider the effect of `ignore-whitespace` for indentation-sensitive files.
-
-Then, on GitHub:
-
-1. *Settings → General → Pull Requests*: set the default commit message of merge and squash commits to **Pull request title and description**, so that a description lands in git. Don't allow rebase merging.
-2. Give `SIGNOFF.toml` and the gate file a code owner, and require their review, so that a change to them needs a person ([Who writes what](signoff-toml.md#who-writes-what)).
+- **`SIGNOFF.toml`**, with `[history]` turned on: each line takes the levels of the commit that landed it ([How a line gets its levels](history.md)). Its one annotation, for `**`, declares the lines whose commit declares nothing, such as the whole history before aisignoff. Here that is "written by a person, tested by Jane Doe". It is a statement of fact: give the levels that are true for your repository.
+- **`.github/aisignoff-gate.toml`**, the [gate](gate.md): the rules a pull request must meet. As written, it asks for no tier and no minimum level, and inherits the organisation's default.
+- **`AGENTS.md`**, with a pointer for AI agents (step 7), also added to an existing `CLAUDE.md`. Leave it out with `--no-agents-md`.
 
 Check the result:
 
 ```bash
-aisignoff lint            # checks declarations in the current checkout
+aisignoff lint            # every line declared correctly?
 aisignoff report --files  # one line per file, with where its levels come from
 ```
 
-## 2. Check it in CI
+Commit the files and land them in a pull request of their own, declared like any other (step 5). The check reports them as a [protected change](protection.md): from now on, a change of `SIGNOFF.toml` or the gate file is a maintainer's decision.
 
-Copy the lint workflow and require its check in the branch protection of the default branch:
+## 3. Configure GitHub
+
+1. *Settings → General → Pull Requests*: set the default commit message of merge commits and of squash commits to **Pull request title and description**, so that the description lands in git. Turn off rebase merging: with it, each commit of the branch would own its lines, and the description would declare nothing.
+2. Give `SIGNOFF.toml` and `.github/aisignoff-gate.toml` a code owner, and require code owner review in the branch protection of the default branch ([Who writes what](signoff-toml.md#who-writes-what)).
+
+## 4. Check it in CI
+
+Copy the example workflow, set its `AISIGNOFF_VERSION` to the release you installed, and land it in a pull request:
 
 ```bash
 mkdir -p .github/workflows
@@ -45,42 +48,42 @@ curl -sSfL -o .github/workflows/signoff.yml \
   https://raw.githubusercontent.com/industrial-math/aisignoff/main/examples/workflows/signoff-lint.yml
 ```
 
-It runs `lint` on pushes, and on pull requests also [the check before the merge](pull-requests.md), which fails a pull request whose description is incomplete or outside the gate. See [CI and workflows](ci.md) for the other workflows.
+It runs `aisignoff lint` on every push to the default branch, and on every pull request also `aisignoff check-pr`, the check before the merge. Then require its check in the branch protection of the default branch: the job *lint*, shown on a pull request as *aisignoff / lint*. [Set up CI](ci.md) has the other workflows (reports, badges, the protection check) and the setup for other hosts.
 
-## 3. Declare a pull request
+## 5. Declare a pull request
 
-Each pull request declares its change in its description, as "Key: value" lines or with the boxes of a [pull request template](history.md#pull-request-descriptions):
+Each pull request declares its change in its description: the generation, and the human review of the person who signs off.
 
-```
+```text
 AI-Generation: G3
 Assisted-by: Claude Opus 6 (Anthropic) [effort=high]
 Human-Review: H1
 Reviewed-by: Jane Doe
 ```
 
-A description declares generation and human review only. `aisignoff pr-body` prints the repository's template to fill in. When the pull request lands, its merge or squash commit owns the lines it changed, with these levels ([How a line gets its levels](history.md)).
+`aisignoff pr-body` prints the repository's pull request template to fill in, with boxes instead of key lines ([Pull request descriptions](history.md#pull-request-descriptions)). When the pull request lands, its merge or squash commit carries the description and owns the lines it changed. [Declare a pull request](pull-requests.md) has the details.
 
-## 4. Record a review
+## 6. Record an AI review
 
-An independent AI review goes into the review folder. The reviewer of a pull request adds it to the pull request's branch, with the report, before the merge:
+An independent AI reviewer adds its review to the pull request's branch before the merge, with its report:
 
 ```bash
 aisignoff attest --self -a A2 --findings minor --to reviews/pull14.toml \
     --ai-reviewed-by "GPT Sol 6.2 (OpenAI) [effort=high]" --report reviews/pull14.md
 ```
 
-The record has one entry per file of the change, with the file's content as it was reviewed. A later change of a reviewed file fails the check until the file is reviewed again and recorded with `attest --self`, which replaces the old entries ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). `attest --self` lists the files it recorded; a reviewer who read only part of the change names its files, and the others have no AI review.
+The record holds one entry per file of the change, with the content that was reviewed. [Record a review](record-a-review.md) has the steps, also for a person's review and for a review of code that has already landed.
 
-A review of code that has landed goes into a pull request of its own: `aisignoff attest --commit 6686c01 -a A2 …` names the merge or squash commit it reviewed.
+## 7. Point AI agents to the rules
 
-A person's review after the merge goes into `SIGNOFF.toml`: `aisignoff attest src/solver.py -H H2 --reviewed-by "Jane Doe"`. See [Reviews](reviews.md).
+`init` wrote a pointer for AI agents into `AGENTS.md`, between the markers `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`. It tells an agent to run `aisignoff guide`, which prints the rules for this repository at the release its CI pins. To add the pointer later, such as to a `CLAUDE.md` created since, or to refresh it after an upgrade:
 
-## AI agents
+```bash
+aisignoff guide --agents-md
+```
 
-Before starting, use the actual release installed by your repository's pull request check. For example, run `uvx --from "aisignoff==RELEASE" aisignoff guide --role dev`, replacing `RELEASE` with that pin. Use `--role review` for independent review. The live guide shows the target base's settings and gate. For a different pull request target, pass `--base REV`. If the guide warns of a mismatch, use the pinned release and rerun it. When the pin is unknown, check the workflow and its variables. See [the CI version pin](ci.md#the-version-pin) and [the guide command](commands.md#guide).
-
-In an existing repository, run `aisignoff guide --agents-md` once with the updated release to refresh the pointer that `init` adds to `AGENTS.md` and an existing `CLAUDE.md`. The pointer works across releases. If you also use generated skills, run `aisignoff guide --skills` to refresh their offline snapshots.
+[Work with AI agents](agents.md) says what an agent may declare, and what it must leave to a person.
 
 ## Without pull requests
 
-A repository that isn't developed through pull requests can declare whole files in `SIGNOFF.toml` instead: leave out `--history`, and declare folders and globs with `aisignoff annotate`. Such declarations are self-declared: nothing checks them against history, and there is no gate ([Static mode](files.md)).
+A repository that isn't developed through pull requests, such as a folder of results or a paper, can declare whole files in `SIGNOFF.toml` instead: leave out `--history`, and declare folders and globs with `aisignoff annotate`. Nothing checks such declarations against history, and there is no gate: the results are marked *self-declared* ([Annotations and static mode](files.md)).

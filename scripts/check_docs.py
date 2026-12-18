@@ -24,6 +24,8 @@ HTML_LINK = re.compile(r"\b(?:href|src)=[\"']([^\"']+)[\"']")
 EXPLICIT_ID = re.compile(r"\s*\{:\s*#([\w.-]+)\s*\}$")
 SHELL_FD = re.compile(r"""('(?:[^']*)'|"(?:\\.|[^"\\])*")|(?<!\S)[0-9]+(?=[<>])""")
 BREAKING = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?\*\*Breaking\b")
+CHANGELOGS = ("changelog.md", "changelog-0x.md")  # the current changelog and the archive of 0.x
+UPGRADES = ("migrating.md", "migrating-0x.md")  # the upgrade to 1.0 and the archive of 0.x
 
 
 def markdown(path):
@@ -158,14 +160,20 @@ def check(root=ROOT):
                 if not target.exists() or (url.fragment and target in anchors
                                            and unquote(url.fragment) not in anchors[target]):
                     problems.append(f"{path.relative_to(root)}:{number}: unresolved link {link}")
+    # The upgrade notes of 0.x and the changelog of 0.x are archive pages next to the current ones; a Breaking
+    # release of either changelog needs its "To" section on either upgrade page.
     migrations = set()
-    for _, line, fenced in sources[docs / "migrating.md"]:
-        if not fenced and (heading := re.match(r"## To (\d+\.\d+(?:\.\d+(?:rc\d+)?)?)\b", line)):
-            version = heading[1]
-            migrations.add(version + ".0" if version.count(".") == 1 else version)
-        if not fenced and (row := re.match(r"\| \[(\d+\.\d+\.\d+(?:rc\d+)?)\]\(changelog\.md#", line)):
-            migrations.add(row[1])
-    for missing in sorted(set(breaking_versions(sources[docs / "changelog.md"])) - migrations):
+    for name in UPGRADES:
+        for _, line, fenced in sources.get(docs / name, ()):
+            if not fenced and (heading := re.match(r"## To (\d+\.\d+(?:\.\d+(?:rc\d+)?)?)\b", line)):
+                version = heading[1]
+                migrations.add(version + ".0" if version.count(".") == 1 else version)
+            if not fenced and (row := re.match(r"\| \[(\d+\.\d+\.\d+(?:rc\d+)?)\]\(changelog(?:-0x)?\.md#", line)):
+                migrations.add(row[1])
+    breaking = set()
+    for name in CHANGELOGS:
+        breaking.update(breaking_versions(sources.get(docs / name, ())))
+    for missing in sorted(breaking - migrations):
         problems.append(f"docs/migrating.md: missing To {missing} for a Breaking changelog release")
     return problems
 

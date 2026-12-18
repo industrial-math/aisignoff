@@ -5,7 +5,7 @@
 
 [project]
 site_name = "aisignoff"
-site_description = "Sign off on AI use per file: declare and check AI generation, human review and AI review."
+site_description = "Sign off on AI use: declare and check the AI generation, human review and AI review of the lines and files of a repository."
 site_url = "https://www.industrial-mathematics.org/aisignoff/"
 repo_url = "https://github.com/industrial-math/aisignoff"
 repo_name = "industrial-math/aisignoff"
@@ -18,30 +18,36 @@ requirements.txt
 nav = [
   { "Overview" = "index.md" },
   { "Quick start" = "getting-started.md" },
-  { "How it works" = [
+  { "Concepts" = [
     { "Levels and findings" = "levels.md" },
     { "How a line gets its levels" = "history.md" },
     { "Reviews" = "reviews.md" },
     { "Annotations and static mode" = "files.md" },
+    { "Glossary" = "glossary.md" },
   ] },
-  { "Pull requests" = [
-    { "The check before the merge" = "pull-requests.md" },
-    { "The gate" = "gate.md" },
-    { "Protection" = "protection.md" },
+  { "Guides" = [
+    { "Declare a pull request" = "pull-requests.md" },
+    { "Record a review" = "record-a-review.md" },
+    { "Work with AI agents" = "agents.md" },
+    { "Set up the gate" = "gate.md" },
+    { "Protect policy and check inputs" = "protection.md" },
+    { "Set up CI" = "ci.md" },
+    { "Speed up with the blame cache" = "cache.md" },
+    { "Reports and badges" = "report.md" },
+    { "Fix mistakes" = "fixing.md" },
   ] },
-  { "Setup" = [
-    { "CI and workflows" = "ci.md" },
-    { "The blame cache" = "cache.md" },
-  ] },
-  { "Reports and badges" = "report.md" },
   { "Reference" = [
     { "Commands" = "commands.md" },
     { "SIGNOFF.toml" = "signoff-toml.md" },
     { "Known limitations" = "limitations.md" },
-    { "Compatibility" = "compatibility.md" },
+  ] },
+  { "Project" = [
     { "1.0 contract" = "contract.md" },
-    { "Upgrading" = "migrating.md" },
+    { "Compatibility" = "compatibility.md" },
+    { "Upgrading to 1.0" = "migrating.md" },
+    { "Upgrading, older steps" = "migrating-0x.md" },
     { "Changelog" = "changelog.md" },
+    { "Changelog 0.x" = "changelog-0x.md" },
     { "Development" = "development.md" },
   ] },
 ]

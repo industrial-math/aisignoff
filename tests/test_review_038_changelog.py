@@ -35,6 +35,8 @@ def test_the_checker_accepts_the_six_sections_and_nothing_else():
 
 
 def test_every_entry_of_the_changelog_names_its_section():
-    found = unmarked((ROOT / "docs" / "changelog.md").read_text(encoding="utf-8"))
+    # the changelog from 1.0.0 on, and the archive of 0.x
+    found = [problem for name in ("changelog.md", "changelog-0x.md")
+             for problem in unmarked((ROOT / "docs" / name).read_text(encoding="utf-8"))]
     assert not found, ("every entry of a release from 0.38.0 on starts with one of "
                        f"{', '.join(f'**{s}' for s in SECTIONS)} (contract 1.4):\n" + "\n".join(found))

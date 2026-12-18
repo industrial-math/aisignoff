@@ -1,5 +1,7 @@
 # Command reference
 
+This page is for anyone who runs aisignoff by hand, in a script or in CI. It lists every command and option with what it does. The concept pages explain the ideas behind them: [levels](levels.md), [how a line gets its levels](history.md), [reviews](reviews.md) and [the check before the merge](pull-requests.md).
+
 ```bash
 aisignoff --root . lint
 ```
@@ -8,12 +10,12 @@ aisignoff --root . lint
 |---|---|
 | [`init`](#init) | create `SIGNOFF.toml` |
 | [`annotate`](#annotate) | declare files in `SIGNOFF.toml` |
-| [`lint`](#lint) | check that the files have a valid declaration |
-| [`check-pr`](#check-pr) | evaluate candidate and protected changes as separate results |
-| [`protect`](#protect) | compare protected changes against a trusted target |
+| [`lint`](#lint) | check that every file has a valid declaration |
+| [`check-pr`](#check-pr) | check a pull request: two results, Candidate and Protection |
+| [`protect`](#protect) | compare the protected settings of two commits |
 | [`report`](#report) | summaries, the folder tree and the interactive report |
 | [`diff`](#diff) | the levels of the lines changed since a commit |
-| [`attest`](#attest) | raise the reviews of whole files, of the lines of a commit, or of the change on this branch (`[history]`) |
+| [`attest`](#attest) | record a review: of whole files, of the lines of a commit, or of the change on this branch (`[history]`) |
 | [`correct`](#correct) | correct the declaration of a commit (`[history]`) |
 | [`gc`](#gc) | delete the records that cover no line any more (`[history]`) |
 | [`badge`](#badge) | write shields.io badge files |
@@ -21,16 +23,30 @@ aisignoff --root . lint
 | [`pr-body`](#pr-body) | print the pull request template to fill in |
 | [`template`](#template) | write the pull request template with the model boxes of the gate's ranking |
 
-**Global options** go before the command: `--root DIR` runs on another directory (default `.`), `--version` prints the version. Options are given by their full names (`--declare-from`, not `--decl`): an abbreviation is a usage error (exit code `2`). The short forms are `-g`, `-H` and `-a`, and `--option=value` works. A name or other text that the locale can't decode is refused (exit code `2`): set a UTF-8 locale such as `LC_ALL=C.UTF-8`.
+## Global options
 
-**Exit codes:**
+Global options go before the command.
+
+| Option | Effect |
+|---|---|
+| `--root DIR` | run on the project in `DIR` (default `.`), the folder with `SIGNOFF.toml` |
+| `--version` | print the version and exit |
+| `-h`, `--help` | print the help of aisignoff, or of a command after its name, and exit |
+
+- **Full names only.** An abbreviation such as `--decl` for `--declare-from` is a usage error (exit code `2`). The short forms are `-g`, `-H`, `-a` and `-h`. `--option=value` works too.
+- **Text in the locale.** A name or other text on the command line that the locale can't decode is refused (exit code `2`). Set a UTF-8 locale such as `LC_ALL=C.UTF-8` for names that aren't ASCII ([Known limitations](limitations.md#supported-environment)).
+
+## Exit codes
 
 | Code | Meaning |
 |---|---|
-| `0` | the command did what was asked; for `lint`, at least one file was checked and nothing blocks. Lines that haven't landed can still lack a declaration |
-| `1` | `lint` or `check-pr` found a candidate problem, an invalid gate file of the repository included, `protect` found a protected change, or `attest --self` refused a review-folder reconfiguration |
-| `2` | the command couldn't run: a usage error, an inherited gate that can't be reached or used, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing (`default-branch`, except with `--landed`, which doesn't look it up, `ignore-revs-file`, `require-trailers-since`, `ai-reviews-since`), a file that can't be read or written, git missing or older than 2.34 where history is read, a `HEAD` that git can't read |
-| `3` | an internal error: a bug in aisignoff, reported with a traceback |
+| `0` | the command did what was asked. For `lint`: at least one file was checked and nothing blocks; lines that haven't landed can still lack a declaration |
+| `1` | a check found a problem: `lint` or Candidate of `check-pr` (an invalid gate file of the repository included), a protected change for `protect`, or a review-folder reconfiguration that `attest --self` refuses |
+| `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing, an inherited gate that can't be reached or used, a file that can't be read or written, a shallow clone with `[history]`, git missing or older than 2.34 where history is read |
+| `3` | an internal error: a bug in aisignoff, with a traceback and where to report it |
+| `130` | interrupted (Ctrl-C) |
+
+`report`, `diff` and `badge` exit `0` when they ran, whatever the declarations are. [Contract 6.2](contract.md#62-exit-codes) has the full table and where each command shows a failure.
 
 ## Level options
 
@@ -38,48 +54,68 @@ aisignoff --root . lint
 
 | Option | Value | Taken by |
 |---|---|---|
-| `-g`, `--generation` | G0–G3 | `init`, `annotate`, `correct`, `diff` |
-| `-H`, `--human` | H0–H3 | `init`, `annotate`, `correct`, `attest`, `diff` |
-| `-a`, `--ai` | A0–A3 | `attest`; `init` and `annotate` without `[history]` |
-| `--assisted-by TOOL` | the AI that wrote it (G1–G3); repeatable | as `-g` |
-| `--reviewed-by PERSON` | the responsible human; repeatable | as `-H` |
-| `--ai-reviewed-by MODEL` | the AI that reviewed it, and how (A1–A3); repeatable | as `-a` |
-| `--report PATH` or `--report URL` | the report of an AI review (required for A2 and A3): its path from the project root, as git tracks it, or an `http` or `https` link with a host | `attest` |
-| `--findings SEVERITY` | what an AI review of A1–A3 found | `attest`; `init` and `annotate` without `[history]` |
+| `-g`, `--generation` | `G0` to `G3` | `init`, `annotate`, `correct`, `diff` |
+| `-H`, `--human` | `H0` to `H3` | `init`, `annotate`, `correct`, `attest`, `diff` |
+| `-a`, `--ai` | `A0` to `A3` | `attest`; `init` and `annotate` without `[history]` |
+| `--assisted-by TOOL` | the AI that wrote it (G1 to G3); repeatable | as `-g` |
+| `--reviewed-by PERSON` | the responsible person; repeatable | as `-H` |
+| `--ai-reviewed-by MODEL` | the AI that reviewed it (A1 to A3); repeatable | as `-a` |
+| `--findings SEVERITY` | `none`, `trivial`, `minor`, `major` or `critical`: the most severe finding of an AI review of A1 to A3 | as `-a` |
+| `--report PATH` or `--report URL` | the report of an AI review, required for A2 and A3 | `attest` |
 
-`diff` takes generation and human review only: a change's AI review is recorded in a record file, and without `[history]` the level options leave a changed line's AI review to its annotation. With `[history]`, the commands that write `SIGNOFF.toml` (`init`, `annotate`, `correct`) refuse an AI review: `SIGNOFF.toml` never declares one, and its AI review is A0 ([Who writes what](signoff-toml.md#who-writes-what)); `attest -a` records an AI review in a file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take `-a`, `--ai-reviewed-by` and `--findings`, and write A0 without them; `attest` and `correct` are refused.
+**Where the AI review goes.** With `[history]`, `SIGNOFF.toml` never declares an AI review ([Who writes what](signoff-toml.md#who-writes-what)): `init`, `annotate` and `correct` refuse `-a`, `--ai-reviewed-by` and `--findings`, and `attest -a` writes a record file of the review folder. Without `[history]` ([static mode](signoff-toml.md#two-modes)), `init` and `annotate` take them and write `AI-Review = "A0"` without them; `attest` and `correct` are refused. `diff` takes generation and human review only.
+
+What a complete declaration needs (the names each level asks for) is on [Levels and findings](levels.md#what-a-valid-declaration-needs).
 
 ## Options for pull requests and branches
 
-[`check-pr`](#check-pr) checks a pull request, and has its options in its own section. These are for the other commands. See [Lines that haven't landed yet](history.md#lines-that-havent-landed-yet).
+[`check-pr`](#check-pr) has its options in its own section. These are for the other commands:
 
 | Option | Taken by | Effect |
 |---|---|---|
-| `--declare-from FILE` | `diff` | declare the change that hasn't landed from its pull request description (`-`: standard input), read as its merge or squash commit's message will be |
-| `--author NAME` | `diff` | with `--declare-from`: who the human review of a ticked template is by |
-| `--landed` | `lint`, `report`, `badge` | check `HEAD` as a commit of the default branch, taking its first-parent history as the default branch's: for a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch |
+| `--declare-from FILE` | `diff` | declare the change that hasn't landed from its pull request description (`-` for standard input), read as the message of its merge or squash commit |
+| `--author NAME` | `diff` | with `--declare-from`: the pull request's author, whom the human review of ticked template boxes is by |
+| `--landed` | `lint`, `report`, `badge` | with `[history]`: take `HEAD` as a commit of the default branch, and its first-parent history as the default branch's. For a merge queue's commit (recognised by itself on GitHub Actions) or a release built from the default branch |
+
+Without `--landed`, the lines of a branch that haven't landed are [advisory](history.md#lines-that-havent-landed-yet): they fail nothing on their own.
 
 ## init
 
 ```bash
+aisignoff init --history
 aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 ```
 
-Creates a commented `SIGNOFF.toml`. With `-g` and `-H` (both or neither), it adds a default annotation for `**`, whose AI review is A0 (written as `AI-Review = "A0"` without `--history`; without it, `-a` with its names and findings declares another, as for `annotate`); without them, a commented example. `--history` turns on `[history]` ([Line-level declarations](history.md)); without it, the file has no `[history]` table. Refuses if `SIGNOFF.toml` exists.
+Creates a commented `SIGNOFF.toml`. Refuses if the file exists.
 
-With `--history`, it also writes `.github/aisignoff-gate.toml`, unless the file exists. When an organisation default exists or cannot be read, its example catch-all rules are commented out so they do not replace inherited rules; otherwise the required `[[develop]]` and `[[review]]` rules for `**` are active.
+| Option | Effect |
+|---|---|
+| `--history` | turn on [history mode](signoff-toml.md#two-modes): write a `[history]` table, and `.github/aisignoff-gate.toml` unless it exists |
+| `-g`, `-H` and their names | both or neither: an active annotation for `**`. Without them, the annotation is a commented example that a person fills in |
+| `-a`, `--ai-reviewed-by`, `--findings` | without `--history` only: the annotation's AI review (default `A0`) |
+| `--no-agents-md` | don't touch `AGENTS.md` and `CLAUDE.md` |
 
-With or without `--history`, it adds a short section to `AGENTS.md` (created if missing, and to `CLAUDE.md` if that exists) that tells AI agents to run [`aisignoff guide`](#guide) before they commit or review. `--no-agents-md` leaves both files alone, in both modes.
-
-A workflow that sets up a repository runs `aisignoff init --history`: without `-g` and `-H`, the `**` annotation is a commented example that a person fills in. Once the files have landed, `lint` fails until it is filled in, unless their commits declare them. Before that, as in a repository without a commit, `lint` only notes lines that aren't declared yet.
+- **The gate file.** Where the organisation has a default gate, or it can't be read, the example catch-all rules are written as comments, so that they don't replace the inherited ones. Otherwise the `[[develop]]` and `[[review]]` rules for `**` are active ([The gate](gate.md)).
+- **Agents.** It adds a short section to `AGENTS.md` (created if missing) and to an existing `CLAUDE.md`, between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, that tells AI agents to run [`aisignoff guide`](#guide).
+- **The commented example annotation.** Once files have landed, `lint` fails until a person fills it in, unless the files' commits declare them. In a repository without commits, `lint` only notes the lines that aren't declared yet.
 
 ## annotate
 
 ```bash
 aisignoff annotate src/ -g G0 -H H1 --reviewed-by "Jane Doe"
+aisignoff annotate "vendor/**" -g G0 -H H0 --reviewed-by "Jane Doe" --precedence override
 ```
 
-Appends one annotation for all `PATHS` (files, folders or quoted globs). `-g` and `-H` are required. With `[history]`, the AI review of an annotation is A0 and is never written (`-a` is refused), and the declaration must meet the [gate's](gate.md) minimum levels. Without it, `-a` (with its names and findings) declares the AI review, A0 by default. The declaration must be complete. See [Declaring files](files.md#annotations).
+Appends one `[[annotations]]` entry for all `PATHS`: files, folders or quoted globs. `-g` and `-H` are required, and the declaration must be complete.
+
+| Option | Effect |
+|---|---|
+| `-g`, `-H` and their names | the generation and human review |
+| `-a`, `--ai-reviewed-by`, `--findings` | without `[history]` only: the AI review (default `A0`) |
+| `--precedence closest` | the default: with `[history]`, the commits that wrote a line declare it, and the annotation the rest |
+| `--precedence override` | the annotation alone declares the files, as a whole |
+
+With `[history]`, the declaration must also meet the [gate's](gate.md) minimum levels. See [Annotations](files.md#annotations).
 
 ## lint
 
@@ -88,9 +124,24 @@ aisignoff lint --strict --max-files 20
 aisignoff lint --landed
 ```
 
-Fails if any file lacks a valid declaration, or if no files were found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request. Problems are grouped, with up to `N` files listed for each (default 10). With `[history]`, it checks every line, and also fails on `[[commits]]` and `[[attestations]]` entries that point nowhere, `[[commits]]` entries for a commit inside a pull request, `[[commits]]` entries that break the built-in rules (and new ones below the gate's rules), and entries in `.git-blame-ignore-revs` that aren't commits. Lines that haven't landed fail nothing on their own. In a checkout of a branch, `lint` also judges the record files that the branch adds: their findings, their report and their reviewer. Landed ones are read as they are. Whether a record belongs into the pull request that adds it is for [`check-pr`](#check-pr).
+Fails (exit code `1`) if a file lacks a valid declaration, or if no file was found. It reads no pull request description: [`check-pr`](#check-pr) checks a pull request.
 
-`--strict` also fails on warnings: annotations that match no file; attestations of files under `precedence = "override"`; an ignore-revs file that lists a commit that declares levels or is a merge; history mode without a git work tree (or without git), which falls back to the annotations. What the words of history suggest (reverts, commits that look like pull requests, landed messages that name an AI review, which isn't read) is a note, which `--strict` doesn't fail on.
+| Option | Effect |
+|---|---|
+| `--strict` | also fail on warnings |
+| `--max-files N` | list up to `N` files for each problem (default 10) |
+| `--landed` | check `HEAD` as landed ([above](#options-for-pull-requests-and-branches)) |
+
+**With `[history]`** it checks every line, and also fails on:
+
+- `[[commits]]` and `[[attestations]]` entries that point nowhere;
+- a `[[commits]]` entry for a commit inside a pull request, or one that breaks the rules of a declaration;
+- an entry of the ignore-revs file that names no commit;
+- in a checkout of a branch, a record file that the branch adds with a problem of its findings, report or reviewer. Landed record files are read as they are. Whether a record belongs in the pull request that adds it is for `check-pr`.
+
+Lines that haven't landed fail nothing on their own.
+
+**Warnings,** which only `--strict` fails on: an annotation that matches no file; an attestation of a file under `precedence = "override"`; an ignore-revs entry for a commit that declares levels or is a merge; history mode without a git work tree or without git, which falls back to the annotations. **Notes** never fail: what the words of history suggest, such as reverts, commits that look like pull requests, and landed messages that name an AI review, which isn't read.
 
 ## check-pr
 
@@ -99,72 +150,37 @@ aisignoff check-pr --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"
   --declare-from description.md --author jane
 ```
 
-Evaluate one committed proposal and print a JSON object with `candidate` and `protection` results.
-Each has an integer `status` and text `output`: `0` is success or not applicable, `1` is a refusal,
-and `2` means required inputs or the comparison could not be used. The command's own exit status
-is Candidate's; a definite protected change can therefore give Candidate `0` and Protection `1`.
-An incomplete shared comparison cannot give Candidate `0`. A stale or dirty proposal gives
-Candidate `1` and Protection `2`; missing or unusable inputs give both results `2`. The revisions, the
-remote and the description are read before a stale or dirty proposal is refused, so a missing one gives `2`
-there too. A description that is missing, isn't UTF-8 text or has a NUL byte is such an input on every comparison; the message names
-the file given, or standard input. One that can be read and declares too little fails Candidate alone (`1`).
-Candidate also decides which records the proposal may add: a change adds only `self` records of its own
-review, each of the content it lands, and a pull request that only adds files to the review folder adds no `self` entries, only reviews of what has landed
-([contract 4.4.3](contract.md#s4-4-3)). [`protect`](#protect) reads no description. An error in the command line itself, such as an unknown option or a negative
-`--max-files`, comes before the check: exit code `2`, a message on standard error and no JSON. Treat missing or invalid
-JSON as a failure of both results. A `--pr-number` below 1 does give JSON, with both results `2`.
-An invalid `GIT_HOST` or `--protect-path` concerns Protection only. Protection
-also includes `applicable`, the changed `changes` paths, and `entries` with each path's before and
-after Git mode and object ID when those entries can be compared. Its `incomplete` flag is `true`
-when a changed, unreadable candidate `SIGNOFF.toml` follows a history-mode target: the file itself
-is a known protected change, but candidate-dependent protected paths cannot all be discovered.
-Protection then returns `1`, and Candidate returns `2`; waiving the known protected change must
-not be treated as validation of the unknown comparison.
+Checks one committed proposal and prints one JSON object with two results ([The check before the merge](pull-requests.md)):
 
-`protection.observed` separately lists known raw differences, including static-mode changes outside
-Protection's applicability. Each entry has its path, before and after mode/object ID, operation and
-reason; watched subtrees are expanded to changed paths. `complete: false` means candidate-dependent
-paths or the diagnostic read could not all be determined. Its notes explain recognized reset and
-inheritance effects without printing policy contents. These observations never grant a verdict or
-replace `protection.status`; errors may leave the list partial.
+- **Candidate** checks the proposal: its files, declarations and records, by its own configuration and gate.
+- **Protection** says whether it changes a protected setting ([Protection](protection.md)).
 
-On a complete comparison the object records the full `base`, `candidate_commit`, `topic`,
-`landing_branch`, `author`, resolved `git_host` and SHA-256 digest `description_sha256` of the
-exact description bytes. `protected_paths` lists trusted extra paths, and `inherited_policies`
-identifies fetched organisation policies. `comparison.repository` is
-`[host, namespace, name]` from the remote, with the full namespace (`group/subgroup` on GitLab), or `null` if
-the remote doesn't identify it, such as a proxy URL with a longer path. `comparison` also has the project
-root, tree IDs, object format, modes, complete watched paths and tool version. An independently supplied `--pr-number` is recorded there; the caller must verify it and the
-repository identity with the host. A completed `candidate.report` contains the pull request declaration,
-findings and errors, plus file and repository results from the same evaluation. Early refusals can omit it;
-never treat an omitted report as success. The target and topic must be independently fetched. `--landing-branch`
-names the independently verified landing branch. Without it, the branch is the one that `origin` or the CI event
-names, else the `default-branch` in the `SIGNOFF.toml` of `--base`, else `main` or `master`; if the first two name
-branches with different tips, both results are `2`. `--base` must be the tip of that branch as fetched from `origin`
-(`origin/main`), and if it is a branch's name, that of this branch: another branch with the same tip gives `2`; a local branch counts only where `origin` has no branch of this name here. `--topic` is required and names the tip of the pull request's
-branch; `HEAD` never stands in for it, since a wrong checkout would then be judged as the proposal. When `HEAD` is
-another commit, it has to be a two-parent merge preview of the target and that topic with the topic's tree: pass the
-same commit as `--preview-topic`, and the check verifies it. Without `--topic`, or with another checkout and no
-`--preview-topic`, both results are `2`. On GitHub Actions, a `--topic` that is the checked-out merge preview
-(`$GITHUB_SHA` of a `pull_request` run) gives `2` too: pass `github.event.pull_request.head.sha`.
-In automation, pass full hashes or qualified names. For a local branch its name is enough, unless a tag has the same
-name: a name that git finds more than once in `--base`, `--topic`, `--preview-topic` or `--landing-branch` gives both
-results `2`. Write `refs/heads/NAME` then, also for `--landing-branch`. `--landing-branch origin/main` is refused in the
-same way where `origin/main` was fetched: give `main`, or `refs/heads/origin/main` for a branch with that whole name.
-Shared-input errors can omit the identifiers. `--author` is required and names the pull request's author as the host
-gives it: the human review of ticked template boxes is by them, and a bot has to name its
-[responsible person](pull-requests.md#kinds-of-pull-requests). Without it both results are `2`. `--protect-path PATH` can be
-repeated for additional trusted, repository-relative literal paths; the proposal must not choose
-them. These identifiers help a trusted integration compare its inputs; they do not prove
-that the host refs, body, inherited policy or result are still current. See [Protection](protection.md).
+Each has an integer `status`: `0` passes or doesn't apply, `1` refuses, `2` couldn't use an input or make the comparison. The exit code is Candidate's, so a protected change can give exit code `0` with Protection `1`. [Contract 6.8](contract.md#68-the-check-of-a-pull-request) has the table of both statuses for every case, and which failure counts first.
 
 | Option | Effect |
 |---|---|
+| `--base REV` | required: B, the tip of the landing branch as fetched from `origin` (`origin/main`). A local branch counts only where `origin` has no branch of that name |
+| `--topic REV` | required: T, the tip of the pull request's branch as the host names it. `HEAD` never stands in for it |
+| `--preview-topic REV` | where `HEAD` is a merge preview: the same commit as `--topic`. The preview must have exactly the parents B and T, in that order, and T's tree |
+| `--landing-branch NAME` | the branch the pull request lands on, with or without `refs/heads/` |
+| `--declare-from FILE` | required: the pull request description (`-` for standard input), read whole as the message of its merge or squash commit |
+| `--author NAME` | required: the pull request's author as the host gives it. The human review of ticked template boxes is by them; a bot names its [responsible person](pull-requests.md) |
+| `--protect-path PATH` | repeatable: another protected path, relative to the repository's root. A literal path: no glob, no `.`, `..` or empty segment, no backslash. The trusted caller chooses it, never the proposal |
 | `--strict` | Candidate also fails on warnings, as `lint --strict` does |
 | `--max-files N` | list up to `N` files for each problem (default 10) |
-| `--pr-number N` | record the pull request's number in the result; nothing is checked with it |
+| `--pr-number N` | record the pull request's number in the result; nothing is checked with it. Below 1 is an unusable input |
 
-The contract has the [table of both statuses](contract.md#68-the-check-of-a-pull-request) for every kind of failure.
+**The landing branch** is the one given with `--landing-branch`, else the one that `origin` or the CI's event names, else the `default-branch` in the `SIGNOFF.toml` of B, else `main` or `master`. If `origin` or the event and that setting name branches with different tips, both results are `2`. The proposal's own setting never chooses it.
+
+**Inputs that give both results `2`:** a missing `--base`, `--topic`, `--author` or `--declare-from`; a description that is missing, isn't UTF-8 text or has a NUL byte; a revision that doesn't exist; a `--base` that is `HEAD`, or neither the tip of the landing branch nor an ancestor of it; a name that git finds more than once (a tag and a branch); a shallow clone; the run of a merge queue. Give full hashes or qualified names (`refs/heads/NAME`) in automation. `--landing-branch origin/main` is refused where `origin/main` was fetched: give `main`.
+
+**On GitHub Actions,** a `--topic` that is the checked-out merge preview (`$GITHUB_SHA` of a `pull_request` run) gives both results `2`, since the preview contains the target whether the branch does or not. Pass `github.event.pull_request.head.sha`.
+
+**A stale or dirty proposal,** where T lacks B, B is no longer the tip, the preview doesn't fit, or tracked files differ from `HEAD`, gives Candidate `1` and Protection `2`. Take the target in and check again.
+
+**What a pull request may add to the review folder** is part of Candidate: a change adds only `self` records of its own review, each naming the content it reviewed; a pull request that only adds files to the folder adds reviews of what has landed, and no `self` entry ([contract 4.4.3](contract.md#s4-4-3)).
+
+**An error in the command line itself,** such as an unknown option, a value of the wrong type or a negative `--max-files`, comes before the check: exit code `2`, a message on standard error and no JSON. Treat missing or invalid JSON as a failure of both results.
 
 ### Stable keys
 
@@ -172,14 +188,15 @@ In 1.x, only these keys of the object keep their name and meaning ([contract 6.3
 
 | Key | Value |
 |---|---|
-| `candidate.status`, `protection.status` | `0`, `1` or `2`, in every object; a [usage error](#check-pr) prints no object |
+| `candidate.status`, `protection.status` | `0`, `1` or `2`, in every object |
 | `protection.applicable` | `true` or `false`, there unless `protection.status` is `2` |
 | `base`, `candidate_commit`, `topic` | the full hashes of the compared commits |
-| `landing_branch` | the name of the branch given with `--landing-branch`, without `refs/heads/` |
-| `description_sha256` | the digest of the description's bytes |
+| `landing_branch` | the name of the landing branch, without `refs/heads/` |
+| `description_sha256` | the SHA-256 digest of the description's bytes |
 
-The last three rows are always there when `candidate.status` is `0`. A refusal or an error can omit them. Every other key
-is a diagnostic and may change in any release, also `comparison` and the shape of `candidate.report`.
+The last three rows are there whenever `candidate.status` is `0`. At `1` or `2` they may be missing, and `description_sha256` may be `null`. Every other key is a diagnostic that may change in any release: `output`, `changes`, `entries`, `observed`, the `comparison` object, and `candidate.report`, whose shape is not that of `report --json`. A reader ignores keys it doesn't know, and takes a missing object or status as a failure of both checks.
+
+The identifiers help a trusted integration compare its inputs with the host's. They don't prove that the host's refs, the description, the inherited gate or the result are still current.
 
 ## protect
 
@@ -187,14 +204,15 @@ is a diagnostic and may change in any release, also `comparison` and the shape o
 aisignoff protect --base "$BASE_SHA"
 ```
 
-Inspect protected changes independently of candidate policy and exclusions. Supply the same trusted
-committed base to compare with committed `HEAD`. Unlike `check-pr`, it does not require a clean
-checkout or verify ancestry or target freshness. A `--base` that is `HEAD`'s own commit exits `2`, since there is
-nothing to compare, and so does a name that git finds more than once, such as a tag and a branch. A designated preview can be checked with
-`--preview-topic`. A protected change exits `1`, an unusable comparison exits `2`, and no protected
-change or a static-to-static comparison exits `0`. The command does not authorize a change or validate its
-reviews. `GIT_HOST` chooses the trusted host's repository-level paths; repeat `--protect-path PATH`
-for additional trusted paths. See [Protection](protection.md).
+Compares the protected settings of a trusted target with `HEAD`, without the checks of the proposal ([Protection](protection.md)). It reads no description, and doesn't check that the tree is clean, that `--base` is a tip or an ancestor, or the git version.
+
+| Option | Effect |
+|---|---|
+| `--base REV` | required: the trusted target commit |
+| `--preview-topic REV` | where `HEAD` is a merge preview: the topic, which the preview is checked against (a preview that doesn't fit gives `2`) |
+| `--protect-path PATH` | repeatable: another protected path, as for `check-pr` |
+
+Exit code `0`: no protected change, or neither side uses history mode. `1`: a protected change. `2`: no comparison, such as a `--base` that is `HEAD`'s own commit, a name that git finds more than once, or an invalid `GIT_HOST` or `--protect-path`. `protect` decides nothing about whether a change may land.
 
 ## report
 
@@ -204,20 +222,23 @@ aisignoff report --tree --depth 2 --weight lines --files --markdown
 aisignoff report --html report.html --title "Source review" --with-source --since origin/main
 ```
 
-All forms take [`--landed`](#options-for-pull-requests-and-branches), and `--html` can be combined with `--tree`. `--json` with `--html` needs `--tree` (the HTML file is no JSON), `--files` with `--json` needs `--tree` (`report --json` lists every file), `--weight` needs `--tree`, and `--title` needs `--html`; otherwise they are usage errors. See [Reports](report.md).
+Summaries of the declarations. See [Reports and badges](report.md), which also lists the keys of the JSON output.
 
 | Option | Effect |
 |---|---|
-| `--files` | one line per file (with `--tree`: every file in the tree); with `--json`, only with `--tree` |
+| `--files` | one line per file; with `--tree`, every file in the tree; with `--json`, only with `--tree` (`report --json` lists every file anyway) |
 | `--json` | machine-readable, with `format` and `aisignoff` |
 | `--tree` | the level mix of each folder |
 | `--depth N` | with `--tree`: folders down to depth `N` |
-| `--weight files\|lines` | with `--tree`: what the shares count (default `files`) |
-| `--markdown` | with `--tree`: a Markdown table |
-| `--html PATH` | write the interactive folder report |
-| `--title TITLE` | with `--html`: the page title |
-| `--with-source` | with `--html`: embed each file's text for the line view |
-| `--since BASE` | with `--html`: mark what changed since `BASE` |
+| `--weight files` or `--weight lines` | with `--tree`: what the shares count (default `files`) |
+| `--markdown` | with `--tree`: a Markdown table, for a CI job summary |
+| `--html PATH` | write the interactive folder report, one HTML file |
+| `--title TITLE` | with `--html`: the page title (default: the repository's or folder's name) |
+| `--with-source` | with `--html`: embed each file's text, for the view by line |
+| `--since BASE` | with `--html`: mark the lines changed since `BASE` |
+| `--landed` | check `HEAD` as landed ([above](#options-for-pull-requests-and-branches)) |
+
+`--html` can be combined with `--tree`. `--json` with `--html` needs `--tree`, since the HTML file is no JSON. An option used without the one it needs is a usage error.
 
 ## diff
 
@@ -227,7 +248,19 @@ aisignoff diff origin/main --files --declare-from description.md --author jane
 aisignoff diff origin/main -g G0 -H H1 --reviewed-by "Jane Doe"
 ```
 
-The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. `--declare-from` or the level options declare the change; they aren't applied to a change that doesn't go into the default branch, or to files under `precedence = "override"`. `--depth N` groups by folders down to depth `N` (default 1), `--files` gives one row per file; the two together are a usage error. The level options declare generation and human review only: with `[history]`, the change's AI review is that of its record files; without it, they leave a changed line's AI review to its annotation. `diff --declare-from` estimates from the working tree: it reads record files and reports that aren't committed yet, and doesn't run the checks of a pull request (the committed records, the content a `self` entry names, the gate): [`check-pr`](#check-pr) does that on committed inputs. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
+The levels of the lines changed between the merge base of `BASE` and `HEAD`, and the working tree. It estimates: it reads files, record files and reports that aren't committed yet, and doesn't run the checks of a pull request, which [`check-pr`](#check-pr) runs on committed inputs. See [The lines of a change](report.md#the-lines-of-a-change-aisignoff-diff).
+
+| Option | Effect |
+|---|---|
+| `BASE` | required: the commit, branch or tag to compare with, such as `origin/main` |
+| `--depth N` | group by folders down to depth `N` (default 1) |
+| `--files` | one row per file instead; not with `--depth` |
+| `--markdown` | a Markdown table, for a CI job summary |
+| `--json` | machine-readable, with `format` and `aisignoff` |
+| `-g`, `-H` and their names | declare the change, generation and human review only |
+| `--declare-from FILE`, `--author NAME` | declare the change from its description ([above](#options-for-pull-requests-and-branches)) |
+
+A declaration of the change applies to the changed lines that carry no declaration of their own yet. It doesn't apply to a change that doesn't go into the default branch, or to files under `precedence = "override"`. With `[history]`, a changed line's AI review is that of the record files; without it, that of the file's annotation.
 
 ## attest
 
@@ -241,11 +274,38 @@ aisignoff attest --self -a A2 --findings none --ai-reviewed-by "GPT Sol 6.2 (Ope
   --report reviews/pull14.md --to reviews/pull14.toml
 ```
 
-Writes one `[[attestations]]` entry per file, with the git blob hash of its content; a folder means every declared file below it. Give one review level with the names it needs: `-H` with `--reviewed-by` (a person's review), or `-a` with `--ai-reviewed-by` (an AI review). `--report` gives [the report](reviews.md#the-report-of-a-review) of an AI review, which A2 and A3 require: a link, or the path of a file from the project root, which you may write after the record and commit with it. `--ai-reviewed-by` names the reviewing models only, and a path or link there is refused. An AI review of A1, A2 or A3 also gives `--findings` (`none`, `trivial`, `minor`, `major` or `critical`), which sets the [findings level](levels.md#findings-f0-to-f3) of every line of the file. `--finding SEVERITY=PATH` (repeatable, AI reviews only) gives one file its own findings; `--findings` stays the findings of every file no `--finding` names. `PATH` is one file, written as the entry's `path` is (relative to the project root). With `--self` and with files given without `--commit`, the entries are per file already, and a `PATH` this call doesn't record is refused. With `--commit`, `--finding` writes one entry per file the commit changed against its first parent and that exists in it (or per file given), each with `commit` and the file's origin `path` in that commit, and none without a path, which would cover the same lines again. Such a file that was deleted since, or needs no declaration now, gets no entry, and the output names it. `PATH` is the file's name in the commit, as the paths given with `--commit` are: a path that names no file the commit changed is refused, and when it is the name now of a file the commit had under another name, the message names that name. The output names where such a file is now. The same `PATH` twice, a severity that isn't one of the five, a missing `=`, and `--finding` without `-a` or with `-H` are usage errors (exit code `2`). The output lists the files whose findings differ from `--findings`. `-a A0` is refused (`-g` and `--assisted-by` aren't options of `attest`), and so are files under `precedence = "override"`. `--at REV` selects the files' bytes at `REV` and stores their paths at recording. A historical path the writer cannot establish, or bytes with no matching snapshot in the file's first-parent sequence or current file, cause exit code `2`. `--commit REV` attests only the lines that commit of the default branch landed (a pull request's merge or squash commit), in the files given (named as the commit had them, a folder meaning the files the commit changed below it) or, without any, in all of them. `REV` takes whatever git resolves (an abbreviated hash, a branch, `HEAD~2`), as with `--at`; the entry stores the commit's full hash. In history, an entry with `commit` and `path` whose `path` names no file the commit changed, by its name there, is an error of `lint` (a record that 0.43 or 0.44 wrote with a file's later name, [To 0.46](migrating.md#to-046)). `--self` records the AI review of the change on this branch before it lands, as the next paragraph says; it goes without `--at`, `--commit` and `-H`. A person's review (`-H`) is appended to `SIGNOFF.toml`. An AI review (`-a`) goes into a new record file of the [review folder](reviews.md#the-review-folder), `reviews/<date>-<commit or file>.toml` (numbered if that exists), or the one `--to FILE` names (directly in the review folder, and not one that git ignores), never into a file that exists, and never into `SIGNOFF.toml`: `-a` with `-H` is refused; attest the two in two calls. With `[review] dir = ""` there is no place for an AI review, and `-a` is refused.
+Records one review level with the names it needs: a person's review (`-H` with `--reviewed-by`), or an AI review (`-a` with `--ai-reviewed-by`). Give the two in two calls. Needs `[history]`: without it, `attest` is refused (exit code `2`). [Record a review](record-a-review.md) has the steps, and [Reviews](reviews.md) what a review covers.
 
-`--self` writes one entry per file, `commit = "self"` with the file's `path` and its `blob` at `HEAD`, the content that was reviewed; each covers the lines that the commit that lands the change (its merge or squash commit) lands in that file. Without paths, it records every file that the change changes outside the review folder: those that differ between the merge base of `HEAD` with the default branch and `HEAD`, and that `HEAD` has (not a submodule), except files under `precedence = "override"`, which it leaves out and names (the override declares them A0, and the gate's `min-ai` doesn't apply to them). With paths, it records those of them that are named, a folder meaning those below it; a named path that the change doesn't change is refused (exit code `2`). It works on commits: a file it would record whose content in the work tree or the index differs from `HEAD`, or a named file that isn't committed, is refused, and it says to commit first; other uncommitted files don't matter. From the record files that the branch adds (those the merge base doesn't have), it removes every `self` entry that reviews nothing of the change any more, also another reviewer's: one of a file it records now that names another content (a state that is gone), and one of a file the change no longer has or no longer changes (renamed, deleted, or changed back), whatever files it records. A record file left without entries is deleted; entries that still match stay. If an entry can't be taken out of a file without changing another one (an entry that isn't written as an `[[attestations]]` table, or a string over several lines that looks like one), it writes nothing and names the file (exit code `2`): remove the entry by hand. It prints the number of files it recorded and their names (at most ten, and how many more), and what it removed. Commit the record file, and the files it changed, with the report ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)). The gate's rules judge its reviewer for each file it records. A pull request may record several reviews, also of the same files ([Several reviews](reviews.md#the-review-folder)). Needs `[history]`: without it, `attest` is refused (exit code `2`). See [Raising a review](reviews.md#what-a-review-covers).
+| Option | Effect |
+|---|---|
+| `PATHS` | files or folders; a folder means every declared file below it |
+| `-H LEVEL`, `--reviewed-by PERSON` | a person's review, appended to `SIGNOFF.toml` |
+| `-a LEVEL`, `--ai-reviewed-by MODEL` | an AI review of A1 to A3, written to a new record file of the review folder. `--ai-reviewed-by` names the reviewing models only: a path or link there is refused |
+| `--findings SEVERITY` | required with `-a`: the findings of every file that no `--finding` names |
+| `--finding SEVERITY=PATH` | with `-a`, repeatable: the findings of one file |
+| `--report PATH` or `--report URL` | the report of the AI review, required for A2 and A3: the path of a file from the project root as git tracks it, which you commit with the record, or an `http` or `https` link with a host |
+| `--at REV` | record the files' content as it was at `REV` |
+| `--commit REV` | record a review of the lines that `REV` landed, instead of whole files |
+| `--self` | record the AI review of the change on this branch, before the merge ([below](#attest-self)) |
+| `--to FILE` | for `-a`: the new record file, directly in the review folder and not ignored by git. Default `reviews/<date>-<commit or file>.toml`, numbered if that exists; the name isn't covered by the contract |
 
-`attest --self` refuses a branch that reconfigures or moves the review folder (exit code `1`). Land the maintenance on its own. Files present at the branch start are kept untouched.
+**What an entry names.** Without `--commit`, `attest` writes one `[[attestations]]` entry per file with its `path` and the git blob hash of its content (`blob`). With `--at REV`, the content is that at `REV` and the path the file's name at recording; a historical path it can't establish, or a content that its file's first-parent history never had, stops it (exit code `2`). With `--commit REV`, the entry names the commit by its full hash: `REV` is a commit of the default branch's first-parent history (a pull request's merge or squash commit), given as anything git resolves. Paths given with `--commit` are named as the commit had them; a folder means the files the commit changed below it; without paths, all of them.
+
+**`--finding`.** `PATH` is one file, written as the entry's `path` is, from the project root. With files or `--self`, a `PATH` that this call doesn't record is refused. With `--commit`, `--finding` makes one entry per file that the commit changed and still has, each with `commit` and the file's `path` in that commit. A file deleted since, or one that needs no declaration now, gets no entry, and the output names it. The same `PATH` twice, a severity that isn't one of the five, a missing `=`, and `--finding` without `-a` are usage errors (exit code `2`). The output lists the files whose findings differ from `--findings`.
+
+**Refused:** `-a A0`; `-a` together with `-H`; files under `precedence = "override"`; `-a` where `[review] dir = ""` leaves no place for an AI review; a `--to` file that exists. `-g` and `--assisted-by` aren't options of `attest`: a generation is corrected with [`correct`](#correct).
+
+### attest --self
+
+`--self` records the AI review of the change on this branch, before it lands. It goes without `--at`, `--commit` and `-H`.
+
+- **One entry per file:** `commit = "self"` with the file's `path` and its `blob` at `HEAD`, the content that was reviewed. Once landed, it covers the lines that the change's merge or squash commit lands in that file.
+- **Which files.** Without paths, every file that the change changes outside the review folder: those that differ between the merge base of `HEAD` with the default branch and `HEAD`, and that `HEAD` has (not a submodule). Files under `precedence = "override"` are left out and named. With paths, those of them that are named; a named path that the change doesn't change is refused (exit code `2`).
+- **Committed content.** A file to record whose content in the work tree or the index differs from `HEAD`, or a named file that isn't committed, is refused: commit first.
+- **Stale entries.** From the record files that the branch adds, it removes every `self` entry that reviews nothing of the change any more, also another reviewer's: one that names another content of a file it records, and one of a file the change no longer has or no longer changes. A record file left without entries is deleted. Where an entry can't be taken out without changing another one, it writes nothing, names the file and exits `2`: remove the entry by hand.
+- **A moved or reconfigured review folder** on the branch is refused (exit code `1`), and its record files stay as they are. Land the move on its own first.
+
+It prints the number of files it recorded, their names (at most ten, and how many more) and what it removed. Commit the record file with the report. The gate judges the reviewer for each file the entry names ([The gate](gate.md)).
 
 ## correct
 
@@ -253,7 +313,14 @@ Writes one `[[attestations]]` entry per file, with the git blob hash of its cont
 aisignoff correct HEAD~1 -g G0 -H H1 --reviewed-by "Jane Doe"
 ```
 
-Appends a `[[commits]]` entry for the commit `REV` (whatever git resolves; the entry stores its full hash) to `SIGNOFF.toml` ([Correcting a commit](history.md#correcting-a-commit)): a person's correction of its declaration, axis by axis, checked with the commit's message and its earlier entries. It corrects generation and human review only, never the commit's AI review: an AI review is recorded in a record file of the review folder (`attest --commit REV -a …`), and a commit's own AI review is A0. `REV` is the commit that landed the lines: a pull request's merge or squash commit, or a commit made on the default branch directly. With `[history]`, a commit that isn't on the first-parent history of `HEAD` (a commit inside a pull request) is refused, since it declares nothing. Needs `[history]`: without it, `correct` is refused (exit code `2`).
+Appends a `[[commits]]` entry to `SIGNOFF.toml`: a person's correction of the declaration of the commit `REV`, axis by axis ([Fix mistakes](fixing.md)). The entry stores the commit's full hash. Needs `[history]` (exit code `2` without it).
+
+| Option | Effect |
+|---|---|
+| `REV` | required: the commit that landed the lines, a pull request's merge or squash commit or a commit made on the default branch directly |
+| `-g`, `-H` and their names | the axes to correct, at least one |
+
+It corrects generation and human review only. A commit's own AI review is A0; an AI review of its lines is recorded with `attest --commit REV -a …`. A commit that isn't on the first-parent history of `HEAD`, such as one inside a pull request, is refused, since it declares nothing. The entry is checked together with the commit's message and its earlier entries.
 
 ## gc
 
@@ -261,7 +328,17 @@ Appends a `[[commits]]` entry for the commit `REV` (whatever git resolves; the e
 aisignoff gc --dry-run
 ```
 
-Deletes the records that cover no line any more: the `[[attestations]]` and `[[commits]]` entries of `SIGNOFF.toml`, and the record files of the review folder all of whose entries cover none. An entry covers no line when its file was deleted, every line of the content it checked has changed since, or its commit owns and wrote no line of a declared file any more. A record of excluded content or a commit still owning an excluded line stays for when the exclusion is lifted. An ambiguous human content review blocks `gc` and needs manual repair. Deleting them changes no level, and git history keeps them. A record file with one entry that still covers a line stays as it is. `--dry-run` only lists them. Run it on an up-to-date default branch, and land the result in a pull request: the check before the merge lets a change delete a record file of the review folder that covers no line. Needs `[history]` and fails while `lint` reports a problem with the records. Entries of `SIGNOFF.toml` that aren't written as `[[attestations]]` or `[[commits]]` tables (an inline array) can't be told apart by line: `gc` then deletes none and says so (exit code `2`). A table ends at the next header, and comment lines right above that header stay with it. Every line outside the deleted tables stays as it is, blank lines too. If deleting the tables would change another setting or entry, such as where a string over several lines looks like a table, `gc` deletes nothing and stops with exit code `2`. A reformatting commit owns the lines it touched until it is listed in the ignore-revs file, so the records of those lines cover none in between: list it there before you run `gc`, as `gc` says when it deletes something. See [Records that cover no line](reviews.md#records-that-cover-no-line).
+Deletes the records that cover no line any more: `[[attestations]]` and `[[commits]]` entries of `SIGNOFF.toml`, and record files of the review folder none of whose entries covers a line. Deleting them changes no level, and git's history keeps them. Needs `[history]`.
+
+| Option | Effect |
+|---|---|
+| `--dry-run` | only list them |
+
+- **What covers no line.** An entry whose file sequence ended, whose reviewed lines have all changed since, or whose commit owns no line of a declared file any more. A record of excluded content, or a commit that still owns an excluded line, stays for when the exclusion is lifted. A record file with one entry that still covers a line stays whole.
+- **When it stops.** While `lint` reports a problem with the records, and at a person's review of a content that several file sequences match, which a maintainer repairs by hand. Where the entries of `SIGNOFF.toml` aren't written as `[[attestations]]` or `[[commits]]` tables (an inline array), or deleting them would change another setting or entry, it deletes nothing and exits `2`.
+- **What it leaves.** A table ends at the next header, and comment lines right above that header stay with it. Every line outside the deleted tables stays as it is, blank lines too.
+
+Run it on an up-to-date default branch, and land the result in a pull request: the check before the merge lets a change delete a record file that covers no line. List a reformatting commit in the ignore-revs file before you run it: until then, the commit owns the lines it touched, and their records cover none.
 
 ## badge
 
@@ -270,32 +347,49 @@ aisignoff badge --out badges --weight lines --landed
 aisignoff badge --commits --out badges --markdown
 ```
 
-Writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json` into `DIR` (default `badges`), as UTF-8. `DIR` is relative to the current directory, not to `--root`. See [Badges](report.md#badges).
+Writes badge files in the [shields.io endpoint](https://shields.io/badges/endpoint-badge) schema, as UTF-8. See [Badges](report.md#badges).
 
-With `--commits`, it counts changes instead of files: the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as the check before the merge reads a pull request description, the ticked boxes of the template or "Key: value" lines. It writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, needs no `SIGNOFF.toml`, and skips commits without a generation level (from before the declarations). A human review that a commit leaves out counts as `unknown`. With `[history]`, the AI review is the change's [whole-change level](levels.md#ai-review-a0-to-a3). It uses the original `self` entries from record files added in the review folder active at that commit. Without `[history]`, record files are inactive, so every change counts as A0. An exact folder move carries the recording date and adds no review. Later garbage collection, moving the folder, and in-place repairs leave the original records available to the badge. The current line report uses the records as they are today.
+| Option | Effect |
+|---|---|
+| `--out DIR` | the folder to write to (default `badges`), relative to the current directory, not to `--root` |
+| `--weight files` or `--weight lines` | what the shares count |
+| `--landed` | check `HEAD` as landed ([above](#options-for-pull-requests-and-branches)) |
+| `--commits` | count changes instead of files |
+| `--markdown` | with `--commits`: print a summary for a CI job summary |
 
-The commit badge applies today's `[[commits]]` corrections and `[history] ai-reviews-since` cutoff. It applies today's exclusion and override patterns to the paths of that commit, outside its historical review folder and `SIGNOFF.toml`. Changed text follows today's blame settings. A pure rename, a mode-only edit or a deletion alone contributes no path. A newly added empty file or one emptied by the commit contributes a unit. Overridden files that land a line or unit count at A0. Either way, commits are counted by the hard rules only, as `lint` reads history: an axis that breaks a hard rule (H2 without `Reviewed-by`), a level that isn't one (`g3`), and an axis with conflicting levels in one message count as `unknown` (the conflict with a warning); the rest counts as declared. The key `AI-Verification` of earlier policies is ignored, as `lint` ignores it: such a commit counts as A0. Whether a reviewer is a self-check or a model that wrote the change is judged before the merge, never here. In a shallow clone it stops with exit code `2`: it would count only the commits at hand. With `[history]`, it also stops, with the same code and before it writes a badge, on an ignore-revs file that `lint` refuses: one that can't be used as a whole, or one with an entry that names no commit. `--markdown` prints a summary for a CI job summary. The organisation's *Signoff-Badges* workflow runs it.
+**By files** it writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. An axis that fails counts as undeclared. In static mode the labels end in ` (self-declared)`.
+
+**With `--commits`** it writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, and needs no `SIGNOFF.toml`. It counts the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as `check-pr` reads a description. It skips commits without a generation level. A human review that a commit leaves out, an axis that breaks a rule of a declaration, an invalid level and conflicting levels count as `unknown`. Whether a reviewer is a self-check is judged before the merge only, never here.
+
+- **The AI review of a change** is its [whole-change level](levels.md#ai-review-a0-to-a3), from the original `self` entries that its commit added to the review folder active then, even if they were moved, repaired or deleted later. Without `[history]`, every change counts as A0.
+- **Today's settings apply:** the `[[commits]]` corrections, `ai-reviews-since`, the exclusions and overrides, and the blame settings.
+- **It stops** (exit code `2`) in a shallow clone, and with `[history]`, before it writes a badge, on an ignore-revs file that `lint` refuses.
 
 ## guide
 
 ```bash
 aisignoff guide --role dev       # the agent that writes the change and declares it
 aisignoff guide --role review    # the independent AI reviewer
-aisignoff guide --role dev --base origin/release  # inspect a different local target
+aisignoff guide --role dev --base origin/release  # brief another local target
 aisignoff guide --agents-md      # point AGENTS.md (and an existing CLAUDE.md) at the two commands
-aisignoff guide --skills        # write both guides into the repository's .claude/skills
+aisignoff guide --skills         # write both guides into the repository's .claude/skills
 ```
 
-Prints a repository briefing followed by the installed version's role instructions. The briefing compares the installed version with the [Actions variable that declares the CI pin](ci.md#the-version-pin). A mismatch warns and exits 0. If the pin is unknown, the briefing gives the reason.
+Prints a briefing of the repository, followed by the instructions for the role. See [Work with AI agents](agents.md).
 
-The briefing names the local target ref and commit. It selects the branch and its commit as `check-pr` does, so `origin/main` comes before a local `main`, also one that is ahead: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. The checkout's own setting counts only where neither branch exists, since a topic can change it. Use `--base REV` with either role to select a different local commit. An invalid revision exits 2. The settings come from the selected commit, with or without `--base`, even if the working copy's `SIGNOFF.toml` is missing or doesn't load; the briefing only notes how the working copy differs. Without a local default branch, or where `origin` and the target's setting name different branches or a guess contradicts the checkout's setting, the briefing says that the target is unknown and labels the working-tree settings and gate as a preview. Pass `--base` then. From the selected snapshot it reports whether declarations go in the pull request description or file annotations, the review folder, `exclude` and the [effective gate](gate.md) with its sources. Local refs can be behind CI.
+| Option | Effect |
+|---|---|
+| `--role dev` | the agent that writes a change: generation, model and effort, where the declaration goes. It leaves the human review to the person and the AI review to an independent reviewer, and ends with [`pr-body`](#pr-body) |
+| `--role review` | the independent AI reviewer: how to review, the severities, how to report and record findings |
+| `--base REV` | with `--role`: brief this local commit as the target. An invalid revision exits `2` |
+| `--agents-md` | insert or update the pointer between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->` in `AGENTS.md` (created if missing) and an existing `CLAUDE.md` |
+| `--skills [DIR]` | write `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md` into `DIR`, relative to the current directory (default `.claude/skills` of `--root`) |
 
-- **dev** covers generation, model and effort, and where the declaration goes. It leaves human signoff to the person and AI review to an independent reviewer. When the change is ready, use [`pr-body`](#pr-body) to get the description to fill in.
-- **review** covers independent review, severity and how to report findings. When authorised to record, use the example for the applicable review type. The live guide uses the target's configured review folder in its example.
+**The briefing** names the target ref and commit, chosen as `check-pr` chooses the landing branch: the branch that `origin` or the CI event names, else the one that the committed `SIGNOFF.toml` of `main` or `master` names, else `main` or `master`. `origin/main` comes before a local `main`, also one that is ahead. The checkout's own setting counts only where neither branch exists. From the target's commit it reports the mode, the review folder, `exclude` and the [effective gate](gate.md) with its sources, also where the working copy's `SIGNOFF.toml` is missing or doesn't load; it notes where the working copy differs. Where the target is unknown, it says so and marks the settings of the working tree as a preview: pass `--base`. Local refs can be behind CI.
 
-`--agents-md` inserts or updates a one-paragraph pointer between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->` in `AGENTS.md` and an existing `CLAUDE.md`. It tells agents to use the release pinned by CI and run the live guide for their role. Run it once in existing repositories to refresh the pointer.
+**The version pin.** The briefing compares the installed version with the Actions variable that declares the CI pin ([The version pin](ci.md#the-version-pin)). A mismatch warns, and the command still exits `0`.
 
-`--skills` writes `aisignoff-dev/SKILL.md` and `aisignoff-review/SKILL.md` into `.claude/skills` of `--root`, or into `DIR` relative to the current directory. Each skill points to the live guide and includes a labelled snapshot of the generating release for offline use. Rerun `aisignoff guide --skills` to refresh existing snapshots.
+**Skills** point to the live guide and hold a labelled copy of the guide of the release that wrote them, for offline use. Rerun `aisignoff guide --skills` to refresh them.
 
 ## pr-body
 
@@ -303,29 +397,33 @@ The briefing names the local target ref and commit. It selects the branch and it
 aisignoff pr-body                    # the template GitHub would use for a pull request from here
 aisignoff pr-body --template bugfix  # one of a PULL_REQUEST_TEMPLATE folder
 aisignoff pr-body --offline          # only the repository's own template
-aisignoff pr-body --responsible alice  # opened by a bot: alice reviews it
+aisignoff pr-body --responsible alice  # opened by a bot: alice answers for it
 aisignoff pr-body --model "<model name and version>" --effort "<effort>"
 aisignoff pr-body > description.md && gh pr create --body-file description.md
 ```
 
-GitHub fills a pull request template into the description only in its web form: `gh pr create --body`, `--body-file` and the REST API start from an empty description, so the organisation's template and its AI declaration boxes are missing. `pr-body` prints the template to fill in instead, on standard output, and says on standard error where it came from.
+Prints the pull request template to fill in, on standard output, and says on standard error where it came from. GitHub fills a template into the description only in its web form: `gh pr create --body`, `--body-file` and the REST API start from an empty description.
 
-It looks where GitHub does, in GitHub's order:
+| Option | Effect |
+|---|---|
+| `--template NAME` | one template of a `PULL_REQUEST_TEMPLATE/` folder, by file name, with or without `.md` |
+| `--remote NAME` | the git remote whose URL names the owner (default `origin`, else the first remote) |
+| `--offline` | don't ask GitHub for the owner's default template, or who `gh` is signed in as |
+| `--responsible LOGIN` | the pull request is opened by a bot: add `Responsible person: @LOGIN` (with or without `@`; a bot's login is refused) |
+| `--bot` | the pull request is opened by a bot: add the line with the placeholder `@<human login>`, which fails the check until it is replaced |
+| `--model NAME` | repeatable: tick the box of a model that wrote the change, as the gate's ranking names it |
+| `--effort EFFORT` | the effort of `--model` (default `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT`) |
 
-1. The repository's own template: `pull_request_template.md` (in any case) in `.github/`, the root or `docs/`, or a `PULL_REQUEST_TEMPLATE/` folder there. A folder's only template is taken; of several, `--template NAME` picks one by its file name, with or without `.md`.
-2. Only when the repository has none: its owner's default, in the same places of the owner's `.github` repository, where GitHub keeps an organisation's or a user's default templates. The owner comes from the URL of the git remote `origin` (`--remote NAME` for another; without `origin`, the first remote), so a fork reads its own owner's. It asks GitHub's API with `gh` where that is installed and signed in, so a private `.github` repository and GitHub Enterprise work, and otherwise directly, with `GH_TOKEN` or `GITHUB_TOKEN` if set.
+**Where it looks,** in GitHub's order:
 
-When neither has a template, the owner's can't be read (no network, `--offline`), or no remote names an owner or its URL isn't valid, it prints a short description with the declaration as "Key: value" lines (`AI-Generation:`, `Human-Review:`, `Reviewed-by:` and `Assisted-by:` empty: it declares no AI review) and says why. It exits `0` then too, and `2` when a folder offers several templates and none is named, or the named one doesn't exist.
+1. The repository's own template: `pull_request_template.md`, in any case, in `.github/`, the root or `docs/`, or a `PULL_REQUEST_TEMPLATE/` folder there. A folder's only template is taken; of several, `--template` picks one.
+2. Only where the repository has none: the owner's default, in the same places of the owner's `.github` repository. It asks GitHub's API with `gh` where that is installed and signed in, otherwise directly, with `GH_TOKEN` or `GITHUB_TOKEN` if set.
 
-A pull request opened by a bot account (a login ending in `[bot]`, or a GitHub App's token such as a workflow's `GITHUB_TOKEN`) must name the human who reviews it on a line `Responsible person: @login` (see [`--author`](#options-for-pull-requests-and-branches)). `pr-body` adds that line, below the template's comment that asks for it, else at the end, and in the fallback too, unless the text has one already. A comment inside a code block is part of an example, so the line doesn't go there. Where the template never closes a code block or a comment, the check couldn't read the line: `pr-body` prints nothing and stops with exit code `2`. The line is added so:
+Where neither has a template, or the owner's can't be read, it prints a short description with empty `AI-Generation:`, `Human-Review:`, `Reviewed-by:` and `Assisted-by:` lines, says why, and exits `0`. It exits `2` where a folder has several templates and none is named, or the named one doesn't exist.
 
-- `--responsible LOGIN` names the person (with or without `@`; a bot account is refused).
-- `--bot` adds the line with the placeholder `@<human login>`, which is no login, so the check fails until it is replaced.
-- Without either, it asks `gh` who it is signed in as (not with `--offline`), and adds the placeholder line for a bot or a GitHub App.
+**The responsible person.** A pull request opened by a bot (a login ending in `[bot]`, or a GitHub App's token such as a workflow's `GITHUB_TOKEN`) names the person who answers for it ([The check before the merge](pull-requests.md)). `pr-body` adds the line below the template's comment that asks for it, else at the end, never inside a code block, and not where the text has one. Without `--responsible` and `--bot`, it asks `gh` who it is signed in as (not with `--offline`) and adds the placeholder line for a bot or a GitHub App. Where the template never closes a code block or a comment, the check couldn't read the line: it prints nothing and exits `2`.
 
-When the change is ready, the [developer's guide](#guide) uses this command to prepare the pull request description.
-
-With `--model NAME` (repeated for several), `pr-body` ticks the box of each model as the [gate's ranking](gate.md#naming-a-model) names it (a box `**Claude Opus 5**` takes `Claude Opus 5.5` too, and the declaration keeps `5.5`) and fills in its effort: `--effort`, else `$AISIGNOFF_EFFORT`, else `$CLAUDE_EFFORT` (which Claude Code sets), unless the name gives one (`"Gemini 3 (Google) [effort=pro]"`). A box takes the names that its entry of the ranking would take, so a name without a version ticks only a box without one. Give the version that wrote the change. If the template has boxes for the same model of several vendors, a name without its vendor is a usage error. A model without a box goes into the box **Other:** (several of them separated by commas, as an `Assisted-by` value lists them), and in the "Key: value" fallback into the `Assisted-by` line. So does a second model whose box is taken, such as `Claude Opus 5.5` after `Claude Opus 5`. Only the boxes that the check reads are ticked: those between the last G box and the first H box, outside comments and code. Where the template has no place that names each model as a writer, `pr-body` prints nothing and stops with exit code `2`. It does so too where the template has G boxes and also fills in an `AI-Generation:` or `Assisted-by:` line, since the check could read that line instead of the boxes. Blank key lines next to the boxes are fine. Run it without `--model` then and declare the models by hand.
+**`--model`.** A box takes the names its entry of the [ranking](gate.md#naming-a-model) would take: a box `**Claude Opus 5**` takes `Claude Opus 5.5`, and the declaration keeps `5.5`; a name without a version ticks only a box without one. Give the version that wrote the change. The effort comes from `--effort`, the environment, or the name itself (`"Gemini 3 (Google) [effort=pro]"`). A model without a box, or a second model whose box is taken, goes into the box **Other:**, or into the `Assisted-by` line of the fallback. Where the template has boxes for the same model of several vendors, a name without its vendor is a usage error. Only the boxes that the check reads are ticked: those between the last G box and the first H box, outside comments and code. It prints nothing and exits `2` where the template has no place that names each model, and where it has G boxes and also fills in an `AI-Generation:` or `Assisted-by:` line. Blank key lines next to the boxes are fine.
 
 ## template
 
@@ -334,4 +432,10 @@ aisignoff template                                    # print it
 aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md
 ```
 
-Writes aisignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking. It needs a ranking: `.github/aisignoff-gate.toml`, or the organisation's default.
+Writes aisignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), such as `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows.
+
+| Option | Effect |
+|---|---|
+| `--out FILE` | write it to `FILE` instead of standard output |
+
+It needs a ranking: `.github/aisignoff-gate.toml`, or the organisation's default. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking.

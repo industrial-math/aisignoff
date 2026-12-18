@@ -1,11 +1,14 @@
-"""Path globs, modelled on REUSE.toml.
+"""Path globs of SIGNOFF.toml and the gate file (contract 4.2.9).
+
+A glob is matched against the whole path of a file from the project root, with case:
 
 * ``*``   matches any characters except ``/``
 * ``**``  matches any characters including ``/`` (``**/`` also matches nothing)
 * ``?``   matches one character except ``/``
-* ``\\*``, ``\\?``, ``\\\\`` match a literal ``*``, ``?`` or backslash
+* a backslash makes the next character literal (``\\*``, ``\\?``, ``\\\\``)
+* every other character stands for itself, brackets and ``!`` included
 
-Patterns are relative to the directory of SIGNOFF.toml and always use ``/``.
+One leading ``./`` is left out. Paths always use ``/``.
 """
 from __future__ import annotations
 

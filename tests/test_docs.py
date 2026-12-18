@@ -31,3 +31,47 @@ def test_checker_reports_bad_examples_and_references(tmp_path):
     assert any("--depth" in problem for problem in issues)
     assert any("#different" in problem for problem in issues)
     assert any("To 0.71.1" in problem for problem in issues)
+
+
+# ---------------------------------------------------------------- links into the published site
+SITE = "https://www.industrial-mathematics.org/aisignoff/"
+PUBLISHED = {"signoff/"}  # the folder report of the repository itself, which the Docs workflow publishes
+
+
+def site_links(root):
+    """Every link into the site from what the package, its metadata and its examples ship: (file, page, anchor)."""
+    import re
+
+    pattern = re.compile(re.escape(SITE) + r"([A-Za-z0-9_./-]*)(?:#([A-Za-z0-9_-]+))?")
+    sources = [root / "pyproject.toml", root / "CITATION.cff", root / "README.md"]
+    sources += [p for folder in ("src/aisignoff", "examples") for p in sorted((root / folder).rglob("*"))
+                if p.is_file() and p.suffix in {".py", ".md", ".html", ".yml", ".yaml", ".toml"}]
+    for path in sources:
+        for match in pattern.finditer(path.read_text(encoding="utf-8")):
+            yield path.relative_to(root), match[1], match[2]
+
+
+def test_links_into_the_site_name_a_page_and_heading_that_exist():
+    """URLs that code, templates and reports print (SPEC_URL, RETIRED_URL, the footer of report.html) must keep
+    working when pages are reorganised: each names a page of docs/ and, if it has one, a heading there."""
+    import runpy
+
+    root = Path(__file__).resolve().parents[1]
+    checker = runpy.run_path(str(root / "scripts" / "check_docs.py"))
+    found = list(site_links(root))
+    assert {page for _, page, _ in found} >= {"levels/", "migrating-0x/", ""}, found
+    for source, page, anchor in found:
+        if page in PUBLISHED:
+            continue
+        doc = root / "docs" / (page.rstrip("/") + ".md" if page else "index.md")
+        assert page in ("",) or page.endswith("/"), (source, page)
+        assert doc.exists(), f"{source}: {SITE}{page} has no page {doc.relative_to(root)}"
+        if anchor:
+            ids = checker["heading_ids"](list(checker["markdown"](doc)))
+            assert anchor in ids, f"{source}: {SITE}{page}#{anchor} has no heading in {doc.relative_to(root)}"
+
+
+def test_the_retired_options_point_at_the_section_that_explains_them():
+    from aisignoff.cli import RETIRED_URL
+
+    assert RETIRED_URL == SITE + "migrating-0x/#to-061"

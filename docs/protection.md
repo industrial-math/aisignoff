@@ -1,136 +1,93 @@
-# Protection of policy and check inputs
+# Protect policy and check inputs
 
-The two results of `aisignoff check-pr` answer different questions. Candidate validation
-checks the proposed files, declarations, reviews and evidence under the proposed configuration.
-Protection identifies changes that the repository may reserve to maintainers. A repository can
-require both results or use the protection result as an advisory. If it is advisory, a contributor
-who can otherwise merge a pull request can change the policy in that pull request; its lower
-requirements take effect for the same pull request. Protect the workflow that runs the checks as
-well as the repository settings if maintainers are to control policy changes.
+This page is for maintainers who want to decide themselves who may change a repository's signoff policy. At the end you know which files aisignoff counts as protected, how the check reports a change of them, and how to make the host require that result.
 
-Installing aisignoff does not configure the host's required statuses, bypass permissions or trusted
-workflow. Set them up on the host.
+A pull request is judged by the configuration and the gate it brings ([The gate](gate.md)). So a pull request that lowers the requirements is judged by the lower ones. aisignoff doesn't stop that on its own: it reports such a change as a separate result, **Protection**, and the host decides who may land it.
+
+## Two results
+
+`aisignoff check-pr` prints two results for the same comparison of the target and the proposal:
+
+- **Candidate** checks the proposal: its files, declarations, records and rules, by its own configuration. Its status is the exit code.
+- **Protection** says whether the proposal changes a protected input. It doesn't judge whether the change is valid: Candidate does that.
+
+Each is `0`, `1` or `2`. A protected change gives Protection `1` and leaves Candidate as it is, so a valid change of the policy passes Candidate. A problem with the inputs both read, such as a missing revision or description, gives both `2`. A stale or uncommitted proposal gives Candidate `1` and Protection `2`. The [contract](contract.md#68-the-check-of-a-pull-request) has the table for every case.
+
+`aisignoff protect --base REV` compares the protected inputs alone, between `REV` and `HEAD`, without the rest of the check ([`protect`](commands.md#protect)).
 
 ## Evaluating a proposal
 
-Fetch the current target and topic independently. A trusted integration supplies the landing branch
-name and the full object IDs it fetched, plus the exact description and author. With a clean checkout
-of the topic, a local inspection looks like:
+Fetch the target and the topic independently of the checkout, check out the topic, and run the check with the landing branch, the full commit IDs, the exact description and the author:
 
 ```bash
 aisignoff check-pr --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA" \
   --declare-from description.md --author "$AUTHOR"
 ```
 
-The JSON has independent `candidate` and `protection` entries, each with a numeric `status` and
-diagnostic `output`. `candidate.status` is also the command exit status. A definite protected
-change makes Protection `1` without making a valid Candidate fail. A shared-comparison error makes
-both results fail. `aisignoff protect --base "$BASE_SHA"` inspects protected changes alone, comparing committed
-base and `HEAD`. `check-pr` requires `--topic`: the tip of the pull request's branch, taken from the host rather
-than from the checkout. If the checkout is a merge preview, also supply `--preview-topic "$TOPIC_SHA"`, and its
-parents and tree are verified. Any other checkout is refused. On GitHub, `$GITHUB_SHA` of a `pull_request` run is the
-merge preview and not the topic, so it is refused as `--topic`.
-See the [command reference](commands.md#check-pr) for the returned identifiers and error statuses.
-
-For GitLab, Forgejo, or another CI system, the same command can produce one JSON artifact. Fetch
-the target and topic, check out the topic, and provide the description and author using that host's
-CI variables or API. For example, with `GIT_HOST=forgejo`:
+To require the two results separately, write the JSON once and read each status in a job of its own:
 
 ```bash
-GIT_HOST=forgejo aisignoff check-pr --base "$BASE_SHA" --landing-branch "$BASE_BRANCH" \
+aisignoff check-pr --base "$BASE_SHA" --landing-branch "$BASE_BRANCH" \
   --topic "$TOPIC_SHA" --declare-from description.md --author "$AUTHOR" > proposal.json || :
-jq -e '.candidate.status == 0' proposal.json   # Candidate job
-jq -e '.protection.status == 0' proposal.json  # Protection job
+jq -e '.candidate.status == 0' proposal.json   # the Candidate job
+jq -e '.protection.status == 0' proposal.json  # the Protection job
 ```
 
-Run the two `jq` commands as separate jobs after passing them the same `proposal.json` artifact;
-do not continue a job when evaluation fails without producing valid JSON. GitLab CI and Forgejo
-Actions have different variables and checkout conventions, so adapt the fetch and job configuration
-to the host. Required inheritance needs a readable organisation default; optional inheritance may
-use only repository rules when no default is available, as described in [The gate](gate.md).
+A command line that can't be parsed gives exit code `2` and no JSON, so a missing or empty `proposal.json` must fail both jobs; `jq -e` does. [Set up CI](ci.md#pull-requests) has the workflows for GitHub and the values for other hosts.
 
-For labels and summaries use `candidate.report` from this same result only when `candidate.status` is
-`0`: a rejected claim can still appear in the report. `guide --base HEAD` shows the rules of the
-committed proposal, but does not check it.
-
-The [example workflow](ci.md#example-workflows) reports Candidate and Protection as separate jobs.
-Other hosts can use the same commands in their own CI. A stacked target and a merge-queue group
-are not substitutes for checking the change that ultimately lands.
-
-Both results use the same committed candidate and target, selected independently of the proposed
-configuration. Fetch the target and topic before checking. Rerun when either changes or when the
-description or applicable organisation default changes. The checks help catch mistakes; they do
-not prove that a review took place or that the checked description is still current at merge.
+Run the check again when the target, the topic, the description or the organisation's default gate changes. It catches mistakes. It doesn't prove that a review took place, or that the description is still the one that was checked when the pull request merges.
 
 ## Protected inputs
 
-Protection applies when the target or the candidate uses history mode, including first adoption
-and leaving history. When both sides are static or unconfigured, it is not applicable; ordinary
-candidate validation still runs. If a necessary mode or file cannot be read, the check reports an
-error rather than assuming static mode.
+Protection applies when the target or the proposal uses history mode, including the change that adopts it or leaves it. When both use static mode, or neither has `SIGNOFF.toml`, it isn't applicable (`0`), and Candidate still checks the proposal. If a file needed to tell the mode can't be read, the check gives an error rather than assume static mode.
 
-When protection applies, it compares the complete committed `SIGNOFF.toml` file, including comments,
-human attestations, corrections and annotations. A change to any part needs an override where the
-protection result is required. AI review records in the separate review folder do not become protected
-merely because they are reviews. Their validity, placement, freshness, reports and add-only rules
-remain part of candidate validation, including when a folder becomes active or moves. A protected
-change may accompany code, but an override of protection never authorizes invalid review evidence.
-Because review folders are excluded from declarations, candidate validation refuses a review folder
-that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`. It does so
-only when the candidate uses history mode. A static-mode candidate with such a folder passes, and the
-files in it need no declaration: look at `[review] dir` yourself there.
-Custom `GIT_HOST` and `--protect-path` settings do not change this candidate restriction; configure
-protection paths appropriate to other host layouts separately.
+When it applies, it compares the type, mode and content of these paths between the target and the proposal, and for a folder everything in it:
 
-The comparison also covers the repository gate at `.github/aisignoff-gate.toml`, the default blame
-ignore file and configured ignore paths from both sides, plus host-level check inputs selected by the
-trusted integration. It compares committed entries without filtering through the candidate's excludes.
-Adding, removing, renaming or changing a protected path alongside ordinary files still changes it.
-Whether a path is protected does not depend on whether the proposed gate or configuration is valid.
-Invalid candidate files are still refused by candidate validation; a protection difference does not
-turn that refusal into permission to merge.
+- **In the project root:** `SIGNOFF.toml` as a whole, with its comments, annotations, corrections and a person's attestations; the gate file `.github/aisignoff-gate.toml`; `.git-blame-ignore-revs`; and the `ignore-revs-file` of both sides.
+- **In the repository root, by host:** the host's workflow and action folders and its code owners file ([Host paths](#host-paths)).
+- **Any path given with `--protect-path`.**
 
-If the history-mode target's configuration is readable but a changed candidate `SIGNOFF.toml` is
-not, the file is a known protected change. Protection reports that change with `incomplete: true`
-because candidate-dependent paths cannot all be discovered, while Candidate reports an input error.
-Waiving the known protected change does not validate the unknown inputs. An unreadable target
-configuration instead prevents the comparison itself.
+Adding, removing, renaming or changing such a path counts, also next to ordinary changes, and also where the proposal's `exclude` would leave the file out. Whether a path is protected doesn't depend on whether the proposed configuration or gate is valid.
+
+**Not protected:** the record files of the review folder. Candidate checks them: that they are valid and fresh, and that the folder only grows. A protected change may come with code and reviews, but waiving Protection never makes an invalid review count.
+
+**An unreadable `SIGNOFF.toml`.** If the target uses history mode and the proposal changes `SIGNOFF.toml` into a file that can't be read, Protection reports that change with `incomplete: true`, since the other paths the file would select can't be found, and Candidate gives `2`. Waiving the known change doesn't validate the unknown ones. If the target's own `SIGNOFF.toml` can't be read, there is no comparison at all: both are `2`.
+
+**The review folder and the host's folders.** With history mode, Candidate refuses a review folder that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`, since files in the review folder need no declaration. In static mode it doesn't: check `[review] dir` yourself there.
 
 ## Host paths
 
-The trusted runner sets `GIT_HOST` to select the host directory used for repository-level protection
-paths. It defaults to `github` when unset: `github`, `forgejo` and `gitea` select `.github`, `.forgejo`
-and `.gitea`. It is a directory selector, not host autodetection or a change to the actual gate lookup:
-the aisignoff gate remains `.github/aisignoff-gate.toml`. Set this from the CI environment rather than the proposed configuration. Invalid or empty host
-values are errors.
+The runner sets `GIT_HOST` to the host it runs on. It selects the folder whose paths are protected; without it, `github`. It doesn't move the gate file, which stays `.github/aisignoff-gate.toml`, and doesn't detect the host. An empty or invalid value gives Protection `2`.
 
-Forgejo and Gitea may use `.github/workflows` when their host-specific workflow directory is absent.
-Include the active and fallback workflow paths, including any custom paths configured by the host
-administrator. `GIT_HOST` alone does not determine a host's execution paths or ownership rules.
+| `GIT_HOST` | Protected paths |
+|---|---|
+| every `NAME` | `.NAME/workflows`, `.NAME/actions`, `.NAME/CODEOWNERS` |
+| `github` | also `CODEOWNERS`, `docs/CODEOWNERS` |
+| `forgejo`, `gitea` | also `.github/workflows`, `.github/actions`, which these hosts use where their own folder is missing |
 
-For other repository paths that the trusted host actually uses, repeat `--protect-path PATH` with
-repository-relative literal paths. Set the list and `GIT_HOST` in CI for the host being used. The built-in GitHub paths include
-`.github/workflows`, `.github/actions`, and the documented `CODEOWNERS` locations; Forgejo and
-Gitea additionally protect `.github/workflows` and `.github/actions` as fallbacks. The selected
-host directory's `workflows` and `actions` paths are always included.
-For GitLab, add `--protect-path .gitlab-ci.yml` and any included CI files that the repository uses;
-`GIT_HOST=gitlab` alone does not include that root-level file.
+Add with `--protect-path PATH` every other path that the host runs or reads for the checks: repository-relative, literal, without a glob. For GitLab, `GIT_HOST=gitlab` doesn't cover the root-level `.gitlab-ci.yml`:
+
+```bash
+GIT_HOST=gitlab aisignoff check-pr --base "$BASE_SHA" --landing-branch "$BASE_BRANCH" \
+  --topic "$TOPIC_SHA" --declare-from description.md --author "$AUTHOR" \
+  --protect-path .gitlab-ci.yml > proposal.json || :
+```
+
+Add the files that `.gitlab-ci.yml` includes as well, and any workflow folders a host administrator configured. Set `GIT_HOST` and `--protect-path` in the CI configuration that the proposal can't change, never from the proposal's own files.
 
 ## Requiring and overriding results
 
-Where the host supports it, place the candidate check and the protection check in separate required
-rulesets. Grant maintainers a pull-request-only bypass for the protection ruleset, leaving candidate
-validation and unrelated required checks enforced. A ruleset bypass applies to the ruleset, not to
-one particular reason for failure. A repository may instead leave Protection optional. Host bypasses can also waive other checks;
-configure the host to match the team's workflow.
+aisignoff doesn't configure the host. Its required checks, their bypass and the workflow that runs them are set up there:
 
-A malformed or unreadable target `SIGNOFF.toml` can prevent candidate validation from proving the
-continuity of existing evidence. Bypassing protection alone cannot fix that failure. First use a
-compatible trusted reader and the documented migration under the old pin where possible. Otherwise,
-an independently authorized recovery process must inspect the exact replacement and any loss of
-evidence; do not make a candidate-controlled flag into recovery authority.
+1. **Require Candidate.** It is the check of the declarations.
+2. **Require Protection, or leave it advisory.** Required, a change of the policy needs a maintainer to land it. Advisory, anyone who can merge can change the policy in a pull request, and the lower requirements apply to that same pull request.
+3. **Give maintainers a bypass of Protection alone.** Where the host supports it, put the two checks into separate rulesets and give maintainers a bypass of the Protection ruleset for pull requests. A bypass applies to a whole ruleset, not to one reason it fails, so keep Candidate and unrelated checks in other rulesets.
+4. **Protect the workflow.** The workflow that runs the check is itself a protected path; restrict who may change it on the host as well.
 
-The check of a pull request and a merge queue's landed-tree check are different. Do not rely on a green
-landed result as proof that the protected comparison was run for the pull request. Verify the host's
-queue behavior separately before making this integration a required check. `check-pr` refuses GitHub
-merge-queue context; run it for the pull request and use a separate landed-tree check for the queue.
+There is no option of aisignoff that overrides Protection: a flag the proposal could set would authorise nothing.
+
+**A broken target.** If the target's `SIGNOFF.toml` is malformed, Candidate can't prove that the evidence already recorded survives, and a bypass of Protection doesn't help. Repair it under the old pin with a release that can read it, following [Upgrading](migrating.md). Where that isn't possible, a maintainer inspects the exact replacement and any evidence it loses before it lands, outside the check: nothing in the proposal can authorise that.
+
+## Merge queues
+
+A merge queue's check of the commit that lands is not the check of the pull request: a green queue run doesn't show that Protection was evaluated. `check-pr` refuses a queue's run. Keep the pull request's checks required, and check the queue's behaviour on your host before relying on it ([Merge queues](pull-requests.md#merge-queues)).

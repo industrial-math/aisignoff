@@ -1,12 +1,12 @@
 # SIGNOFF.toml reference
 
-`SIGNOFF.toml` sits in the repository root. It is the file a person signs off: the rules, the annotations, a person's reviews and the corrections of a commit. It works in one of [two modes](#two-modes): without `[history]` its annotations declare the files, all three levels; with `[history]` the lines are declared by git's history, and `SIGNOFF.toml` never declares an AI review. Every key below is optional except `version`. An invalid level, a malformed table, a file that isn't UTF-8 or can't be read, and an unknown key anywhere are configuration errors (exit code `2`). Every key changes what the file means, so an unknown one is never ignored: it is a typo, or a key of a newer aisignoff, for which the repository sets `requires-aisignoff`.
+This page is for anyone who writes or reviews `SIGNOFF.toml` by hand, or a script that reads it. It lists every key, its value and its default, and the format of the record files of the review folder. Most entries are written by commands: [`init`](commands.md#init), [`annotate`](commands.md#annotate), [`attest`](commands.md#attest) and [`correct`](commands.md#correct).
 
-A pull request that removes an unknown key from the default branch's `SIGNOFF.toml` fails the [check before the merge](pull-requests.md) with both results `2`, since the check can't compare with a file it can't read: a maintainer merges it past the check, after looking at it closely. A key that an earlier release had and that is gone is named as removed ("'recheck' was removed in aisignoff 0.30: delete it"), and a `version` of an earlier format says that this release no longer reads it; [Upgrading](migrating.md) says what to do.
+`SIGNOFF.toml` sits in the project root. It is the file a person signs off: the settings, the annotations, a person's reviews and the corrections of commits.
 
 ```toml
 version = 4
-requires-aisignoff = "0.22"
+# requires-aisignoff = "1.1"   # only once the file uses a key or value that a 1.x release added
 exclude = ["docs/build/**"]   # the review folder (reviews/) is left out by itself
 
 [[annotations]]
@@ -37,30 +37,38 @@ Human-Review = "H2"
 Reviewed-by = "Jane Doe"
 ```
 
-Every commit hash the file stores is a full one (40 hex digits, or 64 in a SHA-256 repository, where 40 are an abbreviation), and so is every hash of a record file and of the ignore-revs file: an abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). An abbreviation would name another commit once another object with the same digits is in a clone. The commands take whatever git resolves and write the full hash.
+## Rules for the whole file
 
-No key or string value of `SIGNOFF.toml` or of a record file may hold a NUL character (`\u0000`), which no path, branch name or hash can hold: that is a configuration error. Names may hold any other text.
+- **TOML, UTF-8.** The file is TOML, read by the Python that runs aisignoff ([contract 4.2.8](contract.md#s4-2-8)). Write TOML 1.0, which every supported Python reads alike. No key or string may hold a NUL character (`\u0000`). The file must be a regular file, not a symbolic link.
+- **Every key is understood.** Every key below is optional except `version`. A key that this release doesn't know is a configuration error (exit code `2`), wherever it is: it is a typo, or a key of a newer release, which a repository announces with `requires-aisignoff`. A key that an earlier release had is named as removed, and [Upgrading](migrating.md) says what to do.
+- **Configuration errors** stop every command that reads the file (exit code `2`): an unknown key, an invalid level, a malformed table, a file that isn't UTF-8 or can't be read.
+- **Declaration keys** (the axis, names, report and findings keys) are matched without regard to case and to spaces around them. Every other key is matched exactly.
+- **Full hashes.** Every commit or blob that the file stores is named by its full hash: 40 hex digits, or 64 in a SHA-256 repository, in either case. An abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). The commands take whatever git resolves and write the full hash.
+- **Globs** in `path` and `exclude` are matched against the whole path from the project root, with case. `*` is any characters but `/`, `**` any characters, `**/` also nothing, `?` one character but `/`. A backslash makes the next character literal; every other character, brackets and `!` included, stands for itself. One leading `./` is left out. See [Annotations](files.md#annotations).
 
 ## Two modes
 
-With `[history]` (history mode), git's history declares each line and the annotations only the lines no commit declares; `SIGNOFF.toml` never declares an AI review. Without it (static mode), each file's annotation declares all three levels, `[[commits]]` and `[[attestations]]` are a configuration error, and the results are marked self-declared. The two don't mix; [Annotations and static mode](files.md) compares them. Switching to history mode means deleting the annotations' AI review lines ([Upgrading](migrating.md#to-031)).
+The file declares in one of two modes, which don't mix ([contract 4.5](contract.md#45-static-mode-and-history-mode)):
+
+- **History mode,** with a `[history]` table (unless it sets `enabled = false`): git's history declares each line, and the annotations declare the lines that no commit declares. `SIGNOFF.toml` never declares an AI review; AI reviews are record files of the review folder.
+- **Static mode,** without `[history]`: each file's annotation declares all three levels. `[[commits]]` and `[[attestations]]` are configuration errors, the review folder's record files are inactive, and results are marked self-declared.
+
+[Annotations and static mode](files.md) compares the two, and says how to [switch](files.md#switching-modes).
 
 ## Who writes what
 
 In history mode:
 
-| | `SIGNOFF.toml` | Record files in the review folder (`reviews/*.toml`) |
+| | `SIGNOFF.toml` | Record files of the review folder (`reviews/*.toml`) |
 |---|---|---|
 | Written by | a person, or a workflow a person approves (`attest -H`, `correct`, `annotate`) | AI reviewers (`attest -a`) |
-| Holds | everything below | `[[attestations]]` with an AI review (A1–A3), its report and its findings, nothing else |
-| Never holds | an AI review (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), not even A0 | a generation, a human review, `Reviewed-by`, a `[[commits]]` entry |
-| Grows | as fast as a person signs off | add-only, one file per review |
+| Holds | settings, annotations, a person's reviews, corrections of commits | AI reviews (A1 to A3) with their findings and report |
+| Never holds | an AI review (`AI-Review`, `AI-Reviewed-by`, `AI-Review-Findings`), not even A0 | a generation, a person's review, a correction |
+| Grows | as a person signs off | add-only: one file per recorded review |
 
-- **The owner of a line declares its generation**, in the commit that landed it. A wrong one is a mistake that a person corrects, with a `[[commits]]` entry in `SIGNOFF.toml`.
-- **AI reviews go only into the review folder:** the review of a change as a `self` record on its branch (one entry per file, with the content that was reviewed), a later one in a pull request of its own. They count in the order they were recorded: by the commit of the default branch that added the record file. An [exact folder move](reviews.md#the-review-folder) carries that recording date forward. The findings of a line are anchored at the last commit that recorded a review of its deepest level, and the reviews one commit records count at once: a review clears them only when it is at least as deep as that anchor, and any later review can raise them, whatever content each saw; each covers only the lines its content had ([The later review counts](reviews.md#the-review-folder)).
-- **With `[history]`, `SIGNOFF.toml` never declares an AI review, not even A0.** `AI-Review`, `AI-Reviewed-by` and `AI-Review-Findings` are a configuration error in every table of it (`[[annotations]]`, `[[commits]]`, `[[attestations]]`), and `annotate`, `init`, `correct` and `attest -H` refuse them. Its AI axis is A0: an annotation's AI review is A0; a `[[commits]]` entry never touches a commit's AI review (a commit's own AI review is A0); an `[[attestations]]` entry records a person's review only. So a person can never set or change an AI finding, as a record file never holds a person's review; protected settings can affect findings: `[history] ai-reviews-since`, which resets every AI review up to one commit to A0 and F- ([Starting the AI reviews fresh](reviews.md#starting-fresh)).
-- **The whole file is protected** once one side of a change uses `[history]`, as are the ignore-revs file and the gate file (`.github/aisignoff-gate.toml`). [Protection](protection.md) reports a pull request that changes one of them. The proposal itself is judged with its own settings, so require Protection on the host if only maintainers may change them.
-- **Make it hold on GitHub:** give `SIGNOFF.toml` and the gate file a code owner and require their review, so that a change to them needs a person's approval. aisignoff can't tell who edited a file.
+- **The owner of a line declares its generation and human review,** in the commit that landed it ([How a line gets its levels](history.md)). A wrong declaration is corrected by a person with a `[[commits]]` entry.
+- **An AI review is only a record file.** The review of a change is a `self` record on its branch; a later review comes in a pull request of its own ([Reviews](reviews.md)). A person can't set or change an AI review in `SIGNOFF.toml`, with two exceptions: `ai-reviews-since` resets every AI review up to a commit, and an annotation with `precedence = "override"` declares its files as a whole, at A0.
+- **The whole file is protected** once either side of a change uses history mode, as are the gate file and the ignore-revs file. [Protection](protection.md) reports a pull request that changes them; the host decides who may land it. aisignoff can't tell who edited a file: give `SIGNOFF.toml` and the gate file a code owner and require their review.
 
 ```text
 # .github/CODEOWNERS (with "Require review from Code Owners" in the branch protection or ruleset)
@@ -72,82 +80,144 @@ In history mode:
 
 | Key | Value |
 |---|---|
-| `version` | `4`, required. A higher version is of a newer aisignoff, and a configuration error that says so. An earlier one (`1` to `3`) is a configuration error too: see [Upgrading](migrating.md) |
-| `requires-aisignoff` | the oldest aisignoff that understands this file, such as `"0.22"` or `"1.2.3"` (`MAJOR.MINOR` or `MAJOR.MINOR.PATCH`, numbers without leading zeros, nothing around them): an older one stops with a configuration error that names this release, instead of an unknown key. Set it when the file uses a key that a release added |
-| `exclude` | a glob or list of globs: files that need no declaration |
+| `version` | `4`, required. A higher version is a format of a newer release; an earlier one (`1` to `3`) is no longer read ([Upgrading](migrating.md)). Both are configuration errors |
+| `requires-aisignoff` | the oldest release that understands this file, such as `"1.2"` or `"1.2.3"`: `MAJOR.MINOR` or `MAJOR.MINOR.PATCH`, each part `0` or digits without a leading zero, with nothing around them. An older release stops with a message that names it, instead of an unknown key. Set it when the file uses a key or value that a release added |
+| `exclude` | a glob or list of globs: files that need no declaration ([Which files are checked](files.md#which-files-are-checked)) |
 
 ## Declaration keys
 
-Annotations, `[[commits]]` and `[[attestations]]` use the same keys (case-insensitive), commit messages and pull request descriptions too. With `[history]`, `SIGNOFF.toml` takes the generation and human review keys only, and the AI review keys are for the record files of the review folder (a commit message or pull request description declares generation and human review only); without it, annotations take all of them but `AI-Review-Report`:
+The same keys declare in annotations, `[[commits]]`, `[[attestations]]` and record files, and in commit messages and pull request descriptions ([How a line gets its levels](history.md)):
 
 | Key | Value |
 |---|---|
-| `AI-Generation` | `G0`–`G3` |
-| `Human-Review` | `H0`–`H3` |
-| `AI-Review` | `A0`–`A3` |
-| `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | a string or a list of strings |
+| `AI-Generation` | `G0` to `G3` |
+| `Human-Review` | `H0` to `H3` |
+| `AI-Review` | `A0` to `A3` |
+| `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | a string or a list of strings: the names |
 | `AI-Review-Report` | a string: the path of the review's report from the project root, or its URL. In a record file only |
-| `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: what an AI review of A1, A2 or A3 found, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review`, and only read for A1 to A3 |
+| `AI-Review-Findings` | `"none"`, `"trivial"`, `"minor"`, `"major"` or `"critical"`: the most severe finding of an AI review of A1 to A3, shown as the [findings level](levels.md#findings-f0-to-f3). Only next to `AI-Review` |
 
-What a complete declaration needs is on [Levels and findings](levels.md#what-a-valid-declaration-needs).
+Levels are upper case. Which names each level needs is on [Levels and findings](levels.md#what-a-valid-declaration-needs). Where each key may stand:
+
+| Table | Takes |
+|---|---|
+| `[[annotations]]`, history mode | `AI-Generation`, `Human-Review`, `Assisted-by`, `Reviewed-by` |
+| `[[annotations]]`, static mode | all but `AI-Review-Report`; `AI-Review` is required |
+| `[[commits]]` | `AI-Generation`, `Human-Review`, `Assisted-by`, `Reviewed-by` |
+| `[[attestations]]` of `SIGNOFF.toml` | `Human-Review`, `Reviewed-by` |
+| `[[attestations]]` of a record file | `AI-Review`, `AI-Reviewed-by`, `AI-Review-Report`, `AI-Review-Findings` |
+
+A key in a table that doesn't take it is a configuration error.
 
 ## `[review]`
 
-| Key | Value |
-|---|---|
-| `dir` | The review folder relative to the project root. It defaults to `"reviews"`. Set `""` to disable it, which leaves AI review at A0 in history mode. The project's own root, in any spelling (`./././`), and symbolic links are invalid. The folder's files need no declaration. Only its direct `.toml` files are records. With `[history]`, the check before the merge refuses a folder that overlaps the host's `workflows` or `actions` ([Protection](protection.md#protected-inputs)); in static mode nothing checks this. See [The review folder](reviews.md#the-review-folder) for exact moves and permitted deletions. |
+| Key | Default | Value |
+|---|---|---|
+| `dir` | `"reviews"` | the review folder, relative to the project root. `""` disables it: in history mode every AI review is then A0. The project root in any spelling (`"."`, `"././"`) is a configuration error |
+
+The folder's files need no declaration. Only the `.toml` files directly in it that git doesn't ignore are record files; files in its subfolders are never read. Neither the folder, a folder above it, nor a record file may be a symbolic link. In history mode, the check before the merge refuses a folder that overlaps the host's workflow or action folders ([Protection](protection.md)). Moving the folder, disabling it and enabling it follow the rules of [contract 4.4.7](contract.md#s4-4-7).
 
 ## `[[annotations]]`
 
-| Key | Value |
-|---|---|
-| `path` | a glob or list of globs, required. The last matching annotation wins |
-| `precedence` | `"closest"` (default): with `[history]`, the commits that wrote a line declare it, and the annotation declares the rest. `"override"`: the annotation alone counts, and the file is declared as a whole |
-| declaration keys | without `[history]`: all of them, `AI-Review` required (`annotate` and `init` write A0 unless given another). With `[history]`: `AI-Generation`, `Human-Review`, `Assisted-by`, `Reviewed-by`, and the AI review is A0, never declared |
+| Key | Default | Value |
+|---|---|---|
+| `path` | required | a glob or list of globs. The last annotation that matches a file counts |
+| `precedence` | `"closest"` | `"closest"`: in history mode, the commits that wrote a line declare it, and the annotation declares the rest. `"override"`: the annotation alone declares the file, as a whole, with AI review A0 in history mode; reviews and findings of its lines don't count |
+| declaration keys | | see [above](#declaration-keys) |
 
-See [Annotations and static mode](files.md).
+In static mode, `annotate` and `init` write `AI-Review = "A0"` when no AI review is given. See [Annotations](files.md#annotations).
 
 ## `[history]`
 
-Line-level declarations from git, described in [How a line gets its levels](history.md) and [Reviews](reviews.md).
+The table turns on history mode ([How a line gets its levels](history.md), [Reviews](reviews.md)).
 
 | Key | Default | Value |
 |---|---|---|
-| `enabled` | `true` once the table is there | `true` or `false`. To switch from static mode to history, start with an empty review folder. |
-| `default-branch` | `origin`'s default branch, else the one GitHub Actions names, else `main` or `master` | the branch whose commits own the lines; one that isn't here is a configuration error |
-| `undeclared` | `"baseline"` | `"baseline"`: lines of a commit that declares nothing take the file-level declaration. `"error"`: `lint` fails |
-| `ai-reviews-since` | none | a commit of the default branch, by its full hash (never a branch or tag, which would name another commit after the merge): the AI reviews recorded up to and including that commit count for nothing. Review-folder history is reconstructed from that commit; its configuration and later folder changes must be readable or repaired. An exact review-folder move keeps the original recording date. Later applicable reviews still count ([Starting the AI reviews fresh](reviews.md#starting-fresh)); one that isn't a commit of the default branch is a configuration error |
-| `require-trailers-since` | none | a commit of the default branch, by its full hash: `undeclared = "error"` for the commits after it only; one that isn't a commit of the default branch is a configuration error |
-| `ignore-whitespace` | `true` | `git blame -w`: whitespace-only changes keep a text line's owner. A binary file or a symlink changes with any of its bytes |
-| `ignore-revs-file` | `.git-blame-ignore-revs` if it exists | a file of commits for `git blame` to ignore where it can, such as reformatting commits: a relative path inside the project (no `..`), a regular file (not a symbolic link); a file that doesn't exist is a configuration error. Its entries are full commit hashes (never a branch or tag), as `git blame` itself requires, one per line; the text from `#` on is a comment; one that a pull request adds names a commit of the default branch's first-parent history, and a file that git ignores doesn't count. Lines end with a line feed, or a carriage return and a line feed; a carriage return elsewhere is an error (exit code `2`), and so is a folder at this path that git has files of. |
+| `enabled` | `true` | `false` keeps the table and uses static mode |
+| `default-branch` | the branch `origin` names as its default, else the one the CI's event names, else `main` or `master` | the branch whose first-parent history owns the lines. One that doesn't exist is a configuration error, except for `lint --landed`, which doesn't look it up |
+| `undeclared` | `"baseline"` | what a line gets whose owner declares nothing. `"baseline"`: the file's annotation. `"error"`: `lint` fails |
+| `require-trailers-since` | none | the full hash of a commit of the default branch: `undeclared = "error"` for the commits after it only |
+| `ai-reviews-since` | none | the full hash of a commit of the default branch: the record files recorded at or before it count for no line. Reviews recorded later count ([Fix mistakes](fixing.md)) |
+| `ignore-whitespace` | `true` | `git blame -w`: a change of whitespace only keeps a text line's owner. A binary file, an empty file or a symbolic link changes with any of its bytes |
+| `ignore-revs-file` | `".git-blame-ignore-revs"` if it exists | a file of commits for `git blame` to ignore where it can, such as reformatting commits ([below](#the-ignore-revs-file)) |
+
+A setting that names a commit or file that doesn't exist is a configuration error (exit code `2`). A branch or tag is no value for the two commit settings: after the next merge, it would name another commit.
+
+### The ignore-revs file
+
+- **The path** is relative to the project root, inside it (no `..`), and a regular file, not a symbolic link or a folder. A file that git ignores doesn't count.
+- **Each line** holds one entry: the full hash of a commit, in either case. The text from the first `#` on is a comment, and whitespace around the rest is left out. A line ends with a line feed, or a carriage return and a line feed.
+- **Unusable** (exit code `2`): any other carriage return; an entry of 4 to 64 hex digits that isn't a full hash; a file that can't be read. An entry that names no commit fails `lint` (exit code `1`).
+- **A pull request** that adds an entry names a commit of the default branch's first-parent history: list a reformatting in a follow-up, by the commit that landed it.
+
+A commit in the file can still own lines: those git finds no earlier line for, such as lines it added. `lint --strict` warns about a listed commit that declares levels or is a merge.
 
 ## `[[commits]]`
 
-Declares or corrects the declaration of one commit, axis by axis. Needs `[history]`: without it, `[[commits]]` is a configuration error. See [Correcting a commit](history.md#correcting-a-commit).
+Declares or corrects the declaration of one commit, axis by axis. Needs history mode. [`aisignoff correct`](commands.md#correct) writes one; [Fix mistakes](fixing.md) says when.
 
 | Key | Value |
 |---|---|
-| `commit` | the full hash of a commit, required |
-| declaration keys | `AI-Generation`, `Human-Review` (at least one) and their names (`Assisted-by`, `Reviewed-by`), a name only next to its level. Never an AI review: the commit's own AI review is A0; an AI review goes into a record file of the review folder |
+| `commit` | required: the full hash of a commit of the default branch's first-parent history |
+| `AI-Generation`, `Human-Review` | at least one: the axes it replaces |
+| `Assisted-by`, `Reviewed-by` | the names, each only next to its level |
 
-[`aisignoff correct`](commands.md#correct) writes one. They belong in `SIGNOFF.toml` only: a record file of the review folder can't hold them.
-
-`lint` checks each entry of `SIGNOFF.toml` as the declaration of its commit (the commit's message, corrected by the entry) against the built-in rules (and an entry that a change adds, against the gate), also when the commit owns no line that is checked, such as one that changed only `SIGNOFF.toml`. An axis that neither declares is left out of the check. (`[[attestations]]` only raise reviews, so they can't bring a line below the gate's minimum levels.)
+- **Axis by axis.** An axis the entry gives replaces the commit message's; the others stay. Of several entries for one commit, the last that gives an axis counts.
+- **Never an AI review.** A commit's own AI review is A0; an AI review of its lines is a record file (`attest --commit`).
+- **Checked as a declaration.** `lint` checks each entry with the commit's message against the rules of a declaration, also where the commit owns no line, such as a commit that only changed `SIGNOFF.toml`. An entry that a pull request adds is also checked against the gate. An entry for a commit inside a merged pull request is an error: that commit declares nothing.
 
 ## `[[attestations]]`
 
-Raises the reviews of one file, as of the content that was checked, or of the lines one commit landed. Needs `[history]`, like `[[commits]]`. Written by [`aisignoff attest`](commands.md#attest); see [Raising a review](reviews.md#what-a-review-covers).
+In `SIGNOFF.toml`, an entry records a person's review. Needs history mode. [`aisignoff attest -H`](commands.md#attest) writes one.
 
 | Key | Value |
 |---|---|
-| `blob` | the full git blob hash of the checked content: the entry covers surviving origins from a matching snapshot in one first-parent file sequence. Give `blob` or `commit`; both only in a record file's `commit = "self"` entry, whose `blob` names the file's content as reviewed, which the check before the merge compares ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)) |
-| `commit` | a commit of the default branch, by its full hash (`attest` writes it): the entry covers surviving origins from that commit inside this project, including duplicates ([The lines of one commit](reviews.md#what-a-review-covers)). In a record file, `"self"`: the commit that adds the file, the review of a change before it lands; such an entry that a change adds has `path` and `blob` (`attest --self` writes one per file) |
-| `path` | the path of one file (no glob): required with `blob`; optional with `commit`, where it restricts the target to that origin path at the commit. Without it, every origin path in the project at the commit is eligible |
-| `Human-Review`, `Reviewed-by` | in `SIGNOFF.toml`: a person's review, the only review an entry there gives |
-| `AI-Review`, `AI-Reviewed-by` | in a record file of the review folder: an AI review of A1, A2 or A3 |
-| `AI-Review-Report` | in a record file: the report of that review ([The report of a review](reviews.md#the-report-of-a-review); `aisignoff attest --report`), required of a new A2 or A3 |
-| `AI-Review-Findings` | in a record file, with `AI-Review`: what that review found, for every line the entry covers (`aisignoff attest --findings`) |
+| `path` | the path of one file from the project root, not a glob |
+| `blob` | the full git blob hash of the content that was reviewed |
+| `commit` | the full hash of a commit of the default branch: a review of the lines that commit landed |
+| `Human-Review`, `Reviewed-by` | the person's review, required |
 
-The same tables make up the record files of the [review folder](reviews.md#the-review-folder), where they give only `AI-Review` (A1–A3), `AI-Reviewed-by`, `AI-Review-Report` and `AI-Review-Findings`. An `AI-Generation` or `Assisted-by` in an `[[attestations]]` entry is a configuration error: correct the generation of a commit with a `[[commits]]` entry.
+**Targets.** Give `path` and `blob` (a review of that content of the file), or `commit` (a review of the lines that commit landed), optionally with `path` (only those in one file, named as the commit had it, which the commit must have changed and still have). [Reviews](reviews.md) says which lines each covers.
 
-An entry whose file sequence ended, or whose reviewed lines have all changed since, covers no line. [`aisignoff gc`](commands.md#gc) can remove it. A human entry with the same path and blob in more than one sequence gives no credit and fails `lint`.
+**Ties.** Where several entries cover a line, the highest level counts, and of the entries of that level, the last one gives the names. A person's review of a content whose path and blob occur in more than one file sequence gives no credit and fails `lint`: record it again under the file's current path, or as a review of a commit.
+
+An entry that covers no line any more can be deleted with [`aisignoff gc`](commands.md#gc).
+
+## Record files
+
+The record files of the review folder hold AI reviews. They use the same `[[attestations]]` tables, with other keys. [`aisignoff attest -a`](commands.md#attest) writes them, one new file per call ([Record a review](record-a-review.md)).
+
+```toml
+version = 1
+
+[[attestations]]
+commit = "self"
+path = "src/solver.py"
+blob = "3f1c9e0d5b6a7c8e9f0a1b2c3d4e5f6a7b8c9d0e"
+AI-Review = "A2"
+AI-Reviewed-by = "GPT Sol 6.2 (OpenAI) [effort=high]"
+AI-Review-Report = "reviews/pull14.md"
+AI-Review-Findings = "minor"
+```
+
+- **The file** holds an optional `version = 1`, which `attest` writes, and at least one `[[attestations]]` table. No other key.
+- **`AI-Review`** is `A1`, `A2` or `A3`, required.
+- **`AI-Reviewed-by`** is a string or a list of strings, required: the reviewing models. At least one name has a letter or digit.
+- **`AI-Review-Findings`** is required of an entry that a pull request adds. It is read without regard to case, to whitespace and `*`, `_` and `` ` `` around it, and to `.` and `!` at its end.
+- **`AI-Review-Report`** is the path or URL of the report, not blank. A new A2 or A3 entry requires it; the gate checks what it names ([The gate](gate.md)).
+- **`path`** names one file from the project root. An absolute path, an empty, `.` or `..` segment, a trailing `/`, `*` and `?` are errors.
+
+**The target** is one of these; every other combination is a configuration error:
+
+| Keys | What a landed entry covers | Added by a pull request |
+|---|---|---|
+| `commit = "self"`, `path`, `blob` | the lines its recording commit lands in the file | only by the change it reviews, which compares `path` and `blob` with the committed content |
+| `commit = "self"`, `path` | the same | never |
+| `commit = "self"` | the lines its recording commit lands, in every file | never |
+| `path`, `blob` | the lines of that content in the file | only by a pull request that only adds reviews |
+| `commit` = a hash | the lines that commit landed | only by a pull request that only adds reviews |
+| `commit` = a hash, `path` | the same, in one file | only by a pull request that only adds reviews |
+
+`"self"` names the *recording commit*: the commit of the default branch's first-parent history that added the record file, for a pull request its merge or squash commit.
+
+**Add-only.** A landed record file is never rewritten. A pull request may add record files, delete one that covers no line or can't be read, or move the whole folder ([contract 4.4.4](contract.md#s4-4-4)). The order in which reviews count is the order in which the default branch recorded them ([Reviews](reviews.md)).
