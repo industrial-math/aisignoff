@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true   # an archive page: keep it out of the site's search
+---
+
 # Changelog 0.x
 
 This is the changelog of the 0.x releases, up to 0.66.2, as it stood before 1.0. It is an archive: the links to other pages describe them as they are now, which can differ from what an entry says. The [changelog](changelog.md) continues it from 1.0.0.

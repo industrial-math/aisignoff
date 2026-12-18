@@ -1,3 +1,8 @@
+---
+search:
+  exclude: true   # an archive page: keep it out of the site's search
+---
+
 # Upgrading, older steps
 
 These are the upgrade notes of each 0.x release, as they stood before 1.0. They are an archive: commands and options here are those of the release a section names. To upgrade a repository to 1.0, follow [Upgrading to 1.0](migrating.md), which collects what still applies.
