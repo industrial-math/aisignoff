@@ -15,13 +15,14 @@ aisignoff needs Linux, Python 3.11 or newer and git 2.34 or newer, and has no ot
 On a new branch, in the repository root:
 
 ```bash
-aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history --no-agents-md
+aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 ```
 
-This writes two files:
+This writes three files:
 
 - **`SIGNOFF.toml`**, with `[history]` turned on: each line takes the levels of the commit that landed it ([How a line gets its levels](history.md)). Its one annotation, for `**`, declares the lines whose commit declares nothing, such as the whole history before aisignoff. Here that is "written by a person, tested by Jane Doe". It is a statement of fact: give the levels that are true for your repository.
 - **`.github/aisignoff-gate.toml`**, the [gate](gate.md): the rules a pull request must meet. As written, it asks for no tier and no minimum level, and inherits the organisation's default.
+- **`AGENTS.md`**, with a pointer for AI agents (step 7), also added to an existing `CLAUDE.md`. Leave it out with `--no-agents-md`.
 
 Check the result:
 
@@ -30,7 +31,7 @@ aisignoff lint            # every line declared correctly?
 aisignoff report --files  # one line per file, with where its levels come from
 ```
 
-Commit the two files and land them in a pull request of their own, declared like any other (step 5). The check reports them as a [protected change](protection.md): from now on, a change of `SIGNOFF.toml` or the gate file is a maintainer's decision.
+Commit the files and land them in a pull request of their own, declared like any other (step 5). The check reports them as a [protected change](protection.md): from now on, a change of `SIGNOFF.toml` or the gate file is a maintainer's decision.
 
 ## 3. Configure GitHub
 
@@ -47,7 +48,7 @@ curl -sSfL -o .github/workflows/signoff.yml \
   https://raw.githubusercontent.com/industrial-math/aisignoff/main/examples/workflows/signoff-lint.yml
 ```
 
-It runs `aisignoff lint` on every push to the default branch, and on every pull request also `aisignoff check-pr`, the check before the merge. Then require its check, *aisignoff / lint*, in the branch protection of the default branch. [Set up CI](ci.md) has the other workflows (reports, badges, the protection check) and the setup for other hosts.
+It runs `aisignoff lint` on every push to the default branch, and on every pull request also `aisignoff check-pr`, the check before the merge. Then require its check in the branch protection of the default branch: the job *lint*, shown on a pull request as *aisignoff / lint*. [Set up CI](ci.md) has the other workflows (reports, badges, the protection check) and the setup for other hosts.
 
 ## 5. Declare a pull request
 
@@ -75,13 +76,13 @@ The record holds one entry per file of the change, with the content that was rev
 
 ## 7. Point AI agents to the rules
 
-Once the setup has landed, add a pointer for AI agents to `AGENTS.md` (and to `CLAUDE.md`, if it exists) in a pull request:
+`init` wrote a pointer for AI agents into `AGENTS.md`, between the markers `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`. It tells an agent to run `aisignoff guide`, which prints the rules for this repository at the release its CI pins. To add the pointer later, such as to a `CLAUDE.md` created since, or to refresh it after an upgrade:
 
 ```bash
 aisignoff guide --agents-md
 ```
 
-The pointer tells an agent to run `aisignoff guide`, which prints the rules for this repository at the release its CI pins. [Work with AI agents](agents.md) says what an agent may declare, and what it must leave to a person.
+[Work with AI agents](agents.md) says what an agent may declare, and what it must leave to a person.
 
 ## Without pull requests
 
