@@ -11,7 +11,7 @@ permissions:
   pull-requests: read
 
 env:
-  AISIGNOFF_VERSION: "0.66.1"
+  AISIGNOFF_VERSION: "0.66.2"
 
 jobs:
   evaluate:

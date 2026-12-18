@@ -2279,9 +2279,10 @@ def cmd_gc(args) -> int:
             raise UsageError(f"{e}; {FILENAME} was left unchanged")
         # the tables are told apart by their lines, which a string over several lines can look like
         if not _only_removed(before, text, gone):
-            print(f"✗ deleting the entries that cover no line would change other settings or entries of {FILENAME}, so "
-                  f"nothing was deleted: delete {', '.join(_describe_entry(e) for e in own)} by hand", file=sys.stderr)
-            return EXIT_PROBLEMS
+            # gc can't do what was asked, as with entries it can't tell apart: exit 2
+            raise UsageError(f"deleting the entries that cover no line would change other settings or entries of "
+                             f"{FILENAME}, so nothing was deleted: delete "
+                             f"{', '.join(_describe_entry(e) for e in own)} by hand")
     for e in own:
         print(f"{'would delete' if args.dry_run else 'deleted'} {FILENAME} {_describe_entry(e)}")
     for f in files:

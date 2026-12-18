@@ -4,6 +4,14 @@ Check the [changelog](changelog.md) for **Breaking** changes before raising the 
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.66.2
+
+- **Give every `min-tier` of a gate file as an integer of 0 or more.** A negative one, also in a table by review level,
+  makes the gate file unusable, as a negative `tier` does since 0.66: Candidate is `1` for the repository's own file,
+  and `2` in every repository that inherits it from the organisation. Write `0` instead; it asks for the same.
+- **Read exit code `2` from `gc` where it can't delete entries without changing others.** It was `1`. Nothing is
+  deleted, as before: delete the entries it lists by hand.
+
 ## To 0.66
 
 - **Give every `tier` of a ranking as an integer of 0 or more.** A negative one makes the gate file unusable: Candidate is

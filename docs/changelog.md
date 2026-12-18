@@ -2,6 +2,14 @@
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
 
+## 0.66.2
+
+Settles three rules of the gate and of `gc` for 1.0. See [To 0.66.2](migrating.md#to-0662) before upgrading.
+
+- **Breaking (the check before the merge): a negative `min-tier` in a gate file is refused.** Tiers start at 0, so such a minimum asked for nothing while it read as one. This holds for one number and for the table by review level; the message names the file and the rule.
+- **Changed: a negative `tier-diff` is allowed, as before, and the contract says so.** It lets a reviewer that many tiers below the writer's highest pass, and never below `min-tier`.
+- **Breaking: `gc` exits with `2` where deleting the entries would change other settings or entries of `SIGNOFF.toml`.** It was `1`. `gc` couldn't do what was asked, as where the entries are written as an inline array, which was `2` already. Nothing is deleted, as before.
+
 ## 0.66.1
 
 Corrects two messages and removes code that nothing used. Levels don't change.
