@@ -406,6 +406,7 @@ These are the rules of 0.43. For a current workflow use the gate repair in [To 0
         ```
 
     `aisignoff lint` then names any abbreviation that is left (one that no commit or several commits start with). Commit the change to the default branch directly, before or with raising the pin: while the default branch has an abbreviation, the check of a pull request stops with exit code `2`, and a pull request may not edit a record file. An edit of a record file in place keeps its place in the order of recording.
+
 2. **Scripts that write entries by hand** write the full hash (`git rev-parse REV`). `attest` and `correct` take whatever git resolves and write the full hash, as before.
 3. **`lint --strict` fails on the fallback to the annotations** (history mode without a git work tree, or without git), as on every other warning; the warning is now on standard output with the others. Plain `lint` is unchanged.
 4. *(Since 0.37 a message declares no AI review, so what this step says about an AI review that the two forms give differently no longer applies: see [To 0.37](#to-037).)* **A message with key lines and ticked level boxes** that differ on an axis is an error on that axis only, and a `[[commits]]` entry settles only the axes it gives ([Correcting a commit](history.md#correcting-a-commit)). An entry that gives only the human review no longer clears a generation the two forms give differently; and an AI review they give differently stays an error, which only [`ai-reviews-since`](reviews.md#starting-fresh) clears. Add the missing axes to the entry.

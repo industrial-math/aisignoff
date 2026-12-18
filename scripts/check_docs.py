@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check command examples, local links and Breaking migrations in the documentation."""
+"""Check command examples, local links, list items and Breaking migrations in the documentation."""
 
 import argparse
 from contextlib import redirect_stderr, redirect_stdout
@@ -23,6 +23,7 @@ REFERENCE = re.compile(r"^\s{0,3}\[[^\]]+\]:\s*<?([^\s>]+)>?")
 HTML_LINK = re.compile(r"\b(?:href|src)=[\"']([^\"']+)[\"']")
 EXPLICIT_ID = re.compile(r"\s*\{:\s*#([\w.-]+)\s*\}$")
 SHELL_FD = re.compile(r"""('(?:[^']*)'|"(?:\\.|[^"\\])*")|(?<!\S)[0-9]+(?=[<>])""")
+LIST_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\S")
 BREAKING = re.compile(r"^\s*(?:[-*+]\s+|\d+[.)]\s+)?\*\*Breaking\b")
 CHANGELOGS = ("changelog.md", "changelog-0x.md")  # the current changelog and the archive of 0.x
 UPGRADES = ("migrating.md", "migrating-0x.md")  # the upgrade to 1.0 and the archive of 0.x
@@ -103,6 +104,23 @@ def heading_ids(lines):
     return ids
 
 
+def folded_list_items(lines):
+    """Yield the line numbers of list items right below a paragraph line.
+
+    The site's Markdown needs a blank line before a list that follows a paragraph, also inside a list item; without
+    it the item is folded into the paragraph and its marker shows as text.
+    """
+    opener = None  # the first line of the current run of lines without a blank line
+    for number, line, fenced in lines:
+        if fenced or not line.strip() or HEADING.match(line):
+            opener = None
+        elif opener is None:
+            opener = line
+        elif LIST_ITEM.match(line) and not LIST_ITEM.match(opener):
+            yield number
+            opener = line  # one problem per folded list
+
+
 def local_links(line):
     prose = INLINE_CODE.sub("", line)
     yield from (match[1] or match[2] for match in LINK.finditer(prose))
@@ -160,6 +178,9 @@ def check(root=ROOT):
                 if not target.exists() or (url.fragment and target in anchors
                                            and unquote(url.fragment) not in anchors[target]):
                     problems.append(f"{path.relative_to(root)}:{number}: unresolved link {link}")
+    for path in sorted(set(pages) | set(snippets)):
+        for number in folded_list_items(sources[path]):
+            problems.append(f"{path.relative_to(root)}:{number}: list item right below a paragraph, add a blank line")
     # The upgrade notes of 0.x and the changelog of 0.x are archive pages next to the current ones; a Breaking
     # release of either changelog needs its "To" section on either upgrade page.
     migrations = set()
