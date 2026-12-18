@@ -33,6 +33,38 @@ def test_checker_reports_bad_examples_and_references(tmp_path):
     assert any("To 0.71.1" in problem for problem in issues)
 
 
+
+def test_checker_reports_list_items_folded_into_a_paragraph(tmp_path):
+    """The site's Markdown folds a list item right below a paragraph line into the paragraph (T73: contract 2.2)."""
+    import runpy
+
+    script = Path(__file__).resolve().parents[1] / "scripts" / "check_docs.py"
+    checker = runpy.run_path(str(script))
+    page = tmp_path / "page.md"
+    page.write_text(
+        "1. First item.\n"            # 1
+        "\n"
+        "    More of the first.\n"    # 3
+        "2. Folded into it.\n"        # 4: reported
+        "3. Same list, once.\n"
+        "\n"
+        "Text.\n"                     # 7
+        "- Folded too.\n"             # 8: reported
+        "\n"
+        "## Heading\n"
+        "- A list below a heading.\n"
+        "\n"
+        "- An item\n"
+        "  wrapped on.\n"
+        "- The next item.\n"
+        "    - A nested one.\n"
+        "\n"
+        "```text\n"
+        "Code.\n"
+        "- in a fence\n"
+        "```\n", encoding="utf-8")
+    assert list(checker["folded_list_items"](list(checker["markdown"](page)))) == [4, 8]
+
 # ---------------------------------------------------------------- links into the published site
 SITE = "https://www.industrial-mathematics.org/aisignoff/"
 PUBLISHED = {"signoff/"}  # the folder report of the repository itself, which the Docs workflow publishes
