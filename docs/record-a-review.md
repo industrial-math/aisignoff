@@ -83,6 +83,7 @@ A later AI review goes into a pull request of its own, a *review*, which only ad
         ```
 
         Without paths, it writes one entry for the whole commit; with `--finding SEVERITY=PATH`, one entry per file. Name the files after the commit to record only those.
+
     - a whole file, as it is now: `aisignoff attest src/solver.py -a A2 …`. With `--at REV`, the file as it was at that commit; its content must have been on the default branch.
 4. Commit the record and the report, and open the pull request. Its description declares nothing; a bot that opens it still names its responsible person (`Responsible person: @login`).
 

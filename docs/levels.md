@@ -60,6 +60,7 @@ The terms:
     - an entry of a file's content: the whole file.
 
     A reviewer who read part of a change names the files it read, and each of those is reviewed at the level declared.
+
 - **The AI review of a change as a whole** is the lowest, over the files in which the change lands a line or unit, of the highest `self` review of the file. A file without a `self` entry, a file under an [override](files.md#precedence-override), or a change that lands nothing gives A0. A pure rename, a change of the executable bit and a deletion land nothing; adding an empty file or emptying a file lands one unit. `check-pr` shows this level for a pull request, and `badge --commits` counts it for landed commits. It is a summary: it declares no line.
 - **Different model:** a model that isn't named in `Assisted-by`. Another model of the same vendor counts (Fable reviewing Opus); another version of the same model doesn't. For G0 content, every model is a different one.
 - **Capable:** what the `[[review]]` rules of the repository's [gate](gate.md) ask of the reviewer for the path, by the tiers of its ranking. The check before the merge enforces them; `lint` of what has landed doesn't judge capability. Without a ranking, the gate's model tiers are a guideline.

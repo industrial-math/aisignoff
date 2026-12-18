@@ -28,6 +28,7 @@ A commit of the default branch declares a wrong generation or human review, or n
     ```
 
     Each call adds a `[[commits]]` entry to `SIGNOFF.toml` with the commit's full hash. It refuses a commit that isn't on the default branch's first-parent history, such as a commit inside a pull request.
+
 3. Run `aisignoff lint`, and land the change in a pull request.
 
 A correction is a person's word: an agent that finds a wrong declaration tells a person and proposes the correction. It never changes the AI review, which only records give ([Correcting a commit](history.md#correcting-a-commit)).
@@ -52,12 +53,14 @@ A record file that has landed is never edited. A wrong AI review, or one that br
     ```
 
     The lines of the reset reviews are A0 and F- until a later review covers them. If aisignoff can't read the configuration at that commit, choose a later commit whose configuration it can read.
+
 3. **Record the good reviews again**, in review pull requests. Copy each entry into a new record file, with its original target:
     - an entry of a file's content keeps its `blob`, and names the file by its path today;
     - an entry of a commit keeps the commit, and the file's name in that commit;
     - a `self` entry becomes an entry of its landing commit: `commit = "<full hash of the merge or squash commit>"` with its `path`, without `blob`.
 
     Keep the original order: one review pull request for each commit that recorded reviews, in the order they landed, with the reviews of one commit together. Link the report by URL, or copy it under a new name. The gate judges these pull requests by today's rules, so a reviewer that the ranking no longer has can't be recorded again as it was, and a file's content that no longer has a matching snapshot can't be either.
+
 4. **Clean up.** The reset record files cover no line. [`aisignoff gc`](#records-cover-no-line) can delete them.
 
 To start fresh again later, move `ai-reviews-since` forward.
