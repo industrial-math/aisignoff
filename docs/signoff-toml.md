@@ -6,7 +6,7 @@ This page is for anyone who writes or reviews `SIGNOFF.toml` by hand, or a scrip
 
 ```toml
 version = 4
-requires-aisignoff = "1.0"
+# requires-aisignoff = "1.1"   # only once the file uses a key or value that a 1.x release added
 exclude = ["docs/build/**"]   # the review folder (reviews/) is left out by itself
 
 [[annotations]]
@@ -53,7 +53,7 @@ The file declares in one of two modes, which don't mix ([contract 4.5](contract.
 - **History mode,** with a `[history]` table (unless it sets `enabled = false`): git's history declares each line, and the annotations declare the lines that no commit declares. `SIGNOFF.toml` never declares an AI review; AI reviews are record files of the review folder.
 - **Static mode,** without `[history]`: each file's annotation declares all three levels. `[[commits]]` and `[[attestations]]` are configuration errors, the review folder's record files are inactive, and results are marked self-declared.
 
-[Annotations and static mode](files.md) compares the two. Switching to history mode means deleting the AI review keys of the annotations and starting with an empty review folder. Switching back means deleting `[[commits]]` and `[[attestations]]` and giving every annotation its `AI-Review`.
+[Annotations and static mode](files.md) compares the two, and says how to [switch](files.md#switching-modes).
 
 ## Who writes what
 

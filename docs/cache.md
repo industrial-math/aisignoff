@@ -4,14 +4,6 @@ This page is for maintainers of a repository with `[history]` and a long history
 
 With `[history]`, aisignoff works out each line's owner, the commit that landed it, with `git blame --first-parent`, over the whole history on every run ([How a line gets its levels](history.md)). On a long history that is most of a run's time. The cache keeps what `git blame` found at a commit of the default branch, and the next run starts from there.
 
-| Repository | Commits | Lines | Without the cache | With it, one commit behind | With it, at the same commit |
-|---|---|---|---|---|---|
-| flask | 5,600 | 38k | 1.5 s | 0.6 s | 0.3 s |
-| pytest | 18,000 | 188k | 9.4 s | 2.1 s | 1.1 s |
-| Django | 35,000 | 1.15M | 5.7 min | 11 s | 3.9 s |
-
-`aisignoff lint`, measured with aisignoff 0.28.9 on 4 cores, as a GitHub runner has. The output with and without the cache was the same in every run. A run that writes the cache for the first time took up to 4% longer than one without it.
-
 ## Keep it in CI
 
 A CI run starts from a fresh checkout, so it has no cache unless the workflow keeps it. On GitHub Actions, restore it before the aisignoff steps, and save it after them only in the runs of the default branch:

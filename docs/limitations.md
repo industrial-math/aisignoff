@@ -19,6 +19,8 @@ The levels of a line are those of the commit that last changed it on the default
 
 Without `[history]`, a file's levels are whatever its annotation says. Nothing compares them with the commits that wrote the file, no gate checks them, and the review folder isn't read. Reports, badges and the HTML page say *self-declared*. Use `[history]` where the levels need to hold up.
 
+**Leaving history mode.** A pull request that leaves history mode must drop the `[[commits]]` and `[[attestations]]` entries of `SIGNOFF.toml`, and without history the check can't tell whether they still cover lines, so it refuses to drop any. Delete the ones that cover no line first, in a change of their own. One that still covers lines is withdrawn only by a commit on the default branch directly ([Switching modes](files.md#switching-modes)).
+
 ## Reviews are declarations
 
 aisignoff can't verify who reviewed, or how. `Reviewed-by` and `AI-Reviewed-by` are declarations.
@@ -29,7 +31,6 @@ aisignoff can't verify who reviewed, or how. `Reviewed-by` and `AI-Reviewed-by` 
 - **A `self` entry claims every line its change lands in the file.** Once landed, it covers every line that its landing commit lands in that file, also lines of a stacked branch that its reviewer didn't read: the content it names is the whole file, not the part someone read. A reviewer who read only part of a change names the files they read (`attest --self PATH…`). A file without an entry has no AI review.
 - **`self` checks path and bytes.** The check compares each entry with the committed candidate. A mode change, or a symbolic link whose target text has the same bytes as the regular file it replaces, can leave the entry fresh. A change to another file can change behaviour without changing the reviewed blob. Review such effects as part of the change, and record a new review when the reviewed path or blob changes.
 - **The commit badge is historical.** It uses the original records in the folder active at each commit, with today's corrections, reset, exclusions, overrides and attribution. A later repair can change the line report while the commit badge still counts the original declaration. Use the line report for coverage today.
-- **A landed record without findings.** The check before the merge requires the findings (and for A2 and A3 the report) of every entry a change adds. A record that landed without them counts with its level and leaves the findings of its lines as they were.
 - **Restoring the same content.** Restoring the exact blob in the same file sequence restores its review while the record remains. Deleting and adding a file again, or changing between a regular file and a symbolic link, starts a new sequence. An old record can become active when its blob first appears in its sequence. Content that stays only on a topic branch gives no review after a merge or squash.
 - **`gc` uses today's coverage.** It keeps today's levels. A content review that covers nothing today can matter again if the same bytes return in its file sequence: keep the record if that should restore the review.
 - **Ambiguous reviews of a person.** Where a path is used again, the same path and blob can occur in several file sequences. Such a person's review gives no credit, and `lint` reports it. Record it again under an unambiguous current path, or name the reviewed commit. `gc` leaves the repair to the maintainer.
@@ -64,6 +65,11 @@ aisignoff can't verify who reviewed, or how. `Reviewed-by` and `AI-Reviewed-by` 
 
 Other input is refused where aisignoff can detect it, and best effort otherwise.
 
-## Commits with an old template
+## Records and messages of 0.x releases
 
-A landed commit message may declare an AI review, with an `AI-Review` line or the A boxes of an old template. History doesn't read it: those lines are A0 until a record file covers them, and `lint` notes how many commits name one. Record them anew with [`aisignoff attest --commit`](commands.md#attest), or with the [migration script of v0.51.0](https://github.com/industrial-math/aisignoff/blob/v0.51.0/examples/migrate-ai-reviews.py) ([Upgrading](migrating.md#4-record-the-ai-reviews-of-old-commit-messages)).
+The check before the merge holds every record and description that a pull request adds to the current rules. What landed under a 0.x release is read as it was written:
+
+- **A record without findings,** or an A2 or A3 record without a report, counts with its level and leaves the findings of its lines as they were.
+- **A report named in `AI-Reviewed-by`,** as its last item, is shown as a name. `report --json` gives such an entry's `report` as `null`.
+- **A `self` entry without `blob`** covers what its landing commit lands in the file it names; without `path` too, in every file.
+- **A commit message that declares an AI review,** with an `AI-Review` line or the A boxes of an old template, declares none: history doesn't read it. Its lines are A0 until a record file covers them, and `lint` notes how many commits name one. Record them anew with [`aisignoff attest --commit`](commands.md#attest), or with the [migration script of v0.51.0](https://github.com/industrial-math/aisignoff/blob/v0.51.0/examples/migrate-ai-reviews.py) ([Upgrading](migrating.md#4-record-the-ai-reviews-of-old-commit-messages)).

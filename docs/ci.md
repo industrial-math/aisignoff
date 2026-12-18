@@ -135,7 +135,7 @@ The organisation's default gate is read from GitHub. On another host, give the r
 
 ### Merge queues
 
-Add `merge_group:` to the triggers of the `lint` workflow: the queue's run checks the commit that lands, with its final message. On GitHub Actions, aisignoff recognises a queue's run and reads `HEAD` as landed. In another host's queue, run `aisignoff lint --landed` on the commit that will land. Neither replaces the check of the pull request ([Merge queues](pull-requests.md#merge-queues)).
+Add `merge_group:` to the triggers of the `lint` workflow: the queue's run checks the commit that lands, with its final message. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed. In another host's queue, run `aisignoff lint --landed` on the commit that will land. Neither replaces the check of the pull request ([Merge queues](pull-requests.md#merge-queues)).
 
 ## Releases
 

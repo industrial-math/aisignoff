@@ -64,7 +64,7 @@ To start fresh again later, move `ai-reviews-since` forward.
 
 ## A `self` record no longer matches its file
 
-Before the merge, the check fails when a file changed after its review: `reviews/x.toml entry 3 reviewed src/a.py as 1f2e3d4c5b6a, and the change has it as 9a8b7c6d5e4f now`. The reviewer reviews the file again and records it with `aisignoff attest --self`, which also removes the stale entries ([After a change of a reviewed file](record-a-review.md#after-a-change-of-a-reviewed-file)). The author never edits a record.
+Before the merge, the check fails when a file changed after its review: `reviews/x.toml entry 3 reviewed src/a.py as 1f2e3d4c5b6a, and the change has it as 9a8b7c6d5e4f now: review it again ('aisignoff attest --self src/a.py')`. The reviewer reviews the file again and records it with `aisignoff attest --self`, which also removes the stale entries ([After a change of a reviewed file](record-a-review.md#after-a-change-of-a-reviewed-file)). The author never edits a record.
 
 ## A record file isn't valid
 

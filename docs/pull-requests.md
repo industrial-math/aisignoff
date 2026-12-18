@@ -82,13 +82,7 @@ The check is a spot check against honest mistakes. It doesn't prove that a revie
 - **A change** lands lines. Its description declares them, and its own AI reviews are `self` records on its branch.
 - **A review** only adds files to the review folder: records of reviews of what has landed, their reports and evidence. It needs no declaration, and a `self` entry in it fails, since its landing commit lands no line. A pull request that only deletes record files that cover no line needs no declaration either. Its description must still not declare an AI review, and any generation it gives is compared with the branch's commits.
 - **A change of `SIGNOFF.toml` alone** has no lines to declare, since aisignoff never declares `SIGNOFF.toml` itself. Its description still declares the change and must be complete: that is the person's signoff of it. Protection reports the change.
-- **A pull request opened by a bot** (an author whose login ends in `[bot]`) names the human who answers for it on a line of its own:
-
-    ```text
-    Responsible person: @jane
-    ```
-
-    Ticked H boxes are then by that person. With key lines, a `Reviewed-by` line must hold their login as a word of its own (`Jane Doe (jane)` or `@jane`). A review that a bot opens needs the line too, although it declares nothing else. `aisignoff pr-body --responsible jane` adds it.
+- **A pull request opened by a bot** (an author whose login ends in `[bot]`) names the human who answers for it on a line `Responsible person: @jane`, and ticked H boxes are then by that person ([Pull request descriptions](history.md#pull-request-descriptions) has the rules). A review that a bot opens needs the line too, although it declares nothing else. `aisignoff pr-body --responsible jane` adds it ([Bots that open pull requests](agents.md#bots-that-open-pull-requests)).
 - **In static mode** (no `[history]`) there is no gate and no `self` record: the description is checked against the built-in rules, and the topic must contain the current target. Protection applies only if one of the two sides uses history mode.
 - **Without `SIGNOFF.toml`** on either side, the check validates the description alone. A proposal that removes the file passes Candidate on its description and the rules of the transition; `lint` fails after it lands, since no file is declared.
 
@@ -104,6 +98,4 @@ Plan for one sync push per remaining pull request when its turn comes. After a s
 
 ## Merge queues
 
-A merge queue checks the commit that will land, with its final message. Add `merge_group:` to the workflow's triggers and run `aisignoff lint` there. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed; elsewhere, pass `--landed`.
-
-`check-pr` refuses a queue's run: keep the check of the pull request required, and add the queue's `lint` next to it. The queue's check needs no description. A message left empty fails it only with `undeclared = "error"` or `require-trailers-since` ([`[history]`](signoff-toml.md#history)); otherwise its lines take the annotations, as any commit that declares nothing.
+A merge queue checks the commit that will land, with its final message, by `aisignoff lint` ([Set up CI](ci.md#merge-queues) has the setup). `check-pr` refuses a queue's run: keep the check of the pull request required, and add the queue's `lint` next to it. The queue's check needs no description. A message left empty fails it only with `undeclared = "error"` or `require-trailers-since` ([`[history]`](signoff-toml.md#history)); otherwise its lines take the annotations, as any commit that declares nothing.

@@ -162,7 +162,7 @@ A rule has a `path`: a glob or a list of globs, matched as the globs of `SIGNOFF
 
 **Words.** The gate also applies the checks that judge words, with or without a ranking: a reviewer named only as a self-check is no AI review, and A2 and A3 need another model than the writers. They are best effort ([contract 4.1](contract.md#41-levels-and-names)).
 
-`annotate`, `attest` and `correct` apply the same rules as a preview, from the working tree's gate file. `check-pr` applies them to the committed proposal.
+`annotate`, `attest` and `correct` apply the same rules as an estimate, from the working tree's gate file. `check-pr` applies them to the committed proposal.
 
 ## Minimum levels
 

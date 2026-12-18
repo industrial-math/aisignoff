@@ -231,7 +231,7 @@ The values of `kinds`:
 | `path` | the file it reviews, or `null` for every file of `commit` |
 | `commit` | the commit it reviews as written, `"self"` for a change's own review, or `null` for a review of a file's content |
 | `blob` | the hash of the content it reviews, or `null` |
-| `report` | the report an AI review gives in `AI-Review-Report`, or `null` (a record from before 0.59 names it in `AI-Reviewed-by`) |
+| `report` | the report an AI review gives in `AI-Review-Report`, or `null` (also for a record of a 0.x release that names it in `AI-Reviewed-by`: [Records of 0.x releases](limitations.md#records-and-messages-of-0x-releases)) |
 | `covers_lines` | whether it reaches a line of the report, also where another review of that line wins |
 
 ```json
@@ -262,7 +262,7 @@ The root folder, and in `children` one node per folder or file below it. `proble
 | `history` | whether lines were resolved from history: `true` where `mode` is `"history"` (both are kept) |
 | `rows` | one per folder (or file with `--files`): `name`, `added`, `removed`, `levels_added`, `levels_removed` (per axis, lines by level) |
 | `total` | the same for the whole change |
-| `attested` | review entries the change adds, or entries it changes. A review of a file's content has `path` and `blob`, and no `commit`. A review of a commit's lines has `commit` and `path` (`null` for every file), and no `blob`. The change's own review has `commit` (`"self"`) and `path`, and `blob` if the entry gives one (an entry from before 0.41 can lack it, and its `path` is then `null` if it lacks that too). Each has `levels` (the review levels it gives), and `findings` only if an AI review of A1–A3 gives them |
+| `attested` | review entries the change adds, or entries it changes. A review of a file's content has `path` and `blob`, and no `commit`. A review of a commit's lines has `commit` and `path` (`null` for every file), and no `blob`. The change's own review has `commit` (`"self"`) and `path`, and `blob` if the entry gives one (an entry of a 0.x release can lack it, and its `path` is then `null` if it lacks that too). Each has `levels` (the review levels it gives), and `findings` only if an AI review of A1–A3 gives them |
 | `before`, `after` | the repository's shares by lines, per axis and level, in percent (0 to 100) |
 | `problems` | what is wrong with the repository (as in `report --json`, but not that no files were found) and with the declaration given (`--declare-from` or the level options): its built-in rules, its findings line and report |
 | `notes`, `note` | messages for the reader (`note` is `null` when there is none) |
@@ -271,4 +271,4 @@ The root folder, and in `children` one node per folder or file below it. `proble
 
 `check-pr` has them in `candidate.report`, when `candidate.status` is `0`: its `files` are those of `report --json`, and its `pull_request` has the declaration of the change (the six level and name keys, `source`, `AI-Review-Findings` and `errors`). `candidate.report` isn't format 1 and may change in any release.
 
-In history mode, the `AI-Review` of `pull_request` is the AI review of the change as a whole: the lowest, over the files where the change lands a line or unit, of the highest `self` review of each file. A file without a `self` review, a file under an override, and a change that lands nothing give `A0`. `AI-Reviewed-by` lists the distinct reviewer names of the change's `self` entries, in the order of their record files and entries, and is empty at `A0`. `AI-Review-Findings` is the worst severity any of the change's `self` entries gives, also at `A0`, and `null` only when none gives findings. This summary never declares a file or a line; the [contract](contract.md#63-json-output-format-1) defines it.
+In history mode, the `AI-Review` of `pull_request` is the [AI review of the change as a whole](levels.md#ai-review-a0-to-a3). `AI-Reviewed-by` lists the distinct reviewer names of the change's `self` entries, in the order of their record files and entries, and is empty at `A0`. `AI-Review-Findings` is the worst severity any of the change's `self` entries gives, also at `A0`, and `null` only when none gives findings. This summary never declares a file or a line; the [contract](contract.md#63-json-output-format-1) defines it.

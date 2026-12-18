@@ -114,7 +114,7 @@ How a line gets its findings:
 
 - **A review sets the lines it covers.** An A1–A3 entry gives its findings to the lines it covers. A review may give each file its own findings.
 - **A changed line starts at F-.** The commit that changed it is its new owner, and no review of it has been recorded yet. An exact restoration of content that a review covered can be covered again ([How reviews combine](reviews.md#how-reviews-combine)).
-- **The deepest review anchors the findings.** Of the reviews that gave findings, the last commit that recorded one of the deepest level is the *anchor*. The line shows the most severe finding of every review that the anchor or a later commit recorded. So a review clears a finding only when it is at least as deep as the anchor, and any later review can raise it.
+- **The deepest review anchors the findings.** The *anchor* is the last commit that recorded one of the deepest reviews that gave findings. The line shows the most severe finding of every review that the anchor or a later commit recorded. So a review clears a finding only when it is at least as deep as the anchor, and any later review can raise it ([How reviews combine](reviews.md#how-reviews-combine)).
 - **A review without findings** counts for the AI review level and the names, and leaves the findings as they were.
 
 F- (unreviewed) and F2 or F3 (a known open problem) need attention: the [interactive report](report.md) shows both as figures at the top. The findings reach as far as the record does: a file of a commit is the finest unit, since aisignoff never reads the report that names the lines.

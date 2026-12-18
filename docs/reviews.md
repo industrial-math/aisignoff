@@ -61,7 +61,7 @@ Reviewed-by = "Jane Doe"
 
 AI reviews go into the review folder: `reviews/`, or the folder `[review] dir` names. Its files need no declaration.
 
-- **Record files** are the `.toml` files directly in the folder. Each holds an optional `version = 1` and one or more `[[attestations]]` tables: a target, `AI-Review` (A1–A3), `AI-Reviewed-by`, `AI-Review-Findings`, and for A2 and A3 `AI-Review-Report`. A record file that isn't valid stops every command that works out lines (exit code `2`) until it is fixed or deleted.
+- **Record files** are the `.toml` files directly in the folder. Each holds an optional `version = 1` and one or more `[[attestations]]` tables: a target, `AI-Review` (A1–A3), `AI-Reviewed-by`, `AI-Review-Findings`, and for A2 and A3 `AI-Review-Report`. A record file that isn't valid stops every command that works out lines (exit code `2`) until it is fixed or deleted. Records that a 0.x release wrote are read as they were written ([Records and messages of 0.x releases](limitations.md#records-and-messages-of-0x-releases)).
 - **Evidence** is every other file: the reports, and the tests and scripts of an A3 review, in subfolders too. It is never read as a record.
 - **Add-only.** The folder keeps every review as it was recorded. A pull request may add files, but not modify, rename or delete a file the default branch has. The exceptions: deleting a record file that covers no line, deleting a record file that isn't valid, and moving the whole folder.
 - **Which pull request adds what.** A *change*, a pull request that changes anything outside the folder, may add only its own review: record files whose entries are all `self`. A *review*, a pull request that only adds files to the folder, records reviews of what has landed: of a commit or a file's content, never `self`, since its landing commit lands no line. A review declares nothing in its description; opened by a bot, it still names its [responsible person](history.md#pull-request-descriptions).
@@ -161,11 +161,3 @@ A commit made on the default branch directly, not through a pull request, is a m
 - **Editing a record file in place** keeps the commit that added it: its place in the order of recording, and the commit its `self` entries name, with the entries it holds now.
 - **Deleting a record file and adding it again** records it anew, by the commit that adds it again.
 - **Deleting a person's `[[attestations]]` entry** from `SIGNOFF.toml` withdraws it, also while it covers lines, which a pull request can't do.
-
-## Older records
-
-Records that landed before the current rules are read as they were written:
-
-- a report given as the last item of `AI-Reviewed-by` (before 0.59) is shown as a name;
-- a `self` entry without `blob`, with or without a `path` (0.37 to 0.40), covers what its landing commit lands, in its file or in every file;
-- a record without findings counts with its level, and leaves the findings of its lines as they were.

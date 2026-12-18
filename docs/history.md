@@ -72,7 +72,7 @@ A pull request's description lands in git as the message of its merge or squash 
     Responsible person: @jdoe
     ```
 
-    Ticked H boxes are then by that person. With key lines, a `Reviewed-by` line must name the login. A `Reviewed-by` that names a bot is an error in every description.
+    Ticked H boxes are then by that person. With key lines, a `Reviewed-by` line must hold the login as a word of its own (`Jane Doe (jdoe)` or `@jdoe`). A `Reviewed-by` that names a bot is an error in every description.
 
 `aisignoff pr-body` prints the repository's template, or its organisation's, to fill in, and `aisignoff template` writes one with a box for each model of the gate's ranking. [Declare a pull request](pull-requests.md) has the steps and what the check before the merge judges.
 
@@ -114,7 +114,7 @@ A branch has lines that no commit of the default branch owns yet. The commands e
 - **`check-pr` and `diff --declare-from DESCRIPTION`** take the description as the declaration of the change, and show the levels its lines would land with. `check-pr` compares the current target with the committed candidate ([Declare a pull request](pull-requests.md)).
 - **`--landed`** takes `HEAD` as landed: a commit of the default branch, or one that lands on it exactly as it is, such as a merge queue's commit or a release built from the default branch. On GitHub Actions, a merge queue's run is recognised by itself.
 
-A preview is an estimate. The landed result is the record, and it can differ where git pairs heavily edited renames differently, or where the merge commit has another author than the check assumed ([known limitations](limitations.md#the-check-before-the-merge-is-a-preview)).
+These are estimates. The landed result is the record, and it can differ where git pairs heavily edited renames differently, or where the merge commit has another author than the check assumed ([known limitations](limitations.md#the-check-before-the-merge-is-a-preview)).
 
 ## Details
 

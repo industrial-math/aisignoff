@@ -24,9 +24,9 @@ The words that these pages use in a fixed sense. Each entry says what the word m
 - **History mode**: The mode that `[history]` in `SIGNOFF.toml` turns on: each line takes the levels of the commit that landed it. Compare *static mode* ([Annotations and static mode](files.md)).
 - **Ignore-revs file**: `.git-blame-ignore-revs`, or the file `[history] ignore-revs-file` names: commits, such as a reformatting, whose lines git gives back to the commits before them where it can ([How a line gets its levels](history.md#details)).
 - **Landing commit**: The commit that puts a pull request on the default branch: its merge commit or its squash commit. It owns the lines the pull request lands.
+- **Merge preview**: A merge commit of the topic onto the target that a CI system makes to test a pull request (on GitHub, `refs/pull/N/merge`). `check-pr` can run in a checkout of it, with the topic given as `--preview-topic` too, and verifies it against the target and the topic ([Declare a pull request](pull-requests.md#the-check-before-the-merge)).
 - **Owner**: The commit of the default branch's first-parent history that `git blame --first-parent` gives a line. Its message declares the line's generation and human review ([One owner per line](history.md#one-owner-per-line)).
 - **Override**: An annotation with `precedence = "override"`. It declares its files as a whole, without their history and reviews ([Annotations and static mode](files.md#precedence-override)).
-- **Preview**: A merge commit of the topic onto the target that a CI system makes to test a pull request (on GitHub, `refs/pull/N/merge`). `check-pr` verifies it against the target and the topic.
 - **Protection**: The second result of `check-pr`: whether a pull request changes protected inputs, such as `SIGNOFF.toml`, the gate file or the CI workflows. The host decides who may land such a change ([Protection](protection.md)).
 - **Ranking**: The list of models in the gate, each with a tier, by effort where it has one. Rules that ask for a tier compare models by it ([The gate](gate.md)).
 - **Record file**: A `.toml` file directly in the review folder. It holds AI reviews as `[[attestations]]` entries ([The review folder](reviews.md#the-review-folder)).
@@ -38,7 +38,7 @@ The words that these pages use in a fixed sense. Each entry says what the word m
 - **Self-check**: A check of its own work by the session or model that wrote it, such as running its tests. It is part of generation and counts as A0.
 - **Starting fresh**: Setting `[history] ai-reviews-since` to a commit: every AI review recorded up to it counts for nothing ([Starting fresh](reviews.md#starting-fresh)).
 - **Static mode**: The mode without `[history]`: each file's annotation declares all three levels, and nothing checks them against history. Results are marked *self-declared* ([Annotations and static mode](files.md)).
-- **Target**: The tip of the branch a pull request lands on, given to `check-pr` as `--base`. The topic must contain it.
+- **Target**: Two senses. Of a pull request: the tip of the branch it lands on, given to `check-pr` as `--base`; the topic must contain it. Of a review entry: what it reviewed, a file's content, a commit's lines or the change it is part of (`self`) ([What a review covers](reviews.md#what-a-review-covers)).
 - **Tier**: A model's rank in the gate's ranking, a number from 0 up; higher is more capable. Rules ask for a minimum tier (`min-tier`) or a reviewer's distance to the writer's tier (`tier-diff`) ([The gate](gate.md)).
 - **Topic**: The tip of a pull request's branch, given to `check-pr` as `--topic`.
 - **Unit**: A binary file, an empty file or a symbolic link. It counts as one line, owned by the commit that last changed its bytes ([Details](history.md#details)).
