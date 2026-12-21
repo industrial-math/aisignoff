@@ -11,6 +11,15 @@ Check the [changelog](changelog-0x.md) for **Breaking** changes before raising t
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.67
+
+Nothing to do: levels, exit codes and output don't change. The [contract](contract.md) promises less than before
+(read [Compatibility](compatibility.md) again if you rely on it), and the reference pages now say what the commands do:
+
+- **A script that reads `report --tree --json`** takes a file's `levels` as counted values and its `declaration` as
+  declared, and doesn't rely on the order of `children`.
+- **A repository that relies on a run giving the same record everywhere** pins Python as well as git.
+
 ## To 0.66.2
 
 - **Give every `min-tier` of a gate file as an integer of 0 or more.** A negative one, also in a table by review level,
