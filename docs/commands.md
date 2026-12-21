@@ -357,7 +357,7 @@ Writes badge files in the [shields.io endpoint](https://shields.io/badges/endpoi
 | `--commits` | count changes instead of files |
 | `--markdown` | with `--commits`: print a summary for a CI job summary |
 
-**By files** it writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. An axis that fails counts as undeclared. In static mode the labels end in ` (self-declared)`.
+**By files** it writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. An axis that fails counts as undeclared. In static mode the labels end in ` (static)`.
 
 **With `--commits`** it writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, and needs no `SIGNOFF.toml`. It counts the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as `check-pr` reads a description. It skips commits without a generation level. A human review that a commit leaves out, an axis that breaks a rule of a declaration, an invalid level and conflicting levels count as `unknown`. Whether a reviewer is a self-check is judged before the merge only, never here.
 

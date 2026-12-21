@@ -147,11 +147,11 @@ def test_static_mode_has_no_attestations_corrections_or_gate(static, tmp_path):
     assert code == 0 and "the gate needs" not in out, out  # no gate without [history]
 
 
-def test_static_results_say_they_are_self_declared(static, tmp_path):
+def test_static_results_say_they_are_static(static, tmp_path):
     (static.d / "SIGNOFF.toml").write_text('version = 4\n[[annotations]]\npath = "**"\nAI-Generation = "G0"\n'
                                            'Human-Review = "H1"\nReviewed-by = "J"\nAI-Review = "A0"\n')
     code, out = static.cli("report", "--json")
     assert json.loads(out)["mode"] == "static"
-    assert "self-declared" in static.cli("report")[1]
+    assert "static declarations (no [history])" in static.cli("report")[1]
     static.cli("badge", "--out", str(tmp_path / "b"))
-    assert "(self-declared)" in (tmp_path / "b" / "aisignoff-generation.json").read_text()
+    assert "(static)" in (tmp_path / "b" / "aisignoff-generation.json").read_text()

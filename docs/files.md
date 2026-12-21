@@ -11,9 +11,9 @@ This page explains how `SIGNOFF.toml` declares files by path, with **annotations
 | AI reviews | the record files of the [review folder](reviews.md#the-review-folder) | in the annotation |
 | `[[commits]]`, `[[attestations]]`, `attest`, `correct` | available | a configuration error, refused |
 | The [gate](gate.md) | applies before the merge | none; `check-pr` still checks the description and the file declarations |
-| Results | worked out from git's history | marked *self-declared* in the reports, the badges and `--json` (`"mode": "static"`) |
+| Results | worked out from git's history | marked *static* in the reports, the badges and `--json` (`"mode": "static"`) |
 
-The two don't mix: a repository lets its history declare its lines, or declares its files by hand. History mode is the one for code developed through pull requests. Static mode suits a repository that declares little and has no review workflow, such as a folder of results or a paper. Nothing checks its declarations against what happened ([known limitations](limitations.md#static-declarations-are-self-declared)).
+The two don't mix: a repository lets its history declare its lines, or declares its files by hand. History mode is the one for code developed through pull requests. Static mode suits a repository that declares little and has no review workflow, such as a folder of results or a paper. In both modes the levels are claims; static mode ties them to no commit, no review record and no gate ([known limitations](limitations.md#static-declarations)).
 
 ## Annotations
 
@@ -98,6 +98,6 @@ aisignoff never reads a declaration from the content of a file: declarations com
 Neither switch changes levels silently: each is refused until the configuration is consistent.
 
 - **To history mode:** add `[history]`, and delete the AI review keys of every annotation. The review folder must start without tracked files. The proposed gate file must be usable.
-- **To static mode:** remove `[history]` (or set `enabled = false`), delete the `[[commits]]` and `[[attestations]]` entries, and give every annotation its `AI-Review`. Delete the ones that cover no line first, in a change of their own (`aisignoff gc`). One that still covers lines is withdrawn only by a commit on the default branch directly ([On the default branch directly](reviews.md#on-the-default-branch-directly)): the check before the merge refuses a pull request that leaves history mode and drops it ([known limitations](limitations.md#static-declarations-are-self-declared)). Leave the review folder as it is; its record files stop counting.
+- **To static mode:** remove `[history]` (or set `enabled = false`), delete the `[[commits]]` and `[[attestations]]` entries, and give every annotation its `AI-Review`. Delete the ones that cover no line first, in a change of their own (`aisignoff gc`). One that still covers lines is withdrawn only by a commit on the default branch directly ([On the default branch directly](reviews.md#on-the-default-branch-directly)): the check before the merge refuses a pull request that leaves history mode and drops it ([known limitations](limitations.md#static-declarations)). Leave the review folder as it is; its record files stop counting.
 
 Both are changes of `SIGNOFF.toml`, which [Protection](protection.md) reports. The contract has the details ([4.5](contract.md#45-static-mode-and-history-mode), [6.8](contract.md#68-the-check-of-a-pull-request)).

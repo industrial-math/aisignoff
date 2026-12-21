@@ -86,4 +86,4 @@ aisignoff guide --agents-md
 
 ## Without pull requests
 
-A repository that isn't developed through pull requests, such as a folder of results or a paper, can declare whole files in `SIGNOFF.toml` instead: leave out `--history`, and declare folders and globs with `aisignoff annotate`. Nothing checks such declarations against history, and there is no gate: the results are marked *self-declared* ([Annotations and static mode](files.md)).
+A repository that isn't developed through pull requests, such as a folder of results or a paper, can declare whole files in `SIGNOFF.toml` instead: leave out `--history`, and declare folders and globs with `aisignoff annotate`. Nothing ties such declarations to a commit or a review record, and there is no gate: the results are marked *static* ([Annotations and static mode](files.md)).

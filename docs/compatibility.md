@@ -49,7 +49,7 @@ Before 2.0 removes or changes something stable, a 1.x release deprecates it: at 
 - **The gate's policy:** the models of a ranking and their tiers, how model names and self-checks are recognised, and how the organisation's default is found. So the check of a new pull request can become stricter. `lint` of history never reads the gate.
 - **The diagnostics of `check-pr`:** every key of its JSON that isn't [stable](commands.md#stable-keys).
 - **Host lookups:** how the default branch, the owner's template and the CI's pin are found, and what `pr-body` and `template` print.
-- **The badges' text and colours,** except the suffix ` (self-declared)` of static mode.
+- **The badges' text and colours,** except the suffix ` (static)` of static mode.
 - **The layout of written files,** and the names `attest` gives new record files.
 - **The guides' text,** the files of the blame cache, and how aisignoff calls git.
 - **The Python modules** of the package: importing aisignoff isn't supported.

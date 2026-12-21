@@ -209,7 +209,7 @@ def test_report_files_of_static_mode_says_so(tmp_path, monkeypatch):
                             'Reviewed-by = "J"\nAI-Review = "A0"\n')
     r.write("a.py", ["a"])
     r.commit("a")
-    assert "self-declared" in r.cli("report", "--files")[1]
+    assert "static declarations (no [history])" in r.cli("report", "--files")[1]
 
 
 def test_init_never_writes_through_a_dangling_link(tmp_path):

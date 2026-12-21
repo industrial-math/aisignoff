@@ -151,7 +151,7 @@ For the same change in the folder report: `aisignoff report --html report.html -
 
 ## Badges
 
-`aisignoff badge` writes four [shields.io endpoint](https://shields.io/badges/endpoint-badge) files, one per axis, such as `G0 60% · G2 30% · G3 10%`: `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. The first three turn red and show an undeclared share while anything lacks a valid declaration. The findings badge turns orange with an open major finding and red with a critical one. `--weight lines` weights files by their lines; `--out DIR` sets the folder (default `badges`). Without `[history]`, each label ends in ` (self-declared)`: the levels are the annotations', checked against nothing ([Annotations and static mode](files.md)).
+`aisignoff badge` writes four [shields.io endpoint](https://shields.io/badges/endpoint-badge) files, one per axis, such as `G0 60% · G2 30% · G3 10%`: `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. The first three turn red and show an undeclared share while anything lacks a valid declaration. The findings badge turns orange with an open major finding and red with a critical one. `--weight lines` weights files by their lines; `--out DIR` sets the folder (default `badges`). Without `[history]`, each label ends in ` (static)`: the levels are the annotations', and nothing ties them to a commit, a review record or the gate ([Annotations and static mode](files.md)).
 
 Publish the files somewhere public, such as a `badges` branch (`signoff-badges.yml` does this), and link them from the README, ideally to the folder report:
 
@@ -175,7 +175,7 @@ A repository that declares its pull requests but not its files can count changes
 - A key whose values are listed here as a fixed set (`mode`, `type`, the values of `kinds`) gets a new value only with a feature that a repository opts into with `requires-aisignoff`. The levels and findings get no new value in 1.x.
 - The text of messages and of `source` isn't covered.
 
-All three have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files, self-declared and checked against nothing.
+All three have `mode`: `"history"` when the lines were worked out from git's history, `"static"` when the annotations of `SIGNOFF.toml` declared the files, and nothing ties them to a commit, a review record or the gate.
 
 `lint` has no JSON output: its result is its exit code. `check-pr` always prints JSON, which isn't format 1: see [which of its keys are stable](commands.md#stable-keys).
 

@@ -15,9 +15,9 @@ The levels of a line are those of the commit that last changed it on the default
 - **A merge that skips pull requests.** The default branch must move only by the host landing a pull request (a merge or squash commit onto its tip), or by a commit made on its tip directly. A merge pushed from a clone, whose first parent isn't the branch's previous tip, takes the lines of the pull requests it skips. aisignoff doesn't detect it. Land through the host and protect the default branch against pushes.
 - **git's line diff.** Another git version can give the lines next to an edit to another commit. Pin git in CI if that matters; a container image does.
 
-## Static declarations are self-declared
+## Static declarations
 
-Without `[history]`, a file's levels are whatever its annotation says. Nothing compares them with the commits that wrote the file, no gate checks them, and the review folder isn't read. Reports, badges and the HTML page say *self-declared*. Use `[history]` where the levels need to hold up.
+In both modes a level is a claim ([Reviews are declarations](#reviews-are-declarations)). History mode gives each claim an owner, the commit that landed the line, keeps AI reviews in record files, and applies the gate's rules before the merge. Static mode adds none of these: a file's levels are whatever its annotation says, nothing ties them to a commit, a review record or the gate, and the review folder isn't read. Reports, badges and the HTML page say *static*. Use `[history]` where each change should declare its own lines.
 
 **Leaving history mode.** A pull request that leaves history mode must drop the `[[commits]]` and `[[attestations]]` entries of `SIGNOFF.toml`, and without history the check can't tell whether they still cover lines, so it refuses to drop any. Delete the ones that cover no line first, in a change of their own. One that still covers lines is withdrawn only by a commit on the default branch directly ([Switching modes](files.md#switching-modes)).
 

@@ -51,7 +51,7 @@ Reviewed-by = "Jane Doe"
 The file declares in one of two modes, which don't mix ([contract 4.5](contract.md#45-static-mode-and-history-mode)):
 
 - **History mode,** with a `[history]` table (unless it sets `enabled = false`): git's history declares each line, and the annotations declare the lines that no commit declares. `SIGNOFF.toml` never declares an AI review; AI reviews are record files of the review folder.
-- **Static mode,** without `[history]`: each file's annotation declares all three levels. `[[commits]]` and `[[attestations]]` are configuration errors, the review folder's record files are inactive, and results are marked self-declared.
+- **Static mode,** without `[history]`: each file's annotation declares all three levels. `[[commits]]` and `[[attestations]]` are configuration errors, the review folder's record files are inactive, and results are marked static.
 
 [Annotations and static mode](files.md) compares the two, and says how to [switch](files.md#switching-modes).
 
