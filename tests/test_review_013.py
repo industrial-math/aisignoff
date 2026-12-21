@@ -107,11 +107,12 @@ def test_a_branch_commit_that_says_only_its_generation_declares_nothing(repo, ca
     assert lint(repo, capsys)[0] == 0
 
 
-def test_a_declared_commit_in_the_ignore_revs_file_is_a_warning(repo, capsys):
+def test_a_declared_commit_in_the_ignore_revs_file_is_a_note(repo, capsys):
+    """0.67.0: what a landed commit declares is the words of history, which lint --strict doesn't judge (contract 10)."""
     edit_lines(repo, [2])
     sha = commit(repo, "AI change (#4)", G3)
     (repo / ".git-blame-ignore-revs").write_text(sha + "\n")
     commit(repo, "ignore it", HAND)
     code, out = lint(repo, capsys, "--strict")
-    assert code == 1 and ".git-blame-ignore-revs lists commit" in out and "declares levels" in out
+    assert code == 0 and "! .git-blame-ignore-revs lists commit" in out and "declares levels" in out
 
