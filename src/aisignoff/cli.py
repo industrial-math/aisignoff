@@ -1649,9 +1649,11 @@ def _review_target(project: Project, name: str) -> Path:
 
 
 def _new_record_name(project: Project, what: str) -> Path:
-    """A new record file in the review folder: <date>-<what>.toml, numbered if that exists."""
+    """A new record file in the review folder: <date>-<what>.toml, numbered if that exists. The date is UTC's: the
+    name, and whether an ignore rule matches it, doesn't depend on the time zone of the machine."""
     import datetime
-    stem = f"{datetime.date.today().isoformat()}-{re.sub(r'[^A-Za-z0-9._-]+', '-', what)[:40].strip('-') or 'record'}"
+    today = datetime.datetime.now(datetime.timezone.utc).date()
+    stem = f"{today.isoformat()}-{re.sub(r'[^A-Za-z0-9._-]+', '-', what)[:40].strip('-') or 'record'}"
     folder = project.root / fs_name(project.config.review_dir)
     target, n = folder / f"{stem}.toml", 1
     while target.exists():

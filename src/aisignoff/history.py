@@ -1639,15 +1639,16 @@ class History:
         reading of the words of history, which history_notes gives."""
         out = list(dict.fromkeys(self._warnings))
         for sha, name in self._ignored:
-            # the file is for reformatting: a commit that declares levels gives its lines back to
-            # the commits before it, which is a quiet way to lower them
-            declares = bool(self.commit_pieces(sha))
-            parents = (_git(self.root, "rev-list", "--parents", "-n", "1", sha, "--", check=False) or "").split()[1:]
-            why = "declares levels" if declares else "is a merge" if len(parents) > 1 else None
-            if why:
-                out.append(f"{name} lists {self.describe(sha)}, which {why}: blame gives the lines it changed to the "
-                           "commits before it, with their levels. List only commits that reformat")
+            # the file is for reformatting, which a merge never is: blame gives the lines it brought to the commits
+            # before it. What the listed commit's message declares is a word of history: history_notes says it
+            if self._is_merge(sha):
+                out.append(f"{name} lists {self.describe(sha)}, which is a merge: blame gives the lines it changed to "
+                           "the commits before it, with their levels. List only commits that reformat")
         return out
+
+    def _is_merge(self, sha: str) -> bool:
+        parents = (_git(self.root, "rev-list", "--parents", "-n", "1", sha, "--", check=False) or "").split()[1:]
+        return len(parents) > 1
 
     def history_notes(self) -> list[str]:
         """What the words of history suggest (a subject like a pull request's, a revert, a misspelt findings
@@ -1657,9 +1658,16 @@ class History:
         # order the threads ran in
         out = list(dict.fromkeys(text for _, text in sorted(set(self._word_notes))))
         for sha, name in self._ignored:
-            if not self.commit_pieces(sha) and PULL_REQUEST.search(self.subjects.get(sha, "")):
-                out.append(f"{name} lists {self.describe(sha)}, which looks like a pull request: blame gives the lines "
-                           "it changed to the commits before it, with their levels. List only commits that reformat")
+            # a listed commit that declares levels gives its lines back to the commits before it, which is a quiet way
+            # to lower them. Only the landed message says so: a note, not a warning that fails lint --strict (contract 10)
+            if self._is_merge(sha):
+                continue  # warnings() has it
+            declares = bool(self.commit_pieces(sha))
+            why = ("declares levels" if declares else "looks like a pull request"
+                   if PULL_REQUEST.search(self.subjects.get(sha, "")) else None)
+            if why:
+                out.append(f"{name} lists {self.describe(sha)}, which {why}: blame gives the lines it changed to the "
+                           "commits before it, with their levels. List only commits that reformat")
         # the AI reviews messages gave before 0.37.0 aren't read: say so once, with where they go now, for the commits
         # that no record entry names yet
         from .config import SELF
