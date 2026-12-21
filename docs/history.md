@@ -41,7 +41,7 @@ Reviewed-by: Jane Doe
 - **Both axes or none:** a message that declares one of generation and human review but not the other is an error, unless a review gives the missing one. A level line without a value (`Human-Review:`) declares nothing, and a names line on its own declares nothing.
 - **Names:** `Assisted-by` and `Reviewed-by` may be repeated; each line is one name.
 - **Conflicts:** the same key with two different levels is an error.
-- **No AI review:** a message's AI review is A0. `AI-Review`, `AI-Reviewed-by`, `AI-Review-Report` and `AI-Review-Findings` lines aren't read in history. Before the merge, any of them except `AI-Review: A0` is an error of the description, which says where an AI review goes.
+- **No AI review:** a message's AI review is A0. `AI-Review`, `AI-Reviewed-by`, `AI-Review-Report` and `AI-Review-Findings` lines aren't read in history. Before the merge, any of them that is filled in, except `AI-Review: A0`, is an error of the description, which says where an AI review goes; an empty one is ignored.
 
 The exact grammar is in the [contract, section 4.3](contract.md#43-commit-messages-and-pull-request-descriptions).
 

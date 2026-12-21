@@ -64,7 +64,7 @@ A file of the repository with `inherit = false` is checked the same way wherever
 - **Keys** are matched exactly, unlike the declaration keys of `SIGNOFF.toml`. A key this release doesn't know is refused, as a typo or a key of a newer release.
 - **Tables:** any number of `[[model]]`, `[[develop]]` and `[[review]]` tables, and no other key.
 - **The catch-all.** Together, the two files need a `[[develop]]` and a `[[review]]` rule whose `path` is exactly `**`, alone or in a list (`./**` or `**/*` don't count), so that every file has a rule.
-- **One entry per model.** Two `[[model]]` entries of one file with the same name and version, and equal vendors or one without a vendor, are a configuration error (exit code `2`).
+- **One entry per model.** Two `[[model]]` entries of one file with the same name and version, and equal vendors or one without a vendor, make the file unusable: Candidate `1` for the repository's file, exit code `2` for the inherited default ([When the rules can't be used](#when-the-rules-cant-be-used)).
 - **A tier needs a ranking.** Without any `[[model]]` in either file, nothing has a tier. A rule that asks for one (`min-tier` or `tier-diff` above `0`, for any path or review level) would let every model pass while it reads as a minimum, so the file is refused as unusable. Without a ranking, the gate checks only the minimum levels, and compares model names by their words.
 - **Without either file,** the gate applies the built-in rules only.
 
@@ -124,7 +124,7 @@ A tier number describes a **model environment**: a model, its version and its ef
 - **`tier`**: an integer of `0` or more for every effort, or a table by effort in the vendor's words. Efforts are compared without regard to case, so a table with both `high` and `High` is refused. An effort that isn't listed may not be used.
 - **`default-effort`** (optional): what a name without an effort counts as, one of the efforts of `tier`, such as the effort the tool uses unless told otherwise. Without it, the model's lowest tier counts.
 
-With a ranking, a writer or reviewer that it doesn't have fails, whatever the rule. The tiers are the organisation's to define: three, four or five levels, whatever separates the models it uses.
+With a ranking, a writer or reviewer that it doesn't have fails, whatever the rule. That holds for every name of `AI-Reviewed-by` that counts as a reviewer (every one that isn't a self-check): each must be a model of the ranking with an effort it allows, also where another name of the entry already meets the rule. The tiers are the organisation's to define: three, four or five levels, whatever separates the models it uses.
 
 ## Naming a model
 
@@ -144,7 +144,7 @@ A writer that the ranking doesn't know (such as `claude-opus-6`) is compared wit
 A rule has a `path`: a glob or a list of globs, matched as the globs of `SIGNOFF.toml` ([Annotations](signoff-toml.md#annotations)). The last rule of a kind that matches a file counts for it.
 
 - **`[[develop]]`**: every model of `Assisted-by` (G1–G3) must reach `min-tier`.
-- **`[[review]]`**: each new AI review of A1–A3 names at least one reviewer that the ranking has, with a tier of at least `min-tier` and at least the highest tier among the models that wrote the content plus `tier-diff`. For A2 and A3, that same reviewer must also be another model than the writers: another version of the same model doesn't count. This is what "a capable model" means for a path: aisignoff has no tiers of its own. `min-human` and `min-ai` are the minimum levels of the path ([Minimum levels](#minimum-levels)).
+- **`[[review]]`**: each new AI review of A1–A3 names at least one reviewer, every reviewer it names is in the ranking (above), and at least one of them has a tier of at least `min-tier` and at least the highest tier among the models that wrote the content plus `tier-diff`. For A2 and A3, that same reviewer must also be another model than the writers: another version of the same model doesn't count. This is what "a capable model" means for a path: aisignoff has no tiers of its own. `min-human` and `min-ai` are the minimum levels of the path ([Minimum levels](#minimum-levels)).
 
 **What a change lands** is judged where it lands: each line, or unit of a file that has no lines, by the rules of its own path.
 
@@ -202,11 +202,11 @@ The rules a proposal brings are the ones it is judged by, so a pull request that
 
 Whose file it is decides the result:
 
-- **The repository's file: Candidate `1`.** The file isn't valid TOML, has a key or kind of rule this release doesn't know, has a `version` other than `1`, leaves no catch-all rules together with the default, asks for a tier without a ranking, or says `inherit = "required"` and the default isn't found. Every proposal that has the file fails, also one that only adds a review. The message says whether the change brings the broken file or the target already has it. A pull request can repair it.
+- **The repository's file: Candidate `1`.** The file isn't valid TOML or is invalid (two entries for one model included), has a key or kind of rule this release doesn't know, has a `version` other than `1`, leaves no catch-all rules together with the default, asks for a tier without a ranking, or says `inherit = "required"` and the default isn't found. Every proposal that has the file fails, also one that only adds a review. The message says whether the change brings the broken file or the target already has it. A pull request can repair it.
 - **The inherited default: exit code `2`.** It can't be reached (no network, an answer other than 404), or it is read and can't be used: a key or kind of rule this release doesn't know, a higher `version`. This stops the check of every proposal that inherits it. The way out is a newer aisignoff, a host and token that can read the default, or `inherit = false` in the repository's file.
 - **No default: no failure.** GitHub answers 404 and the file doesn't say `inherit = "required"`. GitHub gives the same answer to a token that may not read the default.
 
-So an organisation raises its default's `version`, or uses a new kind of rule, only once its repositories run a release that reads it. A repository that must not depend on that carries its own rules with `inherit = false` before it happens.
+A minor release may add a kind of rule, a key or a value ([contract 6.7](contract.md#67-the-gate-file-format-1)); a file opts in by using it, and a release that doesn't know it can't use the file. So an organisation raises its default's `version`, or uses an addition, only once its repositories run a release that reads it: otherwise every repository that inherits the default and runs an older release stops, whether or not it changed. A repository that must not depend on that carries its own rules with `inherit = false` before it happens.
 
 ## What the guide shows
 

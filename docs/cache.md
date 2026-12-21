@@ -41,7 +41,7 @@ These are facts about the history alone, never levels. A changed `SIGNOFF.toml`,
 
 A run uses the newest cached commit on the default branch's first-parent history. `git blame` stops there, and a line from before it keeps what blame found at that commit: blame passes a line that a commit didn't change on to the commit's parent, so later commits don't change where it ends up. A file the cache doesn't have, or a line it can't place, is blamed over the whole history.
 
-A cache counts only for the aisignoff release, the git version and the blame options that wrote it: `ignore-whitespace` and the commits of the ignore-revs file. A run with any of them different, or with a cache file that fails its check, blames the whole history and writes a new cache. So the first run after an upgrade of aisignoff or git is slow once, and needs no step of yours. A cache from history that was rewritten, or from another branch, has no commit on this branch's history and is not used.
+A cache counts only for the aisignoff release, the git version and the blame options that wrote it: `ignore-whitespace` and the commits of the ignore-revs file. A run with any of them different, or with a cache file that fails its check, blames the whole history and writes a new cache. So an upgrade of aisignoff or git can cause cache misses, which cost time only and need no step of yours. How a release validates, keys and stores the cache may change without changing results. A cache from history that was rewritten, or from another branch, has no commit on this branch's history and is not used.
 
 `check-pr` never uses the cache. A result never depends on it.
 

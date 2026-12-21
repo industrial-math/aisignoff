@@ -170,7 +170,8 @@ A repository that declares its pull requests but not its files can count changes
 
 `report --json`, `report --tree --json` and `diff --json` write an object with `"format": 1` and `"aisignoff"`, the version that wrote it. This section lists the keys of format 1, which every 1.x release keeps ([contract 6.3](contract.md#63-json-output-format-1)):
 
-- New keys may appear. A reader ignores keys it doesn't know, and checks `format`.
+- New keys may appear, in an object whose keys are names. An object keyed by axes or levels (`counts`, `levels`, `levels_added`, `levels_removed`) keeps its keys. A reader ignores keys it doesn't know, and checks `format`.
+- The order of an array is covered only where this section gives it; the order of a folder's `children` isn't covered.
 - A key whose values are listed here as a fixed set (`mode`, `type`, the values of `kinds`) gets a new value only with a feature that a repository opts into with `requires-aisignoff`. The levels and findings get no new value in 1.x.
 - The text of messages and of `source` isn't covered.
 
@@ -198,7 +199,7 @@ A tool that publishes the levels checks `problems` as well as the files' `errors
 | `AI-Review-Findings` | only where a review gave one: its findings value (`none`, `trivial`, `minor`, `major` or `critical`), in this form however the entry spells it |
 | `Assisted-by`, `Reviewed-by`, `AI-Reviewed-by` | lists of names |
 | `source` | where the declaration comes from |
-| `errors` | a list of problems, empty when the declaration is valid; with `[history]`, those of all parts, each with its lines |
+| `errors` | a list of problems, empty when the declaration is valid; with `[history]`, those of the parts that aren't advisory, each with its lines. An advisory part's errors stay in the part: they show what its pull request still has to declare, and `lint` doesn't fail on them |
 | `parts` | only with `[history]`, and not for a file under [`precedence = "override"`](signoff-toml.md#annotations): a list of runs of lines with one declaration. An override declares the whole file, so its file-level keys hold for every line |
 
 **A part** has the six level and name keys, `Findings` (and `AI-Review-Findings` where given), `source` and `errors`, and:
@@ -245,13 +246,13 @@ To read AI reviews only, skip the rows of `SIGNOFF.toml`. The report resolves no
 
 ### `report --tree --json`
 
-The root folder, and in `children` one node per folder or file below it. `problems` is at the top, as in `report --json`; there is no `review_entries`.
+The root folder, and in `children` one node per folder or file below it. `problems` is at the top, as in `report --json`; there is no `review_entries`. The JSON has every file at every depth, whatever `--depth` and `--files` say. A folder below the root that holds nothing but one folder shares a node with it: its `name` joins both with `/` (`a/b`), and its `path` is the inner folder's.
 
 **A folder** has `name` (`"."` for the root, whatever its folder is called; the folder's name below it), `path`, `type` (`"dir"`), `files`, `lines`, `errors` (how many files have errors), `counts` and `children`.
 
 `counts` has one object per axis, each with `files` and `lines`, by level and `undeclared` (a level that is missing, invalid or has an error; where `report --json` has `null` or the invalid value). `lines` counts lines and `files` counts files; a file whose lines have several levels is split by their line shares, so `1.75` of two files can be G0. Read both as JSON numbers, which may have a fraction. The axis `Findings` counts `F0`–`F3` and `F-` instead. A level that doesn't occur has no key.
 
-**A file** is a leaf, without `children`: `name`, `path`, `type` (`"file"`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines), `declaration` (the six level and name keys, `source`, and `AI-Review-Findings` where a review gave one; the findings level is in `levels`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]`, except under an override, `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`).
+**A file** is a leaf, without `children`: `name`, `path`, `type` (`"file"`), `files` (`1`), `lines`, `levels` (per axis, the level of most of its lines, counted as in `counts`: `undeclared` where it is missing, invalid or has an error), `declaration` (as declared, as in `report --json`: that of the part with the most lines, an invalid value as written; the six level and name keys, `source`, and `AI-Review-Findings` where a review gave one; the findings level is in `levels`), `errors` (a list of its problems, where a folder gives a number of files), `counts` only where its lines have more than one declaration, and with `[history]`, except under an override, `parts` (`lines`, `runs`, `declaration`, `levels`, `errors`, `advisory`). So a landed `G9` is `G9` in `declaration` and `undeclared` in `levels`, and a file whose parts differ can have `levels` other than its `declaration`.
 
 ### `diff --json`
 
@@ -271,4 +272,4 @@ The root folder, and in `children` one node per folder or file below it. `proble
 
 `check-pr` has them in `candidate.report`, when `candidate.status` is `0`: its `files` are those of `report --json`, and its `pull_request` has the declaration of the change (the six level and name keys, `source`, `AI-Review-Findings` and `errors`). `candidate.report` isn't format 1 and may change in any release.
 
-In history mode, the `AI-Review` of `pull_request` is the [AI review of the change as a whole](levels.md#ai-review-a0-to-a3). `AI-Reviewed-by` lists the distinct reviewer names of the change's `self` entries, in the order of their record files and entries, and is empty at `A0`. `AI-Review-Findings` is the worst severity any of the change's `self` entries gives, also at `A0`, and `null` only when none gives findings. This summary never declares a file or a line; the [contract](contract.md#63-json-output-format-1) defines it.
+In history mode, the `AI-Review` of `pull_request` is the [AI review of the change as a whole](levels.md#ai-review-a0-to-a3). `AI-Reviewed-by` lists the distinct reviewer names of the change's `self` entries at the summary level, in the order of their record files and entries, and is empty at `A0`. `AI-Review-Findings` is the worst severity any of the change's `self` entries gives, also at `A0`, and `null` only when none gives findings. This summary never declares a file or a line; the [contract](contract.md#63-json-output-format-1) defines it.

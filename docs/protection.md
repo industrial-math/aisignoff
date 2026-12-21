@@ -53,7 +53,7 @@ Adding, removing, renaming or changing such a path counts, also next to ordinary
 
 **An unreadable `SIGNOFF.toml`.** If the target uses history mode and the proposal changes `SIGNOFF.toml` into a file that can't be read, Protection reports that change with `incomplete: true`, since the other paths the file would select can't be found, and Candidate gives `2`. Waiving the known change doesn't validate the unknown ones. If the target's own `SIGNOFF.toml` can't be read, there is no comparison at all: both are `2`.
 
-**The review folder and the host's folders.** With history mode, Candidate refuses a review folder that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`, since files in the review folder need no declaration. In static mode it doesn't: check `[review] dir` yourself there.
+**The review folder and the host's folders.** With history mode, Candidate refuses a review folder that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`, since files in the review folder need no declaration. This list is fixed and doesn't follow `GIT_HOST`, which selects only Protection's paths. In static mode it doesn't: check `[review] dir` yourself there.
 
 ## Host paths
 
