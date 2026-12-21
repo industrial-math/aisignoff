@@ -141,7 +141,7 @@ Fails (exit code `1`) if a file lacks a valid declaration, or if no file was fou
 
 Lines that haven't landed fail nothing on their own.
 
-**Warnings,** which only `--strict` fails on: an annotation that matches no file; an attestation of a file under `precedence = "override"`; an ignore-revs entry for a commit that declares levels or is a merge; history mode without a git work tree or without git, which falls back to the annotations. **Notes** never fail: what the words of history suggest, such as reverts, commits that look like pull requests, and landed messages that name an AI review, which isn't read.
+**Warnings,** which only `--strict` fails on: an annotation that matches no file; an attestation of a file under `precedence = "override"`; an ignore-revs entry for a merge; history mode without a git work tree or without git, which falls back to the annotations. **Notes** never fail: what the words of history suggest, such as reverts, commits that look like pull requests, ignore-revs entries for commits that declare levels or look like pull requests, and landed messages that name an AI review, which isn't read.
 
 ## check-pr
 

@@ -150,7 +150,7 @@ A setting that names a commit or file that doesn't exist is a configuration erro
 - **Unusable** (exit code `2`): any other carriage return; an entry of 4 to 64 hex digits that isn't a full hash; a file that can't be read. An entry that names no commit fails `lint` (exit code `1`).
 - **A pull request** that adds an entry names a commit of the default branch's first-parent history: list a reformatting in a follow-up, by the commit that landed it.
 
-A commit in the file can still own lines: those git finds no earlier line for, such as lines it added. `lint --strict` warns about a listed commit that declares levels or is a merge.
+A commit in the file can still own lines: those git finds no earlier line for, such as lines it added. `lint --strict` warns about a listed merge, and `lint` notes a listed commit that declares levels or looks like a pull request.
 
 ## `[[commits]]`
 
