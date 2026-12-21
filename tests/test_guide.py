@@ -179,7 +179,8 @@ def test_bad_base_config_does_not_report_working_tree_rules(repo, capsys):
 
 @pytest.mark.parametrize("inherit,body,expected", [
     ("true", None, ("Optional organisation gate returned HTTP 404", "private file")),
-    ('"required"', None, ("Gate unresolved", "check that the token may read it", "exit 2")),
+    # a required default that isn't found makes the repository's own rules unusable: Candidate 1, as check-pr gives
+    ('"required"', None, ("Gate unresolved", "check that the token may read it", "Candidate fails (1)")),
     ("true", prbody.Unreachable("network offline"), ("Gate unresolved", "network offline", "exit 2")),
     ("true", b"version = [", ("Gate unresolved", "invalid TOML", "corrects its default", "exit 2")),
     ("true", b"version = 99", ("Gate unresolved", "needs a newer aisignoff", "exit 2")),
@@ -214,14 +215,14 @@ def test_non_github_gate(repo, capsys, monkeypatch, inherit):
         assert "no default lookup" in out
         assert "Optional inheritance uses the repository gate" in out
     else:
-        assert "sign gh in to that host" in out and "exit 2" in out
+        assert "sign gh in to that host" in out and "Candidate fails (1)" in out
 
 
 def test_invalid_repository_gate(repo, capsys):
     repo.write(gate.FILE, ["version = 1", "broken TOML"])
     repo.commit("broken gate")
     out = run_guide(repo, capsys)
-    assert "Gate unresolved" in out and "invalid TOML" in out and "exit 2" in out
+    assert "Gate unresolved" in out and "invalid TOML" in out and "Candidate fails (1)" in out
     assert "The gate's rules can't be used: correct .github/aisignoff-gate.toml" in out
 
 

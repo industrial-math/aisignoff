@@ -132,6 +132,8 @@ F- (unreviewed) and F2 or F3 (a known open problem) need attention: the [interac
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
 | `AI-Review-Report` | for a new A2 or A3 record entry; optional for A1 |
 
+A needed name counts only if it has a letter or a digit: `Reviewed-by: ---` names nobody. Which characters are letters and digits follows the Unicode version of the Python that runs aisignoff ([contract 2.4](contract.md#s2-4)), so a name in a script that only a newer Unicode has counts under a newer Python only.
+
 Before the merge, the check of a pull request also judges the words of what the change declares:
 
 - **An AI review names a model that reviewed.** A1–A3 whose `AI-Reviewed-by` names no model, such as a vendor alone (`Anthropic`), fails.

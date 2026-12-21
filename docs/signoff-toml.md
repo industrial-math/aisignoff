@@ -40,8 +40,8 @@ Reviewed-by = "Jane Doe"
 ## Rules for the whole file
 
 - **TOML, UTF-8.** The file is TOML, read by the Python that runs aisignoff ([contract 4.2.8](contract.md#s4-2-8)). Write TOML 1.0, which every supported Python reads alike. No key or string may hold a NUL character (`\u0000`). The file must be a regular file, not a symbolic link.
-- **Every key is understood.** Every key below is optional except `version`. A key that this release doesn't know is a configuration error (exit code `2`), wherever it is: it is a typo, or a key of a newer release, which a repository announces with `requires-aisignoff`. A key that an earlier release had is named as removed, and [Upgrading](migrating.md) says what to do.
-- **Configuration errors** stop every command that reads the file (exit code `2`): an unknown key, an invalid level, a malformed table, a file that isn't UTF-8 or can't be read.
+- **Every key is understood.** Every key below is optional except `version`. A key that this release doesn't know is a configuration error (exit code `2`), wherever it is: it is a typo, or a key of a newer release, which a repository announces with `requires-aisignoff`. A file that uses a key of a newer release without announcing it isn't supported ([contract 4.2.3](contract.md#s4-2-3)). A key that an earlier release had is named as removed, and [Upgrading](migrating.md) says what to do.
+- **Configuration errors** stop every command that needs a valid configuration, such as `lint`, `report` and `check-pr` (exit code `2`): an unknown key, an invalid level, a malformed table, a file that isn't UTF-8 or can't be read. `guide` only reports them, and exits `0`.
 - **Declaration keys** (the axis, names, report and findings keys) are matched without regard to case and to spaces around them. Every other key is matched exactly.
 - **Full hashes.** Every commit or blob that the file stores is named by its full hash: 40 hex digits, or 64 in a SHA-256 repository, in either case. An abbreviation is a configuration error, whose message names the full hash where one commit has it (`git rev-parse 6686c01` prints it). The commands take whatever git resolves and write the full hash.
 - **Globs** in `path` and `exclude` are matched against the whole path from the project root, with case. `*` is any characters but `/`, `**` any characters, `**/` also nothing, `?` one character but `/`. A backslash makes the next character literal; every other character, brackets and `!` included, stands for itself. One leading `./` is left out. See [Annotations](files.md#annotations).
@@ -115,7 +115,7 @@ A key in a table that doesn't take it is a configuration error.
 |---|---|---|
 | `dir` | `"reviews"` | the review folder, relative to the project root. `""` disables it: in history mode every AI review is then A0. The project root in any spelling (`"."`, `"././"`) is a configuration error |
 
-The folder's files need no declaration. Only the `.toml` files directly in it that git doesn't ignore are record files; files in its subfolders are never read. Neither the folder, a folder above it, nor a record file may be a symbolic link. In history mode, the check before the merge refuses a folder that overlaps the host's workflow or action folders ([Protection](protection.md)). Moving the folder, disabling it and enabling it follow the rules of [contract 4.4.7](contract.md#s4-4-7).
+The folder's files need no declaration. Only the `.toml` files directly in it that git doesn't ignore are record files; files in its subfolders are never read. Neither the folder, a folder above it, nor a record file may be a symbolic link. In history mode, the check before the merge refuses a folder that overlaps `workflows` or `actions` under `.github`, `.gitlab`, `.forgejo` or `.gitea`, whatever `GIT_HOST` says ([Protection](protection.md)). Moving the folder, disabling it and enabling it follow the rules of [contract 4.4.7](contract.md#s4-4-7).
 
 ## `[[annotations]]`
 

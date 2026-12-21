@@ -2,7 +2,7 @@
 
 This page is for the maintainers of a repository that pins a 0.x release of aisignoff. Once you have done the steps, the repository's configuration, records and workflows are in the 1.0 form, CI and the pre-commit hook run 1.0.0, and you know which levels changed.
 
-1.0.0 does what 0.66.2 does. **From 0.66.2,** raise the pin ([step 8](#8-raise-the-pin-everywhere-at-once)). **From an earlier release,** go through the steps in order. Each step says which releases it concerns; skip it if yours is newer. The [older steps](migrating-0x.md) have the details of each release, and the [changelog of 0.x](changelog-0x.md) lists every **Levels** change between your release and 0.66.2.
+1.0.0 does what 0.67.0 does. **From 0.66.2 or 0.67.0,** raise the pin ([step 8](#8-raise-the-pin-everywhere-at-once)). **From an earlier release,** go through the steps in order. Each step says which releases it concerns; skip it if yours is newer. The [older steps](migrating-0x.md) have the details of each release, and the [changelog of 0.x](changelog-0x.md) lists every **Levels** change between your release and 0.67.0.
 
 ## 1. Save the results of the old release
 
@@ -108,4 +108,4 @@ aisignoff report --json --landed > /tmp/aisignoff-after.json
 python scripts/compare_reports.py /tmp/aisignoff-before.json /tmp/aisignoff-after.json
 ```
 
-`scripts/compare_reports.py` is in the source repository of aisignoff. It lists the lines whose levels or findings changed. Look up each change in the **Levels** entries of the [changelog of 0.x](changelog-0x.md) between your release and 0.66.2. Where a review lost its coverage, review the content again or record a review of the commit. Run `aisignoff gc` only after that: it deletes records that cover no line today.
+`scripts/compare_reports.py` is in the source repository of aisignoff. It lists the lines whose levels or findings changed. Look up each change in the **Levels** entries of the [changelog of 0.x](changelog-0x.md) between your release and 0.67.0. Where a review lost its coverage, review the content again or record a review of the commit. Run `aisignoff gc` only after that: it deletes records that cover no line today.

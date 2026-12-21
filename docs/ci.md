@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.66.2"
+      - run: pip install "aisignoff==0.67.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -152,7 +152,7 @@ On a release or maintenance branch of its own, a merge that brings the branch up
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.66.2   # the same version as in your workflows
+    rev: v0.67.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```

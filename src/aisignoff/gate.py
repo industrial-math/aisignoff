@@ -59,7 +59,8 @@ REVIEW_KEYS = {"path", "min-tier", "tier-diff", "min-human", "min-ai"}
 
 
 class GateError(Exception):
-    """The gate's rules can't be read or are invalid: the check can't run (exit code 2)."""
+    """The gate's rules can't be read or are invalid. Of the repository's own file, Candidate fails (1); the subclass
+    DefaultUnreadable, an inherited default that can't be used, stops the check (exit code 2), except DefaultMissing."""
 
 
 class DefaultUnreadable(GateError):

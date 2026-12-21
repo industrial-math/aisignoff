@@ -46,7 +46,7 @@ Global options go before the command.
 | `3` | an internal error: a bug in aisignoff, with a traceback and where to report it |
 | `130` | interrupted (Ctrl-C) |
 
-`report`, `diff` and `badge` exit `0` when they ran, whatever the declarations are. [Contract 6.2](contract.md#62-exit-codes) has the full table and where each command shows a failure.
+These are the only exit codes, also of a command that a later release adds. `report`, `diff` and `badge` exit `0` when they ran, whatever the declarations are. [Contract 6.2](contract.md#62-exit-codes) has the full table and where each command shows a failure.
 
 ## Level options
 
@@ -97,7 +97,7 @@ Creates a commented `SIGNOFF.toml`. Refuses if the file exists.
 
 - **The gate file.** Where the organisation has a default gate, or it can't be read, the example catch-all rules are written as comments, so that they don't replace the inherited ones. Otherwise the `[[develop]]` and `[[review]]` rules for `**` are active ([The gate](gate.md)).
 - **Agents.** It adds a short section to `AGENTS.md` (created if missing) and to an existing `CLAUDE.md`, between `<!-- aisignoff:begin -->` and `<!-- aisignoff:end -->`, that tells AI agents to run [`aisignoff guide`](#guide).
-- **The commented example annotation.** Once files have landed, `lint` fails until a person fills it in, unless the files' commits declare them. In a repository without commits, `lint` only notes the lines that aren't declared yet.
+- **The commented example annotation.** Once files have landed, `lint` fails until a person fills it in, unless the files' commits declare them. With `--history`, in a repository without commits, `lint` only notes the lines that aren't declared yet; in static mode it fails until the annotation is filled in.
 
 ## annotate
 
@@ -161,7 +161,7 @@ Each has an integer `status`: `0` passes or doesn't apply, `1` refuses, `2` coul
 |---|---|
 | `--base REV` | required: B, the tip of the landing branch as fetched from `origin` (`origin/main`). A local branch counts only where `origin` has no branch of that name |
 | `--topic REV` | required: T, the tip of the pull request's branch as the host names it. `HEAD` never stands in for it |
-| `--preview-topic REV` | where `HEAD` is a merge preview: the same commit as `--topic`. The preview must have exactly the parents B and T, in that order, and T's tree |
+| `--preview-topic REV` | where `HEAD` is a merge preview: the same commit as `--topic`, else both results are `2`. The preview must have exactly the parents B and T, in that order, and T's tree, else Candidate is `1` and Protection `2`. Without this option, `HEAD` must be T |
 | `--landing-branch NAME` | the branch the pull request lands on, with or without `refs/heads/` |
 | `--declare-from FILE` | required: the pull request description (`-` for standard input), read whole as the message of its merge or squash commit |
 | `--author NAME` | required: the pull request's author as the host gives it. The human review of ticked template boxes is by them; a bot names its [responsible person](pull-requests.md) |
@@ -287,7 +287,7 @@ Records one review level with the names it needs: a person's review (`-H` with `
 | `--at REV` | record the files' content as it was at `REV` |
 | `--commit REV` | record a review of the lines that `REV` landed, instead of whole files |
 | `--self` | record the AI review of the change on this branch, before the merge ([below](#attest-self)) |
-| `--to FILE` | for `-a`: the new record file, directly in the review folder and not ignored by git. Default `reviews/<date>-<commit or file>.toml`, numbered if that exists; the name isn't covered by the contract |
+| `--to FILE` | for `-a`: the new record file, directly in the review folder and not ignored by git. Default `reviews/<date>-<commit or file>.toml`, with the UTC date of the run, numbered if that exists; the name isn't covered by the contract |
 
 **What an entry names.** Without `--commit`, `attest` writes one `[[attestations]]` entry per file with its `path` and the git blob hash of its content (`blob`). With `--at REV`, the content is that at `REV` and the path the file's name at recording; a historical path it can't establish, or a content that its file's first-parent history never had, stops it (exit code `2`). With `--commit REV`, the entry names the commit by its full hash: `REV` is a commit of the default branch's first-parent history (a pull request's merge or squash commit), given as anything git resolves. Paths given with `--commit` are named as the commit had them; a folder means the files the commit changed below it; without paths, all of them.
 
@@ -352,8 +352,8 @@ Writes badge files in the [shields.io endpoint](https://shields.io/badges/endpoi
 | Option | Effect |
 |---|---|
 | `--out DIR` | the folder to write to (default `badges`), relative to the current directory, not to `--root` |
-| `--weight files` or `--weight lines` | what the shares count |
-| `--landed` | check `HEAD` as landed ([above](#options-for-pull-requests-and-branches)) |
+| `--weight files` or `--weight lines` | for the badges by files: what the shares count (default `files`). It doesn't apply to `--commits` |
+| `--landed` | check `HEAD` as landed ([above](#options-for-pull-requests-and-branches)); not with `--commits` |
 | `--commits` | count changes instead of files |
 | `--markdown` | with `--commits`: print a summary for a CI job summary |
 
@@ -438,4 +438,4 @@ Writes aisignoff's pull request template with one model box per model of the [ga
 |---|---|
 | `--out FILE` | write it to `FILE` instead of standard output |
 
-It needs a ranking: `.github/aisignoff-gate.toml`, or the organisation's default. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking.
+It needs an effective gate: `.github/aisignoff-gate.toml`, or the organisation's default; without one it stops with exit code `2`. The template has a model box for each model of its ranking, and none where the gate has no `[[model]]`. Run it in the organisation's `.github` repository, whose template is every repository's default, after a change of the ranking.

@@ -241,7 +241,14 @@ def gate_notes(root: Path, base: str | None, remote: tuple[str, str, str] | None
     try:
         rules = gate.load(root, base)
     except (gate.GateError, OSError, UnicodeError) as e:
-        return out + [f"**Gate unresolved.** {e}. The check before the merge stops (exit 2)."]
+        # as check-pr: a default that can't be read or understood is the host's state and stops the check; the
+        # repository's own rules that can't be used (a required default that isn't found included) fail Candidate
+        if isinstance(e, gate.DefaultUnreadable) and not isinstance(e, gate.DefaultMissing):
+            then = "The check before the merge stops (exit 2)."
+        else:
+            then = ("Candidate fails (1) for every proposal with these rules; a pull request can repair "
+                    f"{gate.FILE}.")
+        return out + [f"**Gate unresolved.** {e}. {then}"]
 
     org_source = f"the organisation's {gate.ORG_FILE}"
     sources = rules.sources if rules else []
