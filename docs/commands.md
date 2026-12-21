@@ -141,7 +141,7 @@ Fails (exit code `1`) if a file lacks a valid declaration, or if no file was fou
 
 Lines that haven't landed fail nothing on their own.
 
-**Warnings,** which only `--strict` fails on: an annotation that matches no file; an attestation of a file under `precedence = "override"`; an ignore-revs entry for a commit that declares levels or is a merge; history mode without a git work tree or without git, which falls back to the annotations. **Notes** never fail: what the words of history suggest, such as reverts, commits that look like pull requests, and landed messages that name an AI review, which isn't read.
+**Warnings,** which only `--strict` fails on: an annotation that matches no file; an attestation of a file under `precedence = "override"`; an ignore-revs entry for a merge; history mode without a git work tree or without git, which falls back to the annotations. **Notes** never fail: what the words of history suggest, such as reverts, commits that look like pull requests, ignore-revs entries for commits that declare levels or look like pull requests, and landed messages that name an AI review, which isn't read.
 
 ## check-pr
 
@@ -357,7 +357,7 @@ Writes badge files in the [shields.io endpoint](https://shields.io/badges/endpoi
 | `--commits` | count changes instead of files |
 | `--markdown` | with `--commits`: print a summary for a CI job summary |
 
-**By files** it writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. An axis that fails counts as undeclared. In static mode the labels end in ` (self-declared)`.
+**By files** it writes `aisignoff-generation.json`, `aisignoff-human-review.json`, `aisignoff-ai-review.json` and `aisignoff-findings.json`. An axis that fails counts as undeclared. In static mode the labels end in ` (static)`.
 
 **With `--commits`** it writes `ai-generation.json`, `ai-human-review.json` and `ai-review.json`, and needs no `SIGNOFF.toml`. It counts the declaration of each commit on `HEAD`'s first-parent history (a merged pull request's merge or squash commit), read from its message as `check-pr` reads a description. It skips commits without a generation level. A human review that a commit leaves out, an axis that breaks a rule of a declaration, an invalid level and conflicting levels count as `unknown`. Whether a reviewer is a self-check is judged before the merge only, never here.
 

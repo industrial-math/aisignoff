@@ -403,7 +403,7 @@ def test_badge_labels(tmp_path):
     assert main(["--root", str(tmp_path), "badge", "--out", str(tmp_path / "b")]) == 0
     labels = [json.loads((tmp_path / "b" / f).read_text())["label"]
               for f in ("aisignoff-generation.json", "aisignoff-human-review.json", "aisignoff-ai-review.json")]
-    assert labels == ["AI generation (self-declared)", "human review (self-declared)", "AI review (self-declared)"]  # static
+    assert labels == ["AI generation (static)", "human review (static)", "AI review (static)"]  # static
 
 
 def test_migrate_is_gone(tmp_path):

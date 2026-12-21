@@ -36,7 +36,7 @@ Reports add the **findings** of a line: the most severe problem its AI reviews l
 3. **The check before the merge judges the pull request.** `aisignoff check-pr` reads the description and the records: complete, consistent with the branch's commits, and within the repository's [gate](gate.md), which says which models may write a path and which reviews it needs ([Declare a pull request](pull-requests.md)).
 4. **Reports show the result:** a summary, an interactive folder report, the lines of a pull request, and badges for a README ([Reports and badges](report.md)).
 
-`SIGNOFF.toml` holds the settings, the declaration of lines that no commit declares (such as the history before aisignoff), and a person's corrections and reviews. A repository that doesn't work through pull requests can declare whole files there instead, without history: [static mode](files.md), whose results are marked *self-declared*.
+`SIGNOFF.toml` holds the settings, the declaration of lines that no commit declares (such as the history before aisignoff), and a person's corrections and reviews. A repository that doesn't work through pull requests can declare whole files there instead, without history: [static mode](files.md), whose results are marked *static*.
 
 ## Where to go next
 

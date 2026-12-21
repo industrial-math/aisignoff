@@ -37,7 +37,7 @@ The words that these pages use in a fixed sense. Each entry says what the word m
 - **`self` record**: A record entry with `commit = "self"`: the AI review of a change, added to its branch before the merge. It covers the lines that the change's landing commit lands in the file it names ([A `self` record and the branch](reviews.md#a-self-record-and-the-branch)).
 - **Self-check**: A check of its own work by the session or model that wrote it, such as running its tests. It is part of generation and counts as A0.
 - **Starting fresh**: Setting `[history] ai-reviews-since` to a commit: every AI review recorded up to it counts for nothing ([Starting fresh](reviews.md#starting-fresh)).
-- **Static mode**: The mode without `[history]`: each file's annotation declares all three levels, and nothing checks them against history. Results are marked *self-declared* ([Annotations and static mode](files.md)).
+- **Static mode**: The mode without `[history]`: each file's annotation declares all three levels, and nothing ties them to a commit, a review record or the gate. Results are marked *static* ([Annotations and static mode](files.md)).
 - **Target**: Two senses. Of a pull request: the tip of the branch it lands on, given to `check-pr` as `--base`; the topic must contain it. Of a review entry: what it reviewed, a file's content, a commit's lines or the change it is part of (`self`) ([What a review covers](reviews.md#what-a-review-covers)).
 - **Tier**: A model's rank in the gate's ranking, a number from 0 up; higher is more capable. Rules ask for a minimum tier (`min-tier`) or a reviewer's distance to the writer's tier (`tier-diff`) ([The gate](gate.md)).
 - **Topic**: The tip of a pull request's branch, given to `check-pr` as `--topic`.

@@ -1501,8 +1501,8 @@ def _json_header() -> dict:
     return {"format": JSON_FORMAT, "aisignoff": __version__}
 
 
-STATIC_NOTE = ("static declarations (no [history]): self-declared in SIGNOFF.toml, not checked against git history or "
-               "by the gate")
+STATIC_NOTE = ("static declarations (no [history]): the annotations of SIGNOFF.toml declare the files, and nothing ties "
+               "them to a commit, a review record or the gate")
 
 
 def _mode(project: Project) -> str:
@@ -2408,7 +2408,7 @@ def cmd_badge(args) -> int:
     out.mkdir(parents=True, exist_ok=True)
     suffix = "" if args.weight == "files" else f" ({args.weight})"
     if not project.history_used:
-        suffix += " (self-declared)"  # static declarations: nothing checked them against history
+        suffix += " (static)"  # the annotations declared the files: no commit, review record or gate is behind them
     written = []
     for key, _, title, levels, filename, color in AXIS_INFO:
         counts = level_counts(project.root, results, args.weight, key)

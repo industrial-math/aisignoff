@@ -1,4 +1,4 @@
-description = "Without [history], each file's annotation declares all three levels, and the result says it is static."
+description = "Without [history], each file's annotation declares all three levels, and the result has mode static."
 contract = "4.5"
 [[step]]
 write = { "SIGNOFF.toml" = ["version = 4", "[[annotations]]", "path = \"**\"", "AI-Generation = \"G2\"", "Assisted-by = \"Claude Opus 6 (Anthropic)\"", "Human-Review = \"H1\"", "Reviewed-by = \"Jane\"", "AI-Review = \"A1\"", "AI-Reviewed-by = \"GPT Sol 6.2 (OpenAI), new session\"", "AI-Review-Findings = \"minor\""], "f.py" = ["a", "b"] }

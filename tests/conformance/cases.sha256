@@ -40,7 +40,7 @@ e3eff13f590e22bbdc53db65624a224840cb8ee038986e6d69d0a920980e558f  24-a-changed-l
 8c369535c346a1a510db01d32610079cddb8cea578c481a6293b69e7a8e525af  26-an-empty-file-is-one-unit.toml
 504837b0e01ac9153c59c9c04c90522c57602ef735d9729ba70d40d6aefcf3ca  27-ai-reviews-since-starts-fresh.toml
 123cae4f0b2a44754ef48e0480a056da77d6826d100592f879398d211c102ea4  30-template-boxes-declare.toml
-a62b7e81e417da07b1429b347222bc8858ffa0121b38431731d38cf2b5443b4a  31-static-mode-is-self-declared.toml
+a62b7e81e417da07b1429b347222bc8858ffa0121b38431731d38cf2b5443b4a  31-static-mode-declares-files.toml
 e3b94fb622a2955af1ec55267ed568e3c07078e99fa432e916e98456015482a3  32-override-declares-the-file-as-a-whole.toml
 8ed14cf08cea55c322fc629af01f8e2a3e86f7c7bc54172cc6b04c0c0ea56606  35-a-record-recorded-again-counts-now.toml
 38ade4dcbc07c185f01535e74071a0869102f461e826b909ee70440cd27d3195  36-a-unit-belongs-to-its-last-change.toml

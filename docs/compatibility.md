@@ -45,11 +45,11 @@ Before 2.0 removes or changes something stable, a 1.x release deprecates it: at 
 
 - **Text for people:** messages, the text and Markdown of `report` and `diff`, and the free text in JSON output. Parse `--json` instead.
 - **The [HTML folder report](report.md#the-interactive-report):** its look and colours.
-- **Warnings.** A minor release may add a warning, so `--strict` of `lint` and of `check-pr` can fail where it passed; a patch release adds none. Plain `lint` doesn't fail on a warning. A message solely about the words of a landed commit is a note, never a warning. A warning about something you can change without rewriting history, such as an ignore-revs entry that names a commit which declares levels, can fail `--strict`.
+- **Warnings.** A minor release may add a warning, so `--strict` of `lint` and of `check-pr` can fail where it passed; a patch release adds none. Plain `lint` doesn't fail on a warning. A message solely about the words of a landed commit is a note, never a warning, such as an ignore-revs entry that names a commit which declares levels. A warning about something you can change without rewriting history, such as an ignore-revs entry that names a merge, can fail `--strict`.
 - **The gate's policy:** the models of a ranking and their tiers, how model names and self-checks are recognised, and how the organisation's default is found. So the check of a new pull request can become stricter. `lint` of history never reads the gate.
 - **The diagnostics of `check-pr`:** every key of its JSON that isn't [stable](commands.md#stable-keys).
 - **Host lookups:** how the default branch, the owner's template and the CI's pin are found, and what `pr-body` and `template` print.
-- **The badges' text and colours,** except the suffix ` (self-declared)` of static mode.
+- **The badges' text and colours,** except the suffix ` (static)` of static mode.
 - **The layout of written files,** and the names `attest` gives new record files.
 - **The guides' text,** the files of the blame cache, and how aisignoff calls git.
 - **The Python modules** of the package: importing aisignoff isn't supported.

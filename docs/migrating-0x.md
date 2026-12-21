@@ -13,12 +13,17 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 
 ## To 0.67
 
-Nothing to do: levels, exit codes and output don't change. The [contract](contract.md) promises less than before
-(read [Compatibility](compatibility.md) again if you rely on it), and the reference pages now say what the commands do:
+Nothing to do in most repositories: levels don't change, and `lint --strict` fails in one case less. The
+[contract](contract.md) promises less than before (read [Compatibility](compatibility.md) again if you rely on it),
+and the reference pages now say what the commands do:
 
 - **A script that reads `report --tree --json`** takes a file's `levels` as counted values and its `declaration` as
   declared, and doesn't rely on the order of `children`.
 - **A repository that relies on a run giving the same record everywhere** pins Python as well as git.
+- **A script that reads the badge labels of static mode** looks for the suffix ` (static)` instead of
+  ` (self-declared)`, or reads `"mode"` of `--json`.
+- **A CI step that relied on `lint --strict` failing** for a commit that declares levels in the ignore-revs file
+  reads the notes of `lint` instead, or keeps that file to reformatting commits.
 
 ## To 0.66.2
 

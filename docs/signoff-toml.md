@@ -51,7 +51,7 @@ Reviewed-by = "Jane Doe"
 The file declares in one of two modes, which don't mix ([contract 4.5](contract.md#45-static-mode-and-history-mode)):
 
 - **History mode,** with a `[history]` table (unless it sets `enabled = false`): git's history declares each line, and the annotations declare the lines that no commit declares. `SIGNOFF.toml` never declares an AI review; AI reviews are record files of the review folder.
-- **Static mode,** without `[history]`: each file's annotation declares all three levels. `[[commits]]` and `[[attestations]]` are configuration errors, the review folder's record files are inactive, and results are marked self-declared.
+- **Static mode,** without `[history]`: each file's annotation declares all three levels. `[[commits]]` and `[[attestations]]` are configuration errors, the review folder's record files are inactive, and results are marked static.
 
 [Annotations and static mode](files.md) compares the two, and says how to [switch](files.md#switching-modes).
 
@@ -150,7 +150,7 @@ A setting that names a commit or file that doesn't exist is a configuration erro
 - **Unusable** (exit code `2`): any other carriage return; an entry of 4 to 64 hex digits that isn't a full hash; a file that can't be read. An entry that names no commit fails `lint` (exit code `1`).
 - **A pull request** that adds an entry names a commit of the default branch's first-parent history: list a reformatting in a follow-up, by the commit that landed it.
 
-A commit in the file can still own lines: those git finds no earlier line for, such as lines it added. `lint --strict` warns about a listed commit that declares levels or is a merge.
+A commit in the file can still own lines: those git finds no earlier line for, such as lines it added. `lint --strict` warns about a listed merge, and `lint` notes a listed commit that declares levels or looks like a pull request.
 
 ## `[[commits]]`
 
