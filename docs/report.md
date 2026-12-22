@@ -74,7 +74,7 @@ aisignoff report --html aisignoff-report.html --with-source
 
 writes a single HTML file, like a coverage report for AI use. It needs no server or internet connection, so it can be opened locally, attached to a release or downloaded from a CI run.
 
-![The folder report of a repository: a sunburst of the folders on the left, the folder table on the right](assets/folder-report.png)
+![The folder report of an example repository, in its folder src/ with the axis Human review and the folder colour Weakest link: a sunburst of the folders on the left, the folder table on the right](assets/folder-report.png)
 
 | Option | Effect |
 |---|---|

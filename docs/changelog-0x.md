@@ -15,6 +15,7 @@ Simplifies the deprecation rule of the [contract](contract.md) and writes the na
 
 - **Breaking (the contract): a deprecation runs three months from the release that announces it** (D28). A 1.x release deprecates a feature as before: the docs and the changelog name the replacement or say there is none, and a note shows the use where aisignoff can see it. 2.0.0 doesn't remove or change it earlier than three months after that release. The rule was at least six months before 2.0.0 and at least one more 1.x minor release after the deprecating one; few minor releases are planned, and the period no longer depends on one.
 - **Changed: the name is written AIsignoff in prose:** in the documentation, the guides, the pull request template, the messages and the HTML report (its title and the line "AIsignoff 0.68.0 · generated ..."). The command, the package, the repository, the files and folders (`aisignoff-gate.toml`, `.git/aisignoff/`), the markers, keys, hook ids and environment variables stay `aisignoff`. The section that `init` and `guide --agents-md` write into `AGENTS.md` says AIsignoff, so `guide --agents-md` updates it once.
+- **Changed: the picture of the folder report** on [Reports](report.md#the-interactive-report) shows the current report. `scripts/make_report_screenshot.py` makes it for each release.
 
 ## 0.67.0
 
