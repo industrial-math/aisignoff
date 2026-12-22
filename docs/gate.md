@@ -4,7 +4,7 @@ This page is for maintainers who decide which models may write a repository's co
 
 ## What the gate decides
 
-aisignoff checks in two places, and keeps them apart:
+AIsignoff checks in two places, and keeps them apart:
 
 - **The record** is `aisignoff lint` of what has landed. It checks only the hard rules: valid levels, and the names each level needs. The [contract](contract.md) fixes them, and nothing a repository configures can make `lint` fail on history it accepted.
 - **The gate** is the check before the merge, [`aisignoff check-pr`](pull-requests.md). It decides what may land: which models may write a path, which reviews a path needs, and at which levels.
@@ -144,7 +144,7 @@ A writer that the ranking doesn't know (such as `claude-opus-6`) is compared wit
 A rule has a `path`: a glob or a list of globs, matched as the globs of `SIGNOFF.toml` ([Annotations](signoff-toml.md#annotations)). The last rule of a kind that matches a file counts for it.
 
 - **`[[develop]]`**: every model of `Assisted-by` (G1–G3) must reach `min-tier`.
-- **`[[review]]`**: each new AI review of A1–A3 names at least one reviewer, every reviewer it names is in the ranking (above), and at least one of them has a tier of at least `min-tier` and at least the highest tier among the models that wrote the content plus `tier-diff`. For A2 and A3, that same reviewer must also be another model than the writers: another version of the same model doesn't count. This is what "a capable model" means for a path: aisignoff has no tiers of its own. `min-human` and `min-ai` are the minimum levels of the path ([Minimum levels](#minimum-levels)).
+- **`[[review]]`**: each new AI review of A1–A3 names at least one reviewer, every reviewer it names is in the ranking (above), and at least one of them has a tier of at least `min-tier` and at least the highest tier among the models that wrote the content plus `tier-diff`. For A2 and A3, that same reviewer must also be another model than the writers: another version of the same model doesn't count. This is what "a capable model" means for a path: AIsignoff has no tiers of its own. `min-human` and `min-ai` are the minimum levels of the path ([Minimum levels](#minimum-levels)).
 
 **What a change lands** is judged where it lands: each line, or unit of a file that has no lines, by the rules of its own path.
 
@@ -203,7 +203,7 @@ The rules a proposal brings are the ones it is judged by, so a pull request that
 Whose file it is decides the result:
 
 - **The repository's file: Candidate `1`.** The file isn't valid TOML or is invalid (two entries for one model included), has a key or kind of rule this release doesn't know, has a `version` other than `1`, leaves no catch-all rules together with the default, asks for a tier without a ranking, or says `inherit = "required"` and the default isn't found. Every proposal that has the file fails, also one that only adds a review. The message says whether the change brings the broken file or the target already has it. A pull request can repair it.
-- **The inherited default: exit code `2`.** It can't be reached (no network, an answer other than 404), or it is read and can't be used: a key or kind of rule this release doesn't know, a higher `version`. This stops the check of every proposal that inherits it. The way out is a newer aisignoff, a host and token that can read the default, or `inherit = false` in the repository's file.
+- **The inherited default: exit code `2`.** It can't be reached (no network, an answer other than 404), or it is read and can't be used: a key or kind of rule this release doesn't know, a higher `version`. This stops the check of every proposal that inherits it. The way out is a newer AIsignoff, a host and token that can read the default, or `inherit = false` in the repository's file.
 - **No default: no failure.** GitHub answers 404 and the file doesn't say `inherit = "required"`. GitHub gives the same answer to a token that may not read the default.
 
 A minor release may add a kind of rule, a key or a value ([contract 6.7](contract.md#67-the-gate-file-format-1)); a file opts in by using it, and a release that doesn't know it can't use the file. So an organisation raises its default's `version`, or uses an addition, only once its repositories run a release that reads it: otherwise every repository that inherits the default and runs an older release stops, whether or not it changed. A repository that must not depend on that carries its own rules with `inherit = false` before it happens.

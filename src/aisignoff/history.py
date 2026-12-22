@@ -92,7 +92,7 @@ def check_git() -> None:
     if version is None:
         raise HistoryError("git is not installed (or 'git --version' says no version)")
     if version[:2] < MIN_GIT:
-        raise HistoryError(f"git {'.'.join(map(str, version))} is too old: aisignoff needs git "
+        raise HistoryError(f"git {'.'.join(map(str, version))} is too old: AIsignoff needs git "
                            f"{'.'.join(map(str, MIN_GIT))} or later to read the history")
 
 
@@ -2134,7 +2134,7 @@ class History:
                     if self._declared_given:
                         # what has landed can't be told: stop (exit code 2)
                         raise HistoryError(f"{self.config.path.name} of the default branch can't be read with this "
-                                           f"version of aisignoff ({e}): correct it there first") from e
+                                           f"version of AIsignoff ({e}): correct it there first") from e
         return self._base_config
 
     def gate_rules(self):

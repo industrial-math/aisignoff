@@ -320,7 +320,7 @@ def test_file_names_with_control_characters_are_escaped(repo, capsys):
 def test_title_with_the_data_placeholder(repo):
     tree = visualize.build_tree(repo, Project(repo).results())
     html = visualize.render_html(tree, visualize.report_meta(repo, title="x __AISIGNOFF_DATA__ y"))
-    assert "<title>AI signoff · x __AISIGNOFF_DATA__ y</title>" in html
+    assert "<title>AIsignoff · x __AISIGNOFF_DATA__ y</title>" in html
 
 
 def test_declare_from_reads_a_pull_request_description(repo, tmp_path_factory, capsys):

@@ -93,7 +93,7 @@ def test_old_none_level_is_invalid(tmp_path):
 # ------------------------------------------------------------------ config
 def test_config_errors(tmp_path):
     bad = {
-        'version = 5\n': "a format of a newer aisignoff",
+        'version = 5\n': "a format of a newer AIsignoff",
         'version = "4"\n': "version = 4",
         'version = true\n': "version = 4",
         'version = 4\n[[annotations]]\nAI-Generation = "G0"\n': "'path' is required",
@@ -105,8 +105,8 @@ def test_config_errors(tmp_path):
         'version = 4\nannotations = [1]\n': "annotations",
         'version = 4\n[[annotations]]\npath = []\n': "must not be empty",
         'version = 4\n[[annotations]]\npath = "**"\nHuman-Review = "H0"\nhuman-review = "H1"\n': "more than once",
-        'version = 4\n[policy]\nG7 = { human = "H1" }\n': "'policy' was removed in aisignoff 0.29",
-        'version = 4\n[history]\nmerge-method = "merge"\n': "'merge-method' was removed in aisignoff 0.29",
+        'version = 4\n[policy]\nG7 = { human = "H1" }\n': "'policy' was removed in AIsignoff 0.29",
+        'version = 4\n[history]\nmerge-method = "merge"\n': "'merge-method' was removed in AIsignoff 0.29",
         'version = 3\n': "an earlier format",
         'version = 1\n': "an earlier format",
     }
@@ -148,7 +148,7 @@ def test_the_findings_line_of_a_review():
 
 def test_the_review_table_of_rc8_is_no_longer_read(tmp_path):
     (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[review]\nrecheck = "minor"\n')
-    with pytest.raises(ConfigError, match="'recheck' was removed in aisignoff 0.30"):
+    with pytest.raises(ConfigError, match="'recheck' was removed in AIsignoff 0.30"):
         load(tmp_path)
     (tmp_path / "SIGNOFF.toml").write_text('version = 4\n[review]\nlater = 1\n')
     with pytest.raises(ConfigError, match=r"\[review\]: unknown key\(s\) later"):
@@ -191,7 +191,7 @@ def test_unknown_settings_are_errors(tmp_path):
     for text, key in [('version = 4\nfoo = 1\n', "foo"), ('version = 4\n[history]\nignore-whitespce = false\n',
                                                             "ignore-whitespce")]:
         (tmp_path / "SIGNOFF.toml").write_text(text)
-        with pytest.raises(ConfigError, match=f"unknown key\\(s\\) {key} \\(a typo, or a key of a newer aisignoff"):
+        with pytest.raises(ConfigError, match=f"unknown key\\(s\\) {key} \\(a typo, or a key of a newer AIsignoff"):
             load(tmp_path)
 
 

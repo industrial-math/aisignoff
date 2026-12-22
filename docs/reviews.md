@@ -11,7 +11,7 @@ A line's reviews start with what its owner declared: its human review, and an AI
 | A person | a human review, H0–H3 | an `[[attestations]]` entry of `SIGNOFF.toml` | `attest -H` |
 | An AI reviewer | an AI review, A1–A3, with its findings and report | an `[[attestations]]` entry of a record file in the review folder | `attest -a`, `attest --self -a` |
 
-`SIGNOFF.toml` never holds an AI review, and a record file never holds a person's review ([Who writes what](signoff-toml.md#who-writes-what)). A review is a declaration: aisignoff can't verify who reviewed, or how. The [gate](gate.md) checks the reviewer that a pull request names before the merge.
+`SIGNOFF.toml` never holds an AI review, and a record file never holds a person's review ([Who writes what](signoff-toml.md#who-writes-what)). A review is a declaration: AIsignoff can't verify who reviewed, or how. The [gate](gate.md) checks the reviewer that a pull request names before the merge.
 
 ## What a review covers
 
@@ -79,7 +79,7 @@ AI-Review-Report = "reviews/pull14.md"
 
 - **The value** is one string: the path of a file or a link, nothing else.
 - **A path** starts at the project root and is spelled as git tracks the file: `reviews/pull14.md`, not `./reviews/pull14.md` or an absolute path. The file is a regular file that the pull request adds or changes.
-- **A link** starts with `http://` or `https://`, names a host and has no spaces. aisignoff never fetches it, so it may be private.
+- **A link** starts with `http://` or `https://`, names a host and has no spaces. AIsignoff never fetches it, so it may be private.
 - **`AI-Reviewed-by` names models only.** An item there with a slash, or the suffix of a document (`.md`, `.pdf`, …), is an error: the report goes into `AI-Review-Report`. Name a model without a slash (`Claude Opus 5.5 (Anthropic)`, not `anthropic/claude-opus-5.5`), and put a note after the model's name and a comma (`Claude Opus 5.5 (Anthropic), new session`).
 
 ## A `self` record and the branch
@@ -139,7 +139,7 @@ ai-reviews-since = "3f9c2a1e0b7d4c6a8e9f1b2c3d4e5f6a7b8c9d0e"   # a commit of th
 - **A record file reset this way covers no line,** so a pull request may delete it.
 - **It is a protected setting.** [Protection](protection.md) reports a pull request that sets or moves it.
 
-To work out when the remaining reviews were recorded, aisignoff starts at the review folder of that commit and follows the later changes of the folder. The configuration at that commit and the later ones must be readable; older ones need not be. Generation and human review still use the whole history.
+To work out when the remaining reviews were recorded, AIsignoff starts at the review folder of that commit and follows the later changes of the folder. The configuration at that commit and the later ones must be readable; older ones need not be. Generation and human review still use the whole history.
 
 A good review among those reset can be recorded again, with its original target. A review recorded again counts as recorded now. [Fix mistakes](fixing.md#a-landed-ai-review-is-wrong) has the steps.
 

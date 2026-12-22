@@ -1,4 +1,4 @@
-# aisignoff guide for the developing agent (aisignoff {{version}})
+# AIsignoff guide for the developing agent (AIsignoff {{version}})
 
 Use the CI-pinned release and check the applicable gate before writing. The guide reports the
 target's gate; the check before the merge uses the proposal's gate, so `aisignoff guide --base HEAD`

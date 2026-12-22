@@ -114,7 +114,7 @@ Excluded files never appear. Undeclared files are red and don't count towards an
 | GitHub Pages | `signoff-pages.yml` publishes it on every push to `main` |
 | A documentation site | write it into the built site, such as `aisignoff report --html site/signoff/index.html` after the build |
 
-Write it outside the work tree in CI, or `lint` counts it as an undeclared file. The [example workflows](ci.md#example-workflows) do. This documentation publishes [the folder report of aisignoff itself](https://www.industrial-mathematics.org/aisignoff/signoff/).
+Write it outside the work tree in CI, or `lint` counts it as an undeclared file. The [example workflows](ci.md#example-workflows) do. This documentation publishes [the folder report of AIsignoff itself](https://www.industrial-mathematics.org/aisignoff/signoff/).
 
 ## The lines of a change: `aisignoff diff`
 

@@ -61,7 +61,7 @@ def _parse_folder(text: str | None, rev: str) -> str:
         data = tomllib.loads(text.removeprefix("\ufeff"))
     except (UnicodeEncodeError, tomllib.TOMLDecodeError) as e:
         raise HistoryError(f"{FILENAME} of commit {rev} can't be read ({e}), so where its review folder was can't be "
-                           "told: run aisignoff under a Python that reads its TOML, or choose a later readable "
+                           "told: run AIsignoff under a Python that reads its TOML, or choose a later readable "
                            "ai-reviews-since cutoff (which resets earlier AI reviews) (contract 4.2.8)") from e
     history = data.get("history")
     if not isinstance(history, dict) or history.get("enabled", True) is not True:

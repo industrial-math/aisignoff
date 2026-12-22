@@ -39,7 +39,7 @@ Reviewed-by = "Jane Doe"
 
 ## Rules for the whole file
 
-- **TOML, UTF-8.** The file is TOML, read by the Python that runs aisignoff ([contract 4.2.8](contract.md#s4-2-8)). Write TOML 1.0, which every supported Python reads alike. No key or string may hold a NUL character (`\u0000`). The file must be a regular file, not a symbolic link.
+- **TOML, UTF-8.** The file is TOML, read by the Python that runs AIsignoff ([contract 4.2.8](contract.md#s4-2-8)). Write TOML 1.0, which every supported Python reads alike. No key or string may hold a NUL character (`\u0000`). The file must be a regular file, not a symbolic link.
 - **Every key is understood.** Every key below is optional except `version`. A key that this release doesn't know is a configuration error (exit code `2`), wherever it is: it is a typo, or a key of a newer release, which a repository announces with `requires-aisignoff`. A file that uses a key of a newer release without announcing it isn't supported ([contract 4.2.3](contract.md#s4-2-3)). A key that an earlier release had is named as removed, and [Upgrading](migrating.md) says what to do.
 - **Configuration errors** stop every command that needs a valid configuration, such as `lint`, `report` and `check-pr` (exit code `2`): an unknown key, an invalid level, a malformed table, a file that isn't UTF-8 or can't be read. `guide` only reports them, and exits `0`.
 - **Declaration keys** (the axis, names, report and findings keys) are matched without regard to case and to spaces around them. Every other key is matched exactly.
@@ -68,7 +68,7 @@ In history mode:
 
 - **The owner of a line declares its generation and human review,** in the commit that landed it ([How a line gets its levels](history.md)). A wrong declaration is corrected by a person with a `[[commits]]` entry.
 - **An AI review is only a record file.** The review of a change is a `self` record on its branch; a later review comes in a pull request of its own ([Reviews](reviews.md)). A person can't set or change an AI review in `SIGNOFF.toml`, with two exceptions: `ai-reviews-since` resets every AI review up to a commit, and an annotation with `precedence = "override"` declares its files as a whole, at A0.
-- **The whole file is protected** once either side of a change uses history mode, as are the gate file and the ignore-revs file. [Protection](protection.md) reports a pull request that changes them; the host decides who may land it. aisignoff can't tell who edited a file: give `SIGNOFF.toml` and the gate file a code owner and require their review.
+- **The whole file is protected** once either side of a change uses history mode, as are the gate file and the ignore-revs file. [Protection](protection.md) reports a pull request that changes them; the host decides who may land it. AIsignoff can't tell who edited a file: give `SIGNOFF.toml` and the gate file a code owner and require their review.
 
 ```text
 # .github/CODEOWNERS (with "Require review from Code Owners" in the branch protection or ruleset)

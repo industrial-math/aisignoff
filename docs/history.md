@@ -9,7 +9,7 @@ History mode is on when `SIGNOFF.toml` has a `[history]` table:
 enabled = true
 ```
 
-aisignoff then works out every line from git's history on each run. Nothing is stored per line.
+AIsignoff then works out every line from git's history on each run. Nothing is stored per line.
 
 ## One owner per line
 
@@ -19,7 +19,7 @@ Every line has **one owner**: the commit that landed it on the default branch, a
 - **The owner declares no AI review.** The line's AI review is A0 until a record of the review folder raises it ([Reviews](reviews.md)).
 - **Nothing else declares the line.** The commits inside a merged pull request declare nothing. Later, a person's [correction](#correcting-a-commit) can replace the owner's generation or human review, and [reviews](reviews.md) can raise the review levels.
 - **A changed line has a new owner,** with that commit's levels. Generation follows the line: it changes only when the line changes.
-- **A line whose owner declares nothing** takes the [annotation](files.md#annotations) of its file. That covers the history before aisignoff, and a quick push without a declaration. [`undeclared = "error"`](#commits-that-declare-nothing) makes such a line an error instead.
+- **A line whose owner declares nothing** takes the [annotation](files.md#annotations) of its file. That covers the history before AIsignoff, and a quick push without a declaration. [`undeclared = "error"`](#commits-that-declare-nothing) makes such a line an error instead.
 
 A pull request lands as a merge commit or a squash commit. Both give the same levels when they land the same tree with the same description on the same first parent. Don't land pull requests by rebase: each commit of the branch would then own its lines, and the description would declare nothing.
 

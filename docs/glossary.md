@@ -13,7 +13,7 @@ The words that these pages use in a fixed sense. Each entry says what the word m
 - **Catch-all rule**: A rule of the gate whose path is exactly `**`. Each kind of rule needs one ([The gate](gate.md)).
 - **Change**: A pull request that changes anything outside the review folder. It declares its generation and human review in its description, and may add only its own `self` records to the review folder. Compare *review*.
 - **Correction**: A `[[commits]]` entry in `SIGNOFF.toml`: a person replaces the generation or human review that a landed commit declared ([Correcting a commit](history.md#correcting-a-commit)).
-- **Default branch**: The branch whose history is the record, usually `main`. aisignoff finds it from `origin`, else from the CI's event, else guesses `main` or `master`; `[history] default-branch` names it.
+- **Default branch**: The branch whose history is the record, usually `main`. AIsignoff finds it from `origin`, else from the CI's event, else guesses `main` or `master`; `[history] default-branch` names it.
 - **Description**: The text of a pull request. It lands as the message of the merge or squash commit and declares the change there ([Pull request descriptions](history.md#pull-request-descriptions)).
 - **F-, F0–F3**: The findings level of a line: what the AI reviews of the line left open, from F0 (nothing) to F3 (critical), or F- where no review with findings covers it ([Findings](levels.md#findings-f0-to-f3)). It is shown, never declared.
 - **Findings**: The most severe problem an AI review found in what it covers: `none`, `trivial`, `minor`, `major` or `critical`, in `AI-Review-Findings` ([Severity](levels.md#severity)).

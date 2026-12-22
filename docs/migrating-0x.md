@@ -13,8 +13,13 @@ For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in com
 
 ## To 0.68
 
-Nothing to do: levels, exit codes and output don't change.
+Nothing to do in most repositories: levels, exit codes and JSON output don't change.
 
+- **A script that searches the text of messages** for "aisignoff" as a word, such as "a newer aisignoff", looks for
+  "AIsignoff": the name is written so in prose. The prefix of a message (`aisignoff lint: ...`), the command, the
+  package, files, keys and environment variables stay `aisignoff`.
+- **The section in `AGENTS.md`** says AIsignoff now: run `aisignoff guide --agents-md` to update it, and
+  `aisignoff guide --skills` to refresh Claude skills written by an earlier release. The old text still works.
 - **If you plan around a deprecation,** count three months from the 1.x release that deprecates a feature: 2.0.0
   doesn't remove or change it earlier ([contract 1.3](contract.md#s1-3)).
 

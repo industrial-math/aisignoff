@@ -3,7 +3,7 @@
 # The form asks for an annotation, an attestation or a [[commits]] correction in plain words; then this
 #
 #   - writes it with "aisignoff annotate" / "aisignoff attest" (a commit correction directly) on the
-#     branch signoff-request/issue-<n>, and refuses, with a comment on the issue, if aisignoff does or if
+#     branch signoff-request/issue-<n>, and refuses, with a comment on the issue, if AIsignoff does or if
 #     "aisignoff lint" passed before and fails after
 #   - opens a pull request: from the repository's PR template if it has one (else the organisation's, else
 #     "Key: value" lines), with the change, "Closes #<n>", G0 ticked (the bot is deterministic) and
@@ -21,7 +21,7 @@
 # (docs/ci.md). The app needs Contents, Pull requests and Issues: read and write.
 #
 # Only people with write access get a branch. The form's text never reaches a shell: it is read from the
-# event file and passed to aisignoff as separate arguments. No code of the repository runs.
+# event file and passed to AIsignoff as separate arguments. No code of the repository runs.
 #
 # An assistant that reads such a request from a conversation (with the Claude API) is maintained in the
 # industrial-math/agent repository (scripts/signoff/). The script below reads the variables it sets
@@ -173,7 +173,7 @@ jobs:
                        "Edit the issue to fix this; the bot runs again on each edit.")
               lines = [f"**The request couldn't be turned into a pull request.** {again}", ""] + [f"- {p}" for p in problems]
               if output:
-                  lines += ["", "<details><summary>aisignoff output</summary>", "", fence(output), "", "</details>"]
+                  lines += ["", "<details><summary>AIsignoff output</summary>", "", fence(output), "", "</details>"]
               comment("\n".join(lines))
               sys.exit(1)
 
@@ -258,7 +258,7 @@ jobs:
           config = Path("SIGNOFF.toml")
           if not config.exists():
               reject(["This repository has no SIGNOFF.toml yet. Create it once with `aisignoff init` "
-                      "(see the aisignoff documentation), then edit this issue to run the bot again."])
+                      "(see the AIsignoff documentation), then edit this issue to run the bot again."])
 
           options = [f"{flag}={v}" for flag, v in (("--generation", gen), ("--human", human)) if v]
           options += [f"--assisted-by={m}" for m in models]
@@ -327,7 +327,7 @@ jobs:
               summary = [
                   f"Records signoff request #{NUMBER} by @{REQUESTER} in `SIGNOFF.toml`. The @signoff assistant "
                   f"({ASSISTANT}) read the answers from the conversation; the signoff bot checked them and wrote "
-                  "them with aisignoff. **An AI can misread: check every path, level and name.**", "",
+                  "them with AIsignoff. **An AI can misread: check every path, level and name.**", "",
                   fence(diff, "diff"), "",
               ]
           else:
@@ -349,7 +349,7 @@ jobs:
 
           tpl = template()
           if tpl is None:
-              # generation and human review: a description declares no AI review (aisignoff 0.37)
+              # generation and human review: a description declares no AI review (AIsignoff 0.37)
               declared = (f"AI-Generation: G1\nAssisted-by: {ASSISTANT}\nHuman-Review: \n" if ASSISTANT else
                           "AI-Generation: G0\nHuman-Review: \n")
               pr_body = (summary + f"\nCloses #{NUMBER}\n\n{declared}"

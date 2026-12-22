@@ -4,7 +4,7 @@
 #   zensical build --strict   # what CI runs: fails on broken links
 
 [project]
-site_name = "aisignoff"
+site_name = "AIsignoff"
 site_description = "Sign off on AI use: declare and check the AI generation, human review and AI review of the lines and files of a repository."
 site_url = "https://www.industrial-mathematics.org/aisignoff/"
 repo_url = "https://github.com/industrial-math/aisignoff"

@@ -70,7 +70,7 @@ def test_an_internal_error_exits_with_3_not_1(tmp_path, capsys, monkeypatch):
 
 def test_a_signoff_toml_of_a_newer_aisignoff_says_so(tmp_path):
     (tmp_path / "SIGNOFF.toml").write_text("version = 5\n")
-    with pytest.raises(ConfigError, match="newer aisignoff"):
+    with pytest.raises(ConfigError, match="newer AIsignoff"):
         load(tmp_path)
 
 

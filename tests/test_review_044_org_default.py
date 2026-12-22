@@ -54,7 +54,7 @@ def test_a_default_that_isnt_understood_stops_every_pull_request(repo, org, tmp_
     repo.commit("b")
     code, out = check_pr(repo, desc(tmp_path))
     assert code == 2, out
-    assert "acme/.github: aisignoff/gate.toml" in out and "newer aisignoff" in out, out
+    assert "acme/.github: aisignoff/gate.toml" in out and "newer AIsignoff" in out, out
 
 
 def test_a_pull_request_that_sets_inherit_aside_is_a_way_out(repo, org, tmp_path):
@@ -83,4 +83,4 @@ def test_an_unknown_key_of_a_rule_says_a_newer_aisignoff_may_know_it(repo, org, 
     org.write_text("version = 1\n" + DEVELOP + REVIEW + 'max-findings = "minor"\n')
     with pytest.raises(gate.DefaultNotUnderstood) as e:
         gate.load(repo.d, "main")
-    assert "max-findings" in str(e.value) and "newer aisignoff" in str(e.value)
+    assert "max-findings" in str(e.value) and "newer AIsignoff" in str(e.value)

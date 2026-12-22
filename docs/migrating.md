@@ -1,6 +1,6 @@
 # Upgrading to 1.0
 
-This page is for the maintainers of a repository that pins a 0.x release of aisignoff. Once you have done the steps, the repository's configuration, records and workflows are in the 1.0 form, CI and the pre-commit hook run 1.0.0, and you know which levels changed.
+This page is for the maintainers of a repository that pins a 0.x release of AIsignoff. Once you have done the steps, the repository's configuration, records and workflows are in the 1.0 form, CI and the pre-commit hook run 1.0.0, and you know which levels changed.
 
 1.0.0 does what 0.68.0 does. **From 0.66.2 or later,** raise the pin ([step 8](#8-raise-the-pin-everywhere-at-once)). **From an earlier release,** go through the steps in order. Each step says which releases it concerns; skip it if yours is newer. The [older steps](migrating-0x.md) have the details of each release, and the [changelog of 0.x](changelog-0x.md) lists every **Levels** change between your release and 0.68.0.
 
@@ -77,7 +77,7 @@ aisignoff check-pr --base "$BASE_SHA" --landing-branch main --topic "$TOPIC_SHA"
 - `--author` is required on every host (0.62).
 - `--landing-branch` takes the branch's name without its remote: `main`, not `origin/main` (0.64).
 
-Copy the step from the [CI guide](ci.md), or the example workflow [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml), which shows the two results as two checks. On the host, require Candidate, and Protection where only maintainers may change the protected settings ([Protection](protection.md)). Nothing in aisignoff allows a protected change any more: drop `--allow-protected-change`. Change the required checks once the new ones have run, and keep the old pin until then, since an old workflow fails with 1.0.
+Copy the step from the [CI guide](ci.md), or the example workflow [`signoff-proposal.yml`](https://github.com/industrial-math/aisignoff/blob/main/examples/workflows/signoff-proposal.yml), which shows the two results as two checks. On the host, require Candidate, and Protection where only maintainers may change the protected settings ([Protection](protection.md)). Nothing in AIsignoff allows a protected change any more: drop `--allow-protected-change`. Change the required checks once the new ones have run, and keep the old pin until then, since an old workflow fails with 1.0.
 
 On a host other than GitHub, set `GIT_HOST` in the trusted runner's configuration ([contract 8](contract.md#8-environment)).
 
@@ -89,7 +89,7 @@ Run the same release in every workflow and in the pre-commit hook ([contract 9](
 - `rev:` of the pre-commit hook;
 - the Actions variable that tells [`aisignoff guide`](commands.md#guide) which release CI runs ([The version pin](ci.md#the-version-pin)).
 
-Refresh what aisignoff wrote into the repository for agents and pull requests:
+Refresh what AIsignoff wrote into the repository for agents and pull requests:
 
 ```bash
 aisignoff guide --agents-md                              # the pointer in AGENTS.md and CLAUDE.md
@@ -108,4 +108,4 @@ aisignoff report --json --landed > /tmp/aisignoff-after.json
 python scripts/compare_reports.py /tmp/aisignoff-before.json /tmp/aisignoff-after.json
 ```
 
-`scripts/compare_reports.py` is in the source repository of aisignoff. It lists the lines whose levels or findings changed. Look up each change in the **Levels** entries of the [changelog of 0.x](changelog-0x.md) between your release and 0.68.0. Where a review lost its coverage, review the content again or record a review of the commit. Run `aisignoff gc` only after that: it deletes records that cover no line today.
+`scripts/compare_reports.py` is in the source repository of AIsignoff. It lists the lines whose levels or findings changed. Look up each change in the **Levels** entries of the [changelog of 0.x](changelog-0x.md) between your release and 0.68.0. Where a review lost its coverage, review the content again or record a review of the commit. Run `aisignoff gc` only after that: it deletes records that cover no line today.

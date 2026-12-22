@@ -5,7 +5,7 @@
 #
 #   - writes "aisignoff diff" to the job summary: the levels of the added and removed lines per
 #     folder, attestations the pull request adds, and how the repository's shares move
-#   - declares the pull request's lines from its description, read as aisignoff reads the merge
+#   - declares the pull request's lines from its description, read as AIsignoff reads the merge
 #     or squash commit when the repository's default commit message is "Pull request title and
 #     description": "Key: value" lines (AI-Generation, Human-Review and their names), or
 #     the ticked checkboxes of the pull request template (--declare-from).
