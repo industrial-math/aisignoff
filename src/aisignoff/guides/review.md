@@ -1,4 +1,4 @@
-# aisignoff guide for the reviewing agent (aisignoff {{version}})
+# AIsignoff guide for the reviewing agent (AIsignoff {{version}})
 
 Review in a fresh session with the change and its task. If you have the generating conversation
 or the author's conclusions, say the review is A0 and stop. If asked only to review, report your

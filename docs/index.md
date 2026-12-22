@@ -1,6 +1,8 @@
-# aisignoff
+# AIsignoff
 
-**aisignoff records how each line of a repository was made and checked:** how much an AI generated it, how thoroughly a person reviewed it, and how thoroughly an independent AI reviewed it. The record lives in git's history, next to the code. `aisignoff lint` checks it in CI, as a test suite checks code, and reports show it as a coverage report shows tests.
+**AIsignoff records how each line of a repository was made and checked:** how much an AI generated it, how thoroughly a person reviewed it, and how thoroughly an independent AI reviewed it. The record lives in git's history, next to the code. `aisignoff lint` checks it in CI, as a test suite checks code, and reports show it as a coverage report shows tests.
+
+The tool is written AIsignoff; its command, its package on PyPI and its files are `aisignoff`.
 
 ```bash
 pipx install aisignoff
@@ -10,9 +12,9 @@ aisignoff lint
 
 ## What it is for
 
-Code, analysis scripts, papers and data are more and more written with AI help. Readers, reviewers and co-authors need to know which parts were, and what was done to check them. aisignoff makes that a property of the repository: declared with each change, checked before the merge, and kept with the code.
+Code, analysis scripts, papers and data are more and more written with AI help. Readers, reviewers and co-authors need to know which parts were, and what was done to check them. AIsignoff makes that a property of the repository: declared with each change, checked before the merge, and kept with the code.
 
-A level is a declaration, not a proof. aisignoff checks that every line is declared and that the declarations follow the rules. It can't verify who reviewed, or how; that rests with the people who declare it and the repository's own controls.
+A level is a declaration, not a proof. AIsignoff checks that every line is declared and that the declarations follow the rules. It can't verify who reviewed, or how; that rests with the people who declare it and the repository's own controls.
 
 The name is meant both ways: the AI signs off, and so does the human ("ai", said in German, sounds like "I"). It is no cryptographic signature.
 
@@ -36,7 +38,7 @@ Reports add the **findings** of a line: the most severe problem its AI reviews l
 3. **The check before the merge judges the pull request.** `aisignoff check-pr` reads the description and the records: complete, consistent with the branch's commits, and within the repository's [gate](gate.md), which says which models may write a path and which reviews it needs ([Declare a pull request](pull-requests.md)).
 4. **Reports show the result:** a summary, an interactive folder report, the lines of a pull request, and badges for a README ([Reports and badges](report.md)).
 
-`SIGNOFF.toml` holds the settings, the declaration of lines that no commit declares (such as the history before aisignoff), and a person's corrections and reviews. A repository that doesn't work through pull requests can declare whole files there instead, without history: [static mode](files.md), whose results are marked *static*.
+`SIGNOFF.toml` holds the settings, the declaration of lines that no commit declares (such as the history before AIsignoff), and a person's corrections and reviews. A repository that doesn't work through pull requests can declare whole files there instead, without history: [static mode](files.md), whose results are marked *static*.
 
 ## Where to go next
 

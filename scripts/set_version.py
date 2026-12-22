@@ -28,7 +28,7 @@ PLACES = [
     (["examples/pre-commit-config.yaml", "docs/ci.md"], rf"\brev: v(?P<v>{V})"),
     (["examples/pre-commit-config.yaml", "docs/ci.md", "docs/cache.md", "examples/workflows/*.yml"],
      rf"aisignoff==(?P<v>{V})"),
-    (["docs/compatibility.md"], rf"aisignoff is at (?P<v>{V})\."),
+    (["docs/compatibility.md"], rf"AIsignoff is at (?P<v>{V})\."),
 ]
 CHANGELOG = "docs/changelog.md"
 ARCHIVE = "docs/changelog-0x.md"  # the changelog of 0.x

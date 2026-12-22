@@ -94,7 +94,7 @@ def test_the_check_before_the_merge_stops_on_a_default_branch_it_cant_read(repo,
     desc = tmp_path / "d.md"
     desc.write_text(G0)
     code, out = check_pr(r, str(desc))
-    assert code == 2 and ("of the default branch can't be read" in out or "was removed in aisignoff" in out)
+    assert code == 2 and ("of the default branch can't be read" in out or "was removed in AIsignoff" in out)
 
 
 # ---------------------------------------------------------------- the units of a SHA-256 repository

@@ -52,7 +52,7 @@ A record file that has landed is never edited. A wrong AI review, or one that br
     ai-reviews-since = "3f9c2a1e0b7d4c6a8e9f1b2c3d4e5f6a7b8c9d0e"   # full hash
     ```
 
-    The lines of the reset reviews are A0 and F- until a later review covers them. If aisignoff can't read the configuration at that commit, choose a later commit whose configuration it can read.
+    The lines of the reset reviews are A0 and F- until a later review covers them. If AIsignoff can't read the configuration at that commit, choose a later commit whose configuration it can read.
 
 3. **Record the good reviews again**, in review pull requests. Copy each entry into a new record file, with its original target:
     - an entry of a file's content keeps its `blob`, and names the file by its path today;

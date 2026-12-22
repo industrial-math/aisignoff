@@ -1,6 +1,6 @@
 # Quick start
 
-This page is for a maintainer who sets up aisignoff in a repository on GitHub. At the end, every pull request declares its change, CI checks it before the merge, and `aisignoff lint` checks every line of the default branch. On another host, follow the same steps and take the workflow from [Set up CI](ci.md).
+This page is for a maintainer who sets up AIsignoff in a repository on GitHub. At the end, every pull request declares its change, CI checks it before the merge, and `aisignoff lint` checks every line of the default branch. On another host, follow the same steps and take the workflow from [Set up CI](ci.md).
 
 ## 1. Install
 
@@ -8,7 +8,7 @@ This page is for a maintainer who sets up aisignoff in a repository on GitHub. A
 pipx install aisignoff        # or: uv tool install aisignoff, or: pip install aisignoff
 ```
 
-aisignoff needs Linux, Python 3.11 or newer and git 2.34 or newer, and has no other dependencies.
+AIsignoff needs Linux, Python 3.11 or newer and git 2.34 or newer, and has no other dependencies.
 
 ## 2. Set up the repository
 
@@ -20,7 +20,7 @@ aisignoff init -g G0 -H H1 --reviewed-by "Jane Doe" --history
 
 This writes three files:
 
-- **`SIGNOFF.toml`**, with `[history]` turned on: each line takes the levels of the commit that landed it ([How a line gets its levels](history.md)). Its one annotation, for `**`, declares the lines whose commit declares nothing, such as the whole history before aisignoff. Here that is "written by a person, tested by Jane Doe". It is a statement of fact: give the levels that are true for your repository.
+- **`SIGNOFF.toml`**, with `[history]` turned on: each line takes the levels of the commit that landed it ([How a line gets its levels](history.md)). Its one annotation, for `**`, declares the lines whose commit declares nothing, such as the whole history before AIsignoff. Here that is "written by a person, tested by Jane Doe". It is a statement of fact: give the levels that are true for your repository.
 - **`.github/aisignoff-gate.toml`**, the [gate](gate.md): the rules a pull request must meet. As written, it asks for no tier and no minimum level, and inherits the organisation's default.
 - **`AGENTS.md`**, with a pointer for AI agents (step 7), also added to an existing `CLAUDE.md`. Leave it out with `--no-agents-md`.
 

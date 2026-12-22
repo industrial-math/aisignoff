@@ -29,7 +29,7 @@ def change_gate(repo, text, branch="gate"):
 @pytest.mark.parametrize("text,what", [
     (GATE + "\n[[develop]\n", "invalid TOML"),
     (BROKEN, "unknown key(s) reviw"),
-    (GATE.replace("version = 1", "version = 2"), "needs a newer aisignoff"),
+    (GATE.replace("version = 1", "version = 2"), "needs a newer AIsignoff"),
     (GATE + '\n[[review]]\npath = "x/**"\nmax-findings = "minor"\n', "unknown key(s) max-findings"),
     (GATE.replace('[[review]]\npath = "**"', '[[review]]\npath = "./**"'), 'rule for path = "**"'),
 ])

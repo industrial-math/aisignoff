@@ -1,8 +1,8 @@
 # Protect policy and check inputs
 
-This page is for maintainers who want to decide themselves who may change a repository's signoff policy. At the end you know which files aisignoff counts as protected, how the check reports a change of them, and how to make the host require that result.
+This page is for maintainers who want to decide themselves who may change a repository's signoff policy. At the end you know which files AIsignoff counts as protected, how the check reports a change of them, and how to make the host require that result.
 
-A pull request is judged by the configuration and the gate it brings ([The gate](gate.md)). So a pull request that lowers the requirements is judged by the lower ones. aisignoff doesn't stop that on its own: it reports such a change as a separate result, **Protection**, and the host decides who may land it.
+A pull request is judged by the configuration and the gate it brings ([The gate](gate.md)). So a pull request that lowers the requirements is judged by the lower ones. AIsignoff doesn't stop that on its own: it reports such a change as a separate result, **Protection**, and the host decides who may land it.
 
 ## Two results
 
@@ -77,14 +77,14 @@ Add the files that `.gitlab-ci.yml` includes as well, and any workflow folders a
 
 ## Requiring and overriding results
 
-aisignoff doesn't configure the host. Its required checks, their bypass and the workflow that runs them are set up there:
+AIsignoff doesn't configure the host. Its required checks, their bypass and the workflow that runs them are set up there:
 
 1. **Require Candidate.** It is the check of the declarations.
 2. **Require Protection, or leave it advisory.** Required, a change of the policy needs a maintainer to land it. Advisory, anyone who can merge can change the policy in a pull request, and the lower requirements apply to that same pull request.
 3. **Give maintainers a bypass of Protection alone.** Where the host supports it, put the two checks into separate rulesets and give maintainers a bypass of the Protection ruleset for pull requests. A bypass applies to a whole ruleset, not to one reason it fails, so keep Candidate and unrelated checks in other rulesets.
 4. **Protect the workflow.** The workflow that runs the check is itself a protected path; restrict who may change it on the host as well.
 
-There is no option of aisignoff that overrides Protection: a flag the proposal could set would authorise nothing.
+There is no option of AIsignoff that overrides Protection: a flag the proposal could set would authorise nothing.
 
 **A broken target.** If the target's `SIGNOFF.toml` is malformed, Candidate can't prove that the evidence already recorded survives, and a bypass of Protection doesn't help. Repair it under the old pin with a release that can read it, following [Upgrading](migrating.md). Where that isn't possible, a maintainer inspects the exact replacement and any evidence it loses before it lands, outside the check: nothing in the proposal can authorise that.
 

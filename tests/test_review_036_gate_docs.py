@@ -54,12 +54,12 @@ def test_version_must_be_the_integer_one(version):
 
 @pytest.mark.parametrize("text", ["version = 2\n", "version = 2\nnew-key = 1\n"])
 def test_a_higher_version_needs_a_newer_aisignoff(text):
-    with pytest.raises(GateError, match="needs a newer aisignoff"):
+    with pytest.raises(GateError, match="needs a newer AIsignoff"):
         parse(text, "f")
 
 
 def test_unknown_key_is_a_typo_or_newer():
-    with pytest.raises(GateError, match="a typo, or a key of a newer aisignoff"):
+    with pytest.raises(GateError, match="a typo, or a key of a newer AIsignoff"):
         parse("version = 1\nfoo = 1\n", "f")
 
 

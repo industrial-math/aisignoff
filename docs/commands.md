@@ -1,6 +1,6 @@
 # Command reference
 
-This page is for anyone who runs aisignoff by hand, in a script or in CI. It lists every command and option with what it does. The concept pages explain the ideas behind them: [levels](levels.md), [how a line gets its levels](history.md), [reviews](reviews.md) and [the check before the merge](pull-requests.md).
+This page is for anyone who runs AIsignoff by hand, in a script or in CI. It lists every command and option with what it does. The concept pages explain the ideas behind them: [levels](levels.md), [how a line gets its levels](history.md), [reviews](reviews.md) and [the check before the merge](pull-requests.md).
 
 ```bash
 aisignoff --root . lint
@@ -31,7 +31,7 @@ Global options go before the command.
 |---|---|
 | `--root DIR` | run on the project in `DIR` (default `.`), the folder with `SIGNOFF.toml` |
 | `--version` | print the version and exit |
-| `-h`, `--help` | print the help of aisignoff, or of a command after its name, and exit |
+| `-h`, `--help` | print the help of AIsignoff, or of a command after its name, and exit |
 
 - **Full names only.** An abbreviation such as `--decl` for `--declare-from` is a usage error (exit code `2`). The short forms are `-g`, `-H`, `-a` and `-h`. `--option=value` works too.
 - **Text in the locale.** A name or other text on the command line that the locale can't decode is refused (exit code `2`). Set a UTF-8 locale such as `LC_ALL=C.UTF-8` for names that aren't ASCII ([Known limitations](limitations.md#supported-environment)).
@@ -43,7 +43,7 @@ Global options go before the command.
 | `0` | the command did what was asked. For `lint`: at least one file was checked and nothing blocks; lines that haven't landed can still lack a declaration |
 | `1` | a check found a problem: `lint` or Candidate of `check-pr` (an invalid gate file of the repository included), a protected change for `protect`, or a review-folder reconfiguration that `attest --self` refuses |
 | `2` | the command couldn't run: a usage error, an invalid or unreadable `SIGNOFF.toml` or record file, a setting that names nothing, an inherited gate that can't be reached or used, a file that can't be read or written, a shallow clone with `[history]`, git missing or older than 2.34 where history is read |
-| `3` | an internal error: a bug in aisignoff, with a traceback and where to report it |
+| `3` | an internal error: a bug in AIsignoff, with a traceback and where to report it |
 | `130` | interrupted (Ctrl-C) |
 
 These are the only exit codes, also of a command that a later release adds. `report`, `diff` and `badge` exit `0` when they ran, whatever the declarations are. [Contract 6.2](contract.md#62-exit-codes) has the full table and where each command shows a failure.
@@ -432,7 +432,7 @@ aisignoff template                                    # print it
 aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md
 ```
 
-Writes aisignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), such as `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows.
+Writes AIsignoff's pull request template with one model box per model of the [gate's ranking](gate.md#the-ranking), such as `- [ ] **Claude Opus 6** (Anthropic) [effort=]`, and a comment that lists the efforts each allows.
 
 | Option | Effect |
 |---|---|

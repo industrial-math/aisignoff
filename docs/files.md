@@ -86,12 +86,12 @@ Reviewed-by = "Jane Doe"
 
 ## Which files are checked
 
-- **In a git repository:** the tracked files, and the untracked files that git doesn't ignore. If git can't be run there, aisignoff stops, rather than check ignored files.
+- **In a git repository:** the tracked files, and the untracked files that git doesn't ignore. If git can't be run there, AIsignoff stops, rather than check ignored files.
 - **Outside git:** every file below the root.
 - **In [`check-pr`](commands.md#check-pr):** the files and symbolic links of the committed candidate.
 - **Never:** `SIGNOFF.toml` itself, the files of the review folder, and anything that matches `exclude`.
 
-aisignoff never reads a declaration from the content of a file: declarations come from `SIGNOFF.toml`, the review folder and git. It opens a file only to count its lines and see whether it is binary, to show its text in the folder report (`report --with-source`), and to pass the ignore-revs file on to git.
+AIsignoff never reads a declaration from the content of a file: declarations come from `SIGNOFF.toml`, the review folder and git. It opens a file only to count its lines and see whether it is binary, to show its text in the folder report (`report --with-source`), and to pass the ignore-revs file on to git.
 
 ## Switching modes
 

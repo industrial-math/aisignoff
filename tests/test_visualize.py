@@ -102,7 +102,7 @@ def test_html_report_embeds_tree_safely(tmp_path):
     out = tmp_path.parent / "new" / "dir" / "report.html"   # missing folders are created
     assert main(["--root", str(tmp_path), "report", "--html", str(out), "--title", "A & <B>"]) == 0
     html = out.read_text(encoding="utf-8")
-    assert "<title>AI signoff · A &amp; &lt;B&gt;</title>" in html
+    assert "<title>AIsignoff · A &amp; &lt;B&gt;</title>" in html
     assert "__AISIGNOFF" not in html
     assert html.count("</script>") == 3   # only the three real ones: file names can't close the element
     data = re.search(r'<script type="application/json" id="data">(.*?)</script>', html, re.S).group(1)

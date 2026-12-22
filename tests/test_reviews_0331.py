@@ -257,7 +257,7 @@ def test_record_files_carry_an_optional_version(repo):
     repo.commit("review\n\n" + D0)
     assert owners(repo)[0][2:] == ("A1", "F0")
     text = (repo.d / "reviews/r.toml").read_text()
-    for bad, message in (("version = 2", "newer aisignoff"), ("version = 0", "must be 1"), ('version = "1"', "must be 1")):
+    for bad, message in (("version = 2", "newer AIsignoff"), ("version = 0", "must be 1"), ('version = "1"', "must be 1")):
         (repo.d / "reviews/r.toml").write_text(text.replace("version = 1", bad))
         code, out = repo.cli("lint")
         assert code == 2 and message in out, out

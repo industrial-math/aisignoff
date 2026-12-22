@@ -77,7 +77,7 @@ A1 gives findings too, so that a context-free check by the model that wrote the 
 
 **The reviewer only reviews.** It reports what it found and changes nothing in the content it reviews. A reviewer that fixes what it found has written part of the content: it is no longer independent of it, and the next review would need yet another model. The fixes are the author's, in the same change or a later one, and a later review checks them.
 
-**The report** is the repository's or its organisation's business: aisignoff never reads it. [`examples/review-report.md`](https://github.com/industrial-math/aisignoff/blob/main/examples/review-report.md) is a template to start from. Whatever its form, a report should keep two things apart:
+**The report** is the repository's or its organisation's business: AIsignoff never reads it. [`examples/review-report.md`](https://github.com/industrial-math/aisignoff/blob/main/examples/review-report.md) is a template to start from. Whatever its form, a report should keep two things apart:
 
 - **Findings in this change:** what the change itself introduces or makes worse, each with its [severity](#severity).
 - **Outside this change:** problems the reviewer met that were there before, each with the reason why the change isn't their cause. They don't count towards the findings of the record. A maintainer reads this part to see that it really is separate.
@@ -118,7 +118,7 @@ How a line gets its findings:
 - **The deepest review anchors the findings.** The *anchor* is the last commit that recorded one of the deepest reviews that gave findings. The line shows the most severe finding of every review that the anchor or a later commit recorded. So a review clears a finding only when it is at least as deep as the anchor, and any later review can raise it ([How reviews combine](reviews.md#how-reviews-combine)).
 - **A review without findings** counts for the AI review level and the names, and leaves the findings as they were.
 
-F- (unreviewed) and F2 or F3 (a known open problem) need attention: the [interactive report](report.md) shows both as figures at the top. The findings reach as far as the record does: a file of a commit is the finest unit, since aisignoff never reads the report that names the lines.
+F- (unreviewed) and F2 or F3 (a known open problem) need attention: the [interactive report](report.md) shows both as figures at the top. The findings reach as far as the record does: a file of a commit is the finest unit, since AIsignoff never reads the report that names the lines.
 
 ## What a valid declaration needs
 
@@ -132,7 +132,7 @@ F- (unreviewed) and F2 or F3 (a known open problem) need attention: the [interac
 | `AI-Reviewed-by` | for A1–A3; not allowed with A0 |
 | `AI-Review-Report` | for a new A2 or A3 record entry; optional for A1 |
 
-A needed name counts only if it has a letter or a digit: `Reviewed-by: ---` names nobody. Which characters are letters and digits follows the Unicode version of the Python that runs aisignoff ([contract 2.4](contract.md#s2-4)), so a name in a script that only a newer Unicode has counts under a newer Python only.
+A needed name counts only if it has a letter or a digit: `Reviewed-by: ---` names nobody. Which characters are letters and digits follows the Unicode version of the Python that runs AIsignoff ([contract 2.4](contract.md#s2-4)), so a name in a script that only a newer Unicode has counts under a newer Python only.
 
 Before the merge, the check of a pull request also judges the words of what the change declares:
 

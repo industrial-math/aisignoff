@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Fill in the form; the signoff bot turns it into a `SIGNOFF.toml` change with aisignoff, checks it with
+        Fill in the form; the signoff bot turns it into a `SIGNOFF.toml` change with AIsignoff, checks it with
         `aisignoff lint` and opens a pull request that you review, tick and merge. If something doesn't fit,
         it says so in a comment here; edit the issue and it runs again. No AI is involved.
 

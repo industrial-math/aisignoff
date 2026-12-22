@@ -1,13 +1,13 @@
 # Set up CI
 
-This page is for maintainers who run aisignoff in CI. At the end your repository checks what has landed on every push, checks each pull request's declaration before the merge, and runs the same pinned release everywhere.
+This page is for maintainers who run AIsignoff in CI. At the end your repository checks what has landed on every push, checks each pull request's declaration before the merge, and runs the same pinned release everywhere.
 
 Two commands do the checking:
 
 - **`aisignoff lint`** checks the declarations of what is in the checkout. Run it on pushes, pull requests and merge queues.
 - **[`aisignoff check-pr`](pull-requests.md)** checks a pull request before the merge: its description, files and review records. It gives two results, Candidate and Protection, which a host can require separately ([Protect policy and check inputs](protection.md)).
 
-Installing aisignoff doesn't change what your host requires. Choose the required checks, and who may bypass them, on the host.
+Installing AIsignoff doesn't change what your host requires. Choose the required checks, and who may bypass them, on the host.
 
 ## Check what has landed
 
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.67.0"
+      - run: pip install "aisignoff==0.68.0"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -49,9 +49,9 @@ jobs:
           key: aisignoff-${{ github.sha }}
 ```
 
-- **History.** With `[history]`, check out the whole history (`fetch-depth: 0`): aisignoff works out each line from it and needs the default branch to tell which lines have landed. A shallow clone stops with exit code `2`. Without `[history]`, a shallow checkout is enough.
+- **History.** With `[history]`, check out the whole history (`fetch-depth: 0`): AIsignoff works out each line from it and needs the default branch to tell which lines have landed. A shallow clone stops with exit code `2`. Without `[history]`, a shallow checkout is enough.
 - **The cache.** The two cache steps keep the [blame cache](cache.md) from run to run, so a run blames only the commits since the last one. Only the default branch's runs save it, so no pull request can change what a later run reads.
-- **The result** is the exit code: `0` passes, `1` is a missing or invalid declaration, `2` means the check couldn't run, `3` is a bug in aisignoff ([contract 6.2](contract.md#62-exit-codes)). `lint --strict` also fails on warnings, such as an annotation that matches no file.
+- **The result** is the exit code: `0` passes, `1` is a missing or invalid declaration, `2` means the check couldn't run, `3` is a bug in AIsignoff ([contract 6.2](contract.md#62-exit-codes)). `lint --strict` also fails on warnings, such as an annotation that matches no file.
 
 On a pull request, `lint` shows the branch's lines, but their declaration is the description, which `lint` doesn't read. Add the check of the pull request below.
 
@@ -135,7 +135,7 @@ The organisation's default gate is read from GitHub. On another host, give the r
 
 ### Merge queues
 
-Add `merge_group:` to the triggers of the `lint` workflow: the queue's run checks the commit that lands, with its final message. On GitHub Actions, aisignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed. In another host's queue, run `aisignoff lint --landed` on the commit that will land. Neither replaces the check of the pull request ([Merge queues](pull-requests.md#merge-queues)).
+Add `merge_group:` to the triggers of the `lint` workflow: the queue's run checks the commit that lands, with its final message. On GitHub Actions, AIsignoff recognises a queue's run by its ref (`gh-readonly-queue/…`) and reads `HEAD` as landed. In another host's queue, run `aisignoff lint --landed` on the commit that will land. Neither replaces the check of the pull request ([Merge queues](pull-requests.md#merge-queues)).
 
 ## Releases
 
@@ -152,7 +152,7 @@ On a release or maintenance branch of its own, a merge that brings the branch up
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.67.0   # the same version as in your workflows
+    rev: v0.68.0   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
@@ -214,7 +214,7 @@ The workflow writes the change on the branch `signoff-request/issue-<n>` and ope
 The pull request's description comes from the repository's template, else the organisation's default, else key lines. It holds the change as a diff and `Closes #<n>` under the first heading, **G0** ticked, since the workflow is a deterministic tool, and `Responsible person: @<requester>`. The requester reviews *Files changed*, ticks their own review and merges. That description declares the change of `SIGNOFF.toml`; the form's answers declare the files.
 
 !!! note "Pull requests that change only SIGNOFF.toml"
-    aisignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare. Its description still declares the change, and [`check-pr`](pull-requests.md) requires it to be complete: the check stays red until the requester has ticked their review. That is the person's signoff the workflow leaves to them.
+    AIsignoff never declares `SIGNOFF.toml` itself, so such a pull request has no lines to declare. Its description still declares the change, and [`check-pr`](pull-requests.md) requires it to be complete: the check stays red until the requester has ticked their review. That is the person's signoff the workflow leaves to them.
 
 Pull requests opened with the workflow's `GITHUB_TOKEN` start no other workflows, apart from `workflow_dispatch` (GitHub's rule against loops). So the workflow starts your lint workflow on the branch and passes the pull request's number as its input `pull-request`. The lint workflow then checks the description, which fails until the requester has ticked their review. When the requester edits the description, the lint workflow's `pull_request` run checks it again (with `edited` among its types).
 
@@ -227,7 +227,7 @@ By default the branch, commit and pull request come from `github-actions[bot]`. 
 
 The workflow then gets a token with [`actions/create-github-app-token`](https://github.com/actions/create-github-app-token) and acts as `<app>[bot]`. Its pull requests start your checks like anyone's, so nothing is dispatched by hand, and the setting that lets `GITHUB_TOKEN` open pull requests isn't needed. Without the variable, it falls back to `GITHUB_TOKEN`.
 
-The form's text never reaches a shell: the workflow reads it from the event file, passes it to aisignoff as separate arguments, and runs no code of the repository.
+The form's text never reaches a shell: the workflow reads it from the event file, passes it to AIsignoff as separate arguments, and runs no code of the repository.
 
 ### An assistant for requests in plain words
 

@@ -12,7 +12,7 @@ The levels of a line are those of the commit that last changed it on the default
 - **Whitespace.** With `ignore-whitespace` (the default), a change of whitespace only keeps a text line's owner, levels and reviews; not those of a binary file, an empty file or a symbolic link. Where indentation has meaning (Python, YAML, Makefiles), that keeps the levels of code whose meaning changed: set `ignore-whitespace = false` in such repositories.
 - **Reformatting commits.** git tries to give the lines that a commit of the ignore-revs file changed to the commits before it, with their levels and reviews, whatever the commit changed. A line git can't pair with an earlier one, such as one the commit added, stays with the listed commit and its declaration. `lint` warns about listed merges and notes listed commits that declare levels. List only commits that reformat.
 - **Only the landing commit declares.** The merge or squash commit of a pull request declares all its lines. The commits on the branch declare nothing, so a pull request declares the highest generation of anything in it. Before the merge, the check fails a branch commit that says a higher `AI-Generation` than the description.
-- **A merge that skips pull requests.** The default branch must move only by the host landing a pull request (a merge or squash commit onto its tip), or by a commit made on its tip directly. A merge pushed from a clone, whose first parent isn't the branch's previous tip, takes the lines of the pull requests it skips. aisignoff doesn't detect it. Land through the host and protect the default branch against pushes.
+- **A merge that skips pull requests.** The default branch must move only by the host landing a pull request (a merge or squash commit onto its tip), or by a commit made on its tip directly. A merge pushed from a clone, whose first parent isn't the branch's previous tip, takes the lines of the pull requests it skips. AIsignoff doesn't detect it. Land through the host and protect the default branch against pushes.
 - **git's line diff.** Another git version can give the lines next to an edit to another commit. Pin git in CI if that matters; a container image does.
 
 ## Static declarations
@@ -23,7 +23,7 @@ In both modes a level is a claim ([Reviews are declarations](#reviews-are-declar
 
 ## Reviews are declarations
 
-aisignoff can't verify who reviewed, or how. `Reviewed-by` and `AI-Reviewed-by` are declarations.
+AIsignoff can't verify who reviewed, or how. `Reviewed-by` and `AI-Reviewed-by` are declarations.
 
 - **With a gate, models are named by its ranking.** A repository with [gate](gate.md) rules names models exactly as the ranking does, with version and effort, and the check before the merge compares them by the ranking, not by their words. The effort is declared, not measured.
 - **The word checks are best effort, and only at the gate.** "A self-check is A0" and "A2 and A3 need a different model" judge words: model names compared without vendors, providers, tools, version numbers and effort, and words that name a self-check. They recognise common ways of writing these, not all of them: a model behind an unknown tool, another language, or a name without its comma may pass. They judge what a change declares (its description, its own `self` entries, the entries a review pull request adds), not reviews the record combines from elsewhere, and never history: `lint` of landed commits checks the rules of a declaration only.
@@ -60,10 +60,10 @@ aisignoff can't verify who reviewed, or how. `Reviewed-by` and `AI-Reviewed-by` 
 - **Readable earlier configurations.** An earlier `SIGNOFF.toml` that can't be parsed stops the commands where history needs its review folder. `ai-reviews-since` starts that history at its commit, so earlier versions needn't be read. To skip an unreadable version after it, choose a later commit, which resets the AI reviews and findings recorded up to there. It can't repair today's configuration, a record file or a missing git object.
 - **Folder depth.** `report --tree` and `report --html` take paths up to 200 folders deep, with and without `--json`. A deeper file stops them with exit code `2`, and nothing is written. `lint`, `report` and `report --json` have no such limit.
 - **Files and links.** Regular files and symbolic links. `SIGNOFF.toml`, the review folder and its record files, and the ignore-revs file must not be symbolic links.
-- **TOML follows the Python.** `SIGNOFF.toml`, the record files and the gate files are read with the `tomllib` of the Python that runs aisignoff: TOML 1.0 up to CPython 3.14, TOML 1.1 from 3.15 (the `\x` and `\e` escapes, newlines and a trailing comma in inline tables, times without seconds). A file that uses those is invalid TOML (exit code `2`) under an earlier Python. Write TOML 1.0, and use what 1.1 adds only where every run of aisignoff is on CPython 3.15 or later.
-- **git's configuration.** git runs without the user's and the system's configuration. Only the repository's own configuration counts, and aisignoff overrides the settings that would change the levels.
+- **TOML follows the Python.** `SIGNOFF.toml`, the record files and the gate files are read with the `tomllib` of the Python that runs AIsignoff: TOML 1.0 up to CPython 3.14, TOML 1.1 from 3.15 (the `\x` and `\e` escapes, newlines and a trailing comma in inline tables, times without seconds). A file that uses those is invalid TOML (exit code `2`) under an earlier Python. Write TOML 1.0, and use what 1.1 adds only where every run of AIsignoff is on CPython 3.15 or later.
+- **git's configuration.** git runs without the user's and the system's configuration. Only the repository's own configuration counts, and AIsignoff overrides the settings that would change the levels.
 
-Other input is refused where aisignoff can detect it, and best effort otherwise.
+Other input is refused where AIsignoff can detect it, and best effort otherwise.
 
 ## Records and messages of 0.x releases
 

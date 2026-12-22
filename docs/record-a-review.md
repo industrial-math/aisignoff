@@ -1,6 +1,6 @@
 # Record a review
 
-This page is for a reviewer, a person or an AI, and for whoever arranges the reviews of a repository in history mode. At the end, the review is recorded where aisignoff reads it, and the check before the merge accepts the record. [Reviews](reviews.md) explains what a record covers and how reviews combine; [Levels and findings](levels.md#ai-review-a0-to-a3) defines the levels.
+This page is for a reviewer, a person or an AI, and for whoever arranges the reviews of a repository in history mode. At the end, the review is recorded where AIsignoff reads it, and the check before the merge accepts the record. [Reviews](reviews.md) explains what a record covers and how reviews combine; [Levels and findings](levels.md#ai-review-a0-to-a3) defines the levels.
 
 ## Which record
 

@@ -1,7 +1,7 @@
 # Example workflow: publish the interactive folder report of the AI declarations to GitHub Pages.
 # Copy it to .github/workflows/ in your repository. Opt-in: only for repositories that don't use
 # GitHub Pages for anything else (a repository has one Pages site). With a documentation site,
-# write the report into the site instead (see "Folder report" in the aisignoff documentation).
+# write the report into the site instead (see "Folder report" in the AIsignoff documentation).
 #
 # Needs Settings → Pages → Build and deployment → Source: "GitHub Actions".
 # The report is then at https://<owner>.github.io/<repo>/ and updates on every push to main.
@@ -26,7 +26,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.67.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.68.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   build:

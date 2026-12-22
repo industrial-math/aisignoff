@@ -1,8 +1,8 @@
 # Work with AI agents
 
-This page is for maintainers who let AI agents write or review changes, and for the agents themselves. At the end, your agents read the repository's rules from aisignoff itself, declare their work in the right place, and leave to people what only people may declare.
+This page is for maintainers who let AI agents write or review changes, and for the agents themselves. At the end, your agents read the repository's rules from AIsignoff itself, declare their work in the right place, and leave to people what only people may declare.
 
-aisignoff gives an agent three things: a **guide** with the rules of this repository and its role, a **description** to fill in (`pr-body`), and the **check** that tells it whether the declaration is complete ([Declare a pull request](pull-requests.md)).
+AIsignoff gives an agent three things: a **guide** with the rules of this repository and its role, a **description** to fill in (`pr-body`), and the **check** that tells it whether the declaration is complete ([Declare a pull request](pull-requests.md)).
 
 ## Point agents at the guide
 
@@ -66,7 +66,7 @@ The agent then:
 
 A template with no place for the models (no model boxes, no **Other:** box and no `Assisted-by` line) makes `pr-body --model` print nothing and stop with exit code `2`. Leave out `--model` then, and add the key lines by hand. The [command reference](commands.md#pr-body) has every case.
 
-`aisignoff template` writes aisignoff's template with one box per model of the ranking, for the organisation's `.github` repository:
+`aisignoff template` writes AIsignoff's template with one box per model of the ranking, for the organisation's `.github` repository:
 
 ```bash
 aisignoff template --out .github/PULL_REQUEST_TEMPLATE.md

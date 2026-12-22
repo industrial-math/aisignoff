@@ -11,6 +11,18 @@ Check the [changelog](changelog-0x.md) for **Breaking** changes before raising t
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.68
+
+Nothing to do in most repositories: levels, exit codes and JSON output don't change.
+
+- **A script that searches the text of messages** for "aisignoff" as a word, such as "a newer aisignoff", looks for
+  "AIsignoff": the name is written so in prose. The prefix of a message (`aisignoff lint: ...`), the command, the
+  package, files, keys and environment variables stay `aisignoff`.
+- **The section in `AGENTS.md`** says AIsignoff now: run `aisignoff guide --agents-md` to update it, and
+  `aisignoff guide --skills` to refresh Claude skills written by an earlier release. The old text still works.
+- **If you plan around a deprecation,** count three months from the 1.x release that deprecates a feature: 2.0.0
+  doesn't remove or change it earlier ([contract 1.3](contract.md#s1-3)).
+
 ## To 0.67
 
 Nothing to do in most repositories: levels don't change, and `lint --strict` fails in one case less. The

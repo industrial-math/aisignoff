@@ -353,7 +353,7 @@ def parse_record_file(content: str | bytes, name: str, root: Path | None = None)
         if not isinstance(v, int) or isinstance(v, bool) or v < 1:
             raise ConfigError(f"{name}: 'version' must be 1 (the format of record files)")
         if v > RECORD_VERSION:
-            raise ConfigError(f"{name}: record file version {v} is of a newer aisignoff ({__version__} reads version "
+            raise ConfigError(f"{name}: record file version {v} is of a newer AIsignoff ({__version__} reads version "
                               f"{RECORD_VERSION}); upgrade aisignoff")
     if set(data) - {"attestations"}:
         raise ConfigError(f"{name}: unknown key(s) {', '.join(sorted(set(data) - {'attestations'}))} ({NEWER}, "
@@ -384,7 +384,7 @@ def load_text(content: str | bytes, path: Path) -> Config:
 
 REQUIRES = "requires-aisignoff"
 TOP_KEYS = ("version", REQUIRES, "exclude", "annotations", "history", "commits", "attestations", "review")
-NEWER = "a typo, or a key of a newer aisignoff than this one"
+NEWER = "a typo, or a key of a newer AIsignoff than this one"
 
 
 def _refuse_unknown(unknown: set, where: str, known=None) -> None:
@@ -392,7 +392,7 @@ def _refuse_unknown(unknown: set, where: str, known=None) -> None:
     aisignoff, and ignoring it would work out other levels than the file says."""
     removed = sorted(k for k in unknown if k in REMOVED)
     if removed:
-        raise ConfigError(f"{where}: {', '.join(repr(k) for k in removed)} was removed in aisignoff "
+        raise ConfigError(f"{where}: {', '.join(repr(k) for k in removed)} was removed in AIsignoff "
                           f"{REMOVED[removed[0]]}: delete it (see 'Upgrading' in the documentation)")
     if unknown:
         allowed = f"; this version knows {', '.join(known)}" if known else ""
@@ -468,7 +468,7 @@ def parse(data: dict, path: Path) -> Config:
         raise ConfigError(f"{name} says version = {version}, an earlier format that this release no longer reads: "
                           "see 'Upgrading' in the documentation")
     if type(version) is int and version > VERSION:
-        raise ConfigError(f"{name} says version = {version}, a format of a newer aisignoff than this one "
+        raise ConfigError(f"{name} says version = {version}, a format of a newer AIsignoff than this one "
                           f"({__version__}), which reads version {VERSION}: upgrade aisignoff, or "
                           "pin the release the repository's workflows use")
     if type(version) is not int or version != VERSION:
@@ -672,7 +672,7 @@ def _no_ai_review(values: dict, where: str, name: str) -> None:
     goes into a record file."""
     given = [k for k in (AIR, AI_REVIEWED, FINDINGS) if k in values]
     if given:
-        raise ConfigError(f"{where}: with [history], {name} never declares an AI review (aisignoff 0.31): delete "
+        raise ConfigError(f"{where}: with [history], {name} never declares an AI review (AIsignoff 0.31): delete "
                           f"{', '.join(given)} (the AI review here is A0). An AI review is recorded in a record file of "
                           "the review folder ('aisignoff attest -a ...')")
 

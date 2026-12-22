@@ -352,7 +352,7 @@ def parse(text: str, source: str) -> tuple[Gate, bool]:
     data = toml_data(text, source, GateError)
     version = data.get("version")
     if isinstance(version, int) and not isinstance(version, bool) and version > FORMAT:
-        raise GateError(f"{source}: 'version = {version}' needs a newer aisignoff than this one")
+        raise GateError(f"{source}: 'version = {version}' needs a newer AIsignoff than this one")
     if isinstance(version, bool) or not isinstance(version, int) or version != FORMAT:
         raise GateError(f"{source}: 'version = {FORMAT}' (the integer) is required")
     unknown = set(data) - TOP_KEYS
@@ -526,9 +526,9 @@ def rules(root: Path, repo_text: str | None, fetch=None) -> Gate | None:
                 # read, but not understood: it stops the check like a default that can't be read (contract 6.7)
                 where = _org_where(root)
                 raise DefaultNotUnderstood(
-                    f"{e}. This aisignoff can't use the organisation's default "
+                    f"{e}. This AIsignoff can't use the organisation's default "
                     f"({where[1] + '/.github: ' if where else ''}{ORG_FILE}), so no pull request can be checked: if "
-                    "the default is valid, it needs a newer aisignoff. The maintainers raise the aisignoff pin, or set "
+                    "the default is valid, it needs a newer AIsignoff. The maintainers raise the AIsignoff pin, or set "
                     f"inherit = false in {FILE}; else the organisation corrects "
                     "its default") from e
         elif inherit == "required":

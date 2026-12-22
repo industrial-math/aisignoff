@@ -1,4 +1,4 @@
-# aisignoff
+# AIsignoff
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24020702.svg)](https://doi.org/10.5281/zenodo.24020702)
 [![PyPI](https://img.shields.io/pypi/v/aisignoff.svg)](https://pypi.org/project/aisignoff/)
@@ -9,14 +9,16 @@
 [![AI review](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-ai-review.json)](https://www.industrial-mathematics.org/aisignoff/signoff/)
 ![AI review findings](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/industrial-math/aisignoff/badges/aisignoff-findings.json)
 
-**aisignoff records how each line of a repository was made and checked:** how much an AI generated it (G0–G3), how thoroughly a person reviewed it (H0–H3), and how thoroughly an independent AI reviewed it (A0–A3).
+**AIsignoff records how each line of a repository was made and checked:** how much an AI generated it (G0–G3), how thoroughly a person reviewed it (H0–H3), and how thoroughly an independent AI reviewed it (A0–A3).
 
 - Each pull request declares the generation and the human review of its change in its description. The merge or squash commit carries it into git, and owns the lines it landed.
 - An independent AI reviewer records its review in the review folder, with its findings and report.
 - `aisignoff check-pr` checks a pull request before the merge, against the repository's gate: which models may write a path, which reviews it needs. `aisignoff lint` checks every line of the repository.
 - Reports and badges show the result.
 
-A level is a declaration, not a cryptographic signature: aisignoff checks that the declarations are complete and follow the rules, not who did the work.
+A level is a declaration, not a cryptographic signature: AIsignoff checks that the declarations are complete and follow the rules, not who did the work.
+
+The tool is written AIsignoff; its command, its package on PyPI and its files are `aisignoff`.
 
 ## Install
 
@@ -46,7 +48,7 @@ Then add the CI workflow and set GitHub's merge commit message to the pull reque
 - [How a line gets its levels](https://www.industrial-mathematics.org/aisignoff/history/) and [Reviews](https://www.industrial-mathematics.org/aisignoff/reviews/): the model
 - [Declare a pull request](https://www.industrial-mathematics.org/aisignoff/pull-requests/), [Record a review](https://www.industrial-mathematics.org/aisignoff/record-a-review/), [Set up the gate](https://www.industrial-mathematics.org/aisignoff/gate/), [Set up CI](https://www.industrial-mathematics.org/aisignoff/ci/): the tasks
 - [Commands](https://www.industrial-mathematics.org/aisignoff/commands/), [`SIGNOFF.toml`](https://www.industrial-mathematics.org/aisignoff/signoff-toml/), [the 1.0 contract](https://www.industrial-mathematics.org/aisignoff/contract/), [changelog](https://www.industrial-mathematics.org/aisignoff/changelog/): the reference
-- [aisignoff's own report](https://www.industrial-mathematics.org/aisignoff/signoff/)
+- [AIsignoff's own report](https://www.industrial-mathematics.org/aisignoff/signoff/)
 
 ## License
 

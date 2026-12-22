@@ -74,7 +74,7 @@ aisignoff report --html aisignoff-report.html --with-source
 
 writes a single HTML file, like a coverage report for AI use. It needs no server or internet connection, so it can be opened locally, attached to a release or downloaded from a CI run.
 
-![The folder report of a repository: a sunburst of the folders on the left, the folder table on the right](assets/folder-report.png)
+![The folder report of an example repository, in its folder src/ with the axis Human review and the folder colour Weakest link: a sunburst of the folders on the left, the folder table on the right](assets/folder-report.png)
 
 | Option | Effect |
 |---|---|
@@ -114,7 +114,7 @@ Excluded files never appear. Undeclared files are red and don't count towards an
 | GitHub Pages | `signoff-pages.yml` publishes it on every push to `main` |
 | A documentation site | write it into the built site, such as `aisignoff report --html site/signoff/index.html` after the build |
 
-Write it outside the work tree in CI, or `lint` counts it as an undeclared file. The [example workflows](ci.md#example-workflows) do. This documentation publishes [the folder report of aisignoff itself](https://www.industrial-mathematics.org/aisignoff/signoff/).
+Write it outside the work tree in CI, or `lint` counts it as an undeclared file. The [example workflows](ci.md#example-workflows) do. This documentation publishes [the folder report of AIsignoff itself](https://www.industrial-mathematics.org/aisignoff/signoff/).
 
 ## The lines of a change: `aisignoff diff`
 

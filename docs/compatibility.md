@@ -1,8 +1,8 @@
 # Compatibility
 
-This page is for anyone who pins aisignoff in a workflow or a pre-commit hook, or reads its output in a script. It says what a 1.x release keeps, so that you know what raising the pin can change. The exact terms are in the [1.0 contract](contract.md); where the two differ, the contract counts.
+This page is for anyone who pins AIsignoff in a workflow or a pre-commit hook, or reads its output in a script. It says what a 1.x release keeps, so that you know what raising the pin can change. The exact terms are in the [1.0 contract](contract.md); where the two differ, the contract counts.
 
-aisignoff is at 0.67.0. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) has fixes and changes of what the contract doesn't cover, and a breaking change waits for 2.0.0.
+AIsignoff is at 0.68.0. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) has fixes and changes of what the contract doesn't cover, and a breaking change waits for 2.0.0.
 
 ## What 1.x keeps
 
@@ -27,17 +27,17 @@ This covers:
 - **The [conformance corpus](contract.md#3-fixes-that-change-levels)** (`tests/conformance/`): small histories with the levels each line must get. Every 1.x release gives their results.
 - **Names other tools rely on:** the blame cache's folder `.git/aisignoff/`, the guide's roles and markers, the skill folders, the pre-commit hook id `aisignoff-lint`, and the environment variables that [contract 8](contract.md#8-environment) marks stable.
 
-What aisignoff can't express, and where it is best effort, is on [Known limitations](limitations.md).
+What AIsignoff can't express, and where it is best effort, is on [Known limitations](limitations.md).
 
 ## Fixes
 
 A minor or patch release may correct a result that contradicts the contract, or decide a case that the contract or the [known limitations](limitations.md) of 1.0.0 leave open. It never changes a result that they decide correctly. Where they say nothing, the behaviour of 1.0.0 counts for landed declarations and documented inputs, not for internal errors, combinations of options the reference doesn't give, or presentation. The changelog lists such a fix under **Levels** if it changes levels, names, findings or whether plain `lint` passes, else under **Fixed** ([contract 3](contract.md#3-fixes-that-change-levels)).
 
-Every line is worked out from the whole history on each run, so a fix changes the levels of existing lines when you upgrade. Pin an exact version in CI (`aisignoff==1.2.3`), raise it on purpose, and read the **Levels** entries of the [changelog](changelog.md) first. aisignoff never changes a result because a newer release exists.
+Every line is worked out from the whole history on each run, so a fix changes the levels of existing lines when you upgrade. Pin an exact version in CI (`aisignoff==1.2.3`), raise it on purpose, and read the **Levels** entries of the [changelog](changelog.md) first. AIsignoff never changes a result because a newer release exists.
 
 ## Deprecations
 
-Before 2.0 removes or changes something stable, a 1.x release deprecates it: at least six months before 2.0.0, and with at least one more minor release after it. The docs and the changelog name the replacement, or say that there is none, and aisignoff shows a note where it can see the use. A note never fails `--strict`. A deprecated feature keeps working until 2.0.
+Before 2.0 removes or changes something stable, a 1.x release deprecates it. The docs and the changelog name the replacement, or say that there is none, and AIsignoff shows a note where it can see the use. A note never fails `--strict`. 2.0.0 doesn't remove or change it earlier than three months after the release that deprecated it ([contract 1.3](contract.md#s1-3)). A deprecated feature keeps working until 2.0.
 
 ## What may change in any release
 
@@ -51,12 +51,12 @@ Before 2.0 removes or changes something stable, a 1.x release deprecates it: at 
 - **Host lookups:** how the default branch, the owner's template and the CI's pin are found, and what `pr-body` and `template` print.
 - **The badges' text and colours,** except the suffix ` (static)` of static mode.
 - **The layout of written files,** and the names `attest` gives new record files.
-- **The guides' text,** the files of the blame cache, and how aisignoff calls git.
-- **The Python modules** of the package: importing aisignoff isn't supported.
+- **The guides' text,** the files of the blame cache, and how AIsignoff calls git.
+- **The Python modules** of the package: importing AIsignoff isn't supported.
 - **The examples** in `examples/`, and the organisation's reusable workflows.
-- **The environment.** aisignoff supports Linux, the CPython versions from 3.11 on that aren't past their end of life when a minor release comes out (its patch releases may add a newer one), and git 2.34 or later. A minor release may drop a Python past its end of life, or raise the lowest git once an earlier minor release has announced it and the Ubuntu LTS release that set the old one (22.04 for 2.34) has left Canonical's standard support ([contract 8](contract.md#8-environment)).
+- **The environment.** AIsignoff supports Linux, the CPython versions from 3.11 on that aren't past their end of life when a minor release comes out (its patch releases may add a newer one), and git 2.34 or later. A minor release may drop a Python past its end of life, or raise the lowest git once an earlier minor release has announced it and the Ubuntu LTS release that set the old one (22.04 for 2.34) has left Canonical's standard support ([contract 8](contract.md#8-environment)).
 
-git's line diff can change between git releases, and with it the owner of a line next to an edit. That is a change of git, not of aisignoff: pin git in CI where it matters. The same goes for Python: the TOML it reads and which characters count as letters in a name follow its version.
+git's line diff can change between git releases, and with it the owner of a line next to an edit. That is a change of git, not of AIsignoff: pin git in CI where it matters. The same goes for Python: the TOML it reads and which characters count as letters in a name follow its version.
 
 ## Versions
 

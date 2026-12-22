@@ -5,7 +5,7 @@
 #
 #   - writes "aisignoff diff" to the job summary: the levels of the added and removed lines per
 #     folder, attestations the pull request adds, and how the repository's shares move
-#   - declares the pull request's lines from its description, read as aisignoff reads the merge
+#   - declares the pull request's lines from its description, read as AIsignoff reads the merge
 #     or squash commit when the repository's default commit message is "Pull request title and
 #     description": "Key: value" lines (AI-Generation, Human-Review and their names), or
 #     the ticked checkboxes of the pull request template (--declare-from).
@@ -27,7 +27,7 @@ env:
   # the gate reads the organisation's default (aisignoff/gate.toml in its .github repository) through GitHub's API:
   # with the job's token, not unauthenticated, which a busy runner can hit the rate limit of
   GH_TOKEN: ${{ github.token }}
-  AISIGNOFF_VERSION: "0.67.0"   # pin a release, so a new version can't break your CI unannounced
+  AISIGNOFF_VERSION: "0.68.0"   # pin a release, so a new version can't break your CI unannounced
 
 jobs:
   diff:
