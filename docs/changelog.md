@@ -8,7 +8,7 @@ Every entry starts with one of these words ([contract 1.4](contract.md#s1-4)):
 |---|---|
 | **Breaking** | a breaking change, in a major release only |
 | **Levels** | a fix that changes levels, names or findings, or whether plain `lint` passes ([contract 3](contract.md#3-fixes-that-change-levels)) |
-| **Deprecated** | something that 2.0 removes or changes, with its replacement |
+| **Deprecated** | something that 2.0 removes or changes, at the earliest three months after this release, with its replacement ([contract 1.3](contract.md#s1-3)) |
 | **Added** | a new command, option, key or feature |
 | **Fixed** | a fix that changes no level |
 | **Changed** | something the contract doesn't cover, such as the text of messages ([contract 10](contract.md#10-not-covered)) |
@@ -17,7 +17,7 @@ Every entry starts with one of these words ([contract 1.4](contract.md#s1-4)):
 
 ## 1.0.0 (unreleased)
 
-The first stable release. It follows 0.67.0 and doesn't change what aisignoff does: the levels of every line, the exit codes and the output are those of 0.67.0. To upgrade a repository from an earlier 0.x release, follow [Upgrading to 1.0](migrating.md).
+The first stable release. It follows 0.68.0 and doesn't change what aisignoff does: the levels of every line, the exit codes and the output are those of 0.68.0. To upgrade a repository from an earlier 0.x release, follow [Upgrading to 1.0](migrating.md).
 
 - **Changed: the [1.0 contract](contract.md) is in force.** From this release on, aisignoff follows semantic versioning. A 1.x release keeps every stable observation on a supported input. Fixes that change levels follow the three conditions of [section 3](contract.md#3-fixes-that-change-levels).
 - **Changed: the documentation is new.** It has concept pages, guides for tasks and reference pages. New pages are the [glossary](glossary.md), [Record a review](record-a-review.md), [Work with AI agents](agents.md) and [Fix mistakes](fixing.md).

@@ -11,6 +11,13 @@ Check the [changelog](changelog-0x.md) for **Breaking** changes before raising t
 
 For a jump from before 0.37, see [To 0.37](#to-037) for AI reviews stored in commit messages. For an upgrade from 0.46 or earlier, save a report at a fixed commit before changing the pin. Then check folder moves and badges, compare the line results at the same commit, and update the check of pull requests. The sections below are newest first. Historical commands apply only to the release named by their section.
 
+## To 0.68
+
+Nothing to do: levels, exit codes and output don't change.
+
+- **If you plan around a deprecation,** count three months from the 1.x release that deprecates a feature: 2.0.0
+  doesn't remove or change it earlier ([contract 1.3](contract.md#s1-3)).
+
 ## To 0.67
 
 Nothing to do in most repositories: levels don't change, and `lint --strict` fails in one case less. The

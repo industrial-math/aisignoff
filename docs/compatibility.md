@@ -2,7 +2,7 @@
 
 This page is for anyone who pins aisignoff in a workflow or a pre-commit hook, or reads its output in a script. It says what a 1.x release keeps, so that you know what raising the pin can change. The exact terms are in the [1.0 contract](contract.md); where the two differ, the contract counts.
 
-aisignoff is at 0.67.0. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) has fixes and changes of what the contract doesn't cover, and a breaking change waits for 2.0.0.
+aisignoff is at 0.68.0. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) has fixes and changes of what the contract doesn't cover, and a breaking change waits for 2.0.0.
 
 ## What 1.x keeps
 
@@ -37,7 +37,7 @@ Every line is worked out from the whole history on each run, so a fix changes th
 
 ## Deprecations
 
-Before 2.0 removes or changes something stable, a 1.x release deprecates it: at least six months before 2.0.0, and with at least one more minor release after it. The docs and the changelog name the replacement, or say that there is none, and aisignoff shows a note where it can see the use. A note never fails `--strict`. A deprecated feature keeps working until 2.0.
+Before 2.0 removes or changes something stable, a 1.x release deprecates it. The docs and the changelog name the replacement, or say that there is none, and aisignoff shows a note where it can see the use. A note never fails `--strict`. 2.0.0 doesn't remove or change it earlier than three months after the release that deprecated it ([contract 1.3](contract.md#s1-3)). A deprecated feature keeps working until 2.0.
 
 ## What may change in any release
 
