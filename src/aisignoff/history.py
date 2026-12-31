@@ -48,6 +48,8 @@ REVERT = re.compile(r"^This reverts commit ([0-9a-f]{7,64})", re.M)
 REVERT_PR = re.compile(r"^Reverts ([\w.-]+/[\w.-]+#\d+)", re.M)
 REVERT_SUBJECT = re.compile(r'^Revert "')
 # the subject GitHub gives a pull request's merge commit, and (by default) its squash commit
+# Fix mistakes: the merge box held an older text than the description (lint's landing_hints)
+LANDED_OLDER_URL = "https://www.industrial-mathematics.org/aisignoff/fixing/#the-merge-box-held-an-older-description"
 PULL_REQUEST = re.compile(r"^Merge pull request #\d+ |\(#\d+\)$")
 QUEUE_REF = "refs/heads/gh-readonly-queue/"  # GITHUB_REF of a merge queue's run: HEAD is what will land
 _MERGE_REF = re.compile(r"refs/pull/[0-9]+/merge")  # GITHUB_REF of a pull request's run: GITHUB_SHA is a merge preview
@@ -1272,6 +1274,8 @@ class History:
         self._ancestor: dict[tuple[str, str], bool] = {}
         self._noted: set[str] = set()
         self._silent: list[str] = []  # commits that look like pull requests, own lines and declare nothing
+        self._blank_boxes: dict[str, set[str]] = {}  # landed commit -> the axes ("G", "H") of its unticked level boxes
+        self._unfilled: dict[str, list[str]] = {}  # landed pull requests that lack a level: commit -> those axes
         self._resolved: dict[str, str | None] = {}  # see _resolve
         self.head = self._resolve("HEAD")
         if self.head is None:
@@ -1469,6 +1473,12 @@ class History:
         body = message.partition("\n")[2]
         pieces = parse_landed(body, author, self.describe(sha))  # with the axes that its two forms give differently
         self._trailers[sha] = pieces
+        if sha in self.order:
+            # the template's level boxes, left unticked: a message that a pull request's description became
+            blank = {m.group(1)[0] for ticked, _, own in _boxes(body) if not ticked
+                     for m in [_DECLARING_BOX.match(own)] if m}
+            if blank:
+                self._blank_boxes[sha] = blank
         if sha in self.order and message_ai_review(body):
             # an AI review in the way messages gave one before 0.37.0: not read, only counted for a note
             self._message_reviews.add(sha)
@@ -1633,6 +1643,31 @@ class History:
                                   f'what it restored: [[commits]] commit = "{sha[:12]}"'))
         elif PULL_REQUEST.search(self.subjects.get(sha, "")):
             self._silent.append(sha)
+
+    def _note_unfilled(self, sha: str, pieces: tuple) -> None:
+        """Remember a landed commit that looks like a pull request and lacks a generation or human review level: the
+        message that landed may be older than the description it was checked with (landing_hints)."""
+        missing = [letter for letter, p in zip("GH", pieces) if p is not None and p.kind == "required" and p.level is None]
+        if not missing or sha in self._unfilled:
+            return
+        if PULL_REQUEST.search(self.subjects.get(sha, "")) or set(missing) & self._blank_boxes.get(sha, set()):
+            self._unfilled[sha] = missing
+
+    def landing_hints(self) -> list[str]:
+        """For lint: where a landed pull request lacks a level, the merge box may have held an older text than the
+        description that the check before the merge read. One line for all such commits, newest first."""
+        found = sorted(self._unfilled, key=lambda sha: -self.order.get(sha, 0))
+        if not found:
+            return []
+        more = f" and {len(found) - 2} more" if len(found) > 2 else ""
+        axes = {a for sha in found for a in self._unfilled[sha]}
+        args = (["-g G<n> --assisted-by \"<model>\""] if "G" in axes else []) + \
+               (["-H H<n> --reviewed-by \"<name>\""] if "H" in axes else [])
+        return [f"{', '.join(self.describe(s) for s in found[:2])}{more} landed as a pull request without "
+                f"{' and '.join({'G': 'a generation', 'H': 'a human review'}[a] for a in 'GH' if a in axes)} level: the "
+                "message that landed may be older than the description, since the merge box can hold an older text "
+                "(reload the pull request page before you merge). Correct it in a pull request with 'aisignoff correct "
+                f"{short(found[0])} {' '.join(args)}': {LANDED_OLDER_URL}"]
 
     def warnings(self) -> list[str]:
         """What lint shows without failing (lint --strict fails on them): facts about the configuration, never a
@@ -2472,7 +2507,9 @@ class History:
                 who = f"the [[commits]] entry for {who}"
                 advice = ("; give both levels there (generation and human review), or raise a review on its own "
                           "with 'aisignoff attest', which needs no declaration of the rest")
-            return self._combine(owner, attested, fb, required, who, advice=advice, ats=ats), False
+            pieces = self._combine(owner, attested, fb, required, who, advice=advice, ats=ats)
+            self._note_unfilled(sha, pieces)
+            return pieces, False
         # a line that isn't on the default branch yet
         writer = sha
         own = self.commit_pieces(writer) if writer and len(self.parents.get(writer, [])) <= 1 else {}
