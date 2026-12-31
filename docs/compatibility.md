@@ -2,7 +2,7 @@
 
 This page is for anyone who pins AIsignoff in a workflow or a pre-commit hook, or reads its output in a script. It says what a 1.x release keeps, so that you know what raising the pin can change. The exact terms are in the [1.0 contract](contract.md); where the two differ, the contract counts.
 
-AIsignoff is at 0.68.0. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) has fixes and changes of what the contract doesn't cover, and a breaking change waits for 2.0.0.
+AIsignoff is at 0.68.1. From 1.0.0 on, it follows [semantic versioning](https://semver.org): new features come in a minor release (1.1.0), a patch release (1.0.1) has fixes and changes of what the contract doesn't cover, and a breaking change waits for 2.0.0.
 
 ## What 1.x keeps
 
