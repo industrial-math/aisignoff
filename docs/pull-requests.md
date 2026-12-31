@@ -77,6 +77,9 @@ A change of a protected input gives Protection `1` and leaves Candidate as it is
 
 The check is a spot check against honest mistakes. It doesn't prove that a review took place, or that the description stays the same until the merge.
 
+!!! warning "Read the merge box before you merge"
+    The commit that lands carries the text in GitHub's merge box, not the description at the click, and the box can hold an older text. After you edit the description, such as ticking the H box, reload the pull request page and read the message in the box. If an older text lands, `lint` fails on the default branch, and a person corrects the commit with `aisignoff correct` ([The merge box held an older description](fixing.md#the-merge-box-held-an-older-description) has the safe ways to merge and the repair).
+
 ## Kinds of pull requests
 
 - **A change** lands lines. Its description declares them, and its own AI reviews are `self` records on its branch.

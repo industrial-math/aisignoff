@@ -5,6 +5,7 @@ This page is for the maintainer of a repository in history mode who finds a mist
 | Mistake | Fix | Who |
 |---|---|---|
 | [A landed commit declares the wrong levels, or none](#a-landed-commit-declares-the-wrong-levels) | a `[[commits]]` entry: `aisignoff correct` | a person |
+| [The merge box held an older description](#the-merge-box-held-an-older-description) | a `[[commits]]` entry: `aisignoff correct` | a person |
 | [A person's review entry is wrong](#a-persons-review-entry-is-wrong) | delete it on the default branch directly | a maintainer |
 | [A landed AI review is wrong](#a-landed-ai-review-is-wrong) | start fresh: `[history] ai-reviews-since`, and record the good reviews again | a maintainer |
 | [A `self` record no longer matches its file](#a-self-record-no-longer-matches-its-file) | review the file again: `aisignoff attest --self` | the reviewer |
@@ -34,6 +35,35 @@ A commit of the default branch declares a wrong generation or human review, or n
 A correction is a person's word: an agent that finds a wrong declaration tells a person and proposes the correction. It never changes the AI review, which only records give ([Correcting a commit](history.md#correcting-a-commit)).
 
 To catch the mistake next time, set `undeclared = "error"` or `require-trailers-since` in `[history]` ([Commits that declare nothing](history.md#commits-that-declare-nothing)).
+
+## The merge box held an older description
+
+On GitHub, the message of a merge or squash commit is the text in the merge box when someone clicks *Merge*, not the description at that moment. The box can hold an older text than the description: after an edit of the description, such as ticking the human review box, the check before the merge reads the new description and passes, while the box still has the earlier one. A page that has been open for a long time can also save an older description over a newer one when you edit it.
+
+What landed is what counts ([How a line gets its levels](history.md)), so the commit declares what the old text said. On the default branch it looks like this:
+
+- `lint` fails on the lines of the pull request's merge or squash commit, for example with `commit 1a2b3c4 (Add the solver (#92)) declares levels, but no Human-Review (nor does an attestation)`;
+- the commit's message has the template with the H boxes unticked;
+- `lint` adds a note that the message may be older than the description, with the `aisignoff correct` command to use.
+
+To repair it, the person who did the review corrects the commit, as for any [landed commit that declares the wrong levels](#a-landed-commit-declares-the-wrong-levels):
+
+```bash
+aisignoff correct 1a2b3c4 -H H2 --reviewed-by "Jane Doe"
+aisignoff lint
+```
+
+`correct` adds a `[[commits]]` entry to `SIGNOFF.toml` ([`correct`](commands.md#correct)). Land it in a normal pull request.
+
+To avoid it, reload the pull request page after you edit the description, and read the message in the merge box before you merge. Or merge with the description as GitHub has it, through a file:
+
+```bash
+N=92
+gh pr view "$N" --json body -q .body > description.md
+gh pr merge "$N" --squash --subject "$(gh pr view "$N" --json title -q .title) (#$N)" --body-file description.md
+```
+
+For a merge commit, use `--merge` instead of `--squash`. Auto-merge with the default message set to **Pull request title and description** ([Quick start](getting-started.md#3-configure-github)) also avoids the box.
 
 ## A person's review entry is wrong
 

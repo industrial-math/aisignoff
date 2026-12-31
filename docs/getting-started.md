@@ -36,6 +36,9 @@ Commit the files and land them in a pull request of their own, declared like any
 ## 3. Configure GitHub
 
 1. *Settings → General → Pull Requests*: set the default commit message of merge commits and of squash commits to **Pull request title and description**, so that the description lands in git. Turn off rebase merging: with it, each commit of the branch would own its lines, and the description would declare nothing.
+
+    The message that lands is the text in the merge box, which can hold an older text than the description. After you edit the description, reload the pull request page before you merge and read the message in the box ([The merge box held an older description](fixing.md#the-merge-box-held-an-older-description)).
+
 2. Give `SIGNOFF.toml` and `.github/aisignoff-gate.toml` a code owner, and require code owner review in the branch protection of the default branch ([Who writes what](signoff-toml.md#who-writes-what)).
 
 ## 4. Check it in CI

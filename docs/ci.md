@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-      - run: pip install "aisignoff==0.68.0"
+      - run: pip install "aisignoff==0.68.1"
       - run: aisignoff lint
         env:
           GH_TOKEN: ${{ github.token }}   # the gate reads the organisation's default through GitHub's API
@@ -114,6 +114,9 @@ Run it on every change of the target, the topic and the description. On the host
 
 The example also fetches the target and the topic, verifies that they are the event's, and checks that the JSON is complete. Do the same in a workflow of your own.
 
+!!! warning "The merge box can hold an older text"
+    The check runs again when the description is edited, but the commit that lands carries the text in the merge box, which can be older than the description. Reload the pull request page before you merge, or merge with `gh pr merge --body-file` or auto-merge. If an older text lands, `lint` fails on the default branch: [The merge box held an older description](fixing.md#the-merge-box-held-an-older-description) has the safe ways and the repair.
+
 On GitHub, `$GITHUB_SHA` of a `pull_request` run is the merge preview GitHub made, not the topic. `check-pr` refuses it as `--topic`: pass `github.event.pull_request.head.sha`. To keep the preview checked out, pass the topic as both `--topic` and `--preview-topic`; the check verifies that the preview has the target and the topic as its parents and the topic's tree. [`signoff-lint.yml`](#example-workflows) does that, as one step next to `lint`: it fails on Candidate and shows Protection as a notice.
 
 ### GitLab, Forgejo and other hosts
@@ -152,7 +155,7 @@ On a release or maintenance branch of its own, a merge that brings the branch up
 ```yaml
 repos:
   - repo: https://github.com/industrial-math/aisignoff
-    rev: v0.68.0   # the same version as in your workflows
+    rev: v0.68.1   # the same version as in your workflows
     hooks:
       - id: aisignoff-lint
 ```
