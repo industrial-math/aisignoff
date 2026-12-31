@@ -1344,7 +1344,9 @@ def _print_check(project: Project, results, args, pr: dict | None = None) -> int
             and any(f.is_file() for f in folder.glob("*.toml")):
         static.append(f"the record files of the review folder ({project.config.review_dir}/) count only with "
                       "[history]: without it, the declarations are static, and a file's AI review is its annotation's")
-    for note in project.config.notes + project.history_notes + pr_notes + static:
+    # lint only: a hint about landed pull requests that lack a level (the merge box may have held an older text)
+    hints = project.history.landing_hints() if pr is None and project.history is not None else []
+    for note in project.config.notes + project.history_notes + pr_notes + static + hints:
         print(f"! {printable(note)}")
     waiting = _waiting(results)
     if waiting:

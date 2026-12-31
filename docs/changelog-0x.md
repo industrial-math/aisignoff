@@ -5,9 +5,16 @@ search:
 
 # Changelog 0.x
 
-This is the changelog of the 0.x releases, up to 0.68.0, as it stood before 1.0. It is an archive: the links to other pages describe them as they are now, which can differ from what an entry says. The [changelog](changelog.md) continues it from 1.0.0.
+This is the changelog of the 0.x releases, up to 0.68.1, as it stood before 1.0. It is an archive: the links to other pages describe them as they are now, which can differ from what an entry says. The [changelog](changelog.md) continues it from 1.0.0.
 
 What changed in each release. Changes that can break a workflow are marked **Breaking**; see [Compatibility](compatibility.md) for what counts.
+
+## 0.68.1
+
+Helps with a pull request that landed with an older message than its description. Levels, exit codes and JSON output don't change. See [To 0.68.1](migrating-0x.md#to-0681).
+
+- **Changed: `lint` adds a note where a landed pull request lacks a generation or human review level.** On GitHub, the merge or squash commit carries the text in the merge box, which can be older than the description that the check before the merge read: a description whose H box was ticked landed with it unticked, and `lint` failed on the default branch. Where such a commit has a subject ending in "(#N)" or the template's level boxes left unticked, `lint` fails as before and adds one note line: the message may be older than the description, with the `aisignoff correct` command that repairs it. `report` and `diff` don't change.
+- **Fixed: the docs warn about the merge box.** [Quick start](getting-started.md#3-configure-github), [Declare a pull request](pull-requests.md#the-check-before-the-merge) and [Set up CI](ci.md#github) say to reload the pull request page after an edit of the description and read the message in the box before merging. [Fix mistakes](fixing.md#the-merge-box-held-an-older-description) has the safe ways to merge (`gh pr merge --body-file` with the description as GitHub has it, or auto-merge) and the repair with `aisignoff correct`.
 
 ## 0.68.0
 
